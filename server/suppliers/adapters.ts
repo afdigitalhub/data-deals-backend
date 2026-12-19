@@ -26,6 +26,8 @@ export interface SupplierAdapter {
   checkStatus?(req: DeliveryRequest, supplierReference: string | null): Promise<DeliveryResult>;
   /** Returns a reason if this adapter cannot deliver this request, checked BEFORE anything is sent. */
   unsupported?(req: DeliveryRequest): string | null;
+  /** Set while a supplier is known but cannot be built yet (e.g. "Waiting for API details"). */
+  waiting?: string;
 }
 
 const manual: SupplierAdapter = {
@@ -44,6 +46,7 @@ const manual: SupplierAdapter = {
 const remadata: SupplierAdapter = {
   code: 'remadata',
   automated: true,
+  waiting: 'Waiting for API documentation',
   missingConfig() {
     const m: string[] = [];
     if (!config.remadata.apiKey) m.push('REMADATA_API_KEY');
@@ -102,12 +105,23 @@ export function datamartCapacity(req: DeliveryRequest): string | null {
   return null;
 }
 
-async function dmCall(method: 'GET' | 'POST', path: string, body?: unknown, idempotencyKey?: string): Promise<{ http: number; json: any }> {
-  const headers: Record<string, string> = { 'X-API-Key': config.datamart.apiKey, Accept: 'application/json' };
-  if (config.datamart.apiSecret) headers['X-API-Secret'] = config.datamart.apiSecret;
+interface DmEnv { apiKey: string; apiSecret: string; refPrefix: string; baseUrl: string; keyName: string }
+/** Keys for a DataMart connection. The first connection uses DATAMART_*; extra accounts use their own prefix (e.g. DATAMART2_*). */
+function datamartEnv(prefix: string | null): DmEnv {
+  if (!prefix || prefix === 'DATAMART') return { ...config.datamart, keyName: 'DATAMART_API_KEY' };
+  const e = process.env;
+  return {
+    apiKey: e[`${prefix}_API_KEY`] || '', apiSecret: e[`${prefix}_API_SECRET`] || '', refPrefix: e[`${prefix}_REF_PREFIX`] || '',
+    baseUrl: (e[`${prefix}_API_BASE_URL`] || config.datamart.baseUrl).replace(/\/+$/, ''), keyName: `${prefix}_API_KEY`,
+  };
+}
+
+async function dmCall(env: DmEnv, method: 'GET' | 'POST', path: string, body?: unknown, idempotencyKey?: string): Promise<{ http: number; json: any }> {
+  const headers: Record<string, string> = { 'X-API-Key': env.apiKey, Accept: 'application/json' };
+  if (env.apiSecret) headers['X-API-Secret'] = env.apiSecret;
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (idempotencyKey) headers['X-Idempotency-Key'] = idempotencyKey;
-  const res = await fetch(config.datamart.baseUrl + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(DM_TIMEOUT_MS) });
+  const res = await fetch(env.baseUrl + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(DM_TIMEOUT_MS) });
   const text = await res.text();
   let json: any = null;
   try { json = text ? JSON.parse(text) : null; } catch { json = null; }
@@ -152,49 +166,99 @@ export function interpretDatamartStatus(http: number, json: any, ref: string | n
   return { outcome: 'pending', supplierReference: sref, message: `DataMart: ${st || 'processing'}` };
 }
 
-const datamart: SupplierAdapter = {
-  code: 'datamart',
-  automated: true,
-  missingConfig() {
-    return config.datamart.apiKey ? [] : ['DATAMART_API_KEY'];
-  },
-  unsupported(req) {
-    if (req.kind !== 'data') return 'DataMart is only connected for data bundles';
-    if (!DM_NETWORK[req.network]) return `DataMart does not support network ${req.network}`;
-    if (!datamartCapacity(req)) return 'Set the DataMart bundle size in GB (e.g. 1, 2, 5) as the supplier product code';
-    return null;
-  },
-  async testConnection() {
-    if (!config.datamart.apiKey) return { ok: false, message: 'DATAMART_API_KEY is not set in Render yet.' };
-    // Read-only wallet balance check. Places no order and spends nothing.
-    const { http, json } = await dmCall('GET', '/balance');
-    const msg = (json && json.message) || `HTTP ${http}`;
-    if (http === 401 || http === 403) return { ok: false, message: `DataMart rejected the API key (${msg}). Check the key in Render, and the IP allow-list in DataMart.` };
-    if (http === 404) return { ok: false, message: 'DataMart balance address not found. Send the Balance section of the DataMart docs so it can be confirmed.' };
-    if (http >= 200 && http < 300 && json && json.status === 'success') {
-      const d = json.data ?? json;
-      const bal = toMinor(d.balance ?? d.walletBalance ?? d.currentBalance ?? d.availableBalance);
-      return { ok: true, message: bal == null ? 'Connected to DataMart (key accepted).' : `Connected to DataMart. Wallet balance: GHS ${(bal / 100).toFixed(2)}`, balanceMinor: bal };
-    }
-    return { ok: false, message: `DataMart replied unexpectedly: ${msg}` };
-  },
-  async checkStatus(req, supplierReference) {
-    const ref = supplierReference || `${config.datamart.refPrefix}${req.requestId}`;
-    const { http, json } = await dmCall('GET', `/order-status/${encodeURIComponent(ref)}`);
-    return interpretDatamartStatus(http, json, ref);
-  },
-  async deliver(req) {
-    const network = DM_NETWORK[req.network];
-    const capacity = datamartCapacity(req);
-    if (!network || !capacity || req.kind !== 'data') return { outcome: 'failed', message: 'Not sent: product is not set up for DataMart' };
-    const ref = `${config.datamart.refPrefix}${req.requestId}`;
-    const { http, json } = await dmCall('POST', '/purchase', { phoneNumber: req.recipient, network, capacity, gateway: 'wallet', ref }, ref);
-    return { ...interpretDatamartPurchase(http, json), raw: { http, status: json?.status ?? null } };
-  },
-};
+function makeDatamart(prefix: string | null): SupplierAdapter {
+  const env = () => datamartEnv(prefix);
+  return {
+    code: prefix ? `datamart:${prefix}` : 'datamart',
+    automated: true,
+    missingConfig() { const e = env(); return e.apiKey ? [] : [e.keyName]; },
+    unsupported(req) {
+      if (req.kind !== 'data') return 'DataMart is only connected for data bundles';
+      if (!DM_NETWORK[req.network]) return `DataMart does not support network ${req.network}`;
+      if (!datamartCapacity(req)) return 'Set the DataMart bundle size in GB (e.g. 1, 2, 5) as the supplier product code';
+      return null;
+    },
+    async testConnection() {
+      const e = env();
+      if (!e.apiKey) return { ok: false, message: `${e.keyName} is not set in Render yet.` };
+      // Read-only wallet balance check. Places no order and spends nothing.
+      const { http, json } = await dmCall(e, 'GET', '/balance');
+      const msg = (json && json.message) || `HTTP ${http}`;
+      if (http === 401 || http === 403) return { ok: false, message: `DataMart rejected the API key (${msg}). Check the key in Render, and the IP allow-list in DataMart.` };
+      if (http === 404) return { ok: false, message: 'DataMart balance address not found. Send the Balance section of the DataMart docs so it can be confirmed.' };
+      if (http >= 200 && http < 300 && json && json.status === 'success') {
+        const d = json.data ?? json;
+        const bal = toMinor(d.balance ?? d.walletBalance ?? d.currentBalance ?? d.availableBalance);
+        return { ok: true, message: bal == null ? 'Connected to DataMart (key accepted).' : `Connected to DataMart. Wallet balance: GHS ${(bal / 100).toFixed(2)}`, balanceMinor: bal };
+      }
+      return { ok: false, message: `DataMart replied unexpectedly: ${msg}` };
+    },
+    async checkStatus(req, supplierReference) {
+      const e = env();
+      const ref = supplierReference || `${e.refPrefix}${req.requestId}`;
+      const { http, json } = await dmCall(e, 'GET', `/order-status/${encodeURIComponent(ref)}`);
+      return interpretDatamartStatus(http, json, ref);
+    },
+    async deliver(req) {
+      const e = env();
+      const network = DM_NETWORK[req.network];
+      const capacity = datamartCapacity(req);
+      if (!network || !capacity || req.kind !== 'data') return { outcome: 'failed', message: 'Not sent: product is not set up for DataMart' };
+      const ref = `${e.refPrefix}${req.requestId}`;
+      const { http, json } = await dmCall(e, 'POST', '/purchase', { phoneNumber: req.recipient, network, capacity, gateway: 'wallet', ref }, ref);
+      return { ...interpretDatamartPurchase(http, json), raw: { http, status: json?.status ?? null } };
+    },
+  };
+}
 
-const registry: Record<string, SupplierAdapter> = { manual, remadata, datamart, sandbox };
-export function adapterFor(code: string): SupplierAdapter | null { return registry[code] ?? null; }
+/**
+ * Data Sika: placeholder connection. We do not have Data Sika's API documentation yet, so this adapter
+ * NEVER sends anything and can never be enabled. When the docs arrive, implement deliver(), checkStatus() and
+ * testConnection() against their contract (same rules as DataMart: idempotency key = our attempt id, strict
+ * outcomes, "unknown" on timeouts), read keys from DATASIKA_API_KEY / DATASIKA_API_BASE_URL, and remove the
+ * documentation line from missingConfig().
+ */
+function makeDatasika(prefix: string | null): SupplierAdapter {
+  const p = prefix || 'DATASIKA';
+  return {
+    code: prefix ? `datasika:${prefix}` : 'datasika',
+    automated: true,
+    waiting: 'Waiting for API details',
+    missingConfig() {
+      const m: string[] = [];
+      if (!process.env[`${p}_API_KEY`]) m.push(`${p}_API_KEY`);
+      m.push('Data Sika API documentation (waiting for API details)');
+      return m;
+    },
+    async testConnection() { return { ok: false, message: 'Waiting for API details from Data Sika. Nothing has been sent.' }; },
+    async deliver() { return { outcome: 'failed', message: 'Data Sika is not connected yet. No request was sent.' }; },
+  };
+}
+
+/** The connection types an admin can add (up to MAX_API_SUPPLIERS API connections in total). */
+export const ADAPTER_TYPES = [
+  { type: 'datamart', name: 'DataMart GH', envHint: 'DATAMART_API_KEY (first account) or <PREFIX>_API_KEY for another account' },
+  { type: 'remadata', name: 'RemaData', envHint: 'REMADATA_API_KEY and REMADATA_API_BASE_URL, plus their API documentation' },
+  { type: 'datasika', name: 'Data Sika', envHint: 'Waiting for API details from Data Sika' },
+] as const;
+export const MAX_API_SUPPLIERS = 4;
+export const isApiAdapter = (key: string) => !['manual', 'sandbox'].includes(key.split(':')[0]);
+
+const cache = new Map<string, SupplierAdapter>();
+/**
+ * Adapter for a supplier's adapter key: "<type>" or "<type>:<ENV_PREFIX>" for a second account of the same
+ * supplier, whose keys are read from <ENV_PREFIX>_API_KEY etc. Keys only ever live in environment variables.
+ */
+export function adapterFor(key: string): SupplierAdapter | null {
+  const hit = cache.get(key);
+  if (hit) return hit;
+  const [type, prefix = null] = key.split(':');
+  if (prefix !== null && !/^[A-Z][A-Z0-9_]{1,30}$/.test(prefix)) return null;
+  const a = type === 'manual' ? manual : type === 'sandbox' ? sandbox : type === 'remadata' ? remadata
+    : type === 'datamart' ? makeDatamart(prefix) : type === 'datasika' ? makeDatasika(prefix) : null;
+  if (a) cache.set(key, a);
+  return a;
+}
 export function isAdapterReady(code: string): boolean {
   const a = adapterFor(code);
   return !!a && a.automated && a.missingConfig().length === 0;

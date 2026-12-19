@@ -114,7 +114,7 @@ export function ChatWidget() {
         <div className="chat-panel" role="dialog" aria-label="Chat with AIG Data Solution">
           <div className="chat-head">
             <div className="chat-avatars">
-              {team.length ? team.map((t) => <span key={t.initials}>{t.initials}</span>) : <span>⚡</span>}
+              {team.length ? team.map((t) => <span key={t.initials}>{t.initials}</span>) : <span>AIG</span>}
             </div>
             <div className="chat-head-text">
               <b>AIG Data Solution Support</b>
@@ -125,7 +125,7 @@ export function ChatWidget() {
 
           <div className="chat-body" ref={listRef}>
             <div className="chat-welcome">
-              <b>{firstName ? `Akwaaba, ${firstName}! 👋` : 'Akwaaba! 👋'}</b>
+              <b>{firstName ? `Akwaaba, ${firstName}` : 'Akwaaba'}</b>
               <span>Ask us anything about your data, airtime or an order. {team.length ? `${team.map((t) => t.name).join(' and ')} and the team reply here.` : 'Our team replies here.'}</span>
               {orderRef && <span className="chat-order">Order {orderRef} will be attached</span>}
             </div>

@@ -1,0 +1,797 @@
+// Stage 4 admin screens: suppliers & routing, hold list, cancelled & refunds, messages, contacts,
+// site & brand (edit everything without code) and two-step verification.
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import qrcode from 'qrcode-generator';
+import { patch, post, put } from '../lib/api';
+import { useApp } from '../lib/app-state';
+import { dateOnly, dateTime, ghs, timeAgo } from '../lib/format';
+import { Link, navigate, usePageTitle } from '../lib/router';
+import { Alert, CopyButton, Field, Input, Loading, Modal, NetworkBadge, Select, Spinner, StatusPill, Textarea, errMsg, fieldErr } from '../components/ui';
+import { IcCheck, IcWhatsApp } from '../components/icons';
+import { Panel, useLoad } from './common';
+import { RichText } from '../components/RichText';
+
+const NETS: [string, string][] = [['MTN', 'MTN'], ['AT', 'AirtelTigo'], ['TELECEL', 'Telecel']];
+const useCan = () => { const { user } = useApp(); return (p: string) => !!user?.permissions.includes(p); };
+
+function Switch({ on, set, label, disabled }: { on: boolean; set: (v: boolean) => void; label: string; disabled?: boolean }) {
+  return (
+    <label className="switch-row" style={{ marginBottom: 12 }}>
+      <span className="switch-label">{label}</span>
+      <span className={`switch ${on ? 'on' : ''}`}><input type="checkbox" role="switch" disabled={disabled} checked={on} onChange={(e) => set(e.target.checked)} /><span className="switch-track" aria-hidden="true"><span className="switch-knob" /></span><span className="switch-state" aria-hidden="true">{on ? 'On' : 'Off'}</span></span>
+    </label>
+  );
+}
+function Seg<T extends string>({ value, set, options }: { value: T; set: (v: T) => void; options: [T, ReactNode][] }) {
+  return <div className="seg" role="tablist">{options.map(([v, l]) => <button key={v} type="button" role="tab" aria-selected={value === v} className={value === v ? 'active' : ''} onClick={() => set(v)}>{l}</button>)}</div>;
+}
+function Msg({ m }: { m: { ok: boolean; text: string } | null }) { return m ? <div style={{ margin: '0 0 12px' }}><Alert kind={m.ok ? 'success' : 'error'}>{m.text}</Alert></div> : null; }
+
+// =====================================================================================
+// Suppliers & routing
+// =====================================================================================
+const SUP_STATUS: Record<string, [string, string]> = {
+  connected: ['success', 'Connected'], untested: ['warn', 'Not tested yet'], check_failed: ['danger', 'Check failed'], not_connected: ['neutral', 'Not connected'], waiting: ['info', 'Waiting for API details'], manual: ['dark', 'Manual'],
+};
+export function SuppliersRoutingPage() {
+  usePageTitle('Suppliers & routing');
+  const can = useCan();
+  const manage = can('suppliers.manage');
+  const { data, error, reload } = useLoad<any>('/api/admin/routing');
+  const [route, setRoute] = useState<any>(null);
+  const [bundles, setBundles] = useState<Record<number, number | null>>({});
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [add, setAdd] = useState({ name: '', type: 'datamart', env_prefix: '' });
+  const [hist, setHist] = useState<any>(null);
+  useEffect(() => { if (data) { setRoute(data.routing); setBundles(Object.fromEntries(data.products.map((p: any) => [p.id, p.supplierId]))); } }, [data]);
+  if (error) return <Alert>{error}</Alert>;
+  if (!data || !route) return <Loading />;
+  const sups: any[] = data.suppliers;
+  const apiCount = sups.filter((s) => s.api).length;
+  const name = (id: number | null) => (id ? sups.find((s) => s.id === id)?.name ?? `#${id}` : null);
+  const opt = (s: any) => <option key={s.id} value={s.id}>{s.name}{s.status === 'manual' ? '' : s.isEnabled && s.ready ? '' : ' (not live)'}</option>;
+  const routable = sups.filter((s) => s.type !== 'sandbox');
+  const changed = data.products.filter((p: any) => (bundles[p.id] ?? null) !== (p.supplierId ?? null));
+  const run = async (key: string, fn: () => Promise<string>) => { setBusy(key); setMsg(null); try { setMsg({ ok: true, text: await fn() }); reload(); } catch (e) { setMsg({ ok: false, text: errMsg(e) }); } finally { setBusy(null); } };
+
+  return (
+    <>
+      <div className="admin-head"><h1>Suppliers & routing</h1></div>
+      <p className="muted small" style={{ marginTop: -6 }}>Choose which supplier API delivers each order. Changes apply to the next order straight away. API keys are kept in Render, never here.</p>
+      <Msg m={msg} />
+      <Panel title="Who delivers an order">
+        <ol className="route-steps">
+          <li><b>Bundle rule</b><span>A bundle set to a supplier below always goes there.</span></li>
+          <li><b>Network rule</b><span>Otherwise the supplier chosen for its network.</span></li>
+          <li><b>Default supplier</b><span>Otherwise the default. With none, orders wait for manual delivery.</span></li>
+        </ol>
+        <div className="route-grid">
+          <Field label="Default supplier"><Select disabled={!manage} value={route.default_supplier_id ?? ''} onChange={(e) => setRoute({ ...route, default_supplier_id: e.target.value ? Number(e.target.value) : null })}><option value="">None (manual delivery)</option>{routable.map(opt)}</Select></Field>
+          {NETS.map(([code, label]) => (
+            <Field key={code} label={`${label} orders`}><Select disabled={!manage} value={route.networks[code] ?? ''} onChange={(e) => setRoute({ ...route, networks: { ...route.networks, [code]: e.target.value ? Number(e.target.value) : null } })}><option value="">Use the default</option>{routable.map(opt)}</Select></Field>
+          ))}
+        </div>
+        {manage && <button className="btn btn-dark" disabled={busy === 'route'} onClick={() => run('route', async () => { await put('/api/admin/routing', route); return 'Routing saved. New orders follow it now.'; })}>{busy === 'route' ? <Spinner /> : 'Save routing'}</button>}
+      </Panel>
+
+      <div className="panel-head" style={{ marginTop: 8 }}><h2 style={{ fontSize: 'var(--fs-h4)', margin: 0 }}>Supplier connections</h2><span className="small muted">{apiCount} of {data.maxApi} supplier APIs</span></div>
+      <div className="sup-grid">
+        {sups.filter((s) => s.type !== 'sandbox').map((s) => {
+          const [tone, label] = SUP_STATUS[s.status] ?? ['neutral', s.status];
+          return (
+            <div key={s.id} className="sup-card">
+              <div className="sup-top"><div><b>{s.name}</b><div className="tiny muted mono">{s.adapter}</div></div><span className={`pill pill-${tone}`}>{label}</span></div>
+              <div className="sup-facts">
+                <div><span>Switched on</span><b>{s.isEnabled ? 'Yes' : 'No'}</b></div>
+                <div><span>Orders handled</span><b>{s.ordersHandled}</b></div>
+                <div><span>Balance</span><b>{s.balanceMinor !== null ? ghs(s.balanceMinor) : '—'}</b></div>
+              </div>
+              <div className="tiny muted">{s.lastCheckAt ? `Checked ${timeAgo(s.lastCheckAt)}: ${s.lastCheckMessage}` : s.status === 'manual' ? 'Admins deliver these orders by hand and confirm them here.' : 'Never checked'}</div>
+              {s.api && s.missingConfig.length > 0 && <ul className="sup-missing">{s.missingConfig.map((m: string) => <li key={m}>{m}</li>)}</ul>}
+              <div className="row" style={{ marginTop: 'auto' }}>
+                {manage && s.api && s.status !== 'waiting' && <button className="btn btn-light btn-sm" disabled={busy === `t${s.id}`} onClick={() => run(`t${s.id}`, async () => { const r = await post(`/api/admin/suppliers/${s.id}/test`); return `${s.name}: ${r.result.message}`; })}>{busy === `t${s.id}` ? <Spinner /> : 'Check connection'}</button>}
+                {manage && s.api && (s.isEnabled || s.ready) && <button className="btn btn-light btn-sm" onClick={() => run(`e${s.id}`, async () => { await patch(`/api/admin/suppliers/${s.id}`, { is_enabled: !s.isEnabled, notes: s.notes }); return `${s.name} switched ${s.isEnabled ? 'off' : 'on'}.`; })}>{s.isEnabled ? 'Switch off' : 'Switch on'}</button>}
+                <button className="btn btn-ghost btn-sm" onClick={() => setHist(s)}>History</button>
+              </div>
+            </div>
+          );
+        })}
+        {manage && apiCount < data.maxApi && (
+          <form className="sup-card sup-add" onSubmit={(e) => { e.preventDefault(); run('add', async () => { await post('/api/admin/suppliers', { name: add.name, type: add.type, env_prefix: add.env_prefix.trim() || null }); setAdd({ name: '', type: 'datamart', env_prefix: '' }); return 'Supplier added. Put its key in Render, then check the connection.'; }); }}>
+            <b>Add a supplier API</b>
+            <Field label="Name"><Input value={add.name} onChange={(e) => setAdd({ ...add, name: e.target.value })} placeholder="e.g. DataMart (second account)" /></Field>
+            <Field label="Supplier"><Select value={add.type} onChange={(e) => setAdd({ ...add, type: e.target.value })}>{data.adapterTypes.map((t: any) => <option key={t.type} value={t.type}>{t.name}</option>)}</Select></Field>
+            <Field label="Key prefix (for a second account)" hint="Leave empty for the first account. DATAMART2 reads DATAMART2_API_KEY from Render."><Input value={add.env_prefix} onChange={(e) => setAdd({ ...add, env_prefix: e.target.value.toUpperCase() })} placeholder="DATAMART2" /></Field>
+            <button className="btn btn-dark btn-sm" disabled={busy === 'add' || add.name.trim().length < 2}>{busy === 'add' ? <Spinner /> : 'Add supplier'}</button>
+          </form>
+        )}
+      </div>
+
+      <Panel title="Bundle rules" action={manage && changed.length > 0 ? <button className="btn btn-dark btn-sm" disabled={busy === 'b'} onClick={() => run('b', async () => { await put('/api/admin/routing/products', { items: changed.map((p: any) => ({ product_id: p.id, supplier_id: bundles[p.id] ?? null })) }); return `${changed.length} bundle rule${changed.length > 1 ? 's' : ''} saved.`; })}>Save {changed.length} change{changed.length > 1 ? 's' : ''}</button> : undefined}>
+        <div className="table-wrap"><table className="table">
+          <thead><tr><th>Bundle</th><th>Network</th><th>Goes to</th><th>Result</th></tr></thead>
+          <tbody>{data.products.map((p: any) => {
+            const v = bundles[p.id] ?? null;
+            const eff = v ? name(v) : name(route.networks[p.network]) ? `${name(route.networks[p.network])} (network)` : name(route.default_supplier_id) ? `${name(route.default_supplier_id)} (default)` : 'Manual delivery';
+            return (
+              <tr key={p.id}>
+                <td><b>{p.name}</b>{p.status !== 'live' && <span className="tiny muted"> · {p.status}</span>}</td>
+                <td><NetworkBadge code={p.network} size="sm" /></td>
+                <td><select className="select select-sm" disabled={!manage} value={v ?? ''} onChange={(e) => setBundles({ ...bundles, [p.id]: e.target.value ? Number(e.target.value) : null })} aria-label={`Supplier for ${p.name}`}><option value="">Follow network rule</option>{routable.map(opt)}</select></td>
+                <td className="small">{eff}</td>
+              </tr>
+            );
+          })}</tbody>
+        </table></div>
+      </Panel>
+      {hist && <HistoryModal s={hist} onClose={() => setHist(null)} />}
+    </>
+  );
+}
+function HistoryModal({ s, onClose }: { s: any; onClose: () => void }) {
+  const { data } = useLoad<any>(`/api/admin/suppliers/${s.id}/attempts`);
+  return (
+    <Modal title={`${s.name}: recent requests`} onClose={onClose}>
+      {!data ? <Loading /> : data.attempts.length === 0 ? <p className="muted">No requests yet.</p> : (
+        <ul className="event-list">{data.attempts.map((a: any) => <li key={a.id}><div className="row between"><span className="mono small">{a.request_id}</span><StatusPill status={a.status} /></div><div className="tiny muted">{a.order_reference} · {dateTime(a.started_at)}{a.error_message ? ` · ${a.error_message}` : ''}</div></li>)}</ul>
+      )}
+    </Modal>
+  );
+}
+
+// =====================================================================================
+// Order control (shared by the hold list, the orders list and the order page)
+// =====================================================================================
+export type BulkAction = 'send_to' | 'sending' | 'registering' | 'delivered' | 'failed' | 'cancel';
+export const ACTION_LABEL: Record<BulkAction, string> = {
+  send_to: 'Send to a supplier', sending: 'Sending (send again)', registering: 'Registering (unverified)', delivered: 'Delivered', failed: 'Failed', cancel: 'Cancel and refund',
+};
+const ACTION_HELP: Record<BulkAction, string> = {
+  send_to: 'The orders go back on their way through the supplier you pick. Customers see "Sending".',
+  sending: 'The orders go back on their way through their normal route. Customers see "Sending".',
+  registering: 'Use for new or unverified numbers. Customers see "Registering".',
+  delivered: 'Only if the number really received the bundle. Customers see "Delivered".',
+  failed: 'The bundle was not delivered. Customers see "Failed" and can be refunded.',
+  cancel: 'Held orders are cancelled. Wallet orders are refunded at once; card and MoMo refunds go to Refunds.',
+};
+export function OrderActionModal({ refs, action, suppliers, onClose, onDone }: { refs: string[]; action: BulkAction; suppliers?: any[]; onClose: () => void; onDone: (r: any) => void }) {
+  const [note, setNote] = useState('');
+  const [sup, setSup] = useState<string>(suppliers?.[0]?.id ? String(suppliers[0].id) : '');
+  const [checked, setChecked] = useState(false);
+  const [err, setErr] = useState<unknown>(null);
+  const [busy, setBusy] = useState(false);
+  const go = async () => {
+    setBusy(true); setErr(null);
+    try {
+      const r = await post('/api/admin/orders/bulk', { references: refs, action, note, supplier_id: action === 'send_to' ? Number(sup) : null, supplier_checked: checked });
+      if (refs.length === 1 && !r.ok) setErr(new Error(r.results[0]?.error || 'Not changed')); else onDone(r);
+    } catch (e) { setErr(e); } finally { setBusy(false); }
+  };
+  return (
+    <Modal title={`${ACTION_LABEL[action]}: ${refs.length} order${refs.length > 1 ? 's' : ''}`} onClose={onClose}>
+      <p className="small muted" style={{ marginTop: 0 }}>{ACTION_HELP[action]}</p>
+      {action === 'send_to' && (suppliers?.length ? <Field label="Supplier"><Select value={sup} onChange={(e) => setSup(e.target.value)}>{suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field>
+        : <Alert kind="warn">No supplier API is connected and switched on yet. Connect one in Suppliers & routing.</Alert>)}
+      <Field label="Note for the record" hint="Saved on each order's history."><Textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} placeholder={action === 'delivered' ? 'e.g. Sent from the DataMart portal, confirmed by customer' : 'Why you are doing this'} /></Field>
+      {action === 'failed' && <label className="check small" style={{ marginBottom: 12 }}><input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} />I checked with the supplier that these were not delivered</label>}
+      {err ? <div style={{ marginBottom: 10 }}><Alert>{errMsg(err)}</Alert></div> : null}
+      <div className="row" style={{ justifyContent: 'flex-end' }}>
+        <button className="btn btn-ghost" onClick={onClose}>Back</button>
+        <button className={`btn ${action === 'cancel' || action === 'failed' ? 'btn-danger' : 'btn-dark'}`} disabled={busy || note.trim().length < 3 || (action === 'send_to' && !sup)} onClick={go}>{busy ? <Spinner /> : `Confirm for ${refs.length}`}</button>
+      </div>
+    </Modal>
+  );
+}
+export function BulkResult({ r, onClose }: { r: any; onClose: () => void }) {
+  if (!r) return null;
+  const bad = r.results.filter((x: any) => !x.ok);
+  return (
+    <div style={{ marginBottom: 12 }}>
+      <Alert kind={bad.length ? 'warn' : 'success'}>
+        <div className="row between"><b>{r.ok} done{bad.length ? `, ${bad.length} not changed` : ''}</b><button className="btn btn-ghost btn-sm" onClick={onClose}>Close</button></div>
+        {bad.length > 0 && <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>{bad.map((x: any) => <li key={x.reference}><span className="mono">{x.reference}</span>: {x.error}</li>)}</ul>}
+      </Alert>
+    </div>
+  );
+}
+export function BulkBar({ count, onAction, onClear, actions }: { count: number; onAction: (a: BulkAction) => void; onClear: () => void; actions: BulkAction[] }) {
+  if (!count) return null;
+  return (
+    <div className="bulk-bar" role="region" aria-label="Selected orders">
+      <b>{count} selected</b>
+      <div className="bulk-actions">{actions.map((a) => <button key={a} className={`btn btn-sm ${a === 'cancel' || a === 'failed' ? 'btn-light danger-text' : 'btn-light'}`} onClick={() => onAction(a)}>{ACTION_LABEL[a]}</button>)}</div>
+      <button className="btn btn-ghost btn-sm" onClick={onClear}>Clear</button>
+    </div>
+  );
+}
+
+// =====================================================================================
+// Hold list
+// =====================================================================================
+const REASONS: [string, string][] = [['', 'All'], ['registering', 'Registering'], ['wallet_empty', 'Supplier wallet empty'], ['waiting_manual', 'Manual delivery'], ['supplier_check', 'Supplier result unknown'], ['waiting', 'Waiting to send']];
+export function HoldsPage() {
+  usePageTitle('Hold list');
+  const can = useCan();
+  const [test, setTest] = useState(false);
+  const { data, error, reload, loading } = useLoad<any>(`/api/admin/holds${test ? '?test=1' : ''}`);
+  const [reason, setReason] = useState('');
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const [act, setAct] = useState<BulkAction | null>(null);
+  const [res, setRes] = useState<any>(null);
+  const groups = useMemo(() => (data?.groups || []).map((g: any) => ({ ...g, orders: g.orders.filter((o: any) => !reason || o.reason === reason) })).filter((g: any) => g.orders.length), [data, reason]);
+  const toggle = (refs: string[], on: boolean) => { const n = new Set(sel); refs.forEach((r) => (on ? n.add(r) : n.delete(r))); setSel(n); };
+  if (error) return <Alert>{error}</Alert>;
+  return (
+    <>
+      <div className="admin-head"><h1>Hold list</h1><button className="btn btn-light btn-sm" onClick={reload}>{loading ? <Spinner /> : 'Refresh'}</button></div>
+      <p className="muted small" style={{ marginTop: -6 }}>Every paid order that is not on its way yet, grouped by number. Customers, agents and sub-agents see these as Registering or Sending.</p>
+      {!data ? <Loading /> : (
+        <>
+          <div className="hold-stats">
+            <div><span>On hold</span><b>{data.total}</b></div>
+            <div><span>Registering</span><b>{data.counts.registering ?? 0}</b></div>
+            <div><span>Wallet empty</span><b>{data.counts.wallet_empty ?? 0}</b></div>
+            <div><span>First-time numbers</span><b>{data.firstTime}</b></div>
+          </div>
+          <div className="toolbar" style={{ alignItems: 'center' }}>
+            <div className="chip-row" style={{ margin: 0, flex: 1 }}>{REASONS.map(([k, l]) => <button key={k} className={`chip ${reason === k ? 'active' : ''}`} onClick={() => setReason(k)}>{l}{k && data.counts[k] ? ` · ${data.counts[k]}` : ''}</button>)}</div>
+            <label className="check small"><input type="checkbox" checked={test} onChange={(e) => setTest(e.target.checked)} />Show test orders</label>
+          </div>
+          <BulkResult r={res} onClose={() => setRes(null)} />
+          {groups.length === 0 ? <div className="panel empty">Nothing is on hold. Every paid order is on its way or done.</div> : groups.map((g: any) => {
+            const refs = g.orders.map((o: any) => o.reference);
+            const all = refs.every((r: string) => sel.has(r));
+            return (
+              <div key={`${g.phone}${g.network}`} className="hold-group">
+                <div className="hold-head">
+                  {can('orders.fulfil') && <input type="checkbox" aria-label={`Select all for ${g.phone}`} checked={all} onChange={(e) => toggle(refs, e.target.checked)} />}
+                  <NetworkBadge code={g.network} size="sm" />
+                  <b className="mono">{g.phone}</b>
+                  {g.firstTime && <span className="pill pill-info">First-time number</span>}
+                  <span className="tiny muted" style={{ marginLeft: 'auto' }}>{g.orders.length} order{g.orders.length > 1 ? 's' : ''}</span>
+                </div>
+                {g.orders.map((o: any) => (
+                  <label key={o.reference} className="hold-row">
+                    {can('orders.fulfil') && <input type="checkbox" checked={sel.has(o.reference)} onChange={(e) => toggle([o.reference], e.target.checked)} />}
+                    <div className="hold-main">
+                      <div className="row" style={{ gap: 8 }}><b>{o.product}</b><StatusPill status={o.word === 'Registering' ? 'registering' : 'sending'} label={o.word} />{o.isTest && <span className="tag-test">TEST</span>}</div>
+                      <div className="tiny muted">{o.reasonLabel} · paid {o.paidAt ? timeAgo(o.paidAt) : '—'} · {o.store ? `${o.store} store` : o.customer || 'Guest'}{o.routedTo ? ` · sent to ${o.routedTo}` : ''}</div>
+                    </div>
+                    <div className="hold-side"><b className="num">{ghs(o.totalMinor)}</b><Link to={`/admin/orders/${o.reference}`} className="mono tiny link" onClick={(e) => e.stopPropagation()}>{o.reference}</Link></div>
+                  </label>
+                ))}
+              </div>
+            );
+          })}
+          <BulkBar count={sel.size} onClear={() => setSel(new Set())} onAction={setAct} actions={['send_to', 'sending', 'registering', 'delivered', 'failed', 'cancel']} />
+          {act && <OrderActionModal refs={[...sel]} action={act} suppliers={data.suppliers} onClose={() => setAct(null)} onDone={(r) => { setRes(r); setAct(null); setSel(new Set()); reload(); }} />}
+        </>
+      )}
+    </>
+  );
+}
+
+// =====================================================================================
+// Cancelled orders and refunds
+// =====================================================================================
+const ROLE_LABEL: Record<string, string> = { customer: 'Customer', agent: 'Agent', sub_agent: 'Sub-agent', admin: 'Admin' };
+function DateRange({ from, to, set }: { from: string; to: string; set: (f: string, t: string) => void }) {
+  return <><input className="input" type="date" aria-label="From" value={from} onChange={(e) => set(e.target.value, to)} /><input className="input" type="date" aria-label="To" value={to} onChange={(e) => set(from, e.target.value)} /></>;
+}
+export function CancelledRefundsPage() {
+  usePageTitle('Cancelled & refunds');
+  const [tab, setTab] = useState<'cancelled' | 'refunds'>('cancelled');
+  return (
+    <>
+      <div className="admin-head"><h1>Cancelled & refunds</h1><Seg value={tab} set={setTab} options={[['cancelled', 'Cancelled orders'], ['refunds', 'Refunds']]} /></div>
+      {tab === 'cancelled' ? <CancelledTab /> : <RefundsTab />}
+    </>
+  );
+}
+function CancelledTab() {
+  const [role, setRole] = useState('');
+  const [r, setR] = useState({ from: '', to: '' });
+  const qs = new URLSearchParams(Object.entries({ role, ...r }).filter(([, v]) => v) as [string, string][]);
+  const { data, error } = useLoad<any>(`/api/admin/cancelled?${qs}`);
+  return (
+    <>
+      <div className="toolbar">
+        <select className="select" value={role} onChange={(e) => setRole(e.target.value)} aria-label="Cancelled by"><option value="">Cancelled by anyone</option>{Object.entries(ROLE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+        <DateRange from={r.from} to={r.to} set={(from, to) => setR({ from, to })} />
+        <a className="btn btn-light" href={`/api/admin/cancelled?${qs}&format=csv`} download>Download CSV</a>
+      </div>
+      {error && <Alert>{error}</Alert>}
+      {!data ? <Loading /> : data.cancelled.length === 0 ? <div className="panel empty">No cancelled orders in this period.</div> : (
+        <div className="table-wrap"><table className="table">
+          <thead><tr><th>Order</th><th>Cancelled by</th><th>When</th><th>Bundle</th><th className="num">Amount</th><th>Reason</th><th>Refund</th></tr></thead>
+          <tbody>{data.cancelled.map((o: any) => (
+            <tr key={o.reference} className="clickable" onClick={() => navigate(`/admin/orders/${o.reference}`)}>
+              <td className="mono nowrap">{o.reference}</td>
+              <td><b>{o.by || '—'}</b><div className="tiny muted">{ROLE_LABEL[o.role] || o.role}{o.store && o.role !== 'customer' && o.role !== 'admin' ? ` · ${o.store}` : ''}</div></td>
+              <td className="small nowrap">{dateTime(o.cancelledAt)}</td>
+              <td className="small"><NetworkBadge code={o.network} size="sm" /> {o.product}<div className="tiny muted mono">{o.recipient}</div></td>
+              <td className="num">{ghs(o.totalMinor)}</td>
+              <td className="small" style={{ maxWidth: 260 }}>{o.reason}</td>
+              <td>{o.refundStatus ? <StatusPill status={o.refundStatus === 'processed' ? 'success' : o.refundStatus === 'requested' ? 'pending' : o.refundStatus} label={o.refundStatus === 'processed' ? 'Refunded' : o.refundStatus === 'requested' ? 'To review' : undefined} /> : '—'}</td>
+            </tr>
+          ))}</tbody>
+        </table></div>
+      )}
+    </>
+  );
+}
+function RefundsTab() {
+  const [f, setF] = useState({ status: '', method: '', supplier: '', from: '', to: '' });
+  const qs = new URLSearchParams(Object.entries(f).filter(([, v]) => v) as [string, string][]);
+  const { data, error } = useLoad<any>(`/api/admin/refunds/all?${qs}`);
+  const set = (k: keyof typeof f) => (e: any) => setF({ ...f, [k]: e.target.value });
+  return (
+    <>
+      <div className="toolbar">
+        <select className="select" value={f.status} onChange={set('status')} aria-label="Status"><option value="">All statuses</option>{['requested', 'processing', 'processed', 'rejected', 'failed'].map((s) => <option key={s} value={s}>{s[0].toUpperCase() + s.slice(1)}</option>)}</select>
+        <select className="select" value={f.method} onChange={set('method')} aria-label="Method"><option value="">Paystack and wallet</option><option value="paystack">Paystack (MoMo or card)</option><option value="wallet">Wallet</option></select>
+        <select className="select" value={f.supplier} onChange={set('supplier')} aria-label="Supplier"><option value="">All suppliers</option>{(data?.suppliers || []).map((s: any) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
+        <DateRange from={f.from} to={f.to} set={(from, to) => setF({ ...f, from, to })} />
+        <a className="btn btn-light" href={`/api/admin/refunds/all?${qs}&format=csv`} download>Download CSV</a>
+      </div>
+      {error && <Alert>{error}</Alert>}
+      {!data ? <Loading /> : (
+        <>
+          <div className="hold-stats"><div><span>Refunds</span><b>{data.totals.count}</b></div><div><span>Total asked</span><b>{ghs(data.totals.amountMinor)}</b></div><div><span>Paid back</span><b>{ghs(data.totals.processedMinor)}</b></div></div>
+          {data.refunds.length === 0 ? <div className="panel empty">No refunds match.</div> : (
+            <div className="table-wrap"><table className="table">
+              <thead><tr><th>Order</th><th>Status</th><th>Method</th><th className="num">Amount</th><th>Reason</th><th>Supplier</th><th>Asked by</th><th>Created</th></tr></thead>
+              <tbody>{data.refunds.map((x: any) => (
+                <tr key={x.id} className="clickable" onClick={() => navigate(`/admin/orders/${x.reference}`)}>
+                  <td className="mono nowrap">{x.reference}</td>
+                  <td><StatusPill status={x.status === 'processed' ? 'success' : x.status === 'requested' ? 'pending' : x.status} label={x.status === 'processed' ? 'Paid back' : x.status === 'requested' ? 'To review' : undefined} /></td>
+                  <td className="small">{x.method === 'wallet' ? 'Wallet' : 'Paystack'}</td>
+                  <td className="num">{ghs(x.amountMinor)}</td>
+                  <td className="small" style={{ maxWidth: 260 }}>{x.reason}</td>
+                  <td className="small">{x.supplier || '—'}</td>
+                  <td className="small">{x.requestedBy}</td>
+                  <td className="small nowrap">{dateTime(x.createdAt)}</td>
+                </tr>
+              ))}</tbody>
+            </table></div>
+          )}
+        </>
+      )}
+    </>
+  );
+}
+
+// =====================================================================================
+// Messages
+// =====================================================================================
+type Aud = { type: string; agent_id?: number; phone?: string; days?: number };
+const AUD_LABEL: Record<string, string> = { all_customers: 'All customers', all_agents: 'All agents', all_subagents: 'All sub-agents', agent_customers: "One agent's customers", recent_buyers: 'Recent buyers', single: 'One number' };
+export function MessagesPage() {
+  usePageTitle('Messages');
+  const can = useCan();
+  const { data, reload } = useLoad<any>('/api/admin/messages');
+  const [aud, setAud] = useState<Aud>({ type: 'all_customers' });
+  const [kind, setKind] = useState<'promo' | 'service'>('promo');
+  const [ch, setCh] = useState<string[]>(['in_app']);
+  const [title, setTitle] = useState('');
+  const [body, setBody] = useState('');
+  const [pv, setPv] = useState<any>(null);
+  const [pvErr, setPvErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<unknown>(null);
+  const [result, setResult] = useState<any>(null);
+  const [confirm, setConfirm] = useState(false);
+  const audience = useMemo(() => {
+    if (aud.type === 'agent_customers') return aud.agent_id ? { type: aud.type, agent_id: aud.agent_id } : null;
+    if (aud.type === 'single') return /^0[2-5]\d{8}$/.test(aud.phone || '') ? { type: aud.type, phone: aud.phone } : null;
+    if (aud.type === 'recent_buyers') return { type: aud.type, days: aud.days || 30 };
+    return { type: aud.type };
+  }, [aud]);
+  useEffect(() => {
+    if (!audience) { setPv(null); return; }
+    const t = setTimeout(() => { post('/api/admin/messages/preview', { audience, kind, body }).then((r) => { setPv(r.preview); setPvErr(null); }).catch((e) => setPvErr(errMsg(e))); }, 300);
+    return () => clearTimeout(t);
+  }, [audience, kind, body]);
+  const sms = data?.sms;
+  const togg = (c: string) => setCh(ch.includes(c) ? ch.filter((x) => x !== c) : [...ch, c]);
+  const send = async () => {
+    setBusy(true); setErr(null);
+    try { const r = await post('/api/admin/messages/send', { audience, kind, channels: ch, title, body }); setResult(r.result); setConfirm(false); setTitle(''); setBody(''); reload(); } catch (e) { setErr(e); setConfirm(false); } finally { setBusy(false); }
+  };
+  const ready = !!audience && ch.length > 0 && title.trim().length >= 3 && body.trim().length >= 3 && (pv?.recipients ?? 0) > 0 && !(ch.includes('whatsapp') && pv?.whatsapp.tooMany);
+  return (
+    <>
+      <div className="admin-head"><h1>Messages</h1><Link to="/admin/contacts" className="btn btn-light btn-sm">Saved contacts</Link></div>
+      <p className="muted small" style={{ marginTop: -6 }}>Send news, offers and delivery updates to customers, agents and sub-agents. Promotions skip people who turned them off.</p>
+      {result && <ResultCard r={result} onClose={() => setResult(null)} />}
+      <div className="msg-layout">
+        <div className="panel">
+          <h2>New message</h2>
+          <Field label="Send to"><Select value={aud.type} onChange={(e) => setAud({ type: e.target.value, days: 30 })}>{Object.entries(AUD_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>
+          {aud.type === 'agent_customers' && <Field label="Agent"><Select value={aud.agent_id ?? ''} onChange={(e) => setAud({ ...aud, agent_id: Number(e.target.value) || undefined })}><option value="">Choose an agent</option>{(data?.agents || []).map((a: any) => <option key={a.id} value={a.id}>{a.name}{a.is_sub ? ' (sub-agent)' : ''}</option>)}</Select></Field>}
+          {aud.type === 'single' && <Field label="Phone number"><Input inputMode="tel" value={aud.phone ?? ''} onChange={(e) => setAud({ ...aud, phone: e.target.value.replace(/\D/g, '').slice(0, 10) })} placeholder="0244123456" /></Field>}
+          {aud.type === 'recent_buyers' && <Field label="Bought in the last"><Select value={aud.days} onChange={(e) => setAud({ ...aud, days: Number(e.target.value) })}>{[1, 7, 14, 30, 60, 90].map((d) => <option key={d} value={d}>{d} day{d > 1 ? 's' : ''}</option>)}</Select></Field>}
+          <Field label="Type of message"><Seg value={kind} set={setKind} options={[['promo', 'Promotion'], ['service', 'Order or service update']]} /></Field>
+          <Field label="Title"><Input value={title} maxLength={70} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Weekend deal on MTN" /></Field>
+          <Field label="Message" hint={`${body.length}/640 characters${pv ? ` · ${pv.sms.parts || 0} SMS part${pv.sms.parts === 1 ? '' : 's'}` : ''}`}><Textarea value={body} maxLength={640} onChange={(e) => setBody(e.target.value)} placeholder="Keep it short and clear." style={{ minHeight: 120 }} /></Field>
+          <div className="field"><span className="step-label" style={{ display: 'block', fontWeight: 700, marginBottom: 8 }}>Channels</span>
+            <label className="channel-opt"><input type="checkbox" checked={ch.includes('in_app')} onChange={() => togg('in_app')} /><div><b>In-site and phone notification</b><span>Inbox on the website plus a push notification on phones that allowed it.</span></div></label>
+            <label className={`channel-opt ${sms?.connected ? '' : 'off'}`}><input type="checkbox" disabled={!sms?.connected} checked={ch.includes('sms')} onChange={() => togg('sms')} /><div><b>SMS via {sms?.name || 'Arkesel'}</b><span>{sms?.connected ? `Sender ID ${sms.senderId}` : `Not connected. Add ${sms?.envKey || 'ARKESEL_API_KEY'} in Render to send texts.`}</span></div>{!sms?.connected && <span className="pill pill-neutral">Not connected</span>}</label>
+            <label className="channel-opt"><input type="checkbox" checked={ch.includes('whatsapp')} onChange={() => togg('whatsapp')} /><div><b>WhatsApp links</b><span>Opens a ready message for each person, one tap each. For up to {pv?.whatsapp.limit ?? 100} people.</span></div></label>
+          </div>
+          {err ? <div style={{ marginBottom: 10 }}><Alert>{errMsg(err)}</Alert></div> : null}
+          {can('settings.manage') ? <button className="btn btn-dark btn-block btn-lg" disabled={!ready} onClick={() => setConfirm(true)}>Review and send</button> : <Alert kind="info">Only admins can send messages.</Alert>}
+        </div>
+        <div className="panel msg-preview">
+          <h2>Before you send</h2>
+          {pvErr ? <Alert>{pvErr}</Alert> : !pv ? <p className="muted small">Choose who to send to.</p> : (
+            <>
+              <div className="pv-big"><b>{pv.recipients}</b><span>{pv.label}</span></div>
+              <dl className="kv">
+                <dt>In the audience</dt><dd>{pv.total}</dd>
+                <dt>Promotions off</dt><dd>{kind === 'promo' ? `${pv.optedOut} skipped` : 'Not skipped for service messages'}</dd>
+                <dt>Inbox and push</dt><dd>{pv.inApp} with an account</dd>
+                <dt>SMS</dt><dd>{pv.sms.connected ? `${pv.sms.reachable} numbers · about ${ghs(pv.sms.estCostMinor)}` : 'Not connected'}</dd>
+                <dt>WhatsApp</dt><dd>{pv.whatsapp.tooMany ? `${pv.whatsapp.reachable} numbers, too many for links` : `${pv.whatsapp.reachable} numbers`}</dd>
+              </dl>
+              {pv.sample.length > 0 && <div className="pv-sample"><span className="tiny muted">For example</span>{pv.sample.map((s: any, i: number) => <div key={i} className="small">{s.name || 'Guest'} <span className="muted mono">{s.phone || ''}</span></div>)}</div>}
+              {(title || body) && <div className="pv-msg"><b>{title || 'Title'}</b><p>{body || 'Your message'}</p></div>}
+            </>
+          )}
+        </div>
+      </div>
+      <Panel title="Sent messages">
+        {!data ? <Loading /> : data.campaigns.length === 0 ? <p className="muted small">Nothing sent yet.</p> : (
+          <div className="table-wrap"><table className="table">
+            <thead><tr><th>Sent</th><th>Title</th><th>To</th><th>Type</th><th className="num">People</th><th>Channels</th><th>By</th></tr></thead>
+            <tbody>{data.campaigns.map((c: any) => (
+              <tr key={c.id}><td className="small nowrap">{dateTime(c.created_at)}</td><td><b>{c.title}</b><div className="tiny muted" style={{ maxWidth: 280 }}>{c.body.slice(0, 90)}{c.body.length > 90 ? '…' : ''}</div></td><td className="small">{c.audience_label}</td><td className="small">{c.kind === 'promo' ? 'Promotion' : 'Service'}</td><td className="num">{c.recipients}{c.opted_out ? <div className="tiny muted">{c.opted_out} opted out</div> : null}</td>
+                <td className="small">{[c.in_app_sent ? `Inbox ${c.in_app_sent}` : null, c.sms_sent || c.sms_failed ? `SMS ${c.sms_sent}${c.sms_failed ? ` (${c.sms_failed} failed)` : ''}` : null, c.whatsapp_links ? `WhatsApp ${c.whatsapp_links}` : null].filter(Boolean).join(' · ')}</td><td className="small">{c.sent_by}</td></tr>
+            ))}</tbody>
+          </table></div>
+        )}
+      </Panel>
+      {confirm && pv && (
+        <Modal title="Send this message?" onClose={() => setConfirm(false)}>
+          <p style={{ marginTop: 0 }}><b>{pv.recipients}</b> {pv.recipients === 1 ? 'person' : 'people'} · {pv.label}{kind === 'promo' && pv.optedOut ? ` · ${pv.optedOut} skipped (promotions off)` : ''}</p>
+          <div className="pv-msg"><b>{title}</b><p>{body}</p></div>
+          <div className="row" style={{ justifyContent: 'flex-end', marginTop: 14 }}><button className="btn btn-ghost" onClick={() => setConfirm(false)}>Back</button><button className="btn btn-dark" disabled={busy} onClick={send}>{busy ? <Spinner /> : 'Send now'}</button></div>
+        </Modal>
+      )}
+    </>
+  );
+}
+function ResultCard({ r, onClose }: { r: any; onClose: () => void }) {
+  const [opened, setOpened] = useState<Set<string>>(new Set());
+  return (
+    <div className="panel" style={{ borderColor: 'var(--success)' }}>
+      <div className="panel-head"><h2>Sent to {r.recipients} {r.recipients === 1 ? 'person' : 'people'}</h2><button className="btn btn-ghost btn-sm" onClick={onClose}>Close</button></div>
+      <p className="small muted" style={{ marginTop: 0 }}>{[r.inApp ? `${r.inApp} inbox and push` : null, r.sms.sent ? `${r.sms.sent} SMS sent` : null, r.sms.failed ? `${r.sms.failed} SMS failed` : null, r.optedOut ? `${r.optedOut} skipped (promotions off)` : null].filter(Boolean).join(' · ') || 'Logged.'}</p>
+      {r.whatsapp.length > 0 && (
+        <div className="wa-list">{r.whatsapp.map((w: any) => (
+          <div key={w.phone} className="wa-item"><div><b>{w.name || 'Guest'}</b><span className="mono tiny muted"> {w.phone}</span></div>
+            <a className={`btn btn-sm ${opened.has(w.phone) ? 'btn-light' : 'btn-whatsapp'}`} href={w.link} target="_blank" rel="noopener noreferrer" onClick={() => setOpened(new Set(opened).add(w.phone))}>{opened.has(w.phone) ? <><IcCheck width={16} height={16} /> Opened</> : <><IcWhatsApp width={16} height={16} /> Open WhatsApp</>}</a></div>
+        ))}</div>
+      )}
+    </div>
+  );
+}
+
+// =====================================================================================
+// Saved contacts
+// =====================================================================================
+export function ContactsPage() {
+  usePageTitle('Saved contacts');
+  const [role, setRole] = useState('all');
+  const { data, error } = useLoad<any>(`/api/admin/contacts?role=${role}`);
+  const c = data?.counts;
+  return (
+    <>
+      <div className="admin-head"><h1>Saved contacts</h1><a className="btn btn-dark btn-sm" href={`/api/admin/contacts?role=${role}&format=csv`} download>Download CSV</a></div>
+      <p className="muted small" style={{ marginTop: -6 }}>Every customer, agent and sub-agent number, with their store and last order. The download opens in Excel or Google Sheets.</p>
+      <div style={{ marginBottom: 14 }}><Seg value={role} set={setRole} options={[['all', `Everyone${c ? ` · ${c.all}` : ''}`], ['customers', `Customers${c ? ` · ${c.customers}` : ''}`], ['agents', `Agents${c ? ` · ${c.agents}` : ''}`], ['subagents', `Sub-agents${c ? ` · ${c.subagents}` : ''}`]]} /></div>
+      {error && <Alert>{error}</Alert>}
+      {!data ? <Loading /> : (
+        <div className="table-wrap"><table className="table">
+          <thead><tr><th>Name</th><th>Phone</th><th>Role</th><th>Store</th><th>Last order</th><th className="num">Delivered</th><th>Promotions</th></tr></thead>
+          <tbody>{data.contacts.map((x: any) => (
+            <tr key={x.id} className="clickable" onClick={() => navigate(`/admin/customers/${x.id}`)}>
+              <td><b>{x.name}</b><div className="tiny muted">{x.email}</div></td><td className="mono small">{x.phone || '—'}</td>
+              <td className="small">{x.role === 'sub_agent' ? 'Sub-agent' : x.role === 'agent' ? 'Agent' : 'Customer'}</td>
+              <td className="small">{x.store || '—'}{x.parentStore ? <div className="tiny muted">under {x.parentStore}</div> : null}</td>
+              <td className="small nowrap">{x.lastOrderAt ? dateOnly(x.lastOrderAt) : '—'}</td><td className="num">{x.delivered}</td><td className="small">{x.promoOptOut ? 'Off' : 'On'}</td>
+            </tr>
+          ))}</tbody>
+        </table>{data.total > data.contacts.length && <p className="tiny muted" style={{ padding: '8px 12px' }}>Showing {data.contacts.length} of {data.total}. Download the CSV for everyone.</p>}</div>
+      )}
+    </>
+  );
+}
+
+// =====================================================================================
+// Site & brand: edit everything without code
+// =====================================================================================
+function contrast(a: string, b: string) {
+  const lum = (h: string) => { const c = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+  const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m);
+  return (x + 0.05) / (y + 0.05);
+}
+const isHex = (v: string) => /^#[0-9a-fA-F]{6}$/.test(v);
+async function upload(file: File, kind: 'logo' | 'banner'): Promise<{ id: number; url: string }> {
+  if (file.size > 800 * 1024) throw new Error('Image is too large. Use one under 800 KB.');
+  const data = await new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => rej(new Error('Could not read the file')); r.readAsDataURL(file); });
+  return post('/api/admin/assets', { kind, data });
+}
+const PAGES: [string, string, string][] = [['about', 'About us', '/about'], ['faq', 'Support & FAQs', '/support'], ['terms', 'Terms of service', '/terms'], ['privacy', 'Privacy policy', '/privacy'], ['refund_policy', 'Refund policy', '/refund-policy']];
+
+export function SiteBrandPage() {
+  usePageTitle('Site & brand');
+  const can = useCan();
+  const edit = can('settings.manage');
+  const { data, error, reload } = useLoad<any>('/api/admin/settings');
+  const [tab, setTab] = useState<'brand' | 'home' | 'pages' | 'contact'>('brand');
+  if (error) return <Alert>{error}</Alert>;
+  if (!data) return <Loading />;
+  const s = data.settings;
+  return (
+    <>
+      <div className="admin-head"><h1>Site & brand</h1><Link to="/" className="btn btn-light btn-sm">View website</Link></div>
+      <p className="muted small" style={{ marginTop: -6 }}>Change the logo, colours, home page, pages and contact numbers. Changes show on the website within a minute, with no redeploy.</p>
+      <div style={{ marginBottom: 14 }}><Seg value={tab} set={setTab} options={[['brand', 'Logo & colours'], ['home', 'Home page'], ['pages', 'Pages'], ['contact', 'Contacts & payment numbers']]} /></div>
+      {!edit && <div style={{ marginBottom: 12 }}><Alert kind="info">You can look, but only admins can change these.</Alert></div>}
+      {tab === 'brand' && <BrandEditor initial={s.brand} edit={edit} onSaved={reload} />}
+      {tab === 'home' && <HomeEditor initial={s.homepage} edit={edit} onSaved={reload} />}
+      {tab === 'pages' && <PagesEditor initial={s.pages} edit={edit} onSaved={reload} />}
+      {tab === 'contact' && <ContactEditor initial={s.business} edit={edit} onSaved={reload} />}
+    </>
+  );
+}
+function useSaver(key: string, onSaved: () => void) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<unknown>(null);
+  const [ok, setOk] = useState(false);
+  const save = async (v: unknown) => { setBusy(true); setErr(null); setOk(false); try { await put(`/api/admin/settings/${key}`, v); setOk(true); onSaved(); } catch (e) { setErr(e); } finally { setBusy(false); } };
+  const note = <>{err ? <div style={{ margin: '10px 0' }}><Alert>{errMsg(err)}</Alert></div> : null}{ok ? <div style={{ margin: '10px 0' }}><Alert kind="success">Saved. The website shows it now.</Alert></div> : null}</>;
+  return { busy, err, save, note };
+}
+function BrandEditor({ initial, edit, onSaved }: { initial: any; edit: boolean; onSaved: () => void }) {
+  const [v, setV] = useState(initial);
+  const [up, setUp] = useState<string | null>(null);
+  const sv = useSaver('brand', onSaved);
+  const pOk = isHex(v.primary) ? contrast(v.primary, '#FFFFFF') : 0;
+  const aOk = isHex(v.accent) ? contrast(v.accent, '#101114') : 0;
+  const logo = v.logo_asset_id ? `/api/public/media/${v.logo_asset_id}` : null;
+  const [first, ...rest] = (v.short_name || 'AIG Data').split(' ');
+  const preview = { '--pv-p': isHex(v.primary) ? v.primary : '#0A3D2C', '--pv-a': isHex(v.accent) ? v.accent : '#E0B040' } as React.CSSProperties;
+  return (
+    <div className="brand-layout">
+      <div className="panel">
+        <h2>Logo and name</h2>
+        <div className="logo-row">
+          <div className="logo-box">{logo ? <img src={logo} alt="Current logo" /> : <span className="tiny muted">Shield logo</span>}</div>
+          <div>
+            <label className={`btn btn-light btn-sm ${!edit ? 'disabled' : ''}`}><input type="file" accept="image/png,image/jpeg,image/webp" hidden disabled={!edit} onChange={async (e) => { const f = e.target.files?.[0]; if (!f) return; setUp('Uploading…'); try { const r = await upload(f, 'logo'); setV({ ...v, logo_asset_id: r.id }); setUp(null); } catch (x) { setUp(errMsg(x)); } }} />Upload logo</label>
+            {v.logo_asset_id && edit && <button className="btn btn-ghost btn-sm" onClick={() => setV({ ...v, logo_asset_id: null })}>Use the shield</button>}
+            <div className="tiny muted" style={{ marginTop: 6 }}>{up || 'Square PNG, JPG or WebP, under 800 KB. Shown next to the name.'}</div>
+          </div>
+        </div>
+        <Field label="Name in the header" hint="Short is best. The last word is shown in the accent colour." error={fieldErr(sv.err, 'short_name')}><Input disabled={!edit} value={v.short_name} maxLength={24} onChange={(e) => setV({ ...v, short_name: e.target.value })} /></Field>
+        <h2 style={{ marginTop: 18 }}>Colours</h2>
+        <div className="colour-grid">
+          {([['primary', 'Main colour', 'Header, dark sections. White text goes on it.', pOk], ['accent', 'Accent colour', 'Buttons and highlights. Dark text goes on it.', aOk]] as const).map(([k, label, hint, ratio]) => (
+            <div key={k} className="colour-field">
+              <span className="step-label" style={{ fontWeight: 700 }}>{label}</span>
+              <div className="row" style={{ gap: 8, flexWrap: 'nowrap' }}>
+                <input type="color" disabled={!edit} aria-label={label} value={isHex(v[k]) ? v[k] : '#000000'} onChange={(e) => setV({ ...v, [k]: e.target.value.toUpperCase() })} />
+                <input className="input mono" disabled={!edit} value={v[k]} maxLength={7} onChange={(e) => setV({ ...v, [k]: e.target.value })} aria-label={`${label} hex`} />
+              </div>
+              <span className="tiny muted">{hint}</span>
+              <span className={`contrast ${ratio >= 4.5 ? 'ok' : 'bad'}`}>{ratio ? `${ratio.toFixed(1)}:1 ${ratio >= 4.5 ? 'easy to read' : 'too hard to read (needs 4.5:1)'}` : 'Use a colour like #0A3D2C'}</span>
+              {fieldErr(sv.err, k) && <span className="tiny" style={{ color: 'var(--danger)' }}>{fieldErr(sv.err, k)}</span>}
+            </div>
+          ))}
+        </div>
+        <div className="row" style={{ marginTop: 6 }}><button className="btn btn-ghost btn-sm" disabled={!edit} onClick={() => setV({ ...v, primary: '#0A3D2C', accent: '#E0B040' })}>Back to AIG green and gold</button></div>
+        {sv.note}
+        {edit && <button className="btn btn-dark" disabled={sv.busy || pOk < 4.5 || aOk < 4.5} onClick={() => sv.save(v)}>{sv.busy ? <Spinner /> : 'Save logo and colours'}</button>}
+      </div>
+      <div className="panel brand-preview" style={preview}>
+        <h2>Live preview</h2>
+        <div className="pv-header">{logo ? <img src={logo} alt="" /> : <span className="pv-shield" />}<b>{first} <span>{rest.join(' ')}</span></b><span className="pv-login">Log in</span></div>
+        <div className="pv-hero"><span className="pv-kicker">MTN · AirtelTigo · Telecel</span><b>Buy cheap data in seconds</b><span className="pv-btn">Buy data bundle</span></div>
+        <div className="pv-card"><span>Wallet balance</span><b>GHS 185.33</b><span className="pv-chip">Deposit</span></div>
+      </div>
+    </div>
+  );
+}
+function HomeEditor({ initial, edit, onSaved }: { initial: any; edit: boolean; onSaved: () => void }) {
+  const [v, setV] = useState(initial);
+  const [up, setUp] = useState<string | null>(null);
+  const sv = useSaver('homepage', onSaved);
+  const b = v.banner;
+  const setB = (p: any) => setV({ ...v, banner: { ...b, ...p } });
+  return (
+    <div className="brand-layout">
+      <div className="panel">
+        <h2>Top of the home page</h2>
+        <Field label="Small line above the headline" error={fieldErr(sv.err, 'kicker')}><Input disabled={!edit} value={v.kicker} maxLength={60} onChange={(e) => setV({ ...v, kicker: e.target.value })} /></Field>
+        <Field label="Headline" hint="Up to 80 characters. Sentence case reads best." error={fieldErr(sv.err, 'headline')}><Input disabled={!edit} value={v.headline} maxLength={80} onChange={(e) => setV({ ...v, headline: e.target.value })} /></Field>
+        <Field label="Text under the headline" error={fieldErr(sv.err, 'lead')}><Textarea disabled={!edit} value={v.lead} maxLength={240} onChange={(e) => setV({ ...v, lead: e.target.value })} /></Field>
+        <h2 style={{ marginTop: 18 }}>Banner</h2>
+        <Switch label="Show a banner under the buy box" on={b.enabled} set={(x) => setB({ enabled: x })} disabled={!edit} />
+        {b.enabled && (
+          <>
+            <Field label="Banner title" error={fieldErr(sv.err, 'banner.title')}><Input disabled={!edit} value={b.title} maxLength={70} onChange={(e) => setB({ title: e.target.value })} placeholder="e.g. Free 1GB this weekend" /></Field>
+            <Field label="Banner text"><Textarea disabled={!edit} value={b.text} maxLength={200} onChange={(e) => setB({ text: e.target.value })} /></Field>
+            <div className="grid-2" style={{ gap: 12 }}>
+              <Field label="Button text"><Input disabled={!edit} value={b.cta_label} maxLength={30} onChange={(e) => setB({ cta_label: e.target.value })} placeholder="Buy now" /></Field>
+              <Field label="Button goes to" hint="/data-bundles or https://…" error={fieldErr(sv.err, 'banner.cta_url')}><Input disabled={!edit} value={b.cta_url} maxLength={200} onChange={(e) => setB({ cta_url: e.target.value })} placeholder="/data-bundles" /></Field>
+            </div>
+            <div className="logo-row">
+              <div className="logo-box wide">{b.image_asset_id ? <img src={`/api/public/media/${b.image_asset_id}`} alt="Banner" /> : <span className="tiny muted">No image</span>}</div>
+              <div><label className="btn btn-light btn-sm"><input type="file" accept="image/png,image/jpeg,image/webp" hidden disabled={!edit} onChange={async (e) => { const f = e.target.files?.[0]; if (!f) return; setUp('Uploading…'); try { const r = await upload(f, 'banner'); setB({ image_asset_id: r.id }); setUp(null); } catch (x) { setUp(errMsg(x)); } }} />Upload image</label>
+                {b.image_asset_id && edit && <button className="btn btn-ghost btn-sm" onClick={() => setB({ image_asset_id: null })}>Remove</button>}
+                <div className="tiny muted" style={{ marginTop: 6 }}>{up || 'Optional. A real photo or flyer works best.'}</div></div>
+            </div>
+          </>
+        )}
+        {sv.note}
+        {edit && <button className="btn btn-dark" disabled={sv.busy} onClick={() => sv.save(v)}>{sv.busy ? <Spinner /> : 'Save home page'}</button>}
+      </div>
+      <div className="panel brand-preview">
+        <h2>Preview</h2>
+        <div className="pv-hero real"><span className="pv-kicker">{v.kicker}</span><b>{v.headline}</b><span className="pv-lead">{v.lead}</span></div>
+        {b.enabled && <div className="home-banner pv"><div className="home-banner-text"><b>{b.title || 'Banner title'}</b>{b.text && <span>{b.text}</span>}</div>{b.cta_label && <span className="btn btn-yellow btn-sm">{b.cta_label}</span>}</div>}
+      </div>
+    </div>
+  );
+}
+function PagesEditor({ initial, edit, onSaved }: { initial: any; edit: boolean; onSaved: () => void }) {
+  const [v, setV] = useState(initial);
+  const [key, setKey] = useState('about');
+  const sv = useSaver('pages', onSaved);
+  const cur = v[key] ?? '';
+  const meta = PAGES.find((p) => p[0] === key)!;
+  return (
+    <div className="brand-layout">
+      <div className="panel">
+        <h2>Pages</h2>
+        <Field label="Page"><Select value={key} onChange={(e) => setKey(e.target.value)}>{PAGES.map(([k, l]) => <option key={k} value={k}>{l}{v[k] ? ' (your text)' : ' (standard text)'}</option>)}</Select></Field>
+        <Field label="Text" hint="Leave empty to keep the standard page. Start a line with ## for a heading and - for a list. **bold** works too."><Textarea disabled={!edit} value={cur} maxLength={20000} onChange={(e) => setV({ ...v, [key]: e.target.value || null })} style={{ minHeight: 320, fontFamily: 'var(--font)' }} placeholder={'## Who we are\nAIG Data Solution sells MTN, AirtelTigo and Telecel bundles…'} /></Field>
+        <div className="row between"><span className="tiny muted">{cur.length.toLocaleString()} / 20,000</span><Link to={meta[2]} className="link small">Open {meta[1].toLowerCase()}</Link></div>
+        {sv.note}
+        {edit && <button className="btn btn-dark" style={{ marginTop: 10 }} disabled={sv.busy} onClick={() => sv.save(v)}>{sv.busy ? <Spinner /> : 'Save pages'}</button>}
+      </div>
+      <div className="panel brand-preview"><h2>Preview</h2>{cur ? <div className="prose"><RichText text={cur} /></div> : <p className="muted small">This page shows the standard text.</p>}</div>
+    </div>
+  );
+}
+function ContactEditor({ initial, edit, onSaved }: { initial: any; edit: boolean; onSaved: () => void }) {
+  const [v, setV] = useState({ ...initial, payment_numbers: initial.payment_numbers ?? [] });
+  const sv = useSaver('business', onSaved);
+  const nums: any[] = v.payment_numbers;
+  const setN = (i: number, p: any) => setV({ ...v, payment_numbers: nums.map((n, j) => (j === i ? { ...n, ...p } : n)) });
+  return (
+    <div className="panel" style={{ maxWidth: 760 }}>
+      <h2>Business details</h2>
+      <div className="grid-2" style={{ gap: 12 }}>
+        <Field label="Business name" error={fieldErr(sv.err, 'name')}><Input disabled={!edit} value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} /></Field>
+        <Field label="Tagline" error={fieldErr(sv.err, 'tagline')}><Input disabled={!edit} value={v.tagline} onChange={(e) => setV({ ...v, tagline: e.target.value })} /></Field>
+        <Field label="Support phone" error={fieldErr(sv.err, 'support_phone')}><Input disabled={!edit} value={v.support_phone ?? ''} onChange={(e) => setV({ ...v, support_phone: e.target.value || null })} /></Field>
+        <Field label="WhatsApp number" hint="Digits, e.g. 233241234567" error={fieldErr(sv.err, 'whatsapp_number')}><Input disabled={!edit} value={v.whatsapp_number ?? ''} onChange={(e) => setV({ ...v, whatsapp_number: e.target.value || null })} /></Field>
+        <Field label="Support email" error={fieldErr(sv.err, 'support_email')}><Input disabled={!edit} value={v.support_email ?? ''} onChange={(e) => setV({ ...v, support_email: e.target.value || null })} /></Field>
+        <Field label="Address"><Input disabled={!edit} value={v.address ?? ''} onChange={(e) => setV({ ...v, address: e.target.value || null })} /></Field>
+      </div>
+      <h2 style={{ marginTop: 14 }}>Payment numbers</h2>
+      <p className="small muted" style={{ marginTop: -6 }}>Mobile Money numbers shown on the contact page, e.g. for agents paying in. Up to 4.</p>
+      {nums.map((n, i) => (
+        <div key={i} className="paynum-row">
+          <Input disabled={!edit} aria-label="Label" placeholder="MTN MoMo" value={n.label} onChange={(e) => setN(i, { label: e.target.value })} />
+          <Input disabled={!edit} aria-label="Number" placeholder="0244123456" inputMode="tel" value={n.number} onChange={(e) => setN(i, { number: e.target.value })} />
+          <Input disabled={!edit} aria-label="Account name" placeholder="Account name" value={n.name} onChange={(e) => setN(i, { name: e.target.value })} />
+          {edit && <button className="btn btn-ghost btn-sm" onClick={() => setV({ ...v, payment_numbers: nums.filter((_, j) => j !== i) })}>Remove</button>}
+        </div>
+      ))}
+      {edit && nums.length < 4 && <button className="btn btn-light btn-sm" onClick={() => setV({ ...v, payment_numbers: [...nums, { label: '', number: '', name: '' }] })}>Add a payment number</button>}
+      {sv.note}
+      {edit && <div style={{ marginTop: 14 }}><button className="btn btn-dark" disabled={sv.busy} onClick={() => sv.save(v)}>{sv.busy ? <Spinner /> : 'Save contacts'}</button></div>}
+    </div>
+  );
+}
+
+// =====================================================================================
+// Two-step verification
+// =====================================================================================
+function Qr({ text }: { text: string }) {
+  const qr = qrcode(0, 'M'); qr.addData(text); qr.make();
+  const n = qr.getModuleCount(); const cells: ReactNode[] = [];
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) cells.push(<rect key={`${r}-${c}`} x={c + 4} y={r + 4} width={1.02} height={1.02} />);
+  return <svg className="qr" viewBox={`0 0 ${n + 8} ${n + 8}`} role="img" aria-label="QR code for your authenticator app"><rect width={n + 8} height={n + 8} fill="#fff" /><g fill="#101114">{cells}</g></svg>;
+}
+function BackupCodes({ codes }: { codes: string[] }) {
+  const text = codes.join('\n');
+  return (
+    <div className="backup">
+      <p className="small" style={{ marginTop: 0 }}><b>Save these backup codes now.</b> Each works once if you lose your phone. They will not be shown again.</p>
+      <div className="backup-grid">{codes.map((c) => <span key={c} className="mono">{c}</span>)}</div>
+      <div className="row"><CopyButton text={text} label="Copy codes" /><a className="btn btn-light btn-sm" download="aig-backup-codes.txt" href={`data:text/plain;charset=utf-8,${encodeURIComponent(`AIG Data backup codes\n\n${text}\n`)}`}>Download</a></div>
+    </div>
+  );
+}
+export function TwoStepSetup({ onDone }: { onDone?: () => void }) {
+  const [s, setS] = useState<{ secret: string; uri: string } | null>(null);
+  const [code, setCode] = useState('');
+  const [codes, setCodes] = useState<string[] | null>(null);
+  const [err, setErr] = useState<unknown>(null);
+  const [busy, setBusy] = useState(false);
+  const begin = async () => { setBusy(true); setErr(null); try { setS(await post('/api/admin/security/2fa/start')); } catch (e) { setErr(e); } finally { setBusy(false); } };
+  const confirm = async () => { setBusy(true); setErr(null); try { const r = await post('/api/admin/security/2fa/confirm', { code: code.replace(/\s/g, '') }); setCodes(r.backupCodes); } catch (e) { setErr(e); } finally { setBusy(false); } };
+  if (codes) return <><Alert kind="success">Two-step verification is on. Next time you sign in, enter the code from your app.</Alert><div style={{ marginTop: 12 }}><BackupCodes codes={codes} /></div>{onDone && <button className="btn btn-dark" style={{ marginTop: 12 }} onClick={onDone}>I saved my codes</button>}</>;
+  if (!s) return (
+    <>
+      <ol className="setup-steps"><li>Install Google Authenticator, Microsoft Authenticator or Authy on your phone.</li><li>Scan the code we show you.</li><li>Type the 6-digit code to finish.</li></ol>
+      {err ? <div style={{ marginBottom: 10 }}><Alert>{errMsg(err)}</Alert></div> : null}
+      <button className="btn btn-dark" disabled={busy} onClick={begin}>{busy ? <Spinner /> : 'Set up two-step verification'}</button>
+    </>
+  );
+  return (
+    <div className="setup-qr">
+      <Qr text={s.uri} />
+      <div>
+        <p className="small" style={{ marginTop: 0 }}>Scan this with your authenticator app. Can't scan? Enter this key instead:</p>
+        <div className="secret mono">{s.secret.match(/.{1,4}/g)!.join(' ')}</div>
+        <Field label="6-digit code from the app"><Input inputMode="numeric" autoComplete="one-time-code" value={code} maxLength={7} onChange={(e) => setCode(e.target.value)} style={{ letterSpacing: '.18em', fontSize: '1.25rem', fontWeight: 700 }} placeholder="123456" /></Field>
+        {err ? <div style={{ marginBottom: 10 }}><Alert>{errMsg(err)}</Alert></div> : null}
+        <button className="btn btn-dark" disabled={busy || code.replace(/\s/g, '').length !== 6} onClick={confirm}>{busy ? <Spinner /> : 'Turn on'}</button>
+      </div>
+    </div>
+  );
+}
+export function SecurityPage() {
+  usePageTitle('Security');
+  const { user } = useApp();
+  const { data, error, reload } = useLoad<any>('/api/admin/security');
+  const [codes, setCodes] = useState<string[] | null>(null);
+  const [form, setForm] = useState<'none' | 'regen' | 'off'>('none');
+  const [code, setCode] = useState(''); const [pw, setPw] = useState('');
+  const [err, setErr] = useState<unknown>(null); const [busy, setBusy] = useState(false);
+  if (error) return <Alert>{error}</Alert>;
+  if (!data) return <Loading />;
+  const act = async (fn: () => Promise<void>) => { setBusy(true); setErr(null); try { await fn(); setForm('none'); setCode(''); setPw(''); reload(); } catch (e) { setErr(e); } finally { setBusy(false); } };
+  return (
+    <>
+      <div className="admin-head"><h1>Security</h1></div>
+      <Panel title="Two-step verification" action={<StatusPill status={data.me.enabled ? 'success' : 'warn'} label={data.me.enabled ? 'On' : 'Off'} />}>
+        {data.me.enabled ? (
+          <>
+            <p className="small" style={{ marginTop: 0 }}>Signing in needs your password and a code from your authenticator app. Turned on {dateOnly(data.me.enabledAt)}. Backup codes left: <b>{data.me.backupCodesLeft}</b>.</p>
+            {codes && <BackupCodes codes={codes} />}
+            {form === 'none' && <div className="row"><button className="btn btn-light btn-sm" onClick={() => setForm('regen')}>New backup codes</button>{!data.me.enforced && <button className="btn btn-ghost btn-sm danger-text" onClick={() => setForm('off')}>Turn off</button>}</div>}
+            {form !== 'none' && (
+              <div className="inline-form">
+                {form === 'off' && <Field label="Password"><Input type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" /></Field>}
+                <Field label="Code from your app"><Input inputMode="numeric" value={code} onChange={(e) => setCode(e.target.value)} autoComplete="one-time-code" /></Field>
+                {err ? <div style={{ marginBottom: 10 }}><Alert>{errMsg(err)}</Alert></div> : null}
+                <div className="row"><button className="btn btn-ghost btn-sm" onClick={() => setForm('none')}>Back</button>
+                  <button className={`btn btn-sm ${form === 'off' ? 'btn-danger' : 'btn-dark'}`} disabled={busy || code.length < 6} onClick={() => act(async () => { if (form === 'regen') { const r = await post('/api/admin/security/2fa/backup-codes', { code }); setCodes(r.backupCodes); } else await post('/api/admin/security/2fa/disable', { password: pw, code }); })}>{busy ? <Spinner /> : form === 'regen' ? 'Make new codes' : 'Turn off two-step'}</button></div>
+              </div>
+            )}
+          </>
+        ) : <TwoStepSetup onDone={reload} />}
+      </Panel>
+      {user?.role === 'owner' && (
+        <Panel title="Team rule">
+          <Switch label="Require two-step verification for owners and admins" on={data.requireStaff2fa} set={(on) => act(async () => { await put('/api/admin/security/require', { require_staff_2fa: on }); })} />
+          <p className="small muted" style={{ marginTop: -4 }}>When on, an owner or admin without it can only open the setup screen until they turn it on. Turn yours on first.</p>
+          {err && form === 'none' ? <div style={{ marginBottom: 10 }}><Alert>{errMsg(err)}</Alert></div> : null}
+          <div className="table-wrap"><table className="table"><thead><tr><th>Team member</th><th>Role</th><th>Two-step</th></tr></thead>
+            <tbody>{data.team.map((t: any) => <tr key={t.id}><td>{t.full_name}</td><td className="small" style={{ textTransform: 'capitalize' }}>{t.role}</td><td><StatusPill status={t.two_step ? 'success' : 'neutral'} label={t.two_step ? 'On' : 'Off'} /></td></tr>)}</tbody></table></div>
+        </Panel>
+      )}
+      <Panel title="Dashboard address">
+        <p className="small" style={{ margin: 0 }}>The dashboard is not linked from the public website. Bookmark this page's address. Visitors who try /admin see "page not found"; signed-in team members are sent here.</p>
+      </Panel>
+    </>
+  );
+}

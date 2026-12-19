@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Link, navigate, useLocation } from '../lib/router';
 import { useApp } from '../lib/app-state';
 import { Logo } from './ui';
-import { IcChat, IcGift, IcHeadset, IcHome, IcList, IcLogout, IcMenu, IcPhone, IcReceipt, IcSpin, IcTag, IcTrophy, IcSettings, IcStore, IcTruck, IcUser, IcWallet, IcWhatsApp, IcWifi, IcX } from './icons';
+import { IcChat, IcGift, IcHeadset, IcHome, IcList, IcLogout, IcMenu, IcPhone, IcReceipt, IcSpin, IcTag, IcTrophy, IcSettings, IcStore, IcTruck, IcUser, IcWallet, IcWhatsApp, IcWifi, IcX, IcClock } from './icons';
 
 const NAV = [
   { to: '/data-bundles', label: 'Buy data' },
@@ -34,6 +34,7 @@ function useMenu(): { title: string; items: DrawerItem[] }[] {
       ...(user ? [{ to: '/account/transactions', label: 'Wallet & transactions', icon: <IcWallet /> }] : []),
       { to: user ? '/account/orders' : '/track', label: 'Orders', icon: <IcList /> },
       { to: '/track', label: 'Track an order', icon: <IcTruck /> },
+      { to: '/hold-list', label: 'Is my number on hold?', icon: <IcClock /> },
     ] },
     { title: 'Rewards', items: [
       { to: '/rewards/refer', label: 'Refer & earn', icon: <IcGift /> },
@@ -164,7 +165,7 @@ export function Footer() {
           </div>
           <div>
             <h4>Help</h4>
-            <ul><li><Link to="/support">Support & FAQs</Link></li><li><Link to="/support#contact">Report a problem</Link></li><li><Link to="/contact">Contact</Link></li><li><Link to="/track">Track an order</Link></li></ul>
+            <ul><li><Link to="/support">Support & FAQs</Link></li><li><Link to="/support#contact">Report a problem</Link></li><li><Link to="/contact">Contact</Link></li><li><Link to="/track">Track an order</Link></li><li><Link to="/hold-list">Hold list</Link></li></ul>
           </div>
           <div>
             <h4>Company</h4>

@@ -14,6 +14,7 @@ const TABS = [
   { to: '/account', label: 'Overview' },
   { to: '/account/transactions', label: 'Wallet', also: '/account/deposit' },
   { to: '/account/orders', label: 'Orders' },
+  { to: '/account/inbox', label: 'Inbox' },
   { to: '/account/recipients', label: 'Saved numbers' },
   { to: '/account/tickets', label: 'Support tickets' },
   { to: '/account/profile', label: 'Profile & security' },
@@ -312,6 +313,7 @@ export function AccountOrders() {
   return (
     <AccountShell title="My orders">
       <h2>Orders</h2>
+      {data && <HeldOrders orders={data.orders.filter((o) => o.status === 'registering')} onChange={() => { setData(null); get(`/api/account/orders?page=${pg}`).then(setData).catch(() => {}); }} />}
       <div className="card">
         {!data ? <Loading /> : data.orders.length ? <OrderList orders={data.orders} /> : <Empty icon={<IcList />} title="No orders on this account yet" />}
         {data && data.total > data.pageSize && (
@@ -456,6 +458,9 @@ export function AccountProfile() {
         <button className="btn btn-dark">Change password</button>
       </form>
 
+      <h2>Messages from us</h2>
+      <PromoPrefs />
+
       <h2>Signed-in devices</h2>
       <div className="card">
         {sessions.map((s) => <div key={s.id} className="list-row"><div style={{ flex: 1, minWidth: 0 }}><b>{deviceName(s.user_agent)}</b> {s.current && <span className="pill pill-success">This device</span>}<div className="tiny muted">Last active {timeAgo(s.last_seen_at)}</div></div></div>)}
@@ -472,3 +477,69 @@ function deviceName(ua: string | null) {
   return `${br} on ${os}`;
 }
 
+
+/** Held (Registering) orders the customer can cancel for a refund. */
+function HeldOrders({ orders, onChange }: { orders: OrderRow[]; onChange: () => void }) {
+  const [open, setOpen] = useState<string | null>(null);
+  const [reason, setReason] = useState('');
+  const [err, setErr] = useState<unknown>(null);
+  const [busy, setBusy] = useState(false);
+  if (!orders.length) return null;
+  return (
+    <div className="card held-card">
+      <div className="row between"><b>On hold</b><Link to="/hold-list" className="link small">What does this mean?</Link></div>
+      <p className="small muted" style={{ marginTop: 4 }}>The network is registering these numbers. Wait, or cancel and get your money back.</p>
+      {orders.map((o) => (
+        <div key={o.reference} className="held-row">
+          <div><b>{o.product?.name}</b> <span className="muted small">to {o.recipientPhone}</span><div className="tiny muted mono">{o.reference}</div></div>
+          {open === o.reference ? (
+            <div className="held-cancel">
+              <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Why cancel? e.g. needed it urgently" aria-label="Reason" />
+              {err ? <Alert>{errMsg(err)}</Alert> : null}
+              <div className="row"><button className="btn btn-ghost btn-sm" onClick={() => { setOpen(null); setErr(null); }}>Keep waiting</button>
+                <button className="btn btn-danger btn-sm" disabled={busy || reason.trim().length < 3} onClick={async () => { setBusy(true); setErr(null); try { await post(`/api/account/orders/${o.reference}/cancel`, { reason }); setOpen(null); setReason(''); onChange(); } catch (x) { setErr(x); } finally { setBusy(false); } }}>{busy ? <Spinner /> : 'Cancel and refund'}</button></div>
+            </div>
+          ) : <button className="btn btn-light btn-sm" onClick={() => setOpen(o.reference)}>Cancel</button>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function PromoPrefs() {
+  const [off, setOff] = useState<boolean | null>(null);
+  useEffect(() => { get('/api/account/preferences').then((r) => setOff(r.promoOptOut)).catch(() => setOff(false)); }, []);
+  if (off === null) return <div className="card"><Loading /></div>;
+  return (
+    <div className="card" style={{ marginBottom: 16 }}>
+      <label className="switch-row" style={{ margin: 0 }}>
+        <span className="switch-label"><b>Offers and promotions</b><span className="tiny muted" style={{ display: 'block', fontWeight: 400 }}>Deals by SMS, WhatsApp and in your inbox. Order and delivery updates always come.</span></span>
+        <span className={`switch ${!off ? 'on' : ''}`}><input type="checkbox" role="switch" checked={!off} onChange={async (e) => { const v = !e.target.checked; setOff(v); try { await post('/api/account/preferences', { promo_opt_out: v }); } catch { setOff(!v); } }} /><span className="switch-track" aria-hidden="true"><span className="switch-knob" /></span><span className="switch-state" aria-hidden="true">{!off ? 'On' : 'Off'}</span></span>
+      </label>
+    </div>
+  );
+}
+
+export function AccountInbox() {
+  const [items, setItems] = useState<any[] | null>(null);
+  useEffect(() => {
+    get('/api/account/notifications').then((r) => { setItems(r.notifications); if (r.notifications.some((n: any) => !n.read_at)) post('/api/account/notifications/read').catch(() => {}); }).catch(() => setItems([]));
+  }, []);
+  return (
+    <AccountShell title="Inbox">
+      <h2>Inbox</h2>
+      <div className="card">
+        {!items ? <Loading /> : items.length === 0 ? <Empty icon={<IcReceipt />} title="No messages yet">Order updates and news from us will appear here.</Empty> : items.map((n) => (
+          <div key={n.id} className={`inbox-row ${n.read_at ? '' : 'unread'}`}>
+            <span className={`inbox-dot${n.type === 'promo' ? ' is-promo' : ''}`} aria-hidden="true" />
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <div className="row between" style={{ gap: 8 }}><b>{n.title}</b><span className="tiny muted nowrap">{timeAgo(n.created_at)}</span></div>
+              <p className="small" style={{ margin: '2px 0 0' }}>{n.body}</p>
+              {n.order_reference && <Link to={`/account/orders`} className="tiny link">Order {n.order_reference}</Link>}
+            </div>
+          </div>
+        ))}
+      </div>
+    </AccountShell>
+  );
+}

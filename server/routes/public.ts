@@ -15,12 +15,13 @@ import { attachReferral } from '../services/rewards.js';
 import { customerStatus, customerTimeline } from '../services/status.js';
 import { estimateAll, estimateDelivery } from '../services/eta.js';
 import { checkNumber } from '../services/numbers.js';
+import { verifySecondFactor } from '../services/totp.js';
 import { storeQuote } from '../services/agents.js';
 import { getSetting, getSettings, foundersOf } from '../services/settings.js';
 import { config } from '../config.js';
 import { tx } from '../db/pool.js';
 
-const publicUser = (u: SessionUser) => ({ id: u.id, email: u.email, fullName: u.full_name, phone: u.phone, role: u.role, permissions: permissionsFor(u) });
+const publicUser = (u: SessionUser) => ({ id: u.id, email: u.email, fullName: u.full_name, phone: u.phone, role: u.role, permissions: permissionsFor(u), twoStep: !!u.totp });
 
 function publicProduct(p: any) {
   return {
@@ -106,6 +107,11 @@ export function registerPublicRoutes(r: Router) {
       agentsEnabled: !!s.agents?.enabled,
       wallet: { enabled: !!s.wallet?.enabled, minDepositMinor: s.wallet?.min_deposit_minor ?? 100, maxDepositMinor: s.wallet?.max_deposit_minor ?? 500000 },
       refundWindowDays: s.policies.refund_window_days,
+      paymentNumbers: s.business.payment_numbers ?? [],
+      brand: { primary: s.brand?.primary ?? '#0A3D2C', accent: s.brand?.accent ?? '#E0B040', shortName: s.brand?.short_name ?? 'AIG Data', logoUrl: s.brand?.logo_asset_id ? `/api/public/media/${s.brand.logo_asset_id}` : null },
+      homepage: s.homepage ? { kicker: s.homepage.kicker, headline: s.homepage.headline, lead: s.homepage.lead,
+        banner: s.homepage.banner?.enabled ? { title: s.homepage.banner.title, text: s.homepage.banner.text, ctaLabel: s.homepage.banner.cta_label, ctaUrl: s.homepage.banner.cta_url, imageUrl: s.homepage.banner.image_asset_id ? `/api/public/media/${s.homepage.banner.image_asset_id}` : null } : null } : null,
+      customPages: Object.fromEntries(Object.entries(s.pages ?? {}).map(([k, v]) => [k, !!v])),
     }, { 'Cache-Control': 'public, max-age=30' });
   });
 
@@ -208,14 +214,39 @@ export function registerPublicRoutes(r: Router) {
   r.post('/api/auth/login', rateLimit('login-ip', 20, 15 * 60_000), async (ctx) => {
     const b = z.object({ email: zEmail, password: z.string().min(1).max(200) }).parse(ctx.body);
     if (!(config.isTest && process.env.RATE_LIMITS !== 'on')) hit(`login-email:${b.email}`, 8, 15 * 60_000);
-    const row = await one(`SELECT id, email, full_name, phone, role, status, password_hash FROM users WHERE lower(email) = $1`, [b.email]);
+    const row = await one(`SELECT id, email, full_name, phone, role, status, password_hash, totp_enabled_at FROM users WHERE lower(email) = $1`, [b.email]);
+    // Staff logins get a tighter limit per address (they unlock the dashboard).
+    if (row && row.role !== 'customer' && !(config.isTest && process.env.RATE_LIMITS !== 'on')) { hit(`staff-login:${ctx.ip}`, 10, 15 * 60_000); hit(`staff-login-email:${b.email}`, 5, 15 * 60_000); }
     const ok = row ? await verifyPassword(b.password, row.password_hash) : (await verifyPassword(b.password, await getDummyHash()), false);
     if (!row || !ok) throw new HttpError(401, 'Email or password is incorrect', 'bad_credentials');
     if (row.status !== 'active') throw new HttpError(403, 'Your account is restricted. Please contact support.', 'restricted');
-    const { password_hash, ...user } = row;
-    await createSession(ctx, user);
+    const { password_hash, totp_enabled_at, ...user } = row;
+    if (totp_enabled_at) {
+      // Password is right; the session is only created after the authenticator (or backup) code.
+      const challenge = randomToken(32);
+      await q(`INSERT INTO login_challenges (user_id, token_hash, expires_at) VALUES ($1,$2, now() + interval '5 minutes')`, [user.id, sha256(challenge)]);
+      return { twoFactor: true, challenge };
+    }
+    await createSession(ctx, { ...user, totp: false });
     await q('UPDATE users SET last_login_at = now() WHERE id = $1', [user.id]);
     if (user.role !== 'customer') await audit({ ...ctx, user } as Ctx, 'admin.login', 'user', user.id, null, { ip: ctx.ip });
+    return { user: publicUser(user) };
+  });
+
+  r.post('/api/auth/login/2fa', rateLimit('login-2fa', 20, 15 * 60_000), async (ctx) => {
+    const b = z.object({ challenge: z.string().min(20).max(100), code: z.string().trim().min(6).max(20) }).parse(ctx.body);
+    const ch = await one(`SELECT * FROM login_challenges WHERE token_hash = $1`, [sha256(b.challenge)]);
+    if (!ch || ch.used_at || new Date(ch.expires_at) < new Date() || ch.attempts >= 5) throw new HttpError(401, 'This sign-in has expired. Enter your email and password again.', 'challenge_expired');
+    await q('UPDATE login_challenges SET attempts = attempts + 1 WHERE id = $1', [ch.id]);
+    const used = await verifySecondFactor(Number(ch.user_id), b.code);
+    if (!used) throw new HttpError(401, 'That code is not right. Use the newest code from your authenticator app, or a backup code.', 'bad_code');
+    const done = await q('UPDATE login_challenges SET used_at = now() WHERE id = $1 AND used_at IS NULL RETURNING id', [ch.id]);
+    if (!done.length) throw new HttpError(401, 'This sign-in has expired. Enter your email and password again.', 'challenge_expired');
+    const user = await one(`SELECT id, email, full_name, phone, role, status FROM users WHERE id = $1`, [ch.user_id]);
+    if (!user || user.status !== 'active') throw new HttpError(403, 'Your account is restricted. Please contact support.', 'restricted');
+    await createSession(ctx, { ...user, totp: true });
+    await q('UPDATE users SET last_login_at = now() WHERE id = $1', [user.id]);
+    if (user.role !== 'customer') await audit({ ...ctx, user } as Ctx, 'admin.login', 'user', user.id, null, { ip: ctx.ip, second_step: used });
     return { user: publicUser(user) };
   });
 

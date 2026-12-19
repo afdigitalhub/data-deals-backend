@@ -7,11 +7,11 @@ import { Loading } from './components/ui';
 import { AirtimePage, DataBundlesPage, HomePage, RatesPage } from './pages/shop';
 import { CheckoutPage, OrderPage } from './pages/checkout';
 import { ForgotPage, InviteAcceptPage, LoginPage, RegisterPage, ResetPage } from './pages/auth';
-import { AccountDeposit, AccountHome, AccountOrders, AccountTransactions, AccountProfile, AccountRecipients, AccountTickets, GuestOrdersPage } from './pages/account';
-import { TrackPage, NotificationsPage } from './pages/track';
+import { AccountDeposit, AccountHome, AccountOrders, AccountTransactions, AccountProfile, AccountRecipients, AccountTickets, AccountInbox, GuestOrdersPage } from './pages/account';
+import { HoldListPage, TrackPage, NotificationsPage } from './pages/track';
 import { AgentRoute, JoinPage, StorePage } from './pages/agent';
 import { CustomerLeaderboardPage, InviteLanding, PromosPage, ReferPage, SpinPage } from './pages/rewards';
-import { navigate } from './lib/router';
+import { adminBase, navigate } from './lib/router';
 import { AboutPage, ContactPage, HowItWorksPage, NotFoundPage, PrivacyPage, RefundPolicyPage, SupportPage, TermsPage, TicketPage } from './pages/content';
 
 const AdminApp = lazy(() => import('./admin/AdminApp'));
@@ -24,6 +24,8 @@ const routes: R[] = [
   ['/rates', () => <RatesPage />],
   ['/how-it-works', () => <HowItWorksPage />],
   ['/track', () => <TrackPage />],
+  ['/hold-list', () => <HoldListPage />],
+  ['/account/inbox', () => <AccountInbox />],
   ['/notifications', () => <NotificationsPage />],
   ['/support', () => <SupportPage />],
   ['/about', () => <AboutPage />],
@@ -73,6 +75,7 @@ function AccountOrdersOrGuest() {
 function App() {
   const { path } = useLocation();
   if (path === '/admin' || (path.startsWith('/admin/') && !path.startsWith('/admin/invite/'))) {
+    if (!adminBase()) return <NotFoundPage />;
     return <Suspense fallback={<Loading text="Opening dashboard…" />}><AdminApp /></Suspense>;
   }
   for (const [pattern, render] of routes) {

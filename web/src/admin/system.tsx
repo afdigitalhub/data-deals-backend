@@ -137,7 +137,7 @@ function ReconTab() {
             <p className="tiny muted">Compare "Received" with your Paystack settlement report for the same day.</p>
           </Panel>
           <Panel title="Paid orders needing attention">
-            {data.issues.length === 0 ? <div className="small muted">Nothing unresolved. 🎉</div> : <ul className="event-list">{data.issues.map((i: any) => <li key={i.reference} className="row between" style={{ cursor: 'pointer' }} onClick={() => navigate(`/admin/orders/${i.reference}`)}><span className="mono">{i.reference}</span><span>{ghs(i.total_minor)}</span><StatusPill status={i.status} /><span className="tiny muted">{dateTime(i.updated_at)}</span></li>)}</ul>}
+            {data.issues.length === 0 ? <div className="small muted">Nothing unresolved.</div> : <ul className="event-list">{data.issues.map((i: any) => <li key={i.reference} className="row between" style={{ cursor: 'pointer' }} onClick={() => navigate(`/admin/orders/${i.reference}`)}><span className="mono">{i.reference}</span><span>{ghs(i.total_minor)}</span><StatusPill status={i.status} /><span className="tiny muted">{dateTime(i.updated_at)}</span></li>)}</ul>}
           </Panel>
         </>
       )}
@@ -221,9 +221,9 @@ export function SettingsPage() {
           <p className="small muted" style={{ marginTop: 0 }}>Shows a message at the top of every page and at checkout. Customers can still buy. Use it when a network is slow.</p>
           <label className="check" style={{ marginBottom: 12 }}><input type="checkbox" checked={v.enabled} onChange={(e) => set({ ...v, enabled: e.target.checked })} /><span><b>Show the notice bar</b></span></label>
           <div className="amount-chips" style={{ marginBottom: 10 }}>
-            <button type="button" className="chip" onClick={() => set({ enabled: true, message: '⏳ MTN is having delays today. Your bundle will arrive, but it may take a few hours. Thank you for your patience! 🙏🏾' })}>MTN delay</button>
-            <button type="button" className="chip" onClick={() => set({ enabled: true, message: '⏳ Networks are slow right now. Your bundle will still arrive, it may just take a little longer. Thank you! 🙏🏾' })}>All networks slow</button>
-            <button type="button" className="chip" onClick={() => set({ enabled: true, message: '🎉 Deliveries are back to normal speed. Buy now! ⚡' })}>Back to normal</button>
+            <button type="button" className="chip" onClick={() => set({ enabled: true, message: 'MTN is having delays today. Your bundle will arrive, but it may take a few hours. Thank you for your patience! 🙏🏾' })}>MTN delay</button>
+            <button type="button" className="chip" onClick={() => set({ enabled: true, message: 'Networks are slow right now. Your bundle will still arrive, it may just take a little longer. Thank you! 🙏🏾' })}>All networks slow</button>
+            <button type="button" className="chip" onClick={() => set({ enabled: true, message: 'Deliveries are back to normal speed. Buy now! ⚡' })}>Back to normal</button>
           </div>
           <Field label="Message"><Textarea value={v.message} maxLength={240} onChange={(e) => set({ ...v, message: e.target.value })} style={{ minHeight: 70 }} /></Field>
           <p className="tiny muted">Tap a button to fill the message, then press Save. Untick the box and Save to hide it.</p>

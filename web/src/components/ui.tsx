@@ -3,12 +3,18 @@ import { Link } from '../lib/router';
 import { NETWORK_META } from '../lib/format';
 import { Bolt, Shield, IcAlert, IcCheckCircle, IcX } from './icons';
 import { ApiError } from '../lib/api';
+import { useApp } from '../lib/app-state';
 
+/** Header logo: the uploaded logo (or the shield) and the short name set in Admin → Site & brand. */
 export function Logo({ to = '/', light = false }: { to?: string; light?: boolean }) {
+  const { config } = useApp();
+  const name = config?.brand?.shortName || 'AIG Data';
+  const words = name.split(' ');
+  const last = words.length > 1 ? words.pop() : null;
   return (
-    <Link to={to} className="logo" aria-label="AIG Data Solution home" style={light ? { color: '#fff' } : undefined}>
-      <Shield />
-      <span>AIG <span className="deals">Data</span></span>
+    <Link to={to} className="logo" aria-label={`${config?.business?.name || 'AIG Data Solution'} home`} style={light ? { color: '#fff' } : undefined}>
+      {config?.brand?.logoUrl ? <img className="logo-img" src={config.brand.logoUrl} alt="" /> : <Shield />}
+      <span>{words.join(' ')}{last && <> <span className="deals">{last}</span></>}</span>
     </Link>
   );
 }

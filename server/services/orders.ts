@@ -28,7 +28,8 @@ const ALLOWED: Record<OrderStatus, OrderStatus[]> = {
   paid: ['queued', 'processing', 'needs_review'],
   queued: ['processing', 'successful', 'failed', 'needs_review'],
   processing: ['successful', 'failed', 'needs_review', 'queued'],
-  needs_review: ['successful', 'failed'],
+  // Back to the queue only by an admin (hold list / order control), and only when no supplier request is open.
+  needs_review: ['successful', 'failed', 'queued'],
   failed: ['queued', 'successful', 'refund_pending'],
   refund_pending: ['refunded', 'failed'],
   successful: [],
@@ -344,13 +345,36 @@ function deliveryRequest(order: any, product: any, requestId: string): DeliveryR
   return { requestId, kind: order.kind, network: order.network_code, recipient: order.recipient_phone, productCode: product.supplier_product_code, faceValueMinor: order.face_value_minor, dataMb: product.data_mb ?? null };
 }
 
+export type RouteSource = 'admin' | 'bundle' | 'network' | 'default';
+/**
+ * Which supplier delivers an order. Most specific rule wins:
+ *   admin (sent from the hold list) > bundle (product's own supplier) > network rule > default supplier.
+ * Pure function so the priority is easy to test and reason about.
+ */
+export function pickSupplierId(o: { routeSupplierId: number | null; productSupplierId: number | null; network: string },
+  routing: { default_supplier_id: number | null; networks: Record<string, number | null> } | null | undefined): { supplierId: number | null; source: RouteSource | null } {
+  if (o.routeSupplierId) return { supplierId: o.routeSupplierId, source: 'admin' };
+  if (o.productSupplierId) return { supplierId: o.productSupplierId, source: 'bundle' };
+  const net = routing?.networks?.[o.network] ?? null;
+  if (net) return { supplierId: net, source: 'network' };
+  if (routing?.default_supplier_id) return { supplierId: routing.default_supplier_id, source: 'default' };
+  return { supplierId: null, source: null };
+}
+
+export async function resolveSupplier(db: Queryable, order: any, product: any) {
+  const routing = await getSetting('routing').catch(() => null);
+  const pick = pickSupplierId({ routeSupplierId: order.route_supplier_id ? Number(order.route_supplier_id) : null, productSupplierId: product.supplier_id ? Number(product.supplier_id) : null, network: order.network_code }, routing);
+  const supplier = pick.supplierId ? await one('SELECT * FROM suppliers WHERE id = $1', [pick.supplierId], db) : null;
+  return { supplier, source: supplier ? pick.source : null };
+}
+
 export async function fulfil(orderId: number, opts: { retry?: boolean } = {}) {
   const plan = await tx(async (db) => {
     const order = await one('SELECT * FROM orders WHERE id = $1 FOR UPDATE', [orderId], db);
     if (!order) return null;
     if (!(order.status === 'paid' || (order.status === 'queued' && opts.retry))) return null;
     const product = (await one('SELECT * FROM products WHERE id = $1', [order.product_id], db))!;
-    const supplier = product.supplier_id ? await one('SELECT * FROM suppliers WHERE id = $1', [product.supplier_id], db) : null;
+    const { supplier, source } = await resolveSupplier(db, order, product);
     const adapter = supplier ? adapterFor(supplier.adapter) : null;
     const preview = deliveryRequest(order, product, '');
     const autoReady = !!supplier && supplier.is_enabled && isAdapterReady(supplier.adapter) &&
@@ -375,7 +399,7 @@ export async function fulfil(orderId: number, opts: { retry?: boolean } = {}) {
     const req = deliveryRequest(order, product, requestId);
     const attempt = await one(`INSERT INTO delivery_attempts (order_id, attempt_no, supplier_id, request_id, request_summary) VALUES ($1,$2,$3,$4,$5) RETURNING id`,
       [order.id, attemptNo, supplier.id, requestId, { kind: req.kind, network: req.network, recipient: req.recipient, product_code: req.productCode, face_value_minor: req.faceValueMinor }], db);
-    await transition(db, order, 'processing', { type: 'system' }, 'delivery_requested', `Delivery request ${requestId} sent to ${supplier.name}`, null, "fulfilment_mode = 'auto', supplier_id = $4", [supplier.id]);
+    await transition(db, order, 'processing', { type: 'system' }, 'delivery_requested', `Delivery request ${requestId} sent to ${supplier.name}`, { route: source }, "fulfilment_mode = 'auto', supplier_id = $4, route_source = $5", [supplier.id, source]);
     return { attemptId: attempt!.id as number, req, adapter: supplier.adapter as string };
   });
   if (!plan) return;
@@ -727,30 +751,90 @@ export async function adminSetRegistering(ctx: Ctx, reference: string, note: str
 }
 
 /**
- * An agent cancels a held order from their own store (Registering / needs review) to get the customer a refund.
- * Refused while a supplier request might still deliver it. The order fails, a refund request is opened for the
- * admin, and the cancellation is recorded with the agent's name.
+ * Cancels a held order (Registering / needs review, or waiting in the queue before anything was sent) so the
+ * buyer can be refunded. Refused while a supplier request might still deliver it. The order fails, a refund
+ * request is opened (wallet orders are refunded to the wallet at once), and who cancelled is recorded.
  */
-export async function agentCancelOrder(ctx: Ctx, reference: string, reason: string) {
-  const agent = await agentByUser(ctx.user!.id);
-  if (!agent) throw new HttpError(403, 'This is for agents only', 'forbidden');
-  await tx(async (db) => {
+type CancelRole = 'customer' | 'agent' | 'sub_agent' | 'admin';
+async function cancelHeld(ctx: Ctx, reference: string, role: CancelRole, who: string, reason: string, guard: (o: any) => boolean) {
+  const res = await tx(async (db) => {
     const o = await one('SELECT * FROM orders WHERE reference = $1 FOR UPDATE', [reference], db);
-    if (!o || Number(o.agent_id) !== Number(agent.id) || !o.via_store) throw notFound('Order not found in your store');
-    // Held = Registering (needs review) or waiting in the queue before anything was sent to a supplier.
+    if (!o || !guard(o)) throw notFound('Order not found');
     if (!['needs_review', 'queued'].includes(o.status)) throw conflict('Only orders that are held (Registering or waiting to be sent) can be cancelled');
     const unresolved = await one(`SELECT 1 FROM delivery_attempts WHERE order_id = $1 AND status IN ('sending','pending','unknown','success')`, [o.id], db);
     if (unresolved) throw conflict('The supplier may still deliver this order, so it cannot be cancelled now. Ask AIG Data support to check it.');
     const heldStatus = o.status;
-    await transition(db, o, 'failed', { type: 'customer', userId: ctx.user!.id }, 'cancelled_by_agent', `Cancelled by agent ${agent.store_name} (${ctx.user!.full_name}) for a refund: ${reason}`, null,
-      'cancelled_by_user_id = $4, cancelled_at = now()', [ctx.user!.id]);
+    const actor: Actor = role === 'admin' ? { type: 'admin', userId: ctx.user!.id } : { type: 'customer', userId: ctx.user!.id };
+    await transition(db, o, 'failed', actor, role === 'admin' ? 'cancelled_by_admin' : role === 'customer' ? 'cancelled_by_customer' : 'cancelled_by_agent', `Cancelled by ${who} for a refund: ${reason}`, { role },
+      'cancelled_by_user_id = $4, cancelled_at = now(), cancelled_by_role = $5, cancel_reason = $6', [ctx.user!.id, role, reason]);
     const pay = o.payment_source === 'wallet' ? null : await one(`SELECT id FROM payments WHERE order_id = $1 AND status = 'success' ORDER BY id LIMIT 1`, [o.id], db);
-    await db.query(`INSERT INTO refunds (order_id, payment_id, amount_minor, reason, status, requested_by_type, requested_by_user_id) VALUES ($1,$2,$3,$4,'requested','customer',$5) ON CONFLICT DO NOTHING`,
-      [o.id, pay?.id ?? null, o.total_minor, `Cancelled by agent ${agent.store_name}: ${reason}`, ctx.user!.id]);
-    await audit(ctx, 'order.agent_cancel', 'order', o.reference, { status: heldStatus }, { status: 'failed', reason, agent_id: agent.id }, db);
-    await notify({ userId: o.user_id, email: o.contact_email, orderId: o.id, type: 'order_failed', title: `Failed: order ${o.reference}`, body: `This order was cancelled while it was held, so a refund has been requested. Reference: ${o.reference}` }, db);
+    const refund = await one(`INSERT INTO refunds (order_id, payment_id, amount_minor, reason, status, requested_by_type, requested_by_user_id) VALUES ($1,$2,$3,$4,'requested',$5,$6) ON CONFLICT DO NOTHING RETURNING id`,
+      [o.id, pay?.id ?? null, o.total_minor, `Cancelled by ${who}: ${reason}`, role === 'admin' ? 'admin' : 'customer', ctx.user!.id], db);
+    await audit(ctx, `order.${role}_cancel`, 'order', o.reference, { status: heldStatus }, { status: 'failed', reason, role }, db);
+    await notify({ userId: o.user_id, email: o.contact_email, orderId: o.id, type: 'order_failed', title: `Cancelled: order ${o.reference}`, body: `This order was cancelled while it was held, so a refund has been requested. Reference: ${o.reference}` }, db);
+    return { refundId: refund?.id ? Number(refund.id) : null, wallet: o.payment_source === 'wallet' && !!o.user_id };
   });
-  alertAdmins('Order cancelled by agent', `${agent.store_name} cancelled held order ${reference} and asked for a refund.`);
+  alertAdmins('Order cancelled', `${who} cancelled held order ${reference} and asked for a refund.`);
+  return res;
+}
+
+/** An agent or sub-agent cancels a held order from their own store. */
+export async function agentCancelOrder(ctx: Ctx, reference: string, reason: string) {
+  const agent = await agentByUser(ctx.user!.id);
+  if (!agent) throw new HttpError(403, 'This is for agents only', 'forbidden');
+  const role: CancelRole = agent.parent_agent_id ? 'sub_agent' : 'agent';
+  await cancelHeld(ctx, reference, role, `${role === 'sub_agent' ? 'sub-agent' : 'agent'} ${agent.store_name} (${ctx.user!.full_name})`, reason,
+    (o) => Number(o.agent_id) === Number(agent.id) && !!o.via_store);
+}
+
+/** A signed-in customer cancels their own held order. */
+export async function customerCancelOrder(ctx: Ctx, reference: string, reason: string) {
+  await cancelHeld(ctx, reference, 'customer', `customer ${ctx.user!.full_name}`, reason, (o) => Number(o.user_id) === Number(ctx.user!.id));
+}
+
+/** Admin cancels a held order. Wallet orders go straight back to the wallet; card/MoMo refunds go to Refunds. */
+export async function adminCancelOrder(ctx: Ctx, reference: string, reason: string) {
+  const r = await cancelHeld(ctx, reference, 'admin', `admin ${ctx.user!.full_name}`, reason, () => true);
+  if (r.wallet && r.refundId) await adminRefundToWallet(ctx, reference, { reason, refundId: r.refundId });
+}
+
+/**
+ * Admin puts a held order back on its way ("Sending"), optionally to a chosen supplier (hold list).
+ * The chosen supplier must be connected and switched on, and no earlier supplier request may still be open.
+ */
+export async function adminSendAgain(ctx: Ctx, reference: string, input: { note: string; supplierId?: number | null }) {
+  const admin: Actor = { type: 'admin', userId: ctx.user!.id };
+  await tx(async (db) => {
+    const o = await loadForUpdate(db, reference);
+    if (!['paid', 'queued', 'needs_review'].includes(o.status)) throw conflict(`Only held or waiting orders can be sent again (order is "${STATUS_LABEL[o.status as OrderStatus]}")`);
+    const last = await one('SELECT status FROM delivery_attempts WHERE order_id = $1 ORDER BY attempt_no DESC LIMIT 1', [o.id], db);
+    if (last && ['sending', 'pending', 'unknown'].includes(last.status)) throw conflict('A supplier request for this order has no final result yet. Check with the supplier first, then mark it delivered or failed.');
+    let supplierName: string | null = null;
+    if (input.supplierId) {
+      const s = await one('SELECT * FROM suppliers WHERE id = $1', [input.supplierId], db);
+      if (!s || !s.is_enabled || !isAdapterReady(s.adapter)) throw conflict('That supplier is not connected and switched on, so it cannot take orders.');
+      supplierName = s.name;
+    }
+    const set = input.supplierId ? 'route_supplier_id = $4' : '';
+    const params = input.supplierId ? [input.supplierId] : [];
+    const msg = `Admin sent the order again${supplierName ? ` to ${supplierName}` : ''}: ${input.note}`;
+    if (o.status !== 'queued') await transition(db, o, 'queued', admin, 'admin_requeued', msg, { supplier_id: input.supplierId ?? null }, set, params);
+    else {
+      if (input.supplierId) await db.query('UPDATE orders SET route_supplier_id = $2, updated_at = now() WHERE id = $1', [o.id, input.supplierId]);
+      await addEvent(db, o.id, 'admin_requeued', msg, admin, { supplier_id: input.supplierId ?? null });
+    }
+    await enqueue('fulfil', { orderId: o.id, retry: true }, { uniqueKey: `fulfil:${o.id}:send:${Date.now()}:${Math.random().toString(36).slice(2, 7)}` }, db);
+    await audit(ctx, 'order.send_again', 'order', o.reference, { status: o.status }, { supplier_id: input.supplierId ?? null, note: input.note }, db);
+  });
+}
+
+export type AdminTarget = 'delivered' | 'failed' | 'sending' | 'registering';
+/** One entry point for the four states an admin can set; the customer and agent see the new word at once. */
+export async function adminSetState(ctx: Ctx, reference: string, target: AdminTarget, input: { note: string; supplierChecked?: boolean; confirmationReference?: string | null; supplierId?: number | null }) {
+  if (target === 'delivered') return adminRecordDelivery(ctx, reference, { note: input.note, confirmationReference: input.confirmationReference ?? null });
+  if (target === 'failed') return adminMarkFailed(ctx, reference, { reason: input.note, supplierChecked: input.supplierChecked });
+  if (target === 'registering') return adminSetRegistering(ctx, reference, input.note);
+  return adminSendAgain(ctx, reference, { note: input.note, supplierId: input.supplierId ?? null });
 }
 
 // ---------- Job registration ----------

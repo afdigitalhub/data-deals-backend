@@ -9,7 +9,8 @@ import { IcBolt, IcGlobe, IcHeadset, IcPhone, IcSearch, IcShield, IcTag, IcWifi 
 
 export function HomePage() {
   usePageTitle('AIG Data Solution — Cheap data bundles for MTN, AirtelTigo and Telecel');
-  const { user, userLoaded, products, loadProducts } = useApp();
+  const { user, userLoaded, products, loadProducts, config } = useApp();
+  const hp = config?.homepage;
   // Signed-in customers land on their dashboard, not the public home page.
   useEffect(() => { if (userLoaded && user) navigate('/account', { replace: true }); }, [user, userLoaded]);
   useEffect(() => { loadProducts().catch(() => {}); }, [loadProducts]);
@@ -22,9 +23,9 @@ export function HomePage() {
       <section className="home-hero">
         <div className="container home-hero-inner">
           <div className="home-hero-copy">
-            <p className="home-kicker">MTN · AirtelTigo · Telecel</p>
-            <h1>Buy cheap data in seconds</h1>
-            <p className="home-lead">Pay with Mobile Money or card. Most bundles arrive in minutes, and you can follow every order live.</p>
+            <p className="home-kicker">{hp?.kicker ?? 'MTN · AirtelTigo · Telecel'}</p>
+            <h1>{hp?.headline || 'Buy cheap data in seconds'}</h1>
+            <p className="home-lead">{hp?.lead ?? 'Pay with Mobile Money or card. Most bundles arrive in minutes, and you can follow every order live.'}</p>
             <ul className="home-points" aria-label="Why people buy here">
               <li><IcBolt />Fast delivery</li><li><IcShield />Secure payment</li><li><IcTag />Fair prices</li>
             </ul>
@@ -32,6 +33,18 @@ export function HomePage() {
           <BuyWidget />
         </div>
       </section>
+
+      {hp?.banner && (
+        <section className="home-sec home-sec-banner">
+          <div className="container">
+            <div className={`home-banner ${hp.banner.imageUrl ? 'has-img' : ''}`}>
+              {hp.banner.imageUrl && <img src={hp.banner.imageUrl} alt="" />}
+              <div className="home-banner-text"><b>{hp.banner.title}</b>{hp.banner.text && <span>{hp.banner.text}</span>}</div>
+              {hp.banner.ctaLabel && hp.banner.ctaUrl && (hp.banner.ctaUrl.startsWith('/') ? <Link to={hp.banner.ctaUrl} className="btn btn-yellow">{hp.banner.ctaLabel}</Link> : <a href={hp.banner.ctaUrl} className="btn btn-yellow" rel="noopener noreferrer" target="_blank">{hp.banner.ctaLabel}</a>)}
+            </div>
+          </div>
+        </section>
+      )}
 
       <section className="home-sec">
         <div className="container">

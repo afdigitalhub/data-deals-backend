@@ -11,7 +11,8 @@ import { registerPushRoutes } from './routes/push.js';
 import { registerChatRoutes } from './routes/chat.js';
 import { registerAgentRoutes } from './routes/agent.js';
 import { registerRewardRoutes } from './routes/rewards.js';
-import { serveWeb } from './web.js';
+import { enforceStaffTwoStep, registerControlRoutes } from './routes/control.js';
+import { isAdminPath, serveWeb } from './web.js';
 import { fakeLedger } from './payments/provider.js';
 import { log } from './lib/log.js';
 
@@ -25,6 +26,7 @@ export function buildRouter() {
   registerChatRoutes(r);
   registerAgentRoutes(r);
   registerRewardRoutes(r);
+  registerControlRoutes(r);
   return r;
 }
 
@@ -40,11 +42,12 @@ export function createApp() {
         securityHeaders(res);
         if (ctx.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
         const isWebhook = ctx.path.startsWith('/api/webhooks/');
-        await readBody(ctx, isWebhook ? 1024 * 1024 : 100 * 1024);
+        await readBody(ctx, isWebhook ? 1024 * 1024 : ctx.path === '/api/admin/assets' ? 1200 * 1024 : 100 * 1024);
         if (!isWebhook) {
           apiLimiter(ctx);
           csrfGuard(ctx);
           await loadSession(ctx);
+          await enforceStaffTwoStep(ctx);
         }
         const m = router.match(ctx.method, ctx.path);
         if (m === null) { ctx.json(404, { error: { message: 'Not found', code: 'not_found' } }); return; }
@@ -54,6 +57,7 @@ export function createApp() {
         return;
       }
       if (config.fakePayments && ctx.path === '/__fake-pay') return fakePayPage(ctx);
+      if (ctx.path === '/admin' || ctx.path.startsWith('/admin/') || isAdminPath(ctx.path)) await loadSession(ctx);
       await serveWeb(ctx);
     } catch (e) {
       if (ctx.path.startsWith('/api/')) sendError(ctx, e);

@@ -4,7 +4,7 @@ import { randomToken, sha256 } from '../lib/crypto.js';
 import { HttpError, type Ctx } from '../http/core.js';
 
 export type Role = 'customer' | 'support' | 'admin' | 'owner';
-export interface SessionUser { id: number; email: string; full_name: string; phone: string | null; role: Role; status: 'active' | 'restricted' }
+export interface SessionUser { id: number; email: string; full_name: string; phone: string | null; role: Role; status: 'active' | 'restricted'; /** two-step verification is on */ totp?: boolean }
 
 export const COOKIE = config.secureCookies ? '__Host-dd_session' : 'dd_session';
 const CUSTOMER_TTL_S = 30 * 24 * 3600;
@@ -22,7 +22,7 @@ export async function loadSession(ctx: Ctx) {
   const token = ctx.cookies[COOKIE];
   if (!token || token.length > 100) return;
   const row = await one<SessionUser & { session_id: number; last_seen_at: Date }>(
-    `SELECT s.id AS session_id, s.last_seen_at, u.id, u.email, u.full_name, u.phone, u.role, u.status
+    `SELECT s.id AS session_id, s.last_seen_at, u.id, u.email, u.full_name, u.phone, u.role, u.status, u.totp_enabled_at IS NOT NULL AS totp
        FROM sessions s JOIN users u ON u.id = s.user_id
       WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > now()`, [sha256(token)]);
   if (!row) return;

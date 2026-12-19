@@ -5,6 +5,8 @@ import { Link, navigate, useLocation, usePageTitle } from '../lib/router';
 import { Alert, CopyButton, Field, Input, Loading, Modal, NetworkBadge, StatusPill, Spinner, Textarea, errMsg } from '../components/ui';
 import { Pager, Panel, useLoad } from './common';
 import { IcBack, IcChat } from '../components/icons';
+import { BulkBar, BulkResult, OrderActionModal, type BulkAction } from './power';
+import { useApp } from '../lib/app-state';
 
 // What the customer sees for each internal status (the four delivery words once paid).
 const CUSTOMER_WORD: Record<string, [string, string]> = {
@@ -32,6 +34,12 @@ export function OrdersPage({ queue }: { queue?: 'manual' | 'review' | 'cancelled
   if (q2) params.set('queue', q2);
   if (hideTest) params.set('test', '0');
   const { data, error, loading, reload } = useLoad<any>(`/api/admin/orders?${params}`);
+  const { user } = useApp();
+  const canBulk = !!user?.permissions.includes('orders.fulfil');
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const [act, setAct] = useState<BulkAction | null>(null);
+  const [res, setRes] = useState<any>(null);
+  const tog = (ref: string, on: boolean) => { const n = new Set(sel); if (on) n.add(ref); else n.delete(ref); setSel(n); };
   return (
     <>
       <div className="admin-head">
@@ -50,12 +58,14 @@ export function OrdersPage({ queue }: { queue?: 'manual' | 'review' | 'cancelled
         <label className="check small" style={{ alignItems: 'center' }}><input type="checkbox" checked={hideTest} onChange={(e) => setHideTest(e.target.checked)} />Hide test</label>
       </div>
       {error && <Alert>{error}</Alert>}
-      {!data ? <Loading /> : data.orders.length === 0 ? <div className="panel empty">{q2 ? 'Nothing waiting here. 🎉' : 'No orders match.'}</div> : (
+      <BulkResult r={res} onClose={() => setRes(null)} />
+      {!data ? <Loading /> : data.orders.length === 0 ? <div className="panel empty">{q2 ? 'Nothing waiting here.' : 'No orders match.'}</div> : (
         <div className="table-wrap">
           <table className="table">
-            <thead><tr><th>Reference</th><th>Customer</th><th>Recipient</th><th>Network</th><th>Product</th><th>Store</th><th className="num">Paid</th><th>Payment</th><th>Delivery</th><th>Supplier ref</th><th>Created</th><th>Updated</th></tr></thead>
+            <thead><tr>{canBulk && <th style={{ width: 36 }}><input type="checkbox" aria-label="Select all on this page" checked={data.orders.length > 0 && data.orders.every((o: any) => sel.has(o.reference))} onChange={(e) => { const n = new Set(sel); data.orders.forEach((o: any) => (e.target.checked ? n.add(o.reference) : n.delete(o.reference))); setSel(n); }} /></th>}<th>Reference</th><th>Customer</th><th>Recipient</th><th>Network</th><th>Product</th><th>Store</th><th className="num">Paid</th><th>Payment</th><th>Delivery</th><th>Supplier ref</th><th>Created</th><th>Updated</th></tr></thead>
             <tbody>{data.orders.map((o: any) => (
-              <tr key={o.reference} className="clickable" onClick={() => navigate(`/admin/orders/${o.reference}`)}>
+              <tr key={o.reference} className={`clickable ${sel.has(o.reference) ? 'selected' : ''}`} onClick={() => navigate(`/admin/orders/${o.reference}`)}>
+                {canBulk && <td onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`Select ${o.reference}`} checked={sel.has(o.reference)} onChange={(e) => tog(o.reference, e.target.checked)} /></td>}
                 <td className="mono nowrap">{o.reference} {o.isTest && <span className="tag-test">TEST</span>} {o.escalated && <span className="pill pill-danger">Escalated</span>}{o.cancelledBy && <div className="tiny muted" style={{ fontFamily: 'var(--font)' }}>Cancelled by {o.cancelledBy}</div>}</td>
                 <td>{o.customer}<div className="tiny muted">{o.customerEmail}</div></td>
                 <td className="nowrap">{o.recipientPhone}</td>
@@ -74,6 +84,8 @@ export function OrdersPage({ queue }: { queue?: 'manual' | 'review' | 'cancelled
         </div>
       )}
       {data && <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />}
+      <BulkBar count={sel.size} onClear={() => setSel(new Set())} onAction={setAct} actions={['sending', 'registering', 'delivered', 'failed']} />
+      {act && <OrderActionModal refs={[...sel]} action={act} onClose={() => setAct(null)} onDone={(r) => { setRes(r); setAct(null); setSel(new Set()); reload(); }} />}
     </>
   );
 }
@@ -85,6 +97,8 @@ export function OrderDetailPage({ reference }: { reference: string }) {
   const { data, error, reload } = useLoad<any>(`/api/admin/orders/${encodeURIComponent(reference)}`);
   const [action, setAction] = useState<ActionKind>(null);
   const [flash, setFlash] = useState<string | null>(null);
+  const [ctl, setCtl] = useState<BulkAction | null>(null);
+  const sups = useLoad<any>('/api/admin/holds');
   if (error) return <Alert>{error}</Alert>;
   if (!data) return <Loading />;
   const o = data.order; const a = data.actions;
@@ -98,6 +112,9 @@ export function OrderDetailPage({ reference }: { reference: string }) {
           {a.recordDelivery && <button className="btn btn-yellow btn-sm" onClick={() => setAction('deliver')}>{a.supplierCheckRequired ? 'Confirm delivered' : 'Record delivery'}</button>}
           {a.markFailed && <button className="btn btn-light btn-sm" onClick={() => setAction('fail')}>Mark failed</button>}
           {a.setRegistering && <button className="btn btn-light btn-sm" onClick={() => setAction('registering')}>Set to Registering (unverified)</button>}
+          {a.sendAgain && <button className="btn btn-light btn-sm" onClick={() => setCtl('sending')}>Send again (Sending)</button>}
+          {a.sendAgain && <button className="btn btn-light btn-sm" onClick={() => setCtl('send_to')}>Send to a supplier</button>}
+          {a.cancel && <button className="btn btn-light btn-sm danger-text" onClick={() => setCtl('cancel')}>Cancel and refund</button>}
           {a.retry && <button className="btn btn-dark btn-sm" onClick={() => setAction('retry')}>Retry delivery</button>}
           {a.refund && <button className="btn btn-light btn-sm" onClick={() => setAction('refund')}>Refund</button>}
           {a.reconcile && <button className="btn btn-light btn-sm" onClick={() => setAction('reconcile')}>Check Paystack / supplier</button>}
@@ -106,6 +123,7 @@ export function OrderDetailPage({ reference }: { reference: string }) {
         </div>
       </div>
       {flash && <div style={{ marginBottom: 12 }}><Alert kind="success">{flash}</Alert></div>}
+      {ctl && <OrderActionModal refs={[o.reference]} action={ctl} suppliers={sups.data?.suppliers} onClose={() => setCtl(null)} onDone={(r) => { setCtl(null); done('Done. The customer sees the change now.'); }} />}
       <div className="cust-sees small"><span className="muted">Customer sees:</span> <StatusPill status={CUSTOMER_WORD[o.status]?.[0] || 'neutral'} label={CUSTOMER_WORD[o.status]?.[1] || o.statusLabel} /></div>
       {o.status === 'needs_review' && <div style={{ marginBottom: 12 }}><Alert kind="warn">This order needs investigation. {a.supplierCheckRequired ? 'The last supplier request has an unknown result — it may have been delivered. Check the supplier portal for the request ID below before choosing “Confirm delivered” or “Mark failed”.' : 'Read the history below to see why.'}</Alert></div>}
 

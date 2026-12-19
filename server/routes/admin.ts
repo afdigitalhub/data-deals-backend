@@ -16,6 +16,7 @@ import { adminAdjustWallet, confirmDeposit, walletBalance } from '../services/wa
 import { clearEtaCache } from '../services/eta.js';
 import { adminAgentPlan, adminAgentStatus, agentBalance, leaderboard, storePrices, type AgentRow } from '../services/agents.js';
 import { getSettings, putSetting, settingSchemas, type SettingKey } from '../services/settings.js';
+import { smsStatus } from '../services/messaging.js';
 
 const MONEY_IN = `('paid','queued','processing','successful','failed','needs_review','refund_pending','refunded')`;
 
@@ -57,7 +58,7 @@ function adminOrderRow(o: any, ctx: Ctx) {
     customer: o.customer_name ? `${o.customer_name}` : 'Guest', customerEmail: full ? o.contact_email : maskEmail(o.contact_email),
     totalMinor: o.total_minor, paymentStatus: o.payment_source === 'wallet' ? 'wallet' : o.payment_status || 'none', supplierReference: o.supplier_reference, fulfilmentMode: o.fulfilment_mode,
     escalated: o.escalated, isTest: o.is_test, createdAt: o.created_at, updatedAt: o.updated_at,
-    cancelledBy: o.cancelled_at ? o.cancelled_by_name || 'Agent' : null, cancelledAt: o.cancelled_at ?? null,
+    cancelledBy: o.cancelled_at ? o.cancelled_by_name || 'Agent' : null, cancelledByRole: o.cancelled_by_role ?? null, cancelledAt: o.cancelled_at ?? null,
     store: o.via_store ? o.store_name ?? 'Agent store' : null, discountMinor: Number(o.discount_minor ?? 0),
   };
 }
@@ -205,6 +206,8 @@ export function registerAdminRoutes(r: Router) {
       recordDelivery: full && (['queued', 'needs_review', 'failed'].includes(o.status)) && !(last && ['sending', 'pending'].includes(last.status)) && (product!.manual_fulfilment_allowed || last?.status === 'unknown'),
       markFailed: full && ['queued', 'needs_review'].includes(o.status) && !(last && ['sending', 'pending'].includes(last.status)),
       setRegistering: full && ['paid', 'queued', 'processing'].includes(o.status),
+      sendAgain: full && ['paid', 'queued', 'needs_review'].includes(o.status) && !(last && ['sending', 'pending', 'unknown'].includes(last.status)),
+      cancel: full && ['queued', 'needs_review'].includes(o.status) && !attempts.some((a: any) => ['sending', 'pending', 'unknown', 'success'].includes(a.status)),
       retry: full && o.status === 'failed' && (!last || last.status === 'failed') && !refunds.some((x: any) => ['requested', 'approved', 'processing', 'processed'].includes(x.status) && !x.reason.startsWith('Duplicate')),
       refund: can(ctx.user, 'refunds.manage') && o.status === 'failed' && !attempts.some((a: any) => ['sending', 'pending', 'unknown'].includes(a.status)) && (o.payment_source !== 'wallet' || !!o.user_id),
       refundToWallet: o.payment_source === 'wallet',
@@ -491,7 +494,7 @@ export function registerAdminRoutes(r: Router) {
       integrations: {
         payments: { provider: 'Paystack', mode: paymentsMode(), webhookUrl: `${config.publicBaseUrl}/api/webhooks/paystack`, callbackUrl: `${config.publicBaseUrl}/order/…` },
         email: { configured: emailConfigured(), provider: 'Resend' },
-        sms: { configured: false, note: 'No SMS provider connected yet' },
+        sms: await smsStatus().then((x) => ({ configured: x.connected, note: x.connected ? `${x.name} connected` : `${x.name} not connected (${x.envKey})` })),
         suppliers: suppliers.map((x) => ({ ...x, connected: adapterFor(x.adapter)?.automated ? adapterFor(x.adapter)!.missingConfig().length === 0 && !!x.last_check_ok : null })),
         publicBaseUrl: config.publicBaseUrl,
       },
@@ -506,7 +509,10 @@ export function registerAdminRoutes(r: Router) {
       const cur = (await getSettings()).business;
       if (ctx.body.show_founders !== cur.show_founders) throw forbidden('Only owners can change whether founders are shown publicly');
     }
+    if (key === 'security' || key === 'routing') throw forbidden(key === 'security' ? 'Use Admin → Security to change two-step settings' : 'Use Admin → Suppliers & routing to change routing');
     const value = schema.parse(ctx.body) as any;
+    const assetIds = key === 'brand' ? [value.logo_asset_id] : key === 'homepage' ? [value.banner?.image_asset_id] : [];
+    for (const id of assetIds.filter(Boolean)) if (!(await one('SELECT 1 FROM site_assets WHERE id = $1', [id]))) throw notFound('Uploaded image not found. Upload it again.');
     const before = await putSetting(key, value, ctx.user!.id);
     if (key === 'eta') clearEtaCache();
     await audit(ctx, 'settings.update', 'setting', key, before, value);

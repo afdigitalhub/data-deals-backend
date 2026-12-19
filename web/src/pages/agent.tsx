@@ -21,6 +21,7 @@ const TABS = [
   { to: '/agent', label: 'Dashboard' },
   { to: '/agent/products', label: 'Products & prices' },
   { to: '/agent/orders', label: 'Orders' },
+  { to: '/agent/holds', label: 'Hold list' },
   { to: '/agent/customers', label: 'Customers' },
   { to: '/agent/withdrawals', label: 'Withdrawals' },
   { to: '/agent/promos', label: 'Promo codes' },
@@ -417,6 +418,34 @@ function CancelModal({ order, onClose, onDone }: { order: any; onClose: () => vo
   );
 }
 
+// ---------- Hold list ----------
+function AgentHolds() {
+  const [data, setData] = useState<any>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [cancel, setCancel] = useState<any>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const load = () => get('/api/agent/holds').then((r) => { setData(r); setErr(null); }).catch((e) => setErr(errMsg(e)));
+  useEffect(() => { load(); }, []);
+  return (
+    <AgentShell title="Hold list">
+      <div className="page-title-row"><h2>Hold list</h2><Link to="/hold-list" className="link small">Customer check page</Link></div>
+      <p className="small muted" style={{ marginTop: -4 }}>Orders from your store that are waiting or registering. Your customers see these as Registering or Sending. You can cancel a Registering order for a refund.</p>
+      {msg && <div style={{ marginBottom: 12 }}><Alert kind="success">{msg}</Alert></div>}
+      {err && <Alert>{err}</Alert>}
+      <div className="card" style={{ paddingTop: 4, paddingBottom: 4 }}>
+        {!data ? <Loading /> : data.orders.length === 0 ? <Empty icon={<IcCheckCircle />} title="Nothing on hold">Every paid order from your store is on its way or done.</Empty> : data.orders.map((o: any) => (
+          <div key={o.reference} className="held-row">
+            <NetworkBadge code={o.network} size="sm" />
+            <div style={{ minWidth: 0, flex: 1 }}><b>{o.product}</b> <span className="small muted">to {o.recipient}</span><div className="tiny muted"><span className="mono">{o.reference}</span> · since {dateTime(o.since)}{o.firstTime ? ' · first-time number' : ''}</div></div>
+            <div style={{ textAlign: 'right' }}><StatusPill status={o.status} label={o.label} />{o.status === 'registering' && o.canCancel && <div><button className="btn btn-ghost btn-sm" onClick={() => setCancel({ ...o, recipientPhone: o.recipient })}>Cancel</button></div>}</div>
+          </div>
+        ))}
+      </div>
+      {cancel && <CancelModal order={cancel} onClose={() => setCancel(null)} onDone={() => { setCancel(null); setMsg('Order cancelled. A refund request was sent to AIG Data Solution.'); load(); }} />}
+    </AgentShell>
+  );
+}
+
 // ---------- Customers ----------
 export function AgentCustomers() {
   const [list, setList] = useState<any[] | null>(null);
@@ -770,6 +799,7 @@ export function JoinPage({ slug }: { slug: string }) {
 export function AgentRoute({ path }: { path: string }) {
   if (path === '/agent/products') return <AgentProducts />;
   if (path === '/agent/orders') return <AgentOrders />;
+  if (path === '/agent/holds') return <AgentHolds />;
   if (path === '/agent/customers') return <AgentCustomers />;
   if (path === '/agent/withdrawals') return <AgentWithdrawals />;
   if (path === '/agent/subagents') return <AgentSubagents />;

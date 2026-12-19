@@ -53,7 +53,7 @@ const ghs = (minor: number) => `GHS ${(minor / 100).toFixed(2).replace(/\.00$/, 
 const dayLabel = (day: string) => new Date(day + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 
 export function reportMessage(r: DailyReport): PushMessage {
-  const title = `📊 Data Glow report, ${dayLabel(r.day)}`;
+  const title = `AIG Data report, ${dayLabel(r.day)}`;
   if (!r.orders) return { title, body: 'No paid orders that day. Share your flyer or price list today to bring in customers. 💙', url: '/admin', tag: 'owner-report' };
   const parts = [`${r.orders} order${r.orders === 1 ? '' : 's'}`, `${ghs(r.salesMinor)} delivered sales`, `${r.delivered} delivered`];
   if (r.waiting) parts.push(`${r.waiting} still processing`);

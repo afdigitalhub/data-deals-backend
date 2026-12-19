@@ -1,11 +1,12 @@
 import { NotifyCard } from '../components/NotifyCard';
 import { useState, type FormEvent } from 'react';
-import { post } from '../lib/api';
-import { rememberOrder, rememberedOrders } from '../lib/app-state';
-import { dateOnly } from '../lib/format';
+import { get, post } from '../lib/api';
+import { rememberOrder, rememberedOrders, useApp } from '../lib/app-state';
+import { dateOnly, normalizePhone } from '../lib/format';
 import { Link, navigate, useLocation, usePageTitle } from '../lib/router';
 import { SiteLayout } from '../components/layout';
-import { Alert, Field, Input, NetworkBadge, Spinner, errMsg } from '../components/ui';
+import { Alert, Field, Input, NetworkBadge, Spinner, StatusPill, errMsg } from '../components/ui';
+import { IcArrow } from '../components/icons';
 import { useEta } from '../lib/delivery';
 import { NETWORK_META } from '../lib/format';
 
@@ -68,9 +69,10 @@ export function TrackPage() {
     <SiteLayout>
       <div className="container" style={{ maxWidth: 560, padding: '24px 16px 48px' }}>
         <div className="eyebrow">Track order</div>
-        <h1 style={{ fontSize: '1.9rem' }}>Where is my bundle?</h1>
+        <h1>Where is my bundle?</h1>
         <p className="muted">Enter your order number and phone number to see where your order is: Sending, Registering, Delivered or Failed.</p>
         <TrackForm />
+        <Link to="/hold-list" className="hold-link"><span><b>Is my number on hold?</b><span>Check if a bundle to your number is waiting or registering.</span></span><IcArrow width={18} height={18} /></Link>
         <div style={{ marginTop: 16 }}><DeliveryTimes /></div>
         {recent.length > 0 && (
           <div className="card" style={{ marginTop: 16 }}>
@@ -89,10 +91,54 @@ export function NotificationsPage() {
   return (
     <SiteLayout>
       <div className="container" style={{ maxWidth: 620, padding: '24px 16px 48px' }}>
-        <h1 style={{ fontSize: '1.8rem' }}>Notification settings</h1>
+        <h1>Notification settings</h1>
         <p className="muted">Choose what AIG Data Solution sends to this phone. Changes apply to this device only.</p>
         <NotifyCard variant="settings" />
         <p className="tiny muted">If you don't see any options here, notifications aren't turned on for this browser.</p>
+      </div>
+    </SiteLayout>
+  );
+}
+
+/** Hold list for customers: type your own number and see only that number's held bundles. */
+export function HoldListPage() {
+  usePageTitle('Hold list');
+  const { user } = useApp();
+  const [phone, setPhone] = useState(user?.phone || '');
+  const [res, setRes] = useState<any>(null);
+  const [err, setErr] = useState<unknown>(null);
+  const [busy, setBusy] = useState(false);
+  const check = async (e?: FormEvent) => {
+    e?.preventDefault(); setErr(null); setRes(null);
+    const n = normalizePhone(phone);
+    if (!n) { setErr(new Error('Enter a Ghana number like 0244123456')); return; }
+    setBusy(true);
+    try { setRes(await get(`/api/public/hold-status?phone=${n}`)); } catch (x) { setErr(x); } finally { setBusy(false); }
+  };
+  return (
+    <SiteLayout>
+      <div className="container" style={{ maxWidth: 560, padding: '24px 16px 48px' }}>
+        <div className="eyebrow">Hold list</div>
+        <h1>Is my number on hold?</h1>
+        <p className="muted">A first bundle to a new number can wait while the network registers it. Enter the number that should receive the data. We only show that number, never anyone else's.</p>
+        <form className="card" onSubmit={check} noValidate>
+          <Field label="Phone number that receives the data"><Input inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="0244123456" /></Field>
+          {err ? <div style={{ marginBottom: 12 }}><Alert>{errMsg(err)}</Alert></div> : null}
+          <button className="btn btn-dark btn-block btn-lg" disabled={busy}>{busy ? <Spinner /> : 'Check my number'}</button>
+        </form>
+        {res && (
+          <div className="card" style={{ marginTop: 16 }}>
+            {res.onHold ? (
+              <>
+                <div className="hold-answer warn"><b>{res.phone} has {res.orders.length} bundle{res.orders.length > 1 ? 's' : ''} on hold</b><span>Your payment is safe. It will be sent as soon as the network is ready.</span></div>
+                {res.orders.map((o: any, i: number) => (
+                  <div key={i} className="list-row"><NetworkBadge code={o.network} size="sm" /><div><b>{o.product}</b><div className="tiny muted">Since {dateOnly(o.since)}</div></div><span style={{ marginLeft: 'auto' }}><StatusPill status={o.status} label={o.label} /></span></div>
+                ))}
+              </>
+            ) : <div className="hold-answer ok"><b>{res.phone} has nothing on hold</b><span>No bundle to this number is waiting. Track a specific order with its order number.</span></div>}
+            <div className="row" style={{ marginTop: 12 }}><Link to="/track" className="btn btn-light btn-sm">Track an order</Link><Link to="/support#contact" className="btn btn-ghost btn-sm">Contact support</Link></div>
+          </div>
+        )}
       </div>
     </SiteLayout>
   );

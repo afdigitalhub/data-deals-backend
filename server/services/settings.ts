@@ -4,6 +4,22 @@ import { one, q } from '../db/pool.js';
 const zNetworkLoose = z.enum(['MTN', 'AT', 'TELECEL']);
 const etaMinutes = z.number().int('Use whole minutes').min(1, 'At least 1 minute').max(1440, 'At most 1440 minutes (24 hours)');
 const optStr = (max: number) => z.string().trim().max(max).nullable().transform((v) => (v ? v : null));
+const supplierRef = z.number().int().positive().nullable();
+const hex = z.string().trim().regex(/^#[0-9a-fA-F]{6}$/, 'Use a colour like #0A3D2C');
+const pageText = z.string().max(20_000).nullable().transform((v) => (v && v.trim() ? v : null));
+
+/** WCAG relative luminance contrast ratio between two #RRGGBB colours (1 to 21). */
+export function contrastRatio(a: string, b: string): number {
+  const lum = (h: string) => {
+    const c = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  };
+  const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m);
+  return (x + 0.05) / (y + 0.05);
+}
+/** Brand colours must keep text readable: white text on the primary colour, dark text on the accent colour. */
+export const BRAND_MIN_CONTRAST = 4.5;
+export const BRAND_TEXT_ON_ACCENT = '#101114';
 
 export const settingSchemas = {
   business: z.object({
@@ -15,6 +31,12 @@ export const settingSchemas = {
     address: optStr(200),
     show_founders: z.boolean(),
     founders: z.array(z.object({ name: z.string().trim().min(2).max(60), title: z.string().trim().min(2).max(60) })).max(4).default([]),
+    // Mobile Money numbers customers may pay or send to (shown on the contact page). Up to 4.
+    payment_numbers: z.array(z.object({
+      label: z.string().trim().min(2).max(40),
+      number: z.string().trim().regex(/^\+?\d[\d ]{8,16}$/, 'Use a phone number, e.g. 0244123456'),
+      name: z.string().trim().max(60).default(''),
+    })).max(4).default([]),
   }),
   limits: z.object({
     max_order_minor: z.number().int().min(100).max(10_000_000),
@@ -84,6 +106,39 @@ export const settingSchemas = {
     }),
     leaderboard: z.object({ enabled: z.boolean(), metric: z.enum(['gb', 'amount']), reward_note: optStr(160) }),
   }),
+  routing: z.object({
+    default_supplier_id: supplierRef,
+    networks: z.object({ MTN: supplierRef, AT: supplierRef, TELECEL: supplierRef }),
+  }),
+  brand: z.object({
+    primary: hex,
+    accent: hex,
+    short_name: z.string().trim().min(2).max(24),
+    logo_asset_id: z.number().int().positive().nullable(),
+  }).superRefine((v, c) => {
+    if (contrastRatio(v.primary, '#FFFFFF') < BRAND_MIN_CONTRAST) c.addIssue({ code: 'custom', path: ['primary'], message: `White text on this colour is hard to read (contrast ${contrastRatio(v.primary, '#FFFFFF').toFixed(1)}:1, needs ${BRAND_MIN_CONTRAST}:1). Pick a darker colour.` });
+    if (contrastRatio(v.accent, BRAND_TEXT_ON_ACCENT) < BRAND_MIN_CONTRAST) c.addIssue({ code: 'custom', path: ['accent'], message: `Dark text on this colour is hard to read (contrast ${contrastRatio(v.accent, BRAND_TEXT_ON_ACCENT).toFixed(1)}:1, needs ${BRAND_MIN_CONTRAST}:1). Pick a lighter colour.` });
+  }),
+  homepage: z.object({
+    kicker: z.string().trim().max(60),
+    headline: z.string().trim().min(3).max(80),
+    lead: z.string().trim().max(240),
+    banner: z.object({
+      enabled: z.boolean(),
+      title: z.string().trim().max(70),
+      text: z.string().trim().max(200),
+      cta_label: z.string().trim().max(30),
+      cta_url: z.string().trim().max(200).refine((v) => !v || /^\/[\w\-/?=&.%#]*$/.test(v) || /^https:\/\/[^\s]+$/.test(v), 'Use a page on this site like /data-bundles, or an https:// link'),
+      image_asset_id: z.number().int().positive().nullable(),
+    }).refine((b) => !b.enabled || b.title.length >= 3, { message: 'Give the banner a title', path: ['title'] }),
+  }),
+  pages: z.object({ about: pageText, terms: pageText, privacy: pageText, refund_policy: pageText, faq: pageText }),
+  messaging: z.object({
+    sms_provider: z.enum(['arkesel', 'mnotify']),
+    sender_id: z.string().trim().regex(/^[A-Za-z0-9 ]{3,11}$/, 'Sender ID: 3 to 11 letters or numbers'),
+    sms_unit_cost_minor: z.number().int().min(0).max(1000),
+  }),
+  security: z.object({ require_staff_2fa: z.boolean() }),
   eta: z.object({
     enabled: z.boolean(),
     use_recent: z.boolean(),

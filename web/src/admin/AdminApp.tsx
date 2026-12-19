@@ -4,11 +4,13 @@ import { get } from '../lib/api';
 import { NETWORK_META, dateTime, ghs } from '../lib/format';
 import { Link, match, navigate, useLocation, usePageTitle } from '../lib/router';
 import { Alert, Loading, NetworkBadge, StatusPill } from '../components/ui';
-import { Bolt, IcBox, IcCart, IcChart, IcCheckCircle, IcClock, IcFile, IcHome, IcLife, IcLogout, IcMenu, IcPlug, IcRefund, IcSettings, IcShare, IcUsers, IcAlert, IcChat, IcGift, Shield } from '../components/icons';
+import { Bolt, IcBox, IcCart, IcChart, IcCheckCircle, IcClock, IcFile, IcHome, IcLife, IcLogout, IcMenu, IcPlug, IcRefund, IcSettings, IcShare, IcUsers, IcAlert, IcChat, IcGift, Shield, IcLock, IcBell, IcContacts, IcGlobe, IcShield } from '../components/icons';
 import { AreaChart, Panel, fillDays, isoDay, useLoad } from './common';
 import { OrdersPage, OrderDetailPage } from './orders';
 import { LiveChatPage, TeamChatPage } from './chat';
-import { ProductsPage, SuppliersPage } from './catalog';
+import { ProductsPage } from './catalog';
+import { CancelledRefundsPage, ContactsPage, HoldsPage, MessagesPage, SecurityPage, SiteBrandPage, SuppliersRoutingPage, TwoStepSetup } from './power';
+import { LoginForm } from '../pages/auth';
 import { CustomersPage, CustomerDetailPage, TicketsPage, TicketDetailPage, TeamPage } from './people';
 import { AgentsPage, AgentDetailPage, AgentPricingPage } from './agents';
 import { RewardsAdminPage } from './rewards';
@@ -20,20 +22,25 @@ const NAV: { to: string; label: string; icon: ReactNode; perm: string; group?: s
   { to: '/admin/orders', label: 'Orders', icon: <IcCart />, perm: 'orders.view' },
   { to: '/admin/queue', label: 'Manual delivery', icon: <IcClock />, perm: 'orders.view' },
   { to: '/admin/review', label: 'Needs review', icon: <IcAlert />, perm: 'orders.view' },
-  { to: '/admin/cancelled', label: 'Cancelled by agents', icon: <IcRefund />, perm: 'orders.view' },
+  { to: '/admin/holds', label: 'Hold list', icon: <IcLock />, perm: 'orders.view' },
+  { to: '/admin/cancelled', label: 'Cancelled & refunds', icon: <IcRefund />, perm: 'orders.view' },
   { to: '/admin/customers', label: 'Customers', icon: <IcUsers />, perm: 'customers.view' },
   { to: '/admin/products', label: 'Products', icon: <IcBox />, perm: 'orders.view', group: 'Catalogue' },
-  { to: '/admin/suppliers', label: 'Suppliers & networks', icon: <IcPlug />, perm: 'orders.view' },
+  { to: '/admin/suppliers', label: 'Suppliers & routing', icon: <IcPlug />, perm: 'orders.view' },
   { to: '/admin/payments', label: 'Payments & refunds', icon: <IcRefund />, perm: 'payments.view', group: 'Money' },
   { to: '/admin/reports', label: 'Reports', icon: <IcChart />, perm: 'analytics.view' },
   { to: '/admin/agents', label: 'Agents', icon: <IcShare />, perm: 'agents.manage' },
   { to: '/admin/rewards', label: 'Rewards & promos', icon: <IcGift />, perm: 'analytics.view' },
+  { to: '/admin/messages', label: 'Messages', icon: <IcBell />, perm: 'customers.view', group: 'Reach people' },
+  { to: '/admin/contacts', label: 'Saved contacts', icon: <IcContacts />, perm: 'customers.view' },
   { to: '/admin/chat', label: 'Live chat', icon: <IcChat />, perm: 'support.reply', group: 'Operations' },
   { to: '/admin/team-chat', label: 'Team chat', icon: <IcUsers />, perm: 'orders.view' },
   { to: '/admin/support', label: 'Support tickets', icon: <IcLife />, perm: 'support.reply' },
   { to: '/admin/team', label: 'Team', icon: <IcUsers />, perm: 'team.manage' },
   { to: '/admin/audit', label: 'Audit log', icon: <IcFile />, perm: 'audit.view' },
+  { to: '/admin/site', label: 'Site & brand', icon: <IcGlobe />, perm: 'orders.view', group: 'Setup' },
   { to: '/admin/settings', label: 'Settings', icon: <IcSettings />, perm: 'orders.view' },
+  { to: '/admin/security', label: 'Security', icon: <IcShield />, perm: 'orders.view' },
 ];
 
 export default function AdminApp() {
@@ -48,8 +55,10 @@ export default function AdminApp() {
     const tick = () => { if (document.visibilityState === 'visible') get('/api/admin/chat-unread').then(setUnread).catch(() => {}); };
     tick(); const t = setInterval(tick, 12000); return () => clearInterval(t);
   }, [user?.id, path]);
-  useEffect(() => { if (userLoaded && !user) navigate(`/login?next=${encodeURIComponent(path)}`, { replace: true }); }, [userLoaded, user, path]);
-  if (!userLoaded || !user) return <Loading text="Checking your access…" />;
+  const sec = useLoad<any>(user && (user.role === 'owner' || user.role === 'admin') && !user.twoStep ? '/api/admin/security' : null, [user?.id]);
+  if (!userLoaded) return <Loading text="Checking your access…" />;
+  if (!user) return <AdminLogin />;
+  if (sec.data?.me?.enforced && !sec.data.me.enabled) return <TwoStepGate onDone={() => location.reload()} />;
   if (user.role === 'customer') return <div className="container section"><Alert>This area is for AIG Data Solution administrators only.</Alert><Link to="/" className="btn btn-dark" style={{ marginTop: 12 }}>Back to the website</Link></div>;
   const can = (p: string) => user.permissions.includes(p);
   const q = counts.data?.queue;
@@ -62,7 +71,12 @@ export default function AdminApp() {
   else if (path === '/admin/review') page = <OrdersPage queue="review" />;
   else if (m('/admin/orders/:ref')) page = <OrderDetailPage reference={m('/admin/orders/:ref')!.ref} />;
   else if (path === '/admin/products') page = <ProductsPage />;
-  else if (path === '/admin/suppliers') page = <SuppliersPage />;
+  else if (path === '/admin/suppliers') page = <SuppliersRoutingPage />;
+  else if (path === '/admin/holds') page = <HoldsPage />;
+  else if (path === '/admin/messages') page = <MessagesPage />;
+  else if (path === '/admin/contacts') page = <ContactsPage />;
+  else if (path === '/admin/site') page = <SiteBrandPage />;
+  else if (path === '/admin/security') page = <SecurityPage />;
   else if (path === '/admin/payments') page = <PaymentsPage />;
   else if (path === '/admin/reports') page = <Dashboard reports />;
   else if (path === '/admin/customers') page = <CustomersPage />;
@@ -77,11 +91,12 @@ export default function AdminApp() {
   else if (path === '/admin/rewards') page = <RewardsAdminPage />;
   else if (path === '/admin/agents/pricing') page = <AgentPricingPage />;
   else if (m('/admin/agents/:id')) page = <AgentDetailPage id={m('/admin/agents/:id')!.id} />;
-  else if (path === '/admin/cancelled') page = <OrdersPage queue="cancelled" />;
+  else if (path === '/admin/cancelled') page = <CancelledRefundsPage />;
   else if (path === '/admin/audit') page = <AuditPage />;
   else if (path === '/admin/settings') page = <SettingsPage />;
 
   const badge = (to: string) => {
+    if (to === '/admin/holds' && (q?.manual_queue || q?.reviews)) return <span className="badge-count cnt">{(q.manual_queue || 0) + (q.reviews || 0)}</span>;
     if (to === '/admin/queue' && q?.manual_queue) return <span className="badge-count cnt">{q.manual_queue}</span>;
     if (to === '/admin/review' && q?.reviews) return <span className="badge-count cnt">{q.reviews}</span>;
     if (to === '/admin/chat' && unread.support) return <span className="badge-count cnt">{unread.support}</span>;
@@ -112,7 +127,10 @@ export default function AdminApp() {
           <div className="grp">Website</div>
           <Link to="/"><IcHome />Open website</Link>
         </nav>
-        <main className="admin-main">{page}</main>
+        <main className="admin-main">
+          {sec.data && !sec.data.me.enabled && path !== '/admin/security' && <div className="twostep-nudge"><span><b>Turn on two-step verification.</b><span className="nudge-long"> A stolen password alone will not be enough to get in.</span></span><Link to="/admin/security" className="btn btn-dark btn-sm">Turn on</Link></div>}
+          {page}
+        </main>
       </div>
     </div>
   );
@@ -199,6 +217,36 @@ function Kpi({ label, value, sub, icon, tint, subColor }: { label: string; value
       <div className="k-label">{label}</div>
       <div className="k-value">{value}</div>
       {sub && <div className="k-sub" style={{ color: subColor || 'var(--muted)' }}>{sub}</div>}
+    </div>
+  );
+}
+
+function AdminLogin() {
+  usePageTitle('Team sign in');
+  return (
+    <div className="admin-login">
+      <div className="admin-login-card">
+        <div className="admin-login-brand"><Shield style={{ width: 34, height: 40 }} /><div><b>AIG Data</b><span>Team dashboard</span></div></div>
+        <h1>Sign in</h1>
+        <p className="muted small">For the AIG Data team only. Every sign-in is recorded.</p>
+        <LoginForm cta="Sign in" onDone={(u) => { if (u.role === 'customer') navigate('/account', { replace: true }); }} />
+      </div>
+    </div>
+  );
+}
+
+function TwoStepGate({ onDone }: { onDone: () => void }) {
+  usePageTitle('Set up two-step verification');
+  const { logout } = useApp();
+  return (
+    <div className="admin-login">
+      <div className="admin-login-card wide">
+        <div className="admin-login-brand"><Shield style={{ width: 34, height: 40 }} /><div><b>AIG Data</b><span>Team dashboard</span></div></div>
+        <h1>Set up two-step verification</h1>
+        <p className="muted small">The owner requires it for every owner and admin. It takes a minute, then the dashboard opens.</p>
+        <TwoStepSetup onDone={onDone} />
+        <button className="btn btn-ghost btn-sm" style={{ marginTop: 14 }} onClick={async () => { await logout(); location.reload(); }}>Sign out</button>
+      </div>
     </div>
   );
 }

@@ -58,7 +58,7 @@ export function NotifyCard({ variant = 'dashboard', orderReference, orderToken }
 
   const copy = variant === 'order'
     ? { title: 'Get an alert when it\'s delivered', text: 'We\'ll notify this phone the moment your bundle lands.', cta: 'Notify me' }
-    : { title: 'Get data deals on your phone 🔔', text: 'One short message a day with deals, a reminder when your data may be running low, and an alert the moment an order is delivered. Turn it off anytime.', cta: 'Turn on notifications' };
+    : { title: 'Get data deals on your phone', text: 'One short message a day with deals, a reminder when your data may be running low, and an alert the moment an order is delivered. Turn it off anytime.', cta: 'Turn on notifications' };
   return (
     <div className="notify-card">
       <span className="notify-ic"><IcBell /></span>

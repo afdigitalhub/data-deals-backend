@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -25,6 +26,7 @@ const PAGES: Record<string, PageMeta> = {
   '/how-it-works': { title: 'How It Works | AIG Data Solution', description: 'Choose a network, enter the number, pick a bundle and pay. Here is exactly what happens after you pay.', index: true },
   '/notifications': { title: 'Notification settings | AIG Data Solution', description: 'Manage AIG Data Solution notifications on this device.', index: false },
   '/track': { title: 'Track Your Order | AIG Data Solution', description: 'Enter your order number and phone number to see if your airtime or data bundle has been delivered.', index: true },
+  '/hold-list': { title: 'Hold list: is my number on hold? | AIG Data Solution', description: 'Check if a data bundle to your number is waiting or registering with the network.', index: true },
   '/support': { title: 'Support & FAQs | AIG Data Solution', description: 'Answers to common questions and a direct way to reach the AIG Data Solution team about any order.', index: true },
   '/about': { title: 'About AIG Data Solution', description: 'AIG Data Solution is a Ghanaian platform for buying airtime and data bundles online.', index: true },
   '/contact': { title: 'Contact AIG Data Solution', description: 'Get in touch with the AIG Data Solution support team.', index: true },
@@ -36,6 +38,35 @@ const PAGES: Record<string, PageMeta> = {
 };
 const PRIVATE_PREFIXES = ['/account', '/admin', '/checkout', '/order', '/ticket', '/reset-password', '/forgot-password'];
 
+/**
+ * The admin dashboard lives at a hidden path that is never linked from the public site. Set ADMIN_PATH in Render
+ * (e.g. /aig-office-7k2) to choose it; otherwise it is derived from APP_SECRET, so it is stable but unguessable.
+ * /admin itself answers "page not found" to visitors; signed-in staff are sent on to the hidden path.
+ */
+let adminPathCache: string | null = null;
+export function adminPath(): string {
+  if (adminPathCache) return adminPathCache;
+  const env = (process.env.ADMIN_PATH || '').trim().replace(/\/+$/, '');
+  adminPathCache = /^\/[a-z0-9][a-z0-9-]{5,40}$/i.test(env) && !/^\/(admin|api|assets|icons|store|account|agent)$/i.test(env)
+    ? env : `/office-${createHmac('sha256', config.appSecret || 'dev').update('admin-path').digest('hex').slice(0, 10)}`;
+  return adminPathCache;
+}
+export const isAdminPath = (p: string) => p === adminPath() || p.startsWith(adminPath() + '/');
+const isLegacyAdmin = (p: string) => (p === '/admin' || p.startsWith('/admin/')) && !p.startsWith('/admin/invite/');
+
+/** Brand colours from Admin → Site & brand, applied to every page without a redeploy. */
+const DEFAULT_BRAND = { primary: '#0A3D2C', accent: '#E0B040' };
+function shade(hex: string, amt: number) {
+  const n = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const t = amt < 0 ? 0 : 255; const f = Math.abs(amt);
+  return '#' + n.map((c) => Math.round(c + (t - c) * f).toString(16).padStart(2, '0')).join('').toUpperCase();
+}
+export function brandCss(b: { primary: string; accent: string } | null | undefined): string {
+  if (!b || (b.primary.toUpperCase() === DEFAULT_BRAND.primary && b.accent.toUpperCase() === DEFAULT_BRAND.accent)) return '';
+  const p = b.primary.toUpperCase(); const a = b.accent.toUpperCase();
+  return `<style id="brand-colours">:root,:root[data-theme]{--aig-green:${p};--aig-green-2:${shade(p, 0.08)};--aig-dark:${shade(p, -0.3)};--aig-gold:${a};--aig-gold-2:${shade(a, 0.25)};--yellow:${a};--yellow-2:${shade(a, 0.25)};--yellow-deep:${shade(a, -0.12)}}</style>`;
+}
+
 let template: string | null = null;
 function getTemplate(): string | null {
   if (template && config.isProduction) return template;
@@ -46,12 +77,12 @@ function getTemplate(): string | null {
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-async function renderIndex(ctx: Ctx, path: string) {
+async function renderIndex(ctx: Ctx, path: string, opts: { admin?: boolean; notFound?: boolean } = {}) {
   const tpl = getTemplate();
   if (!tpl) { ctx.res.writeHead(503, { 'Content-Type': 'text/plain' }); ctx.res.end('Website build missing. Run npm run build.'); return; }
   const meta = PAGES[path];
-  const isPrivate = PRIVATE_PREFIXES.some((p) => path === p || path.startsWith(p + '/'));
-  const known = !!meta || isPrivate;
+  const isPrivate = !opts.notFound && (opts.admin || PRIVATE_PREFIXES.some((p) => path === p || path.startsWith(p + '/')));
+  const known = !opts.notFound && (!!meta || isPrivate);
   const title = meta?.title ?? (isPrivate ? 'AIG Data Solution' : 'Page not found | AIG Data Solution');
   const desc = meta?.description ?? DEFAULT_DESC;
   const canonical = `${config.publicBaseUrl}${path === '/' ? '/' : path}`;
@@ -71,7 +102,10 @@ async function renderIndex(ctx: Ctx, path: string) {
     `<meta name="twitter:card" content="summary_large_image">`,
     path === '/' || path === '/about' ? `<script type="application/ld+json">${JSON.stringify(org).replace(/</g, '\\u003c')}</script>` : '',
   ].join('\n    ');
-  const html = tpl.replace('<!--HEAD-->', head);
+  const brand = await getSetting('brand').catch(() => null);
+  const css = brandCss(brand);
+  let html = tpl.replace('<!--HEAD-->', head + (css ? `\n    ${css}` : '') + (opts.admin ? `\n    <meta name="dd-ab" content="${esc(adminPath())}">` : ''));
+  if (css && brand) html = html.replace(/<meta name="theme-color" content="#0A3D2C"/g, `<meta name="theme-color" content="${brand.primary}"`);
   securityHeaders(ctx.res, { html: true });
   ctx.res.writeHead(known ? 200 : 404, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
   ctx.res.end(ctx.method === 'HEAD' ? undefined : html);
@@ -122,5 +156,16 @@ export async function serveWeb(ctx: Ctx) {
     ctx.res.end('Not found');
     return;
   }
-  await renderIndex(ctx, path.length > 1 ? path.replace(/\/+$/, '') : path);
+  const clean = path.length > 1 ? path.replace(/\/+$/, '') : path;
+  if (isAdminPath(clean)) return renderIndex(ctx, clean, { admin: true });
+  if (isLegacyAdmin(clean)) {
+    if (ctx.user && ctx.user.role !== 'customer') {
+      const qs = ctx.query.toString();
+      ctx.res.writeHead(302, { Location: adminPath() + clean.slice('/admin'.length) + (qs ? `?${qs}` : ''), 'Cache-Control': 'no-store' });
+      ctx.res.end();
+      return;
+    }
+    return renderIndex(ctx, clean, { notFound: true });
+  }
+  await renderIndex(ctx, clean);
 }

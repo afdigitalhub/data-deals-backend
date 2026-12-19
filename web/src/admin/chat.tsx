@@ -161,11 +161,11 @@ export function TeamChatPage() {
   else body = (
     <div className="achat-conv team">
       <div className="achat-conv-head">
-        <span className="achat-av team">⚡</span>
+        <span className="achat-av team">AIG</span>
         <div style={{ flex: 1 }}><b>AIG Data Solution team</b><div className="tiny muted">Private to staff: {reads.map((r) => r.name).join(', ') || 'you'}</div></div>
       </div>
       <div className="achat-msgs" ref={ref}>
-        {!items.length && <div className="chat-sys">Say hello to the team 👋 Type an order number like DD1234ABCD and it becomes a link.</div>}
+        {!items.length && <div className="chat-sys">Say hello to the team. Type an order number like DD1234ABCD and it becomes a link.</div>}
         {items.map((m: any, i: number) => (
           <div key={m.id} className={`chat-msg ${m.userId === me ? 'me' : 'them'}`}>
             {m.userId !== me && items[i - 1]?.userId !== m.userId && <span className="chat-from">{m.name}</span>}

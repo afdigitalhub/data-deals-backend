@@ -6,6 +6,7 @@ import { Link, useLocation, usePageTitle } from '../lib/router';
 import { SiteLayout, WhatsAppLink } from '../components/layout';
 import { Alert, Empty, Field, Input, Loading, Select, Spinner, StatusPill, Textarea, errMsg, fieldErr } from '../components/ui';
 import { IcAlert } from '../components/icons';
+import { RichText } from '../components/RichText';
 
 const UPDATED = '28 September 2026';
 
@@ -43,6 +44,7 @@ const FAQ: [string, ReactNode][] = [
 export function SupportPage() {
   usePageTitle('Support & FAQs');
   const { config, user } = useApp();
+  const faq = useCustomPage('faq');
   const { search } = useLocation();
   const b = config?.business;
   return (
@@ -52,7 +54,7 @@ export function SupportPage() {
         <div className="grid-2" style={{ alignItems: 'start' }}>
           <div>
             <h2>Frequently asked questions</h2>
-            <div className="faq">{FAQ.map(([q, a]) => <details key={q}><summary>{q}</summary><p className="muted">{a}</p></details>)}</div>
+            {faq ? <div className="prose"><RichText text={faq} /></div> : <div className="faq">{FAQ.map(([q, a]) => <details key={q}><summary>{q}</summary><p className="muted">{a}</p></details>)}</div>}
             {(b?.whatsappNumber || b?.supportPhone || b?.supportEmail) && (
               <div className="card-soft" style={{ marginTop: 16 }}>
                 <b>Other ways to reach us</b>
@@ -158,9 +160,19 @@ export function TicketPage({ reference }: { reference: string }) {
   );
 }
 
-function Legal({ title, children }: { title: string; children: ReactNode }) {
+/** Text the owner wrote in Admin → Site & brand → Pages, or null to keep the standard page. */
+function useCustomPage(key?: string) {
+  const { config } = useApp();
+  const [text, setText] = useState<string | null>(null);
+  const on = !!(key && config?.customPages?.[key]);
+  useEffect(() => { if (on) get<{ text: string | null }>(`/api/public/page/${key}`).then((r) => setText(r.text)).catch(() => setText(null)); else setText(null); }, [on, key]);
+  return text;
+}
+
+function Legal({ title, children, pageKey }: { title: string; children: ReactNode; pageKey?: string }) {
   usePageTitle(title);
-  return <SiteLayout><div className="container page-head"><h1>{title}</h1><p className="muted small">Last updated {UPDATED}</p></div><div className="container prose" style={{ paddingBottom: 48 }}>{children}</div></SiteLayout>;
+  const custom = useCustomPage(pageKey);
+  return <SiteLayout><div className="container page-head"><h1>{title}</h1>{!custom && <p className="muted small">Last updated {UPDATED}</p>}</div><div className="container prose" style={{ paddingBottom: 48 }}>{custom ? <RichText text={custom} /> : children}</div></SiteLayout>;
 }
 
 function ContactLine() {
@@ -174,7 +186,7 @@ export function AboutPage() {
   usePageTitle('About AIG Data Solution');
   const { config } = useApp();
   return (
-    <Legal title="About AIG Data Solution">
+    <Legal title="About AIG Data Solution" pageKey="about">
       <p>AIG Data Solution is a Ghanaian online platform for buying mobile airtime and data bundles for MTN, Telecel and AT. We focus on clear prices, secure payments and honest order tracking — you can see exactly what is happening with every purchase.</p>
       {config?.business.showFounders && !!config.business.founders?.length && (
         <>
@@ -211,6 +223,13 @@ export function ContactPage() {
       {b?.supportPhone && <p><b>Phone:</b> <a href={`tel:${b.supportPhone.replace(/\s/g, '')}`}>{b.supportPhone}</a></p>}
       {b?.whatsappNumber && <p><b>WhatsApp:</b> <a href={`https://wa.me/${b.whatsappNumber.replace(/\D/g, '')}`} target="_blank" rel="noopener">Chat with us</a></p>}
       {b?.address && <p><b>Address:</b> {b.address}</p>}
+      {!!config?.paymentNumbers?.length && (
+        <>
+          <h2>Payment numbers</h2>
+          <div className="paynums">{config.paymentNumbers.map((n) => <div key={n.number} className="paynum"><span>{n.label}</span><b className="mono">{n.number}</b>{n.name && <em>{n.name}</em>}</div>)}</div>
+          <p className="small muted">Only send money to these numbers. AIG Data staff will never ask for your PIN.</p>
+        </>
+      )}
       <Link to="/support#contact" className="btn btn-dark">Open a support request</Link>
     </Legal>
   );
@@ -218,7 +237,7 @@ export function ContactPage() {
 
 export function TermsPage() {
   return (
-    <Legal title="Terms of Service">
+    <Legal title="Terms of service" pageKey="terms">
       <p>These terms apply when you use the AIG Data Solution website and services ("AIG Data Solution", "we", "us"). By placing an order you agree to them.</p>
       <h2>1. What we provide</h2>
       <p>We sell mobile airtime and data bundles for networks in Ghana. Products, prices and availability are shown on the website and may change. The price shown at checkout is the price you pay for that order.</p>
@@ -247,7 +266,7 @@ export function TermsPage() {
 
 export function PrivacyPage() {
   return (
-    <Legal title="Privacy policy">
+    <Legal title="Privacy policy" pageKey="privacy">
       <p>This policy explains what information AIG Data Solution collects and how we use it.</p>
       <h2>Information we collect</h2>
       <ul>
@@ -274,7 +293,7 @@ export function RefundPolicyPage() {
   const { config } = useApp();
   const days = config?.refundWindowDays ?? 7;
   return (
-    <Legal title="Refund policy">
+    <Legal title="Refund policy" pageKey="refund_policy">
       <h2>When we refund</h2>
       <ul>
         <li>If your order could not be delivered and we are unable to deliver it on retry, we refund the full amount you paid.</li>

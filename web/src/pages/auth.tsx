@@ -24,30 +24,58 @@ function AuthShell({ title, sub, children }: { title: string; sub?: string; chil
   );
 }
 
-export function LoginPage() {
-  usePageTitle('Log in');
-  const { search } = useLocation();
+/** Email + password, then (for staff with two-step on) the 6-digit authenticator code or a backup code. */
+export function LoginForm({ onDone, cta = 'Log in' }: { onDone: (u: User) => void; cta?: string }) {
   const { setUser } = useApp();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [challenge, setChallenge] = useState<string | null>(null);
+  const [code, setCode] = useState('');
   const [err, setErr] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
+  const finish = (u: User) => { setUser(u); onDone(u); };
   const submit = async (e: FormEvent) => {
     e.preventDefault(); setBusy(true); setErr(null);
     try {
-      const r = await post<{ user: User }>('/api/auth/login', { email, password });
-      setUser(r.user);
-      navigate(safeNext(search.get('next'), r.user.role === 'customer' ? '/account' : '/admin'), { replace: true });
-    } catch (e2) { setErr(e2); } finally { setBusy(false); }
+      if (challenge) {
+        const r = await post<{ user: User }>('/api/auth/login/2fa', { challenge, code: code.trim() });
+        finish(r.user);
+      } else {
+        const r = await post<{ user?: User; twoFactor?: boolean; challenge?: string }>('/api/auth/login', { email, password });
+        if (r.twoFactor && r.challenge) { setChallenge(r.challenge); setPassword(''); } else if (r.user) finish(r.user);
+      }
+    } catch (e2: any) {
+      if (e2?.code === 'challenge_expired') { setChallenge(null); setCode(''); }
+      setErr(e2);
+    } finally { setBusy(false); }
   };
+  if (challenge) {
+    return (
+      <form onSubmit={submit} noValidate>
+        <div className="twostep-note"><b>Two-step verification</b><span>Open your authenticator app and enter the 6-digit code for {email}. Lost your phone? Use one of your backup codes.</span></div>
+        <Field label="Code"><Input style={{ letterSpacing: ".18em", fontSize: "1.25rem", fontWeight: 700 }} autoComplete="one-time-code" inputMode="numeric" autoFocus value={code} onChange={(e) => setCode(e.target.value)} placeholder="123 456" maxLength={12} required /></Field>
+        {err ? <div style={{ marginBottom: 12 }}><Alert>{errMsg(err)}</Alert></div> : null}
+        <button className="btn btn-dark btn-block btn-lg" disabled={busy || code.trim().length < 6}>{busy ? <Spinner /> : 'Verify and continue'}</button>
+        <button type="button" className="btn btn-ghost btn-block" style={{ marginTop: 8 }} onClick={() => { setChallenge(null); setCode(''); setErr(null); }}>Use a different account</button>
+      </form>
+    );
+  }
+  return (
+    <form onSubmit={submit} noValidate>
+      <Field label="Email" error={fieldErr(err, 'email')}><Input type="email" autoComplete="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></Field>
+      <Field label="Password"><Input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required /></Field>
+      {err ? <div style={{ marginBottom: 12 }}><Alert>{errMsg(err)}</Alert></div> : null}
+      <button className="btn btn-dark btn-block btn-lg" disabled={busy}>{busy ? <Spinner /> : cta}</button>
+    </form>
+  );
+}
+
+export function LoginPage() {
+  usePageTitle('Log in');
+  const { search } = useLocation();
   return (
     <AuthShell title="Welcome back" sub="Log in to track orders and buy faster.">
-      <form onSubmit={submit} noValidate>
-        <Field label="Email" error={fieldErr(err, 'email')}><Input type="email" autoComplete="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></Field>
-        <Field label="Password"><Input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required /></Field>
-        {err ? <div style={{ marginBottom: 12 }}><Alert>{errMsg(err)}</Alert></div> : null}
-        <button className="btn btn-dark btn-block btn-lg" disabled={busy}>{busy ? <Spinner /> : 'Log in'}</button>
-      </form>
+      <LoginForm onDone={(u) => navigate(safeNext(search.get('next'), u.role === 'customer' ? '/account' : '/admin'), { replace: true })} />
       <div className="row between small" style={{ marginTop: 16 }}>
         <Link to="/forgot-password" className="link">Forgot password?</Link>
         <span>New here? <Link to={`/register${search.get('next') ? `?next=${encodeURIComponent(search.get('next')!)}` : ''}`} className="link">Create account</Link></span>

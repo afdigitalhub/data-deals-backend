@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import { get, post, safeStorage } from './api';
 import type { Network } from './format';
 
-export interface User { id: number; email: string; fullName: string; phone: string | null; role: 'customer' | 'support' | 'admin' | 'owner'; permissions: string[] }
+export interface User { id: number; email: string; fullName: string; phone: string | null; role: 'customer' | 'support' | 'admin' | 'owner'; permissions: string[]; twoStep?: boolean }
 export interface PublicConfig {
   business: { name: string; tagline: string; supportEmail: string | null; supportPhone: string | null; whatsappNumber: string | null; address: string | null; showFounders: boolean; founders?: Array<{ name: string; title: string }> };
   maintenance: { enabled: boolean; message: string };
@@ -12,6 +12,10 @@ export interface PublicConfig {
   agentsEnabled: boolean;
   wallet?: { enabled: boolean; minDepositMinor: number; maxDepositMinor: number };
   refundWindowDays: number;
+  paymentNumbers?: { label: string; number: string; name: string }[];
+  brand?: { primary: string; accent: string; shortName: string; logoUrl: string | null };
+  homepage?: { kicker: string; headline: string; lead: string; banner: { title: string; text: string; ctaLabel: string; ctaUrl: string; imageUrl: string | null } | null } | null;
+  customPages?: Record<string, boolean>;
 }
 export interface Product {
   id: number; kind: 'data' | 'airtime'; network: string; name: string; category: string; dataMb: number | null; validity: string | null;
