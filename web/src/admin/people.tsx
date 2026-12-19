@@ -145,7 +145,7 @@ export function TeamPage() {
       </Panel>
       <Panel title="Invite someone">
         <div className="grid-2">
-          <Field label="Who is this for?"><Input value={inv.label} onChange={(e) => setInv({ ...inv, label: e.target.value })} placeholder="e.g. Ben K" /></Field>
+          <Field label="Who is this for?"><Input value={inv.label} onChange={(e) => setInv({ ...inv, label: e.target.value })} placeholder="e.g. Kofi Mensah" /></Field>
           <Field label="Role"><Select value={inv.role} onChange={(e) => setInv({ ...inv, role: e.target.value })}><option value="support">Support</option><option value="admin">Admin</option><option value="owner">Owner</option></Select></Field>
         </div>
         {err && <div style={{ marginBottom: 12 }}><Alert>{err}</Alert></div>}

@@ -186,7 +186,7 @@ export function registerPublicRoutes(r: Router) {
     if (u && emailConfigured()) {
       const token = randomToken(32);
       await q(`INSERT INTO password_reset_tokens (user_id, token_hash, expires_at) VALUES ($1,$2, now() + interval '1 hour')`, [u.id, sha256(token)]);
-      await sendEmail(u.email, 'Reset your Data Deals password', `Use this link within 1 hour to choose a new password:\n\n${config.publicBaseUrl}/reset-password?token=${token}\n\nIf you didn't ask for this, ignore this email.`);
+      await sendEmail(u.email, 'Reset your AIG Data Solution password', `Use this link within 1 hour to choose a new password:\n\n${config.publicBaseUrl}/reset-password?token=${token}\n\nIf you didn't ask for this, ignore this email.`);
     }
     // Same answer whether or not the account exists (prevents account discovery).
     return { ok: true, emailAvailable: emailConfigured() };

@@ -44,8 +44,8 @@ export function NotifyCard({ variant = 'dashboard', orderReference, orderToken }
       <div className="notify-card">
         <span className="notify-ic"><IcBell /></span>
         <div className="notify-body">
-          <b>{variant === 'order' ? 'Want a delivery alert?' : 'Get Data Deals notifications on your iPhone'}</b>
-          <div className="small">Tap the <b>Share</b> button in Safari, choose <b>Add to Home Screen</b>, then open Data Deals from your home screen and turn notifications on.</div>
+          <b>{variant === 'order' ? 'Want a delivery alert?' : 'Get AIG Data Solution notifications on your iPhone'}</b>
+          <div className="small">Tap the <b>Share</b> button in Safari, choose <b>Add to Home Screen</b>, then open AIG Data Solution from your home screen and turn notifications on.</div>
         </div>
       </div>
     );
@@ -53,7 +53,7 @@ export function NotifyCard({ variant = 'dashboard', orderReference, orderToken }
 
   if (st.state === 'blocked') {
     if (variant !== 'settings') return null;
-    return <div className="notify-card"><span className="notify-ic"><IcBell /></span><div className="notify-body"><b>Notifications are blocked for this site</b><div className="small">Open your browser's site settings for Data Deals, allow notifications, then come back to this page.</div></div></div>;
+    return <div className="notify-card"><span className="notify-ic"><IcBell /></span><div className="notify-body"><b>Notifications are blocked for this site</b><div className="small">Open your browser's site settings for AIG Data Solution, allow notifications, then come back to this page.</div></div></div>;
   }
 
   const copy = variant === 'order'

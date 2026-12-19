@@ -119,7 +119,7 @@ export function CheckoutPage() {
                   </label>
                 ))}
               </div>
-              <p className="tiny muted" style={{ margin: '10px 0 0' }}>You'll confirm the payment on Paystack's secure page. Data Deals never sees your Mobile Money PIN or card details.</p>
+              <p className="tiny muted" style={{ margin: '10px 0 0' }}>You'll confirm the payment on Paystack's secure page. AIG Data Solution never sees your Mobile Money PIN or card details.</p>
             </div>
 
 
@@ -259,7 +259,7 @@ function statusView(s: string, justPaid: boolean) {
   const wait = { tone: 'wait', icon: <IcClock /> };
   const bad = { tone: 'bad', icon: <IcAlert /> };
   switch (s) {
-    case 'successful': return { ...ok, title: 'Delivered!', body: 'The top-up has been delivered to the recipient. Thank you for using Data Deals.' };
+    case 'successful': return { ...ok, title: 'Delivered!', body: 'The top-up has been delivered to the recipient. Thank you for using AIG Data Solution.' };
     case 'pending_payment': return justPaid ? { ...wait, title: 'Confirming your payment', body: 'This usually takes a few seconds. If you approved the Mobile Money prompt, please wait on this page.' } : { ...wait, title: 'Waiting for payment', body: 'Your order is saved. Complete the payment to continue.' };
     case 'payment_failed': return { ...bad, title: 'Payment not completed', body: 'No money was taken for this attempt. You can try again below.' };
     case 'expired': return { ...bad, title: 'Order expired', body: 'This order was not paid in time. Please start a new purchase.' };

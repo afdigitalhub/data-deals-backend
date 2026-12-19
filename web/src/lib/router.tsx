@@ -46,5 +46,5 @@ export function Link({ to, children, onClick, ...rest }: { to: string; children:
 }
 
 export function usePageTitle(title: string) {
-  useEffect(() => { document.title = title.includes('Data Deals') ? title : `${title} | Data Deals`; }, [title]);
+  useEffect(() => { document.title = title.includes('AIG Data Solution') ? title : `${title} | AIG Data Solution`; }, [title]);
 }

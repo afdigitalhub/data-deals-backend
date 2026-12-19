@@ -18,21 +18,21 @@ const TYPES: Record<string, string> = {
 interface PageMeta { title: string; description: string; index: boolean }
 const DEFAULT_DESC = 'Buy MTN, Telecel and AT airtime and data bundles in Ghana. Pay with Mobile Money or card and track every order.';
 const PAGES: Record<string, PageMeta> = {
-  '/': { title: 'Data Deals — Airtime & Data Bundles for MTN, Telecel and AT', description: DEFAULT_DESC, index: true },
-  '/airtime': { title: 'Buy Airtime Online — MTN, Telecel, AT | Data Deals', description: 'Top up airtime for any MTN, Telecel or AT number in Ghana. Pay with Mobile Money or card.', index: true },
-  '/data-bundles': { title: 'Data Bundles — MTN, Telecel, AT | Data Deals', description: 'Browse daily, weekly and monthly data bundles for MTN, Telecel and AT. Clear prices, no surprises.', index: true },
-  '/rates': { title: 'Rates & Prices | Data Deals', description: 'Current Data Deals prices for data bundles and airtime on MTN, Telecel and AT.', index: true },
-  '/how-it-works': { title: 'How It Works | Data Deals', description: 'Choose a network, enter the number, pick a bundle and pay. Here is exactly what happens after you pay.', index: true },
-  '/notifications': { title: 'Notification settings | Data Deals', description: 'Manage Data Deals notifications on this device.', index: false },
-  '/track': { title: 'Track Your Order | Data Deals', description: 'Enter your order number and phone number to see if your airtime or data bundle has been delivered.', index: true },
-  '/support': { title: 'Support & FAQs | Data Deals', description: 'Answers to common questions and a direct way to reach the Data Deals team about any order.', index: true },
-  '/about': { title: 'About Data Deals', description: 'Data Deals is a Ghanaian platform for buying airtime and data bundles online.', index: true },
-  '/contact': { title: 'Contact Data Deals', description: 'Get in touch with the Data Deals support team.', index: true },
-  '/terms': { title: 'Terms of Service | Data Deals', description: 'The terms that apply when you use Data Deals.', index: true },
-  '/privacy': { title: 'Privacy Policy | Data Deals', description: 'How Data Deals collects, uses and protects your information.', index: true },
-  '/refund-policy': { title: 'Refund Policy | Data Deals', description: 'When and how Data Deals refunds orders that could not be delivered.', index: true },
-  '/login': { title: 'Log in | Data Deals', description: DEFAULT_DESC, index: false },
-  '/register': { title: 'Create an account | Data Deals', description: DEFAULT_DESC, index: false },
+  '/': { title: 'AIG Data Solution — Airtime & Data Bundles for MTN, Telecel and AT', description: DEFAULT_DESC, index: true },
+  '/airtime': { title: 'Buy Airtime Online — MTN, Telecel, AT | AIG Data Solution', description: 'Top up airtime for any MTN, Telecel or AT number in Ghana. Pay with Mobile Money or card.', index: true },
+  '/data-bundles': { title: 'Data Bundles — MTN, Telecel, AT | AIG Data Solution', description: 'Browse daily, weekly and monthly data bundles for MTN, Telecel and AT. Clear prices, no surprises.', index: true },
+  '/rates': { title: 'Rates & Prices | AIG Data Solution', description: 'Current AIG Data Solution prices for data bundles and airtime on MTN, Telecel and AT.', index: true },
+  '/how-it-works': { title: 'How It Works | AIG Data Solution', description: 'Choose a network, enter the number, pick a bundle and pay. Here is exactly what happens after you pay.', index: true },
+  '/notifications': { title: 'Notification settings | AIG Data Solution', description: 'Manage AIG Data Solution notifications on this device.', index: false },
+  '/track': { title: 'Track Your Order | AIG Data Solution', description: 'Enter your order number and phone number to see if your airtime or data bundle has been delivered.', index: true },
+  '/support': { title: 'Support & FAQs | AIG Data Solution', description: 'Answers to common questions and a direct way to reach the AIG Data Solution team about any order.', index: true },
+  '/about': { title: 'About AIG Data Solution', description: 'AIG Data Solution is a Ghanaian platform for buying airtime and data bundles online.', index: true },
+  '/contact': { title: 'Contact AIG Data Solution', description: 'Get in touch with the AIG Data Solution support team.', index: true },
+  '/terms': { title: 'Terms of Service | AIG Data Solution', description: 'The terms that apply when you use AIG Data Solution.', index: true },
+  '/privacy': { title: 'Privacy Policy | AIG Data Solution', description: 'How AIG Data Solution collects, uses and protects your information.', index: true },
+  '/refund-policy': { title: 'Refund Policy | AIG Data Solution', description: 'When and how AIG Data Solution refunds orders that could not be delivered.', index: true },
+  '/login': { title: 'Log in | AIG Data Solution', description: DEFAULT_DESC, index: false },
+  '/register': { title: 'Create an account | AIG Data Solution', description: DEFAULT_DESC, index: false },
 };
 const PRIVATE_PREFIXES = ['/account', '/admin', '/checkout', '/order', '/ticket', '/reset-password', '/forgot-password'];
 
@@ -52,12 +52,12 @@ async function renderIndex(ctx: Ctx, path: string) {
   const meta = PAGES[path];
   const isPrivate = PRIVATE_PREFIXES.some((p) => path === p || path.startsWith(p + '/'));
   const known = !!meta || isPrivate;
-  const title = meta?.title ?? (isPrivate ? 'Data Deals' : 'Page not found | Data Deals');
+  const title = meta?.title ?? (isPrivate ? 'AIG Data Solution' : 'Page not found | AIG Data Solution');
   const desc = meta?.description ?? DEFAULT_DESC;
   const canonical = `${config.publicBaseUrl}${path === '/' ? '/' : path}`;
   const robots = meta?.index ? 'index,follow' : 'noindex,nofollow';
   const business = await getSetting('business').catch(() => null);
-  const org: Record<string, unknown> = { '@context': 'https://schema.org', '@type': 'Organization', name: business?.name || 'Data Deals', url: config.publicBaseUrl, logo: `${config.publicBaseUrl}/icons/icon-512.png` };
+  const org: Record<string, unknown> = { '@context': 'https://schema.org', '@type': 'Organization', name: business?.name || 'AIG Data Solution', url: config.publicBaseUrl, logo: `${config.publicBaseUrl}/icons/icon-512.png` };
   if (business?.show_founders) org.founder = foundersOf(business).map((f) => ({ '@type': 'Person', name: f.name, jobTitle: f.title }));
   if (business?.support_email || business?.support_phone) org.contactPoint = { '@type': 'ContactPoint', contactType: 'customer support', areaServed: 'GH', ...(business.support_email ? { email: business.support_email } : {}), ...(business.support_phone ? { telephone: business.support_phone } : {}) };
   const head = [
@@ -65,7 +65,7 @@ async function renderIndex(ctx: Ctx, path: string) {
     `<meta name="description" content="${esc(desc)}">`,
     `<meta name="robots" content="${robots}">`,
     `<link rel="canonical" href="${esc(canonical)}">`,
-    `<meta property="og:type" content="website"><meta property="og:site_name" content="Data Deals">`,
+    `<meta property="og:type" content="website"><meta property="og:site_name" content="AIG Data Solution">`,
     `<meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}">`,
     `<meta property="og:url" content="${esc(canonical)}"><meta property="og:image" content="${config.publicBaseUrl}/icons/og.png">`,
     `<meta name="twitter:card" content="summary_large_image">`,

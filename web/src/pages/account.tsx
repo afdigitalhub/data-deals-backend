@@ -75,7 +75,7 @@ export function AccountHome() {
   const g = twiGreeting();
   const firstName = (user?.fullName || '').split(' ')[0];
   const isNew = sum !== null && sum.totalOrders === 0;
-  const line = isNew ? { twi: 'Akwaaba!', en: 'Welcome to Data Deals. Your first bundle is a few taps away.' } : dailyTwiLine();
+  const line = isNew ? { twi: 'Akwaaba!', en: 'Welcome to AIG Data Solution. Your first bundle is a few taps away.' } : dailyTwiLine();
   const stat = (v: string | number | undefined) => (sum === null ? '—' : v);
   return (
     <AccountShell title="My account">

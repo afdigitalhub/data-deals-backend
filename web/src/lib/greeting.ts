@@ -8,7 +8,7 @@ export function twiGreeting(d = new Date()) {
 export const TWI_LINES = [
   { twi: 'Akwaaba bio!', en: 'Welcome back!' },
   { twi: 'Wo ho te sɛn?', en: 'How are you today?' },
-  { twi: 'Yɛda wo ase!', en: 'Thank you for choosing Data Deals.' },
+  { twi: 'Yɛda wo ase!', en: 'Thank you for choosing AIG Data Solution.' },
   { twi: 'Nyame nhyira wo!', en: 'God bless you!' },
 ];
 export const dailyTwiLine = (d = new Date()) => TWI_LINES[d.getDate() % TWI_LINES.length];

@@ -1,11 +1,11 @@
-# Data Deals — Founders' Operating Guide
+# AIG Data Solution — Founders' Operating Guide
 
 For Adonle Fameye and Ben K. Everything here can be done from a phone.
 
 ## 1. Where things are
 | What | Where |
 |---|---|
-| Website (customers) | https://data-deals-backend.onrender.com (until you connect your own domain) |
+| Website (customers) | https://aigdatasolution.com (until you connect your own domain) |
 | Admin command centre | same address + `/admin` |
 | Code | GitHub → afdigitalhub/data-deals-backend |
 | Hosting | Render → data-deals-backend |
@@ -18,7 +18,7 @@ The old address `data-deals-frontend.onrender.com` forwards customers to the new
 1. **Open your admin invite link** (sent to you privately). Choose your own password. Each founder gets a separate link. Links work once and expire after 72 hours.
 2. **Paystack keys**: Render → data-deals-backend → Environment → set `PAYSTACK_SECRET_KEY`. Start with the **test** key (`sk_test_…`), then switch to the **live** key (`sk_live_…`) when you're ready to take real money. Never paste keys in chats or screenshots.
 3. **Paystack webhook**: Paystack → Settings → API Keys & Webhooks → Webhook URL:
-   `https://data-deals-backend.onrender.com/api/webhooks/paystack`
+   `https://aigdatasolution.com/api/webhooks/paystack`
    (Admin → Settings shows this URL with a Copy button.)
 4. **Business contact details**: Admin → Settings → Business details → support phone, WhatsApp number, email.
 5. **Prices**: Admin → Products. Every product starts as **Draft** (invisible to customers). For each one:

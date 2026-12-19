@@ -4,7 +4,7 @@ import { get } from '../lib/api';
 import { NETWORK_META, dateTime, ghs } from '../lib/format';
 import { Link, match, navigate, useLocation, usePageTitle } from '../lib/router';
 import { Alert, Loading, NetworkBadge, StatusPill } from '../components/ui';
-import { Bolt, IcBox, IcCart, IcChart, IcCheckCircle, IcClock, IcFile, IcHome, IcLife, IcLogout, IcMenu, IcPlug, IcRefund, IcSettings, IcShare, IcUsers, IcAlert, IcChat } from '../components/icons';
+import { Bolt, IcBox, IcCart, IcChart, IcCheckCircle, IcClock, IcFile, IcHome, IcLife, IcLogout, IcMenu, IcPlug, IcRefund, IcSettings, IcShare, IcUsers, IcAlert, IcChat , Shield } from '../components/icons';
 import { AreaChart, Panel, fillDays, isoDay, useLoad } from './common';
 import { OrdersPage, OrderDetailPage } from './orders';
 import { LiveChatPage, TeamChatPage } from './chat';
@@ -46,7 +46,7 @@ export default function AdminApp() {
   }, [user?.id, path]);
   useEffect(() => { if (userLoaded && !user) navigate(`/login?next=${encodeURIComponent(path)}`, { replace: true }); }, [userLoaded, user, path]);
   if (!userLoaded || !user) return <Loading text="Checking your access…" />;
-  if (user.role === 'customer') return <div className="container section"><Alert>This area is for Data Deals administrators only.</Alert><Link to="/" className="btn btn-dark" style={{ marginTop: 12 }}>Back to the website</Link></div>;
+  if (user.role === 'customer') return <div className="container section"><Alert>This area is for AIG Data Solution administrators only.</Alert><Link to="/" className="btn btn-dark" style={{ marginTop: 12 }}>Back to the website</Link></div>;
   const can = (p: string) => user.permissions.includes(p);
   const q = counts.data?.queue;
 
@@ -85,7 +85,7 @@ export default function AdminApp() {
     <div className="admin">
       <header className="admin-top">
         <button className="icon-btn admin-menu-btn" aria-label="Menu" onClick={() => setOpen(!open)}><IcMenu /></button>
-        <Link to="/admin" className="logo"><Bolt style={{ color: '#FFD400', width: 24, height: 28 }} /><span>Data <span className="deals">Deals</span></span></Link>
+        <Link to="/admin" className="logo"><Shield style={{ width: 24, height: 28 }} /><span>AIG <span className="deals">Data</span></span></Link>
         <div className="admin-user">
           <div className="desktop-only" style={{ flexDirection: 'column', alignItems: 'flex-end', lineHeight: 1.2 }}><b>{user.fullName}</b><span style={{ color: '#9FA2A8', textTransform: 'capitalize' }}>{user.role}</span></div>
           <div className="avatar">{user.fullName.split(' ').map((s) => s[0]).slice(0, 2).join('').toUpperCase()}</div>

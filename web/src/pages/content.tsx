@@ -140,7 +140,7 @@ export function TicketPage({ reference }: { reference: string }) {
             <div className="stack" style={{ marginTop: 16 }}>
               {ticket.messages.map((m: any, i: number) => (
                 <div key={i} className={m.author_type === 'customer' ? 'card' : m.author_type === 'admin' ? 'card-soft' : ''} style={m.author_type === 'system' ? { textAlign: 'center' } : { borderLeft: m.author_type === 'admin' ? '4px solid var(--yellow)' : undefined }}>
-                  {m.author_type !== 'system' && <div className="tiny muted" style={{ marginBottom: 4 }}><b>{m.author_type === 'admin' ? 'Data Deals support' : 'You'}</b> · {dateTime(m.created_at)}</div>}
+                  {m.author_type !== 'system' && <div className="tiny muted" style={{ marginBottom: 4 }}><b>{m.author_type === 'admin' ? 'AIG Data Solution support' : 'You'}</b> · {dateTime(m.created_at)}</div>}
                   <div className={m.author_type === 'system' ? 'tiny muted' : ''} style={{ whiteSpace: 'pre-wrap' }}>{m.body}</div>
                 </div>
               ))}
@@ -171,11 +171,11 @@ function ContactLine() {
 }
 
 export function AboutPage() {
-  usePageTitle('About Data Deals');
+  usePageTitle('About AIG Data Solution');
   const { config } = useApp();
   return (
-    <Legal title="About Data Deals">
-      <p>Data Deals is a Ghanaian online platform for buying mobile airtime and data bundles for MTN, Telecel and AT. We focus on clear prices, secure payments and honest order tracking — you can see exactly what is happening with every purchase.</p>
+    <Legal title="About AIG Data Solution">
+      <p>AIG Data Solution is a Ghanaian online platform for buying mobile airtime and data bundles for MTN, Telecel and AT. We focus on clear prices, secure payments and honest order tracking — you can see exactly what is happening with every purchase.</p>
       {config?.business.showFounders && !!config.business.founders?.length && (
         <>
           <h2>Leadership</h2>
@@ -183,7 +183,7 @@ export function AboutPage() {
             {config.business.founders.map((f) => (
               <div key={f.name} className="founder">
                 <span className="founder-av" aria-hidden="true">{f.name.trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase()}</span>
-                <div><b>{f.name}</b><div className="small muted">{f.title}, Data Deals</div></div>
+                <div><b>{f.name}</b><div className="small muted">{f.title}, AIG Data Solution</div></div>
               </div>
             ))}
           </div>
@@ -195,13 +195,13 @@ export function AboutPage() {
         <li>Top-ups are delivered through our supplier arrangements or by our team, and each order shows its real status.</li>
         <li>If we can't deliver, we retry or refund you.</li>
       </ul>
-      <p>Data Deals is an independent reseller. We are not owned by, or an official partner of, MTN, Telecel or AT unless stated otherwise.</p>
+      <p>AIG Data Solution is an independent reseller. We are not owned by, or an official partner of, MTN, Telecel or AT unless stated otherwise.</p>
     </Legal>
   );
 }
 
 export function ContactPage() {
-  usePageTitle('Contact Data Deals');
+  usePageTitle('Contact AIG Data Solution');
   const { config } = useApp();
   const b = config?.business;
   return (
@@ -219,14 +219,14 @@ export function ContactPage() {
 export function TermsPage() {
   return (
     <Legal title="Terms of Service">
-      <p>These terms apply when you use the Data Deals website and services ("Data Deals", "we", "us"). By placing an order you agree to them.</p>
+      <p>These terms apply when you use the AIG Data Solution website and services ("AIG Data Solution", "we", "us"). By placing an order you agree to them.</p>
       <h2>1. What we provide</h2>
       <p>We sell mobile airtime and data bundles for networks in Ghana. Products, prices and availability are shown on the website and may change. The price shown at checkout is the price you pay for that order.</p>
       <h2>2. Your responsibilities</h2>
       <ul>
         <li>Enter the correct recipient number and network. Top-ups delivered to a valid number you entered cannot be reversed.</li>
         <li>Only use payment methods you are authorised to use.</li>
-        <li>Do not use Data Deals for fraud, abuse or anything unlawful. We may restrict accounts involved in suspected fraud or chargeback abuse.</li>
+        <li>Do not use AIG Data Solution for fraud, abuse or anything unlawful. We may restrict accounts involved in suspected fraud or chargeback abuse.</li>
       </ul>
       <h2>3. Payments</h2>
       <p>Payments are processed by Paystack. An order is only treated as paid once we have verified the payment with Paystack. We do not store your card details or Mobile Money PIN.</p>
@@ -235,7 +235,7 @@ export function TermsPage() {
       <h2>5. Failed orders and refunds</h2>
       <p>If we cannot deliver an order, we will retry or refund it as described in our <Link to="/refund-policy" className="link">Refund Policy</Link>.</p>
       <h2>6. Networks</h2>
-      <p>MTN, Telecel and AT are trademarks of their owners. Data Deals is an independent reseller and is not affiliated with them unless we state otherwise. Bundle usage, speeds and expiry are governed by the network's own terms.</p>
+      <p>MTN, Telecel and AT are trademarks of their owners. AIG Data Solution is an independent reseller and is not affiliated with them unless we state otherwise. Bundle usage, speeds and expiry are governed by the network's own terms.</p>
       <h2>7. Liability</h2>
       <p>To the extent allowed by law, our liability for any order is limited to the amount you paid for it. Nothing in these terms limits rights you have under Ghanaian consumer law.</p>
       <h2>8. Changes and contact</h2>
@@ -248,7 +248,7 @@ export function TermsPage() {
 export function PrivacyPage() {
   return (
     <Legal title="Privacy Policy">
-      <p>This policy explains what information Data Deals collects and how we use it.</p>
+      <p>This policy explains what information AIG Data Solution collects and how we use it.</p>
       <h2>Information we collect</h2>
       <ul>
         <li><b>Order details:</b> recipient phone number, network, product, amount, and the email/phone you give for receipts.</li>

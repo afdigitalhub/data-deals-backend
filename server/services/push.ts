@@ -7,7 +7,7 @@ import { enqueue, registerJob } from './jobs.js';
 import { getSetting } from './settings.js';
 
 export const pushConfigured = () => !!(config.push.publicKey && config.push.privateKey);
-const vapid = () => ({ publicKey: config.push.publicKey, privateKey: config.push.privateKey, subject: config.push.subject || config.publicBaseUrl || 'https://data-deals-backend.onrender.com' });
+const vapid = () => ({ publicKey: config.push.publicKey, privateKey: config.push.privateKey, subject: config.push.subject || config.publicBaseUrl || 'https://aigdatasolution.com' });
 
 export interface PushMessage { title: string; body: string; url?: string; tag?: string }
 
@@ -89,8 +89,8 @@ export async function dailyMessage(now = new Date()): Promise<PushMessage> {
     [`${g}! 📶 Data finish?`, `Top up MTN, Telecel or AT in seconds${from}. Pay with MoMo.`],
     [`${g}! Stay connected today`, `Bundles go straight to your phone. Buy for yourself or someone you love.`],
     [`Wo data te sɛn? 🤔`, `How's your data? Don't get caught without it. MTN, Telecel & AT${from}.`],
-    [`Yɛda wo ase! 🙏`, `Thanks for choosing Data Deals. Need data today? It takes less than a minute.`],
-    [`${g}! Akwaaba ☀️`, `Your next bundle is a few taps away on Data Deals. Fast, secure, reliable.`],
+    [`Yɛda wo ase! 🙏`, `Thanks for choosing AIG Data Solution. Need data today? It takes less than a minute.`],
+    [`${g}! Akwaaba ☀️`, `Your next bundle is a few taps away on AIG Data Solution. Fast, secure, reliable.`],
   ];
   const n = Math.floor(Date.parse(day) / 86_400_000) % list.length;
   const [title, body] = list[n];
@@ -165,7 +165,7 @@ export async function sendTest(userId: number) {
   const subs = await q('SELECT * FROM push_subscriptions WHERE user_id = $1 AND disabled_at IS NULL', [userId]);
   let ok = 0;
   for (const s of subs) {
-    const good = await deliver(s, { title: 'Data Deals test ✅', body: 'Phone notifications are working on this device.', url: '/account', tag: 'test' }, { urgency: 'high' });
+    const good = await deliver(s, { title: 'AIG Data Solution test ✅', body: 'Phone notifications are working on this device.', url: '/account', tag: 'test' }, { urgency: 'high' });
     await q(`INSERT INTO push_log (subscription_id, kind, title, ok) VALUES ($1,'test','test',$2)`, [s.id, good]);
     if (good) ok++;
   }

@@ -48,7 +48,7 @@ export async function notify(opts: { userId: number | null; email?: string | nul
 
 export async function alertAdmins(subject: string, body: string) {
   const n = await getSetting('notifications');
-  if (n?.admin_alert_email) sendEmail(n.admin_alert_email, `[Data Deals] ${subject}`, body).catch(() => {});
+  if (n?.admin_alert_email) sendEmail(n.admin_alert_email, `[AIG Data] ${subject}`, body).catch(() => {});
   log.warn('admin alert', { subject });
   try {
     const staff = await q<{ id: number }>(`SELECT id FROM users WHERE role <> 'customer' AND status = 'active'`);

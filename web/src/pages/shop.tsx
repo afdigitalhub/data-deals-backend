@@ -11,7 +11,7 @@ import { PromoCarousel } from '../components/PromoCarousel';
 import { IcArrow, IcBolt, IcGlobe, IcHeadset, IcSearch, IcShield, IcTag, IcWifi } from '../components/icons';
 
 export function HomePage() {
-  usePageTitle('Data Deals — Airtime & Data Bundles for MTN, Telecel and AT');
+  usePageTitle('AIG Data Solution — Airtime & Data Bundles for MTN, Telecel and AT');
   const { user, products, loadProducts } = useApp();
   useEffect(() => { loadProducts().catch(() => {}); }, [loadProducts]);
   const featured = (products || []).filter((p) => p.kind === 'data').slice(0, 6);
@@ -35,7 +35,7 @@ export function HomePage() {
             ) : (
               <div className="hero-kicker hero-kicker-split"><span className="kick-hi">{g.twi}! Akwaaba 👋</span><span className="kick-rest">FAST <i /> SECURE <i /> RELIABLE</span></div>
             )}
-            <h1>Stay Connected.<span className="accent">Always.</span></h1>
+            <h1>Fast data. <span className="accent">Fair prices.</span></h1>
             <p className="lead">Buy airtime and data bundles for MTN, Telecel and AT. Fast, simple and reliable.</p>
             <HeroStage />
             <div className="features">

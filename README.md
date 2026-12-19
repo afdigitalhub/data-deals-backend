@@ -1,4 +1,4 @@
-# Data Deals
+# AIG Data Solution
 
 Airtime and data bundle platform for Ghana (MTN, Telecel, AT): customer website, secure checkout with Paystack,
 order processing with supplier/manual fulfilment, and a private admin command centre.

@@ -12,7 +12,7 @@ const TOKEN_KEY = 'dd_chat_token';
 const CHIPS = ["My data hasn't arrived", 'I paid but see no order', 'I need a refund', 'I have a question'];
 const time = (s: string) => new Date(s).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-/** Premium live chat with the Data Deals team. Guests get a private token; customers chat from their account. */
+/** Premium live chat with the AIG Data Solution team. Guests get a private token; customers chat from their account. */
 export function ChatWidget() {
   const { user } = useApp();
   const { path, search } = useLocation();
@@ -111,13 +111,13 @@ export function ChatWidget() {
         </button>
       )}
       {open && (
-        <div className="chat-panel" role="dialog" aria-label="Chat with Data Deals">
+        <div className="chat-panel" role="dialog" aria-label="Chat with AIG Data Solution">
           <div className="chat-head">
             <div className="chat-avatars">
               {team.length ? team.map((t) => <span key={t.initials}>{t.initials}</span>) : <span>⚡</span>}
             </div>
             <div className="chat-head-text">
-              <b>Data Deals Support</b>
+              <b>AIG Data Solution Support</b>
               <small>{data?.online ? <><i className="chat-dot" /> Online now</> : 'We usually reply within minutes'}</small>
             </div>
             <button className="chat-close" onClick={() => setOpen(false)} aria-label="Close chat"><IcX width={20} height={20} /></button>
@@ -133,7 +133,7 @@ export function ChatWidget() {
               ? <div key={m.id} className="chat-sys">{m.body}</div>
               : (
                 <div key={m.id} className={`chat-msg ${m.sender === 'customer' ? 'me' : 'them'}`}>
-                  {m.sender === 'staff' && <span className="chat-from">{m.staffName || 'Data Deals'} · Data Deals</span>}
+                  {m.sender === 'staff' && <span className="chat-from">{m.staffName || 'AIG Data Solution'} · AIG Data Solution</span>}
                   <div className="chat-bubble">{m.body}</div>
                   <span className="chat-time">{time(m.at)}</span>
                 </div>
@@ -159,7 +159,7 @@ export function ChatWidget() {
                 {busy ? <Spinner /> : <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M3.4 20.4 21 12 3.4 3.6 3.3 10l12.4 2-12.4 2z" /></svg>}
               </button>
             </div>
-            <div className="chat-foot">Please never share your MoMo PIN or card details — Data Deals will never ask for them.</div>
+            <div className="chat-foot">Please never share your MoMo PIN or card details — AIG Data Solution will never ask for them.</div>
           </form>
         </div>
       )}

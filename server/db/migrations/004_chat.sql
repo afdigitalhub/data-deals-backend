@@ -1,4 +1,4 @@
--- Live support chat (customers <-> Data Deals team) and a private team chat for staff. Additive only.
+-- Live support chat (customers <-> AIG Data Solution team) and a private team chat for staff. Additive only.
 CREATE TABLE IF NOT EXISTS chat_conversations (
   id                    BIGSERIAL PRIMARY KEY,
   user_id               BIGINT REFERENCES users(id) ON DELETE SET NULL,

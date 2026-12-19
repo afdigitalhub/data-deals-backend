@@ -1,4 +1,4 @@
--- Data Deals core schema (v2).
+-- AIG Data Solution core schema (v2).
 -- NON-DESTRUCTIVE: the original v1 tables (orders, customers, services, agents, agent_withdrawals)
 -- are renamed to legacy_* and kept with all their rows. Nothing is dropped.
 
@@ -403,7 +403,7 @@ CREATE TABLE settings (
   updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 INSERT INTO settings (key, value) VALUES
-  ('business', '{"name":"Data Deals","tagline":"Stay Connected. Always.","support_email":null,"support_phone":null,"whatsapp_number":null,"address":null,"show_founders":false}'),
+  ('business', '{"name":"AIG Data Solution","tagline":"Fast data. Fair prices. Trusted delivery.","support_email":null,"support_phone":"059 436 1266","whatsapp_number":"233594361266","address":"Wa, Upper West Region, Ghana","show_founders":false}'),
   ('limits', '{"max_order_minor":100000,"max_orders_per_recipient_per_day":20,"order_expiry_minutes":60}'),
   ('maintenance', '{"enabled":false,"message":"We are doing some quick maintenance. Please check back shortly."}'),
   ('policies', '{"refund_window_days":7}'),

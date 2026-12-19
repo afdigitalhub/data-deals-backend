@@ -2,7 +2,7 @@
   "name": "data-deals",
   "version": "2.0.0",
   "private": true,
-  "description": "Data Deals — airtime and data bundle platform for Ghana (API, website and admin dashboard)",
+  "description": "AIG Data Solution — airtime and data bundle platform for Ghana (API, website and admin dashboard)",
   "type": "module",
   "engines": { "node": ">=20.11" },
   "scripts": {

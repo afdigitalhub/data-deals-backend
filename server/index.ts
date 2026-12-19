@@ -17,7 +17,7 @@ async function main() {
   server.keepAliveTimeout = 65_000;
   server.headersTimeout = 66_000;
   server.requestTimeout = 60_000;
-  server.listen(config.port, () => log.info('Data Deals running', { port: config.port, env: config.nodeEnv, payments: paymentsMode(), baseUrl: config.publicBaseUrl }));
+  server.listen(config.port, () => log.info('AIG Data Solution running', { port: config.port, env: config.nodeEnv, payments: paymentsMode(), baseUrl: config.publicBaseUrl }));
   if (config.workerEnabled) startWorker(periodicTasks);
 
   const shutdown = (sig: string) => {

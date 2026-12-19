@@ -30,10 +30,10 @@ export function InstallBanner() {
   if (!deferred && !ios) return null;
   const dismiss = () => { safeStorage().set(KEY, String(Date.now())); setHidden(true); };
   return (
-    <div className="install-banner" role="dialog" aria-label="Install Data Deals">
+    <div className="install-banner" role="dialog" aria-label="Install AIG Data Solution">
       <img src="/icons/icon-192.png" alt="" width="44" height="44" />
       <div className="install-text">
-        <b>Get the Data Deals app</b>
+        <b>Get the AIG Data Solution app</b>
         {ios ? <span>Tap <b>Share</b> <ShareGlyph /> then <b>Add to Home Screen</b></span> : <span>Buy data in 2 taps, right from your home screen</span>}
       </div>
       {!ios && <button className="btn btn-dark btn-sm" onClick={async () => { const d = deferred; if (!d) return; d.prompt(); const r = await d.userChoice.catch(() => null); deferred = null; if (r?.outcome === 'accepted') safeStorage().set('dd_install_done', '1'); setHidden(true); }}>Install</button>}

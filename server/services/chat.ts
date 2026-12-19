@@ -32,5 +32,5 @@ export async function notifyStaffOfCustomerMessage(conv: any, body: string) {
 
 export async function notifyCustomerOfReply(conv: any, staffName: string, body: string) {
   if (!conv.user_id) return;
-  await queueUserPush([Number(conv.user_id)], { title: `💬 ${staffName} from Data Deals`, body: body.slice(0, 140), url: '/?chat=open', tag: 'chat-reply' }, `chat-cust:${conv.id}:${Date.now()}`);
+  await queueUserPush([Number(conv.user_id)], { title: `💬 ${staffName} from AIG Data Solution`, body: body.slice(0, 140), url: '/?chat=open', tag: 'chat-reply' }, `chat-cust:${conv.id}:${Date.now()}`);
 }
