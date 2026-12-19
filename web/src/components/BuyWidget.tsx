@@ -140,7 +140,7 @@ export function BuyWidget({ initialMode = 'data' }: { initialMode?: Mode }) {
     <div className="card-elev buy" id="buy">
       <div className="tabs" role="tablist">
         <button role="tab" aria-selected={mode === 'airtime'} className={`tab ${mode === 'airtime' ? 'active' : ''}`} onClick={() => setMode('airtime')}><IcPhone />Airtime</button>
-        <button role="tab" aria-selected={mode === 'data'} className={`tab ${mode === 'data' ? 'active' : ''}`} onClick={() => setMode('data')}><IcWifi />Data Bundles</button>
+        <button role="tab" aria-selected={mode === 'data'} className={`tab ${mode === 'data' ? 'active' : ''}`} onClick={() => setMode('data')}><IcWifi />Data bundles</button>
       </div>
       <p className="step-label">1. Select network</p>
       <NetworkPicker value={network} onChange={(c) => { setNetwork(c); setManualNetwork(true); }} />
@@ -172,7 +172,7 @@ export function BuyWidget({ initialMode = 'data' }: { initialMode?: Mode }) {
       {loadErr && <Alert kind="error">We couldn't load prices. Check your connection and refresh.</Alert>}
       {error && <div style={{ marginBottom: 12 }}><Alert>{error}</Alert></div>}
       <button className="btn btn-yellow btn-block btn-lg" onClick={submit} disabled={!!noneOnSale}>
-        {products === null && !loadErr ? <Spinner /> : mode === 'data' ? 'Buy Data Bundle' : 'Buy Airtime'}
+        {products === null && !loadErr ? <Spinner /> : mode === 'data' ? 'Buy data bundle' : 'Buy airtime'}
       </button>
     </div>
   );

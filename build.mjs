@@ -3,6 +3,7 @@ import { build } from 'esbuild';
 import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { brotliCompressSync, gzipSync, constants } from 'node:zlib';
+import { createHash } from 'node:crypto';
 
 const serverOnly = process.argv.includes('--server-only');
 const t0 = Date.now();
@@ -28,7 +29,30 @@ if (!serverOnly) {
   const entryJs = outputs.find((p) => /\/app-[A-Z0-9]+\.js$/i.test(p));
   const entryCss = outputs.find((p) => /\/app-[A-Z0-9]+\.css$/i.test(p));
   cpSync('web/public', 'dist/web', { recursive: true });
+  // Self-hosted fonts from npm (no Google Fonts): hashed woff2 files under /assets (cached forever),
+  // @font-face inlined into the page head and the two Latin files preloaded so text paints in the brand faces at once.
+  const fontFiles = [
+    { family: 'Bricolage Grotesque', file: '@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-wght-normal.woff2', range: 'latin', preload: true },
+    { family: 'Bricolage Grotesque', file: '@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-ext-wght-normal.woff2', range: 'latin-ext' },
+    { family: 'Plus Jakarta Sans', file: '@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-normal.woff2', range: 'latin', preload: true },
+    { family: 'Plus Jakarta Sans', file: '@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-ext-wght-normal.woff2', range: 'latin-ext' },
+  ];
+  const RANGES = {
+    latin: 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD',
+    'latin-ext': 'U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF',
+  };
+  mkdirSync('dist/web/assets', { recursive: true });
+  let fontCss = ''; let preloads = '';
+  for (const f of fontFiles) {
+    const buf = readFileSync(join('node_modules', f.file));
+    const name = `/assets/${f.family.toLowerCase().replace(/ /g, '-')}-${f.range}-${createHash('sha256').update(buf).digest('hex').slice(0, 10)}.woff2`;
+    writeFileSync('dist/web' + name, buf);
+    outputs.push(name);
+    fontCss += `@font-face{font-family:'${f.family}';font-style:normal;font-weight:200 800;font-display:swap;src:url(${name}) format('woff2');unicode-range:${RANGES[f.range]}}`;
+    if (f.preload) preloads += `<link rel="preload" href="${name}" as="font" type="font/woff2" crossorigin>\n    `;
+  }
   const html = readFileSync('web/index.html', 'utf8')
+    .replace('<!--FONTS-->', `${preloads}<style>${fontCss}</style>`)
     .replace('<!--ASSETS-->', `${entryCss ? `<link rel="stylesheet" href="${entryCss}">` : ''}\n    <script type="module" src="${entryJs}"></script>`);
   writeFileSync('dist/web/index.html', html);
   // Service worker: pre-cache the app shell (hashed assets never change) for fast repeat visits on slow networks.

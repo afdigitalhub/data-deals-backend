@@ -289,9 +289,9 @@ export function RewardsRow() {
     <section className="dash-section">
       <div className="dash-sec-head"><h2>Rewards</h2></div>
       <div className="rw-tiles">
-        <Link to="/rewards/refer" className="rw-tile"><span className="rw-tile-ic"><IcGift /></span><span>Refer & earn</span></Link>
+        <Link to="/rewards/refer" className="rw-tile"><span className="rw-tile-ic"><IcGift /></span><span>Refer</span></Link>
         <Link to="/rewards/spin" className="rw-tile"><span className="rw-tile-ic"><IcSpin /></span><span>Spin & win</span>{r?.spinsAvailable > 0 && <em>{r.spinsAvailable}</em>}</Link>
-        <Link to="/rewards/promos" className="rw-tile"><span className="rw-tile-ic"><IcTag /></span><span>Promo codes</span>{r?.claim?.unlocked && !r.claim.claimed && <em>1</em>}</Link>
+        <Link to="/rewards/promos" className="rw-tile"><span className="rw-tile-ic"><IcTag /></span><span>Promos</span>{r?.claim?.unlocked && !r.claim.claimed && <em>1</em>}</Link>
         <Link to="/rewards/leaderboard" className="rw-tile"><span className="rw-tile-ic"><IcTrophy /></span><span>Top buyers</span></Link>
       </div>
       {r?.claim?.enabled && !r.claim.claimed && (

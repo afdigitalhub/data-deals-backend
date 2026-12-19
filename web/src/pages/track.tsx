@@ -62,7 +62,7 @@ export function DeliveryTimes() {
 }
 
 export function TrackPage() {
-  usePageTitle('Track Your Order');
+  usePageTitle('Track your order');
   const recent = rememberedOrders();
   return (
     <SiteLayout>

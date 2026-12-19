@@ -108,7 +108,7 @@ export function HowToBuyDemo() {
             )}
           </div>
 
-          {step < 3 && <div className={`demo-cta step-${step}`}>{step === 2 ? (pick ? `Buy · ${ghs(pick.priceMinor! + pick.feeMinor)}` : 'Buy Data Bundle') : 'Continue'}<i className="demo-tap" /></div>}
+          {step < 3 && <div className={`demo-cta step-${step}`}>{step === 2 ? (pick ? `Buy · ${ghs(pick.priceMinor! + pick.feeMinor)}` : 'Buy data bundle') : 'Continue'}<i className="demo-tap" /></div>}
           <div className="demo-note">{step === 0 ? 'Network matched to the number' : step === 1 ? 'Buy for yourself or anyone' : step === 2 ? 'No hidden fees' : 'Secured by Paystack 🔒'}</div>
           <div className="demo-bar"><i key={`${step}-${manual}`} style={{ animationDuration: `${step === 3 ? STEP_MS + 1600 : STEP_MS}ms`, animationPlayState: visible && !manual && !reduced ? 'running' : 'paused' }} /></div>
         </div>

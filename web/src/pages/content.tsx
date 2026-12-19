@@ -10,7 +10,7 @@ import { IcAlert } from '../components/icons';
 const UPDATED = '28 September 2026';
 
 export function HowItWorksPage() {
-  usePageTitle('How It Works');
+  usePageTitle('How it works');
   return (
     <SiteLayout>
       <div className="container page-head"><div className="eyebrow">How it works</div><h1>From checkout to delivered</h1></div>
@@ -233,7 +233,7 @@ export function TermsPage() {
       <h2>4. Delivery</h2>
       <p>We aim to deliver promptly after payment is confirmed. Delivery depends on network and supplier systems, which can occasionally be delayed. Your order page shows the current status.</p>
       <h2>5. Failed orders and refunds</h2>
-      <p>If we cannot deliver an order, we will retry or refund it as described in our <Link to="/refund-policy" className="link">Refund Policy</Link>.</p>
+      <p>If we cannot deliver an order, we will retry or refund it as described in our <Link to="/refund-policy" className="link">Refund policy</Link>.</p>
       <h2>6. Networks</h2>
       <p>MTN, Telecel and AT are trademarks of their owners. AIG Data Solution is an independent reseller and is not affiliated with them unless we state otherwise. Bundle usage, speeds and expiry are governed by the network's own terms.</p>
       <h2>7. Liability</h2>
@@ -247,7 +247,7 @@ export function TermsPage() {
 
 export function PrivacyPage() {
   return (
-    <Legal title="Privacy Policy">
+    <Legal title="Privacy policy">
       <p>This policy explains what information AIG Data Solution collects and how we use it.</p>
       <h2>Information we collect</h2>
       <ul>
@@ -274,7 +274,7 @@ export function RefundPolicyPage() {
   const { config } = useApp();
   const days = config?.refundWindowDays ?? 7;
   return (
-    <Legal title="Refund Policy">
+    <Legal title="Refund policy">
       <h2>When we refund</h2>
       <ul>
         <li>If your order could not be delivered and we are unable to deliver it on retry, we refund the full amount you paid.</li>
