@@ -189,32 +189,5 @@ export function registerAccountRoutes(r: Router) {
     return { enabled: !!s.enabled, agent: { referralCode: agent.referral_code, status: agent.status, commissionBps: agent.commission_bps ?? s.default_commission_bps, balanceMinor: bal!.balance, earnedMinor: bal!.earned, sales: bal!.sales, minWithdrawalMinor: s.min_withdrawal_minor, withdrawals } };
   });
 
-  r.post('/api/account/agent', requireUser, async (ctx) => {
-    const s = await getSetting('agents');
-    if (!s.enabled) throw conflict('The agent programme is not open yet');
-    const existing = await one('SELECT id FROM agents WHERE user_id = $1', [ctx.user!.id]);
-    if (existing) return { ok: true };
-    for (let i = 0; i < 5; i++) {
-      try {
-        await q('INSERT INTO agents (user_id, name, phone, referral_code) VALUES ($1,$2,$3,$4)', [ctx.user!.id, ctx.user!.full_name, ctx.user!.phone || '', `AG${humanCode(6)}`]);
-        return { ok: true };
-      } catch (e) { if (!isUniqueViolation(e, 'agents_referral_code_key')) throw e; }
-    }
-    throw new HttpError(500, 'Could not create agent code, try again');
-  });
-
-  r.post('/api/account/agent/withdraw', requireUser, rateLimit('withdraw', 5, 60 * 60_000), async (ctx) => {
-    const b = z.object({ amount_minor: z.number().int().positive(), momo_number: zPhone }).parse(ctx.body);
-    const s = await getSetting('agents');
-    if (b.amount_minor < s.min_withdrawal_minor) throw new HttpError(400, 'Amount is below the minimum withdrawal');
-    await tx(async (db) => {
-      const agent = await one(`SELECT * FROM agents WHERE user_id = $1 AND status = 'active' FOR UPDATE`, [ctx.user!.id], db);
-      if (!agent) throw notFound('Agent account not found');
-      const bal = await one<{ b: number }>('SELECT COALESCE(sum(amount_minor),0)::bigint AS b FROM agent_ledger WHERE agent_id = $1', [agent.id], db);
-      if (bal!.b < b.amount_minor) throw conflict('Insufficient balance');
-      const w = await one('INSERT INTO agent_withdrawals (agent_id, amount_minor, momo_number) VALUES ($1,$2,$3) RETURNING id', [agent.id, b.amount_minor, b.momo_number], db);
-      await db.query(`INSERT INTO agent_ledger (agent_id, withdrawal_id, type, amount_minor, note) VALUES ($1,$2,'withdrawal',$3,'Withdrawal request')`, [agent.id, w.id, -b.amount_minor]);
-    });
-    return { ok: true };
-  });
+  // Becoming an agent, withdrawals and the store live in routes/agent.ts (the agent portal).
 }

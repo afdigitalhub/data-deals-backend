@@ -14,6 +14,7 @@ import {
 } from '../services/orders.js';
 import { adminAdjustWallet, confirmDeposit, walletBalance } from '../services/wallet.js';
 import { clearEtaCache } from '../services/eta.js';
+import { adminAgentPlan, adminAgentStatus, agentBalance, leaderboard, storePrices, type AgentRow } from '../services/agents.js';
 import { getSettings, putSetting, settingSchemas, type SettingKey } from '../services/settings.js';
 
 const MONEY_IN = `('paid','queued','processing','successful','failed','needs_review','refund_pending','refunded')`;
@@ -56,6 +57,7 @@ function adminOrderRow(o: any, ctx: Ctx) {
     customer: o.customer_name ? `${o.customer_name}` : 'Guest', customerEmail: full ? o.contact_email : maskEmail(o.contact_email),
     totalMinor: o.total_minor, paymentStatus: o.payment_source === 'wallet' ? 'wallet' : o.payment_status || 'none', supplierReference: o.supplier_reference, fulfilmentMode: o.fulfilment_mode,
     escalated: o.escalated, isTest: o.is_test, createdAt: o.created_at, updatedAt: o.updated_at,
+    cancelledBy: o.cancelled_at ? o.cancelled_by_name || 'Agent' : null, cancelledAt: o.cancelled_at ?? null,
   };
 }
 
@@ -170,21 +172,23 @@ export function registerAdminRoutes(r: Router) {
     const queue = ctx.query.get('queue');
     const includeTest = ctx.query.get('test') !== '0';
     const { from, to } = dateRange(ctx.query, 3650);
-    const rows = await q(`SELECT o.*, u.full_name AS customer_name,
+    const rows = await q(`SELECT o.*, u.full_name AS customer_name, cu.full_name AS cancelled_by_name,
         (SELECT status FROM payments py WHERE py.order_id = o.id ORDER BY (py.status='success') DESC, py.id DESC LIMIT 1) AS payment_status,
         count(*) OVER()::int AS total
-      FROM orders o LEFT JOIN users u ON u.id = o.user_id
+      FROM orders o LEFT JOIN users u ON u.id = o.user_id LEFT JOIN users cu ON cu.id = o.cancelled_by_user_id
       WHERE ($1::text IS NULL OR o.status = $1) AND ($2::text IS NULL OR o.network_code = $2)
         AND ($3::text IS NULL OR o.reference ILIKE '%' || $3 || '%' OR o.recipient_phone LIKE '%' || $3 || '%' OR o.contact_email ILIKE '%' || $3 || '%' OR o.supplier_reference ILIKE '%' || $3 || '%')
-        AND ($4::text IS NULL OR ($4 = 'manual' AND o.status = 'queued' AND o.fulfilment_mode = 'manual') OR ($4 = 'review' AND o.status = 'needs_review') OR ($4 = 'escalated' AND o.escalated AND o.status NOT IN ('successful','refunded')))
+        AND ($4::text IS NULL OR ($4 = 'manual' AND o.status = 'queued' AND o.fulfilment_mode = 'manual') OR ($4 = 'review' AND o.status = 'needs_review') OR ($4 = 'escalated' AND o.escalated AND o.status NOT IN ('successful','refunded')) OR ($4 = 'cancelled' AND o.cancelled_at IS NOT NULL))
         AND o.created_at BETWEEN $5 AND $6 AND ($7 OR NOT o.is_test)
       ORDER BY o.created_at ${queue ? 'ASC' : 'DESC'} LIMIT $8 OFFSET $9`, [status, network, search, queue || null, from, to, includeTest, limit, offset]);
     return { orders: rows.map((o) => adminOrderRow(o, ctx)), page: pg, pageSize, total: rows[0]?.total ?? 0 };
   });
 
   r.get('/api/admin/orders/:ref', requirePerm('orders.view'), async (ctx) => {
-    const o = await one(`SELECT o.*, u.full_name AS customer_name, u.email AS customer_email, u.id AS customer_id, a.referral_code AS agent_code
-      FROM orders o LEFT JOIN users u ON u.id = o.user_id LEFT JOIN agents a ON a.id = o.agent_id WHERE o.reference = $1`, [ctx.params.ref.toUpperCase()]);
+    const o = await one(`SELECT o.*, u.full_name AS customer_name, u.email AS customer_email, u.id AS customer_id, a.referral_code AS agent_code,
+        a.store_name AS agent_store, a.slug AS agent_slug, pa.store_name AS parent_store, cu.full_name AS cancelled_by_name
+      FROM orders o LEFT JOIN users u ON u.id = o.user_id LEFT JOIN agents a ON a.id = o.agent_id LEFT JOIN agents pa ON pa.id = o.parent_agent_id
+      LEFT JOIN users cu ON cu.id = o.cancelled_by_user_id WHERE o.reference = $1`, [ctx.params.ref.toUpperCase()]);
     if (!o) throw notFound('Order not found');
     const full = can(ctx.user, 'orders.fulfil');
     const [events, payments, attempts, refunds, tickets, product] = await Promise.all([
@@ -549,13 +553,74 @@ export function registerAdminRoutes(r: Router) {
   });
 
   // ---------- Agents ----------
-  r.get('/api/admin/agents', requirePerm('agents.manage'), async () => ({
-    agents: await q(`SELECT a.*, u.email, COALESCE((SELECT sum(amount_minor) FROM agent_ledger l WHERE l.agent_id = a.id),0)::bigint AS balance_minor,
-        (SELECT count(*)::int FROM agent_ledger l WHERE l.agent_id = a.id AND l.type = 'commission') AS sales
-      FROM agents a LEFT JOIN users u ON u.id = a.user_id ORDER BY a.id DESC`),
-    withdrawals: await q(`SELECT w.*, a.name AS agent_name, a.referral_code FROM agent_withdrawals w JOIN agents a ON a.id = w.agent_id ORDER BY (w.status = 'requested') DESC, w.id DESC LIMIT 200`),
-    legacyAgents: (await one(`SELECT CASE WHEN to_regclass('legacy_agents') IS NULL THEN 0 ELSE (SELECT count(*)::int FROM legacy_agents) END AS n`))!.n,
-  }));
+  r.get('/api/admin/agents', requirePerm('agents.manage'), async (ctx) => {
+    const status = ctx.query.get('status') || null;
+    const includeTest = paymentsMode() !== 'live';
+    return {
+      agents: await q(`SELECT a.id, a.name, a.phone, a.referral_code, a.status, a.store_name, a.slug, a.plan, a.fee_minor, a.paid_until, a.parent_agent_id, a.commission_bps, a.created_at,
+          u.email, p.store_name AS parent_store,
+          COALESCE((SELECT sum(amount_minor) FROM agent_ledger l WHERE l.agent_id = a.id),0)::bigint AS balance_minor,
+          (SELECT count(*)::int FROM orders o WHERE o.agent_id = a.id AND o.via_store AND o.status = 'successful' AND ($2 OR NOT o.is_test)) AS sales,
+          (SELECT COALESCE(sum(total_minor),0)::bigint FROM orders o WHERE o.agent_id = a.id AND o.via_store AND o.status = 'successful' AND ($2 OR NOT o.is_test)) AS sales_minor,
+          (SELECT count(*)::int FROM agents s WHERE s.parent_agent_id = a.id AND s.status <> 'rejected') AS subagents
+        FROM agents a LEFT JOIN users u ON u.id = a.user_id LEFT JOIN agents p ON p.id = a.parent_agent_id
+        WHERE ($1::text IS NULL OR a.status = $1) ORDER BY (a.status = 'pending') DESC, a.id DESC`, [status, includeTest]),
+      withdrawals: await q(`SELECT w.*, a.name AS agent_name, a.store_name, a.referral_code FROM agent_withdrawals w JOIN agents a ON a.id = w.agent_id ORDER BY (w.status = 'requested') DESC, w.id DESC LIMIT 200`),
+      counts: await one(`SELECT count(*) FILTER (WHERE status = 'pending')::int AS pending, count(*) FILTER (WHERE status = 'active')::int AS active,
+          (SELECT count(*)::int FROM agent_withdrawals WHERE status = 'requested') AS open_withdrawals FROM agents`),
+      legacyAgents: (await one(`SELECT CASE WHEN to_regclass('legacy_agents') IS NULL THEN 0 ELSE (SELECT count(*)::int FROM legacy_agents) END AS n`))!.n,
+    };
+  });
+
+  r.get('/api/admin/agents/leaderboard', requirePerm('agents.manage'), async () => leaderboard(null, 50));
+
+  r.get('/api/admin/agents/:id', requirePerm('agents.manage'), async (ctx) => {
+    const id = zId.parse(ctx.params.id);
+    const a = await one<AgentRow & { email: string; full_name: string; user_phone: string }>(`SELECT a.*, u.email, u.full_name, u.phone AS user_phone FROM agents a JOIN users u ON u.id = a.user_id WHERE a.id = $1`, [id]);
+    if (!a) throw notFound('Agent not found');
+    const [parent, subs, ledger, fees, orders, withdrawals] = await Promise.all([
+      a.parent_agent_id ? one('SELECT id, store_name, slug FROM agents WHERE id = $1', [a.parent_agent_id]) : null,
+      q(`SELECT s.id, s.store_name, s.slug, s.status, s.created_at, (SELECT COALESCE(sum(total_minor),0)::bigint FROM orders o WHERE o.agent_id = s.id AND o.status = 'successful') AS sales_minor FROM agents s WHERE s.parent_agent_id = $1 ORDER BY s.id`, [id]),
+      q(`SELECT l.id, l.type, l.amount_minor, l.note, l.created_at, o.reference AS order_reference FROM agent_ledger l LEFT JOIN orders o ON o.id = l.order_id WHERE l.agent_id = $1 ORDER BY l.id DESC LIMIT 100`, [id]),
+      q(`SELECT reference, kind, method, amount_minor, status, created_at, paid_at FROM agent_fee_payments WHERE agent_id = $1 ORDER BY id DESC LIMIT 20`, [id]),
+      q(`SELECT reference, status, total_minor, agent_profit_minor, recipient_phone, created_at FROM orders WHERE agent_id = $1 AND via_store ORDER BY id DESC LIMIT 20`, [id]),
+      q(`SELECT id, amount_minor, momo_network, momo_number, momo_name, status, payout_reference, created_at FROM agent_withdrawals WHERE agent_id = $1 ORDER BY id DESC LIMIT 20`, [id]),
+    ]);
+    const history = await q(`SELECT a.action, a.after_data, a.created_at, u.full_name AS actor FROM audit_logs a LEFT JOIN users u ON u.id = a.actor_user_id WHERE a.entity_type = 'agent' AND a.entity_id = $1 ORDER BY a.id DESC LIMIT 30`, [String(id)]);
+    return { agent: { ...a, logo_data: undefined, hasLogo: !!a.logo_data }, parent, subagents: subs, ledger, fees, orders, withdrawals, history, balanceMinor: await agentBalance(id) };
+  });
+
+  r.post('/api/admin/agents/:id/status', requirePerm('agents.manage'), async (ctx) => {
+    const b = z.object({ action: z.enum(['approve', 'reject', 'pause', 'restore']), note: zText(300, 3) }).parse(ctx.body);
+    return adminAgentStatus(ctx, zId.parse(ctx.params.id), b.action, b.note);
+  });
+
+  r.post('/api/admin/agents/:id/plan', requirePerm('agents.manage'), async (ctx) => {
+    const b = z.object({ plan: z.enum(['free', 'one_time', 'monthly']), fee_minor: z.number().int().min(0).max(10_000_000), paid_until: z.string().datetime().nullable().optional() }).parse(ctx.body);
+    await adminAgentPlan(ctx, zId.parse(ctx.params.id), { plan: b.plan, feeMinor: b.fee_minor, paidUntil: b.paid_until });
+    return { ok: true };
+  });
+
+  // Agent cost prices: per bundle, or (when empty) retail minus the default agent discount in Settings.
+  r.get('/api/admin/agent-pricing', requirePerm('agents.manage'), async () => {
+    const s = (await getSettings()).agents;
+    const rows = await q(`SELECT p.id, p.network_code, p.name, p.data_mb, (p.price_minor + p.fee_minor)::bigint AS retail, p.cost_minor, c.price_minor AS agent_cost
+      FROM products p JOIN networks n ON n.code = p.network_code LEFT JOIN agent_cost_prices c ON c.product_id = p.id
+      WHERE p.status = 'live' AND p.kind = 'data' ORDER BY n.sort_order, p.sort_order, p.price_minor`);
+    return { defaultDiscountBps: s?.default_discount_bps ?? 0, products: rows.map((r) => ({ id: Number(r.id), network: r.network_code, name: r.name, dataMb: r.data_mb, retailMinor: Number(r.retail), supplierCostMinor: r.cost_minor === null ? null : Number(r.cost_minor), agentCostMinor: r.agent_cost === null ? null : Number(r.agent_cost), effectiveCostMinor: r.agent_cost !== null ? Number(r.agent_cost) : Number(r.retail) - Math.floor((Number(r.retail) * (s?.default_discount_bps ?? 0) + 5000) / 10000) })) };
+  });
+  r.put('/api/admin/agent-pricing', requirePerm('agents.manage'), async (ctx) => {
+    const b = z.object({ items: z.array(z.object({ product_id: z.number().int().positive(), price_minor: z.number().int().positive().max(10_000_000).nullable() })).min(1).max(300) }).parse(ctx.body);
+    await tx(async (db) => {
+      for (const it of b.items) {
+        const before = await one('SELECT price_minor FROM agent_cost_prices WHERE product_id = $1', [it.product_id], db);
+        if (it.price_minor === null) await db.query('DELETE FROM agent_cost_prices WHERE product_id = $1', [it.product_id]);
+        else await db.query(`INSERT INTO agent_cost_prices (product_id, price_minor, updated_by) VALUES ($1,$2,$3) ON CONFLICT (product_id) DO UPDATE SET price_minor = EXCLUDED.price_minor, updated_by = EXCLUDED.updated_by, updated_at = now()`, [it.product_id, it.price_minor, ctx.user!.id]);
+        await audit(ctx, 'agent_pricing.update', 'product', it.product_id, before ?? null, { agent_cost_minor: it.price_minor }, db);
+      }
+    });
+    return { ok: true };
+  });
 
   r.post('/api/admin/agents/:id', requirePerm('agents.manage'), async (ctx) => {
     const id = zId.parse(ctx.params.id);

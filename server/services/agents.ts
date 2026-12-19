@@ -1,0 +1,375 @@
+import { config, paymentsMode } from '../config.js';
+import { one, q, tx, isUniqueViolation, type Queryable } from '../db/pool.js';
+import { humanCode } from '../lib/crypto.js';
+import { log } from '../lib/log.js';
+import { bpsOf, formatGhs } from '../lib/util.js';
+import { HttpError, conflict, notFound, type Ctx } from '../http/core.js';
+import { paymentProvider, PaymentUnavailable } from '../payments/provider.js';
+import { audit } from './audit.js';
+import { alertAdmins, notify } from './notify.js';
+import { getSetting } from './settings.js';
+import { insufficient, lockWallet } from './wallet.js';
+
+// Agent stores and sub-agents.
+// Money rules (same as the wallet): agent earnings live in the append-only agent_ledger; every debit locks the
+// agent row first and a database trigger refuses any debit that would take earnings below zero. Profit is only
+// credited when an order is delivered, exactly once per order and agent (unique index), never for test orders
+// while the shop is live, and reversed if a delivered sale is ever refunded.
+
+export const FEE_PREFIX = 'AF';
+export const isFeeReference = (ref: string) => ref.startsWith(FEE_PREFIX);
+const MONTH_DAYS = 30;
+const RESERVED_SLUGS = new Set(['admin', 'api', 'store', 'join', 'agent', 'agents', 'account', 'login', 'register', 'checkout', 'order', 'track', 'support', 'aig', 'aigdata', 'help', 'about', 'www', 'assets']);
+
+export const slugOk = (s: string) => /^[a-z0-9](?:[a-z0-9-]{1,28}[a-z0-9])$/.test(s) && !RESERVED_SLUGS.has(s) && !s.includes('--');
+
+export type AgentRow = {
+  id: number; user_id: number; name: string; phone: string; referral_code: string; status: string; store_name: string | null; slug: string | null;
+  whatsapp: string | null; logo_data: string | null; store_open: boolean; parent_agent_id: number | null; plan: string; fee_minor: number; paid_until: Date | null;
+  recruit_fee_minor: number; max_subagents: number; auto_approve_subagents: boolean; created_at: Date;
+};
+
+/** Why a store is not selling right now, or null when it is open. */
+export function storeClosedReason(a: AgentRow): null | 'pending' | 'paused' | 'lapsed' | 'closed' {
+  if (a.status === 'pending' || a.status === 'pending_payment' || a.status === 'rejected') return 'pending';
+  if (a.status !== 'active') return 'paused';
+  if (a.plan === 'monthly' && (!a.paid_until || new Date(a.paid_until).getTime() < Date.now())) return 'lapsed';
+  if (!a.store_open) return 'closed';
+  return null;
+}
+
+export async function agentByUser(userId: number, db?: Queryable): Promise<AgentRow | undefined> {
+  return one<AgentRow>('SELECT * FROM agents WHERE user_id = $1', [userId], db);
+}
+export async function agentBySlug(slug: string, db?: Queryable): Promise<AgentRow | undefined> {
+  return one<AgentRow>('SELECT * FROM agents WHERE lower(slug) = lower($1)', [slug], db);
+}
+
+// ---------- Prices ----------
+export interface StorePrice {
+  productId: number; network: string; name: string; dataMb: number | null; validity: string | null; category: string;
+  retailMinor: number; costMinor: number; parentCostMinor: number | null; sellMinor: number; subPriceMinor: number | null; customSell: boolean; customSub: boolean;
+}
+
+/**
+ * Prices for every live data bundle as seen by one agent:
+ * - top-level agent cost = admin agent price, or retail minus the default agent discount
+ * - sub-agent cost = the parent's sub-agent price (never below the parent's cost), or the parent's cost
+ * - selling price = the agent's own price (never below cost), or retail (never below cost)
+ */
+export async function storePrices(agent: AgentRow, db?: Queryable): Promise<StorePrice[]> {
+  const s = await getSetting('agents');
+  const bps = s?.default_discount_bps ?? 500;
+  const topId = agent.parent_agent_id ?? agent.id;
+  const rows = await q(`SELECT p.id, p.network_code, p.name, p.data_mb, p.validity_label, p.category, (p.price_minor + p.fee_minor)::bigint AS retail, n.sort_order,
+        tc.price_minor AS admin_cost, sp_parent.price_minor AS parent_sub_price, mine.price_minor AS my_sell, my_sub.price_minor AS my_sub_price
+      FROM products p JOIN networks n ON n.code = p.network_code AND n.is_active
+      LEFT JOIN agent_cost_prices tc ON tc.product_id = p.id
+      LEFT JOIN agent_sub_prices sp_parent ON sp_parent.agent_id = $1 AND sp_parent.product_id = p.id AND $3
+      LEFT JOIN agent_prices mine ON mine.agent_id = $2 AND mine.product_id = p.id
+      LEFT JOIN agent_sub_prices my_sub ON my_sub.agent_id = $2 AND my_sub.product_id = p.id
+      WHERE p.status = 'live' AND p.kind = 'data'
+      ORDER BY n.sort_order, p.sort_order, p.price_minor, p.id`, [topId, agent.id, !!agent.parent_agent_id], db);
+  return rows.map((r) => {
+    const retail = Number(r.retail);
+    const topCost = r.admin_cost !== null ? Number(r.admin_cost) : retail - bpsOf(retail, bps);
+    const isSub = !!agent.parent_agent_id;
+    const cost = isSub ? Math.max(topCost, r.parent_sub_price !== null ? Number(r.parent_sub_price) : topCost) : topCost;
+    const sell = Math.max(cost, r.my_sell !== null ? Number(r.my_sell) : retail);
+    const subPrice = isSub ? null : Math.max(cost, r.my_sub_price !== null ? Number(r.my_sub_price) : cost);
+    return {
+      productId: Number(r.id), network: r.network_code, name: r.name, dataMb: r.data_mb, validity: r.validity_label, category: r.category,
+      retailMinor: retail, costMinor: cost, parentCostMinor: isSub ? topCost : null, sellMinor: sell, subPriceMinor: subPrice,
+      customSell: r.my_sell !== null, customSub: r.my_sub_price !== null,
+    };
+  });
+}
+
+/** Price, cost and profit split for one store sale. The store owner buying for themself pays their cost. */
+export async function storeQuote(slug: string, productId: number, buyerUserId: number | null, db?: Queryable) {
+  const agent = await agentBySlug(slug, db);
+  if (!agent) throw notFound('This store does not exist');
+  const closed = storeClosedReason(agent);
+  if (closed) throw new HttpError(409, 'This store is closed right now. You can still buy on the main AIG Data Solution website.', 'store_closed');
+  const price = (await storePrices(agent, db)).find((p) => p.productId === productId);
+  if (!price) throw new HttpError(404, 'This bundle is not sold in this store', 'product_unavailable');
+  const ownPurchase = buyerUserId !== null && Number(agent.user_id) === buyerUserId;
+  const total = ownPurchase ? price.costMinor : price.sellMinor;
+  return {
+    agent, price, totalMinor: total, ownPurchase,
+    agentCostMinor: price.costMinor, agentProfitMinor: total - price.costMinor,
+    parentAgentId: agent.parent_agent_id, parentCostMinor: price.parentCostMinor,
+    parentProfitMinor: agent.parent_agent_id && price.parentCostMinor !== null ? price.costMinor - price.parentCostMinor : 0,
+  };
+}
+
+// ---------- Profit on delivery / reversal on refund ----------
+/** Credits store profit when an order is delivered. Exactly once (unique index); never for test orders when live. */
+export async function creditStoreProfit(db: Queryable, order: any) {
+  if (!order.via_store || !order.agent_id) return;
+  if (paymentsMode() === 'live' && order.is_test) return;
+  const rows: [number, string, number][] = [];
+  if (Number(order.agent_profit_minor) > 0) rows.push([Number(order.agent_id), 'sale_profit', Number(order.agent_profit_minor)]);
+  if (order.parent_agent_id && Number(order.parent_profit_minor) > 0) rows.push([Number(order.parent_agent_id), 'sub_profit', Number(order.parent_profit_minor)]);
+  for (const [agentId, type, amount] of rows) {
+    await db.query(`INSERT INTO agent_ledger (agent_id, order_id, type, amount_minor, note) VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`,
+      [agentId, order.id, type, amount, `${type === 'sale_profit' ? 'Profit' : 'Sub-agent profit'} on ${order.reference}`]);
+  }
+}
+
+/** Takes back any profit credited for an order that is later refunded. Exactly once per agent and order. */
+export async function reverseStoreProfit(db: Queryable, order: any) {
+  if (!order.via_store) return;
+  const credited = await q(`SELECT agent_id, sum(amount_minor)::bigint AS amt FROM agent_ledger WHERE order_id = $1 AND type IN ('sale_profit','sub_profit') GROUP BY agent_id`, [order.id], db);
+  for (const c of credited) {
+    if (Number(c.amt) <= 0) continue;
+    await db.query(`INSERT INTO agent_ledger (agent_id, order_id, type, amount_minor, note) VALUES ($1,$2,'profit_reversal',$3,$4) ON CONFLICT DO NOTHING`,
+      [c.agent_id, order.id, -Number(c.amt), `Profit reversed: ${order.reference} was refunded`]);
+    const bal = await agentBalance(Number(c.agent_id), db);
+    if (bal < 0) alertAdmins('Agent balance below zero', `Agent #${c.agent_id} owes ${formatGhs(-bal)} after the refund of ${order.reference}.`);
+  }
+}
+
+export async function agentBalance(agentId: number, db?: Queryable): Promise<number> {
+  const r = await one<{ b: number }>('SELECT COALESCE(sum(amount_minor), 0)::bigint AS b FROM agent_ledger WHERE agent_id = $1', [agentId], db);
+  return Number(r?.b ?? 0);
+}
+async function lockAgent(db: Queryable, agentId: number) {
+  // NO KEY UPDATE: serialises money changes for this agent without blocking order inserts that reference it.
+  const a = await one<AgentRow>('SELECT * FROM agents WHERE id = $1 FOR NO KEY UPDATE', [agentId], db);
+  if (!a) throw notFound('Agent not found');
+  return a;
+}
+
+// ---------- Becoming an agent ----------
+export interface ApplyInput { storeName: string; whatsapp: string; slug: string; parentSlug?: string; payWith?: 'wallet' | 'mobile_money' | 'card' }
+
+export async function applyAgent(ctx: Ctx, input: ApplyInput) {
+  const s = await getSetting('agents');
+  if (!s?.enabled) throw conflict('The agent programme is not open yet');
+  const user = ctx.user!;
+  const slug = input.slug.toLowerCase();
+  if (!slugOk(slug)) throw new HttpError(400, 'Store link: use 3 to 30 letters, numbers or dashes', 'bad_slug', { slug: 'Use 3 to 30 letters, numbers or dashes' });
+  const existing = await agentByUser(user.id);
+  if (existing && existing.status !== 'pending_payment') throw conflict(existing.status === 'rejected' ? 'Your application was not approved. Please contact support.' : 'You already have an agent account');
+
+  const created = await tx(async (db) => {
+    let parent: AgentRow | undefined;
+    if (input.parentSlug) {
+      parent = await agentBySlug(input.parentSlug, db);
+      if (!parent || parent.parent_agent_id || parent.status !== 'active') throw notFound('This recruitment link is not active');
+      if (Number(parent.user_id) === user.id) throw conflict('You cannot join your own team');
+      await lockAgent(db, parent.id);
+      const n = await one<{ n: number }>(`SELECT count(*)::int AS n FROM agents WHERE parent_agent_id = $1 AND status NOT IN ('rejected')`, [parent.id], db);
+      if (n!.n >= parent.max_subagents) throw conflict('This team is full right now. Ask the agent to make room.', 'team_full');
+    }
+    const fee = parent ? Number(parent.recruit_fee_minor) : s.plan === 'free' ? 0 : s.fee_minor;
+    const plan = parent ? 'sub' : s.plan;
+    const status = fee > 0 ? 'pending_payment' : (parent ? parent.auto_approve_subagents : s.auto_approve) ? 'active' : 'pending';
+    if (existing) {
+      // Started earlier but never paid: refresh the details and try paying again.
+      return (await one<AgentRow>(`UPDATE agents SET store_name = $2, slug = $3, whatsapp = $4, parent_agent_id = $5, plan = $6, fee_minor = $7, status = $8, updated_at = now() WHERE id = $1 RETURNING *`,
+        [existing.id, input.storeName, slug, input.whatsapp, parent?.id ?? null, plan, fee, status], db))!;
+    }
+    for (let i = 0; i < 5; i++) {
+      try {
+        await db.query('SAVEPOINT agent_ins');
+        const a = await one<AgentRow>(`INSERT INTO agents (user_id, name, phone, referral_code, store_name, slug, whatsapp, parent_agent_id, plan, fee_minor, status, approved_at)
+            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11, CASE WHEN $11 = 'active' THEN now() END) RETURNING *`,
+          [user.id, user.full_name, user.phone || input.whatsapp, `AG${humanCode(6)}`, input.storeName, slug, input.whatsapp, parent?.id ?? null, plan, fee, status], db);
+        await db.query('RELEASE SAVEPOINT agent_ins');
+        return a!;
+      } catch (e) {
+        await db.query('ROLLBACK TO SAVEPOINT agent_ins');
+        if (isUniqueViolation(e, 'agents_slug_uq')) throw new HttpError(409, 'That store link is taken. Try another.', 'slug_taken', { slug: 'That store link is taken' });
+        if (isUniqueViolation(e, 'agents_user_id_key')) throw conflict('You already have an agent account');
+        if (!isUniqueViolation(e, 'agents_referral_code_key')) throw e;
+      }
+    }
+    throw new HttpError(500, 'Could not create the agent account, please try again');
+  }).catch((e) => {
+    if (isUniqueViolation(e, 'agents_slug_uq')) throw new HttpError(409, 'That store link is taken. Try another.', 'slug_taken', { slug: 'That store link is taken' });
+    throw e;
+  });
+
+  if (created.status === 'active' && !created.parent_agent_id) alertAdmins('New agent', `${created.store_name} (${created.slug}) joined as an agent.`);
+  if (created.status === 'pending') alertAdmins('Agent waiting for approval', `${created.store_name} (${created.slug}) applied${created.parent_agent_id ? ' as a sub-agent' : ''}.`);
+  let payment: { reference: string; authorizationUrl: string | null; paid: boolean } | null = null;
+  if (created.status === 'pending_payment') payment = await payAgentFee(ctx, created, created.parent_agent_id ? 'sub_registration' : 'signup', input.payWith ?? 'mobile_money');
+  const fresh = (await one<AgentRow>('SELECT * FROM agents WHERE id = $1', [created.id]))!;
+  return { agent: fresh, payment };
+}
+
+/** Starts (Paystack) or completes (wallet) a fee payment. Wallet payments debit the wallet in the same transaction. */
+export async function payAgentFee(ctx: Ctx, agent: AgentRow, kind: 'signup' | 'renewal' | 'sub_registration', payWith: 'wallet' | 'mobile_money' | 'card') {
+  const amount = Number(agent.fee_minor);
+  if (amount <= 0) throw conflict('There is no fee to pay');
+  const payee = kind === 'sub_registration' ? agent.parent_agent_id : null;
+  const isTest = paymentsMode() !== 'live';
+  if (payWith === 'wallet') {
+    const ref = await tx(async (db) => {
+      const bal = await lockWallet(db, ctx.user!.id);
+      if (bal < amount) throw insufficient(bal, amount);
+      const pay = (await insertFeePayment(db, agent, kind, 'wallet', amount, payee, isTest))!;
+      await db.query(`UPDATE agent_fee_payments SET status = 'success', paid_at = now(), verified_at = now(), channel = 'wallet' WHERE id = $1`, [pay.id]);
+      await db.query(`INSERT INTO wallet_ledger (user_id, type, amount_minor, fee_payment_id, note) VALUES ($1,'agent_fee',$2,$3,$4)`,
+        [ctx.user!.id, -amount, pay.id, `${kind === 'renewal' ? 'Store renewal' : kind === 'sub_registration' ? 'Sub-agent registration fee' : 'Agent sign-up fee'} ${pay.reference}`]);
+      await applyFeeEffects(db, { ...pay, status: 'success' });
+      return pay.reference as string;
+    });
+    return { reference: ref, authorizationUrl: null, paid: true };
+  }
+  const provider = paymentProvider();
+  if (!provider) throw new HttpError(503, 'Online payments are not switched on yet. Pay from your wallet instead.', 'payments_unavailable');
+  const pay = (await insertFeePayment(undefined, agent, kind, 'paystack', amount, payee, isTest))!;
+  try {
+    const init = await provider.initialize({
+      reference: pay.reference, amountMinor: amount, email: ctx.user!.email, callbackUrl: `${config.publicBaseUrl}/agent?fee=${pay.reference}`,
+      channels: [payWith], metadata: { purpose: 'agent_fee', kind, fee_reference: pay.reference, cancel_action: `${config.publicBaseUrl}/agent?fee=${pay.reference}` },
+    });
+    await q(`UPDATE agent_fee_payments SET authorization_url = $2, updated_at = now() WHERE id = $1`, [pay.id, init.authorizationUrl]);
+    return { reference: pay.reference as string, authorizationUrl: init.authorizationUrl, paid: false };
+  } catch (e) {
+    await q(`UPDATE agent_fee_payments SET status = 'failed', gateway_response = $2, updated_at = now() WHERE id = $1`, [pay.id, e instanceof Error ? e.message.slice(0, 300) : 'init failed']);
+    if (e instanceof PaymentUnavailable) throw new HttpError(502, 'We could not reach the payment provider. Please try again in a moment.', 'payment_init_failed');
+    throw e;
+  }
+}
+
+async function insertFeePayment(db: Queryable | undefined, agent: AgentRow, kind: string, method: string, amount: number, payee: number | null, isTest: boolean) {
+  for (let i = 0; i < 5; i++) {
+    try {
+      return await one(`INSERT INTO agent_fee_payments (reference, agent_id, user_id, kind, method, amount_minor, payee_agent_id, is_test) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
+        [`${FEE_PREFIX}${humanCode(10)}`, agent.id, agent.user_id, kind, method, amount, payee, isTest], db);
+    } catch (e) { if (!isUniqueViolation(e, 'agent_fee_payments_reference_key')) throw e; }
+  }
+  throw new HttpError(500, 'Could not start the payment, please try again');
+}
+
+/** What a successful fee does: activate (or queue for approval), extend a monthly plan, pay the recruiting agent. Idempotent. */
+async function applyFeeEffects(db: Queryable, pay: any) {
+  const agent = await lockAgent(db, Number(pay.agent_id));
+  const s = await getSetting('agents');
+  const sets: string[] = [];
+  if (agent.status === 'pending_payment') {
+    let next = 'pending';
+    if (agent.parent_agent_id) {
+      const parent = await one<AgentRow>('SELECT * FROM agents WHERE id = $1', [agent.parent_agent_id], db);
+      if (parent?.auto_approve_subagents) next = 'active';
+    } else if (s?.auto_approve) next = 'active';
+    sets.push(`status = '${next}'`);
+    if (next === 'active') sets.push('approved_at = now()');
+  }
+  if (agent.plan === 'monthly' && (pay.kind === 'signup' || pay.kind === 'renewal')) {
+    sets.push(`paid_until = GREATEST(COALESCE(paid_until, now()), now()) + interval '${MONTH_DAYS} days'`);
+  }
+  if (sets.length) await db.query(`UPDATE agents SET ${sets.join(', ')}, updated_at = now() WHERE id = $1`, [agent.id]);
+  if (pay.kind === 'sub_registration' && pay.payee_agent_id) {
+    await db.query(`INSERT INTO agent_ledger (agent_id, type, amount_minor, fee_payment_id, note) VALUES ($1,'sub_fee',$2,$3,$4) ON CONFLICT DO NOTHING`,
+      [pay.payee_agent_id, pay.amount_minor, pay.id, `Registration fee from ${agent.store_name || agent.name}`]);
+  }
+  await notify({ userId: Number(agent.user_id), type: 'agent_fee', title: `Payment received: ${formatGhs(Number(pay.amount_minor))}`, body: pay.kind === 'renewal' ? 'Your store has been renewed for another month.' : 'Thank you. Your agent account is being set up.' }, db);
+}
+
+/** Confirms a Paystack fee payment with Paystack's API and applies it exactly once. */
+export async function confirmFeePayment(reference: string, source: string): Promise<string> {
+  const provider = paymentProvider();
+  if (!provider) return 'payments_not_configured';
+  const pay = await one('SELECT * FROM agent_fee_payments WHERE reference = $1', [reference]);
+  if (!pay) return 'unknown_reference';
+  if (pay.status === 'success') return 'already_applied';
+  if (pay.status === 'needs_review' || pay.method !== 'paystack') return pay.status;
+  const v = await provider.verify(reference);
+  const outcome = await tx(async (db) => {
+    const p = (await one('SELECT * FROM agent_fee_payments WHERE id = $1 FOR UPDATE', [pay.id], db))!;
+    if (p.status === 'success') return 'already_applied';
+    if (v.found && v.status === 'success') {
+      if (v.amountMinor !== Number(p.amount_minor) || (v.currency || '').toUpperCase() !== p.currency) {
+        await db.query(`UPDATE agent_fee_payments SET status = 'needs_review', gateway_response = $2, verified_at = now(), updated_at = now() WHERE id = $1`, [p.id, `Paid ${v.currency} ${v.amountMinor}, expected ${p.amount_minor}`]);
+        return 'amount_mismatch';
+      }
+      await db.query(`UPDATE agent_fee_payments SET status = 'success', channel = $2, gateway_response = $3, paid_at = COALESCE($4::timestamptz, now()), verified_at = now(), updated_at = now() WHERE id = $1`, [p.id, v.channel, v.gatewayResponse, v.paidAt]);
+      await applyFeeEffects(db, { ...p, status: 'success' });
+      log.info('agent fee applied', { reference, source });
+      return 'applied';
+    }
+    const ageMin = (Date.now() - new Date(p.created_at).getTime()) / 60000;
+    if (v.found && (v.status === 'failed' || v.status === 'reversed' || (v.status === 'abandoned' && ageMin > 120))) {
+      await db.query(`UPDATE agent_fee_payments SET status = $2, verified_at = now(), updated_at = now() WHERE id = $1 AND status = 'initialized'`, [p.id, v.status === 'abandoned' ? 'abandoned' : 'failed']);
+      return 'payment_failed';
+    }
+    if (!v.found && ageMin > 180) { await db.query(`UPDATE agent_fee_payments SET status = 'abandoned', updated_at = now() WHERE id = $1 AND status = 'initialized'`, [p.id]); return 'abandoned'; }
+    await db.query('UPDATE agent_fee_payments SET verified_at = now() WHERE id = $1', [p.id]);
+    return 'still_pending';
+  });
+  if (outcome === 'amount_mismatch') alertAdmins('Agent fee amount mismatch', `Fee payment ${reference}: Paystack amount differs. It was NOT applied.`);
+  return outcome;
+}
+
+export async function reconcileFeePayments() {
+  const stale = await q(`SELECT reference FROM agent_fee_payments WHERE status = 'initialized' AND method = 'paystack' AND created_at < now() - interval '5 minutes' AND created_at > now() - interval '3 days'
+      AND (verified_at IS NULL OR verified_at < now() - interval '4 minutes') LIMIT 50`);
+  for (const p of stale) { try { await confirmFeePayment(p.reference, 'reconcile'); } catch (e) { log.warn('fee reconcile failed', { err: e }); } }
+}
+
+// ---------- Withdrawals ----------
+export async function requestWithdrawal(agentId: number, input: { amountMinor: number; network: string; number: string; name: string }) {
+  const s = await getSetting('agents');
+  if (input.amountMinor < (s?.min_withdrawal_minor ?? 0)) throw new HttpError(400, `The smallest withdrawal is ${formatGhs(s.min_withdrawal_minor)}`, 'below_minimum');
+  return tx(async (db) => {
+    const a = await lockAgent(db, agentId);
+    if (a.status !== 'active') throw conflict('Withdrawals are available once your agent account is active');
+    const bal = await agentBalance(agentId, db);
+    if (bal < input.amountMinor) throw new HttpError(409, `You can withdraw up to ${formatGhs(Math.max(0, bal))}`, 'insufficient_balance');
+    const w = await one(`INSERT INTO agent_withdrawals (agent_id, amount_minor, momo_number, momo_network, momo_name) VALUES ($1,$2,$3,$4,$5) RETURNING id`,
+      [agentId, input.amountMinor, input.number, input.network, input.name], db);
+    await db.query(`INSERT INTO agent_ledger (agent_id, withdrawal_id, type, amount_minor, note) VALUES ($1,$2,'withdrawal',$3,'Withdrawal request')`, [agentId, w.id, -input.amountMinor]);
+    alertAdmins('Agent withdrawal request', `${a.store_name || a.name} asked to withdraw ${formatGhs(input.amountMinor)} to ${input.network} ${input.number}.`);
+    return { id: Number(w.id), balanceMinor: bal - input.amountMinor };
+  });
+}
+
+// ---------- Admin: approve / reject / pause / restore / plan ----------
+export async function adminAgentStatus(ctx: Ctx, agentId: number, action: 'approve' | 'reject' | 'pause' | 'restore', note: string) {
+  return tx(async (db) => {
+    const a = await lockAgent(db, agentId);
+    const allowed: Record<string, string[]> = { approve: ['pending'], reject: ['pending', 'pending_payment'], pause: ['active'], restore: ['paused', 'suspended'] };
+    if (!allowed[action].includes(a.status)) throw conflict(`This agent is "${a.status.replace('_', ' ')}", so it cannot be ${action === 'approve' ? 'approved' : action === 'reject' ? 'rejected' : action === 'pause' ? 'paused' : 'restored'}`);
+    const to = action === 'approve' || action === 'restore' ? 'active' : action === 'reject' ? 'rejected' : 'paused';
+    await db.query(`UPDATE agents SET status = $2, status_note = $3, approved_at = CASE WHEN $2 = 'active' AND approved_at IS NULL THEN now() ELSE approved_at END,
+        approved_by = CASE WHEN $4 = 'approve' THEN $5 ELSE approved_by END, updated_at = now() WHERE id = $1`, [a.id, to, note, action, ctx.user!.id]);
+    await audit(ctx, `agent.${action}`, 'agent', a.id, { status: a.status }, { status: to, note }, db);
+    await notify({ userId: Number(a.user_id), type: 'agent_status', title: action === 'approve' ? 'Your store is approved' : action === 'restore' ? 'Your store is open again' : action === 'pause' ? 'Your store is paused' : 'Agent application not approved',
+      body: action === 'approve' || action === 'restore' ? `Your store link is ready: ${config.publicBaseUrl}/store/${a.slug}` : note }, db);
+    return { status: to };
+  });
+}
+
+export async function adminAgentPlan(ctx: Ctx, agentId: number, input: { plan: 'free' | 'one_time' | 'monthly'; feeMinor: number; paidUntil?: string | null }) {
+  return tx(async (db) => {
+    const a = await lockAgent(db, agentId);
+    if (a.parent_agent_id) throw conflict('Sub-agents are on their agent\'s plan');
+    await db.query(`UPDATE agents SET plan = $2, fee_minor = $3, paid_until = CASE WHEN $4::boolean THEN $5::timestamptz ELSE paid_until END, updated_at = now() WHERE id = $1`,
+      [a.id, input.plan, input.feeMinor, input.paidUntil !== undefined, input.paidUntil ?? null]);
+    await audit(ctx, 'agent.plan', 'agent', a.id, { plan: a.plan, fee_minor: a.fee_minor, paid_until: a.paid_until }, input, db);
+  });
+}
+
+// ---------- Leaderboard (Sunday to Saturday, Ghana time) ----------
+export async function leaderboard(viewerAgentId: number | null, limit = 20) {
+  const includeTest = paymentsMode() !== 'live';
+  const start = `(date_trunc('week', (now() AT TIME ZONE 'Africa/Accra') + interval '1 day') - interval '1 day') AT TIME ZONE 'Africa/Accra'`;
+  const rows = await q(`WITH s AS (
+      SELECT a.id, COALESCE(a.store_name, a.name) AS store_name, a.slug, COALESCE(sum(o.total_minor), 0)::bigint AS sales, count(o.id)::int AS orders
+      FROM agents a JOIN orders o ON o.agent_id = a.id AND o.via_store AND o.status = 'successful' AND o.delivered_at >= ${start} AND ($1 OR NOT o.is_test)
+      WHERE a.status = 'active' GROUP BY a.id)
+    SELECT *, rank() OVER (ORDER BY sales DESC, orders DESC)::int AS rank FROM s ORDER BY rank, id`, [includeTest]);
+  const weekStart = await one<{ d: Date }>(`SELECT ${start} AS d`);
+  const me = viewerAgentId ? rows.find((r) => Number(r.id) === viewerAgentId) : null;
+  return {
+    weekStart: weekStart!.d,
+    top: rows.slice(0, limit).map((r) => ({ rank: r.rank, storeName: r.store_name, salesMinor: Number(r.sales), orders: r.orders, isYou: Number(r.id) === viewerAgentId })),
+    you: me ? { rank: me.rank, salesMinor: Number(me.sales), orders: me.orders } : viewerAgentId ? { rank: null, salesMinor: 0, orders: 0 } : null,
+    total: rows.length,
+  };
+}

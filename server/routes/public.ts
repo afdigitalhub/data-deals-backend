@@ -14,6 +14,7 @@ import { confirmPayment, createOrder, quote, retryPayment } from '../services/or
 import { customerStatus, customerTimeline } from '../services/status.js';
 import { estimateAll, estimateDelivery } from '../services/eta.js';
 import { checkNumber } from '../services/numbers.js';
+import { storeQuote } from '../services/agents.js';
 import { getSetting, getSettings, foundersOf } from '../services/settings.js';
 import { config } from '../config.js';
 import { tx } from '../db/pool.js';
@@ -37,6 +38,7 @@ export async function publicOrder(o: any) {
   const payment = await one(`SELECT channel, status, paid_at FROM payments WHERE order_id = $1 AND status = 'success' ORDER BY id LIMIT 1`, [o.id]);
   const refund = await one(`SELECT status, amount_minor, created_at, notes FROM refunds WHERE order_id = $1 ORDER BY id DESC LIMIT 1`, [o.id]);
   const cs = customerStatus(o.status);
+  const store = o.via_store && o.agent_id ? await one('SELECT store_name, slug FROM agents WHERE id = $1', [o.agent_id]) : null;
   const eta = cs.status === 'sending' ? await estimateDelivery(o.network_code) : null;
   return {
     reference: o.reference, status: cs.status, statusLabel: cs.label, refundNote: cs.refundNote, kind: o.kind, network: o.network_code,
@@ -47,6 +49,7 @@ export async function publicOrder(o: any) {
     timeline: customerTimeline(events),
     refund: refund ? { status: refund.status, amountMinor: refund.amount_minor, requestedAt: refund.created_at, toWallet: o.payment_source === 'wallet' } : null,
     eta: eta ? { minutes: eta.minutes, text: eta.text, source: eta.source } : null,
+    store: store ? { name: store.store_name, slug: store.slug } : null,
   };
 }
 
@@ -71,6 +74,7 @@ const checkoutSchema = z.object({
   contact_phone: zPhone.optional(),
   referral_code: z.string().trim().max(20).optional(),
   payment_method: z.enum(['mobile_money', 'card', 'wallet']).optional(),
+  store_slug: z.string().trim().toLowerCase().max(30).optional(),
 });
 
 export function registerPublicRoutes(r: Router) {
@@ -106,8 +110,12 @@ export function registerPublicRoutes(r: Router) {
 
   // ---------- Checkout ----------
   r.post('/api/checkout/quote', rateLimit('quote', 120, 60_000), async (ctx) => {
-    const b = z.object({ product_id: zId, amount_minor: z.number().int().positive().optional() }).parse(ctx.body);
+    const b = z.object({ product_id: zId, amount_minor: z.number().int().positive().optional(), store_slug: z.string().trim().toLowerCase().max(30).optional() }).parse(ctx.body);
     const { quote: qt } = await quote(b.product_id, b.amount_minor);
+    if (b.store_slug) {
+      const st = await storeQuote(b.store_slug, b.product_id, ctx.user?.id ?? null);
+      qt.priceMinor = st.totalMinor; qt.feeMinor = 0; qt.totalMinor = st.totalMinor;
+    }
     return { quote: { productId: qt.productId, kind: qt.kind, network: qt.network, name: qt.name, faceValueMinor: qt.faceValueMinor, priceMinor: qt.priceMinor, feeMinor: qt.feeMinor, totalMinor: qt.totalMinor, currency: qt.currency } };
   });
 
@@ -130,7 +138,7 @@ export function registerPublicRoutes(r: Router) {
     if (ctx.user && ctx.user.status !== 'active') throw new HttpError(403, 'Your account is restricted. Please contact support.', 'restricted');
     return createOrder(ctx, {
       idempotencyKey: b.idempotency_key, productId: b.product_id, networkCode: b.network_code, recipientPhone: b.recipient_phone,
-      amountMinor: b.amount_minor, email: b.email, contactPhone: b.contact_phone, referralCode: b.referral_code, paymentMethod: b.payment_method,
+      amountMinor: b.amount_minor, email: b.email, contactPhone: b.contact_phone, referralCode: b.referral_code, paymentMethod: b.payment_method, storeSlug: b.store_slug || undefined,
     });
   });
 

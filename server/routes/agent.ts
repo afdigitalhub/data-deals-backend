@@ -1,0 +1,321 @@
+import { z } from 'zod';
+import { paymentsMode } from '../config.js';
+import { one, q, tx } from '../db/pool.js';
+import { formatGhs } from '../lib/util.js';
+import { humanCode } from '../lib/crypto.js';
+import { page, zPhone, zText, zNetwork } from '../lib/util.js';
+import { HttpError, conflict, forbidden, notFound, type Ctx, type Router } from '../http/core.js';
+import { rateLimit } from '../http/security.js';
+import { requireUser } from '../auth/sessions.js';
+import { audit } from '../services/audit.js';
+import { getSetting } from '../services/settings.js';
+import { customerStatus } from '../services/status.js';
+import { estimateAll } from '../services/eta.js';
+import { agentCancelOrder } from '../services/orders.js';
+import {
+  agentBalance, agentBySlug, agentByUser, applyAgent, confirmFeePayment, leaderboard, payAgentFee, requestWithdrawal, slugOk, storeClosedReason, storePrices, type AgentRow,
+} from '../services/agents.js';
+
+const zSlug = z.string().trim().toLowerCase().min(3, 'Use at least 3 characters').max(30, 'Use at most 30 characters').refine(slugOk, 'Use letters, numbers and single dashes only');
+const zStoreName = zText(40, 3);
+const zMoney = z.number().int().positive().max(10_000_000);
+const zLogo = z.string().max(150_000, 'The logo is too large. Use a picture under 100 KB.').regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/, 'Use a PNG, JPG or WebP picture').nullable();
+
+/** Public-safe view of a store (no phone numbers except the WhatsApp the agent chose to show). */
+function storeView(a: AgentRow) {
+  return { storeName: a.store_name || a.name, slug: a.slug, whatsapp: a.whatsapp, logo: a.logo_data, closedReason: storeClosedReason(a), isSubAgent: !!a.parent_agent_id };
+}
+
+function agentView(a: AgentRow, extra: Record<string, unknown> = {}) {
+  return {
+    id: Number(a.id), status: a.status, storeName: a.store_name, slug: a.slug, whatsapp: a.whatsapp, logo: a.logo_data, storeOpen: a.store_open, isSubAgent: !!a.parent_agent_id,
+    plan: a.plan, feeMinor: Number(a.fee_minor), paidUntil: a.paid_until, closedReason: storeClosedReason(a), recruitFeeMinor: Number(a.recruit_fee_minor),
+    maxSubagents: a.max_subagents, autoApproveSubagents: a.auto_approve_subagents, referralCode: a.referral_code, createdAt: a.created_at, ...extra,
+  };
+}
+
+async function requireAgent(ctx: Ctx): Promise<AgentRow> {
+  requireUser(ctx);
+  const a = await agentByUser(ctx.user!.id);
+  if (!a || a.status === 'rejected') throw forbidden('This is for agents only');
+  return a;
+}
+
+export function registerAgentRoutes(r: Router) {
+  // ---------- Public: store and recruitment pages ----------
+  r.get('/api/store/:slug', rateLimit('store', 120, 60_000), async (ctx) => {
+    const a = await agentBySlug(String(ctx.params.slug));
+    if (!a || ['pending', 'pending_payment', 'rejected'].includes(a.status)) throw notFound('This store does not exist');
+    const view = storeView(a);
+    if (view.closedReason) return { store: view, products: [], eta: { enabled: false, networks: {} } };
+    const own = !!ctx.user && Number(a.user_id) === ctx.user.id;
+    const prices = await storePrices(a);
+    const eta = await estimateAll();
+    return {
+      store: { ...view, ownStore: own },
+      products: prices.map((p) => ({ id: p.productId, network: p.network, name: p.name, dataMb: p.dataMb, validity: p.validity, category: p.category, priceMinor: own ? p.costMinor : p.sellMinor })),
+      eta: { enabled: eta.enabled, networks: Object.fromEntries(Object.entries(eta.networks).map(([k, v]) => [k, { minutes: v!.minutes, text: v!.text, source: v!.source }])) },
+    };
+  });
+
+  r.get('/api/join/:slug', rateLimit('join', 60, 60_000), async (ctx) => {
+    const a = await agentBySlug(String(ctx.params.slug));
+    if (!a || a.parent_agent_id || a.status !== 'active') throw notFound('This recruitment link is not active');
+    const n = await one<{ n: number }>(`SELECT count(*)::int AS n FROM agents WHERE parent_agent_id = $1 AND status <> 'rejected'`, [a.id]);
+    return { team: { storeName: a.store_name || a.name, slug: a.slug, feeMinor: Number(a.recruit_fee_minor), autoApprove: a.auto_approve_subagents, full: n!.n >= a.max_subagents } };
+  });
+
+  // ---------- Becoming an agent ----------
+  r.get('/api/agent/programme', async (ctx) => {
+    const s = await getSetting('agents');
+    const mine = ctx.user ? await agentByUser(ctx.user.id) : null;
+    return { programme: { enabled: !!s?.enabled, plan: s?.plan ?? 'free', feeMinor: s?.plan === 'free' ? 0 : s?.fee_minor ?? 0, autoApprove: !!s?.auto_approve, defaultDiscountBps: s?.default_discount_bps ?? 0 }, agent: mine ? agentView(mine) : null };
+  });
+
+  r.get('/api/agent/slug-check', rateLimit('slug', 60, 60_000), async (ctx) => {
+    const slug = String(ctx.query.get('slug') || '').toLowerCase();
+    if (!slugOk(slug)) return { ok: false, reason: 'Use 3 to 30 letters, numbers or dashes' };
+    const taken = await agentBySlug(slug);
+    return { ok: !taken || (!!ctx.user && Number(taken.user_id) === ctx.user.id), reason: taken ? 'That link is taken' : null };
+  });
+
+  r.post('/api/agent/apply', requireUser, rateLimit('agent-apply', 10, 60 * 60_000), async (ctx) => {
+    const b = z.object({ store_name: zStoreName, whatsapp: zPhone, slug: zSlug, parent_slug: z.string().trim().max(30).optional(), pay_with: z.enum(['wallet', 'mobile_money', 'card']).optional() }).parse(ctx.body);
+    const r2 = await applyAgent(ctx, { storeName: b.store_name, whatsapp: b.whatsapp, slug: b.slug, parentSlug: b.parent_slug, payWith: b.pay_with });
+    ctx.json(201, { agent: agentView(r2.agent), payment: r2.payment });
+  });
+
+  // Pay the sign-up fee again (first try failed) or renew a monthly store.
+  r.post('/api/agent/pay', requireUser, rateLimit('agent-pay', 10, 10 * 60_000), async (ctx) => {
+    const a = await requireAgent(ctx);
+    const b = z.object({ pay_with: z.enum(['wallet', 'mobile_money', 'card']) }).parse(ctx.body);
+    if (a.status === 'pending_payment') return { payment: await payAgentFee(ctx, a, a.parent_agent_id ? 'sub_registration' : 'signup', b.pay_with) };
+    if (a.plan !== 'monthly') throw conflict('There is nothing to pay');
+    return { payment: await payAgentFee(ctx, a, 'renewal', b.pay_with) };
+  });
+
+  r.get('/api/agent/fees/:ref', requireUser, async (ctx) => {
+    const a = await requireAgent(ctx);
+    let p = await one('SELECT * FROM agent_fee_payments WHERE reference = $1 AND agent_id = $2', [String(ctx.params.ref).toUpperCase(), a.id]);
+    if (!p) throw notFound('Payment not found');
+    if (p.status === 'initialized') { try { await confirmFeePayment(p.reference, 'verify'); } catch { /* try again on next poll */ } p = await one('SELECT * FROM agent_fee_payments WHERE id = $1', [p.id]); }
+    const fresh = (await agentByUser(ctx.user!.id))!;
+    return { payment: { reference: p.reference, amountMinor: Number(p.amount_minor), status: p.status === 'success' ? 'paid' : p.status === 'initialized' ? 'pending' : 'failed', kind: p.kind }, agent: agentView(fresh) };
+  });
+
+  // ---------- Portal: dashboard ----------
+  r.get('/api/agent/dashboard', requireUser, async (ctx) => {
+    const a = await requireAgent(ctx);
+    const includeTest = paymentsMode() !== 'live';
+    const periods = { today: `date_trunc('day', now() AT TIME ZONE 'Africa/Accra') AT TIME ZONE 'Africa/Accra'`, week: `(date_trunc('week', (now() AT TIME ZONE 'Africa/Accra') + interval '1 day') - interval '1 day') AT TIME ZONE 'Africa/Accra'`, month: `date_trunc('month', now() AT TIME ZONE 'Africa/Accra') AT TIME ZONE 'Africa/Accra'`, all: `'-infinity'::timestamptz` };
+    const stats: Record<string, unknown> = {};
+    for (const [k, since] of Object.entries(periods)) {
+      const o = await one(`SELECT COALESCE(sum(total_minor) FILTER (WHERE status = 'successful'), 0)::bigint AS revenue,
+          count(*) FILTER (WHERE status IN ('paid','queued','processing','needs_review','successful'))::int AS orders,
+          count(DISTINCT lower(contact_email)) FILTER (WHERE status IN ('paid','queued','processing','needs_review','successful'))::int AS customers
+        FROM orders WHERE agent_id = $1 AND via_store AND created_at >= ${since} AND ($2 OR NOT is_test)`, [a.id, includeTest]);
+      const p = await one(`SELECT COALESCE(sum(amount_minor), 0)::bigint AS profit FROM agent_ledger WHERE agent_id = $1 AND type IN ('sale_profit','sub_profit','profit_reversal','sub_fee') AND created_at >= ${since}`, [a.id]);
+      stats[k] = { revenueMinor: Number(o.revenue), orders: o.orders, customers: o.customers, profitMinor: Number(p.profit) };
+    }
+    const money = await one(`SELECT
+        COALESCE(sum(amount_minor) FILTER (WHERE type IN ('sale_profit','sub_profit','profit_reversal','sub_fee','commission')), 0)::bigint AS earned,
+        COALESCE(-sum(amount_minor) FILTER (WHERE type = 'withdrawal'), 0)::bigint AS withdrawn,
+        COALESCE(sum(amount_minor) FILTER (WHERE type = 'sub_profit'), 0)::bigint AS sub_profit
+      FROM agent_ledger WHERE agent_id = $1`, [a.id]);
+    const pending = await one(`SELECT COALESCE(sum(CASE WHEN agent_id = $1 THEN agent_profit_minor ELSE 0 END + CASE WHEN parent_agent_id = $1 THEN parent_profit_minor ELSE 0 END), 0)::bigint AS p
+      FROM orders WHERE (agent_id = $1 OR parent_agent_id = $1) AND via_store AND status IN ('paid','queued','processing','needs_review') AND ($2 OR NOT is_test)`, [a.id, includeTest]);
+    const subs = await one(`SELECT count(*) FILTER (WHERE status = 'active')::int AS active, count(*) FILTER (WHERE status IN ('pending','pending_payment'))::int AS pending,
+        (SELECT COALESCE(sum(total_minor), 0)::bigint FROM orders WHERE parent_agent_id = $1 AND status = 'successful' AND ($2 OR NOT is_test)) AS sub_sales
+      FROM agents WHERE parent_agent_id = $1`, [a.id, includeTest]);
+    const recent = await q(`SELECT reference, status, network_code, product_snapshot, recipient_phone, total_minor, agent_profit_minor, created_at FROM orders WHERE agent_id = $1 AND via_store AND status NOT IN ('pending_payment','expired','payment_failed') ORDER BY created_at DESC LIMIT 5`, [a.id]);
+    const lb = await leaderboard(Number(a.id), 3);
+    return {
+      agent: agentView(a), stats,
+      money: { availableMinor: await agentBalance(Number(a.id)), pendingMinor: Number(pending.p), totalEarnedMinor: Number(money.earned), withdrawnMinor: Number(money.withdrawn), subProfitMinor: Number(money.sub_profit) },
+      subAgents: { active: subs.active, pending: subs.pending, salesMinor: Number(subs.sub_sales) },
+      recentOrders: recent.map(agentOrderRow), rank: lb.you,
+    };
+  });
+
+  // ---------- Portal: products & pricing ----------
+  r.get('/api/agent/products', requireUser, async (ctx) => {
+    const a = await requireAgent(ctx);
+    return { products: await storePrices(a), isSubAgent: !!a.parent_agent_id };
+  });
+
+  const priceItems = z.object({ items: z.array(z.object({ product_id: z.number().int().positive(), price_minor: zMoney.nullable() })).min(1).max(300) });
+  async function savePrices(ctx: Ctx, table: 'agent_prices' | 'agent_sub_prices') {
+    const a = await requireAgent(ctx);
+    if (table === 'agent_sub_prices' && a.parent_agent_id) throw forbidden('Sub-agents cannot have sub-agents');
+    const b = priceItems.parse(ctx.body);
+    const prices = new Map((await storePrices(a)).map((p) => [p.productId, p]));
+    const errors: Record<string, string> = {};
+    for (const it of b.items) {
+      const p = prices.get(it.product_id);
+      if (!p) { errors[String(it.product_id)] = 'This bundle is not on sale'; continue; }
+      if (it.price_minor !== null && it.price_minor < p.costMinor) errors[String(it.product_id)] = `Must be at least your cost, ${formatGhs(p.costMinor)}`;
+    }
+    if (Object.keys(errors).length) throw new HttpError(400, 'Some prices are below your cost price. Fix them and save again.', 'below_cost', errors);
+    await tx(async (db) => {
+      for (const it of b.items) {
+        if (it.price_minor === null) await db.query(`DELETE FROM ${table} WHERE agent_id = $1 AND product_id = $2`, [a.id, it.product_id]);
+        else await db.query(`INSERT INTO ${table} (agent_id, product_id, price_minor) VALUES ($1,$2,$3) ON CONFLICT (agent_id, product_id) DO UPDATE SET price_minor = EXCLUDED.price_minor, updated_at = now()`, [a.id, it.product_id, it.price_minor]);
+      }
+    });
+    return { products: await storePrices(a) };
+  }
+  r.put('/api/agent/prices', requireUser, async (ctx) => savePrices(ctx, 'agent_prices'));
+  r.put('/api/agent/sub-prices', requireUser, async (ctx) => savePrices(ctx, 'agent_sub_prices'));
+
+  // "Apply markup to all": price = cost + fixed GHS amount, or cost + a percentage, for every bundle.
+  r.post('/api/agent/markup', requireUser, async (ctx) => {
+    const a = await requireAgent(ctx);
+    const b = z.object({ target: z.enum(['sell', 'sub']).default('sell'), mode: z.enum(['fixed', 'percent']), value: z.number().min(0).max(100_000) }).parse(ctx.body);
+    if (b.mode === 'percent' && b.value > 500) throw new HttpError(400, 'Use a markup of at most 500%');
+    if (b.target === 'sub' && a.parent_agent_id) throw forbidden('Sub-agents cannot have sub-agents');
+    const table = b.target === 'sub' ? 'agent_sub_prices' : 'agent_prices';
+    const prices = await storePrices(a);
+    await tx(async (db) => {
+      for (const p of prices) {
+        const price = b.mode === 'fixed' ? p.costMinor + Math.round(b.value * 100) : p.costMinor + Math.round((p.costMinor * b.value) / 100);
+        await db.query(`INSERT INTO ${table} (agent_id, product_id, price_minor) VALUES ($1,$2,$3) ON CONFLICT (agent_id, product_id) DO UPDATE SET price_minor = EXCLUDED.price_minor, updated_at = now()`, [a.id, p.productId, price]);
+      }
+    });
+    return { products: await storePrices(a) };
+  });
+
+  // ---------- Portal: orders ----------
+  r.get('/api/agent/orders', requireUser, async (ctx) => {
+    const a = await requireAgent(ctx);
+    const { limit, offset, page: pg, pageSize } = page(ctx.query, 20);
+    const f = ctx.query.get('status') || '';
+    const statusSql: Record<string, string> = {
+      delivered: `status = 'successful'`, sending: `status IN ('paid','queued','processing')`, registering: `status = 'needs_review'`, failed: `status IN ('failed','refund_pending','refunded')`,
+    };
+    const search = (ctx.query.get('q') || '').replace(/\D/g, '') || null;
+    const rows = await q(`SELECT o.*, count(*) OVER()::int AS total,
+        EXISTS (SELECT 1 FROM delivery_attempts d WHERE d.order_id = o.id AND d.status IN ('sending','pending','unknown')) AS unresolved
+      FROM orders o WHERE o.agent_id = $1 AND o.via_store AND o.status NOT IN ('pending_payment','expired','payment_failed')
+        ${statusSql[f] ? `AND ${statusSql[f]}` : ''} AND ($2::text IS NULL OR o.recipient_phone LIKE '%' || $2 || '%' OR o.contact_phone LIKE '%' || $2 || '%')
+      ORDER BY o.created_at DESC LIMIT $3 OFFSET $4`, [a.id, search, limit, offset]);
+    return { orders: rows.map(agentOrderRow), page: pg, pageSize, total: rows[0]?.total ?? 0 };
+  });
+
+  r.post('/api/agent/orders/:ref/cancel', requireUser, rateLimit('agent-cancel', 20, 60 * 60_000), async (ctx) => {
+    await requireAgent(ctx);
+    const b = z.object({ reason: zText(300, 5) }).parse(ctx.body);
+    await agentCancelOrder(ctx, String(ctx.params.ref).toUpperCase(), b.reason);
+    return { ok: true };
+  });
+
+  // ---------- Portal: customers ----------
+  r.get('/api/agent/customers', requireUser, async (ctx) => {
+    const a = await requireAgent(ctx);
+    const rows = await q(`SELECT lower(o.contact_email) AS email, max(u.full_name) AS name, count(*)::int AS orders,
+        COALESCE(sum(o.total_minor) FILTER (WHERE o.status = 'successful'), 0)::bigint AS spent, max(o.created_at) AS last_order,
+        (array_agg(o.recipient_phone ORDER BY o.created_at DESC))[1] AS last_number
+      FROM orders o LEFT JOIN users u ON u.id = o.user_id
+      WHERE o.agent_id = $1 AND o.via_store AND o.status NOT IN ('pending_payment','expired','payment_failed') AND (o.user_id IS NULL OR o.user_id <> $2)
+      GROUP BY lower(o.contact_email) ORDER BY max(o.created_at) DESC LIMIT 500`, [a.id, ctx.user!.id]);
+    return { customers: rows.map((c) => ({ name: c.name, email: c.email, orders: c.orders, spentMinor: Number(c.spent), lastOrderAt: c.last_order, lastNumber: c.last_number })) };
+  });
+
+  // ---------- Portal: withdrawals ----------
+  r.get('/api/agent/withdrawals', requireUser, async (ctx) => {
+    const a = await requireAgent(ctx);
+    const s = await getSetting('agents');
+    const list = await q(`SELECT id, amount_minor, momo_number, momo_network, momo_name, status, payout_reference, note, created_at, processed_at FROM agent_withdrawals WHERE agent_id = $1 ORDER BY id DESC LIMIT 50`, [a.id]);
+    return { availableMinor: await agentBalance(Number(a.id)), minWithdrawalMinor: s?.min_withdrawal_minor ?? 0, withdrawals: list };
+  });
+  r.post('/api/agent/withdrawals', requireUser, rateLimit('agent-withdraw', 10, 60 * 60_000), async (ctx) => {
+    const a = await requireAgent(ctx);
+    const b = z.object({ amount_minor: zMoney, network: zNetwork, number: zPhone, name: zText(80, 3) }).parse(ctx.body);
+    ctx.json(201, await requestWithdrawal(Number(a.id), { amountMinor: b.amount_minor, network: b.network, number: b.number, name: b.name }));
+  });
+
+  // ---------- Portal: store settings ----------
+  r.patch('/api/agent/store', requireUser, async (ctx) => {
+    const a = await requireAgent(ctx);
+    const b = z.object({ store_name: zStoreName, whatsapp: zPhone, store_open: z.boolean(), logo: zLogo.optional() }).parse(ctx.body);
+    await q(`UPDATE agents SET store_name = $2, whatsapp = $3, store_open = $4, logo_data = CASE WHEN $5::boolean THEN $6 ELSE logo_data END, updated_at = now() WHERE id = $1`,
+      [a.id, b.store_name, b.whatsapp, b.store_open, b.logo !== undefined, b.logo ?? null]);
+    return { agent: agentView((await agentByUser(ctx.user!.id))!) };
+  });
+
+  // ---------- Portal: sub-agents (top-level agents only) ----------
+  async function requireRecruiter(ctx: Ctx) {
+    const a = await requireAgent(ctx);
+    if (a.parent_agent_id) throw forbidden('Sub-agents cannot recruit sub-agents');
+    return a;
+  }
+  r.get('/api/agent/subagents', requireUser, async (ctx) => {
+    const a = await requireRecruiter(ctx);
+    const includeTest = paymentsMode() !== 'live';
+    const rows = await q(`SELECT s.id, s.store_name, s.slug, s.status, s.created_at, u.full_name, u.phone,
+        (SELECT count(*)::int FROM orders o WHERE o.agent_id = s.id AND o.status = 'successful' AND ($2 OR NOT o.is_test)) AS delivered,
+        (SELECT COALESCE(sum(o.total_minor), 0)::bigint FROM orders o WHERE o.agent_id = s.id AND o.status = 'successful' AND ($2 OR NOT o.is_test)) AS sales,
+        (SELECT COALESCE(sum(l.amount_minor), 0)::bigint FROM agent_ledger l JOIN orders o ON o.id = l.order_id WHERE l.agent_id = $1 AND o.agent_id = s.id AND l.type IN ('sub_profit','profit_reversal')) AS my_profit
+      FROM agents s JOIN users u ON u.id = s.user_id WHERE s.parent_agent_id = $1 ORDER BY (s.status = 'pending') DESC, s.created_at DESC`, [a.id, includeTest]);
+    return {
+      settings: { recruitFeeMinor: Number(a.recruit_fee_minor), maxSubagents: a.max_subagents, autoApprove: a.auto_approve_subagents, slug: a.slug },
+      subagents: rows.map((s) => ({ id: Number(s.id), storeName: s.store_name, slug: s.slug, status: s.status, name: s.full_name, phone: s.phone, createdAt: s.created_at, delivered: s.delivered, salesMinor: Number(s.sales), myProfitMinor: Number(s.my_profit) })),
+    };
+  });
+  r.patch('/api/agent/recruitment', requireUser, async (ctx) => {
+    const a = await requireRecruiter(ctx);
+    const b = z.object({ recruit_fee_minor: z.number().int().min(0).max(1_000_000), max_subagents: z.number().int().min(0).max(1000), auto_approve: z.boolean() }).parse(ctx.body);
+    await q(`UPDATE agents SET recruit_fee_minor = $2, max_subagents = $3, auto_approve_subagents = $4, updated_at = now() WHERE id = $1`, [a.id, b.recruit_fee_minor, b.max_subagents, b.auto_approve]);
+    return { ok: true };
+  });
+  r.post('/api/agent/subagents/:id/:action', requireUser, async (ctx) => {
+    const a = await requireRecruiter(ctx);
+    const action = String(ctx.params.action);
+    if (!['approve', 'reject', 'pause', 'restore'].includes(action)) throw notFound();
+    const id = Number(ctx.params.id) || 0;
+    await tx(async (db) => {
+      const s = await one<AgentRow>('SELECT * FROM agents WHERE id = $1 AND parent_agent_id = $2 FOR NO KEY UPDATE', [id, a.id], db);
+      if (!s) throw notFound('Sub-agent not found');
+      const from: Record<string, string[]> = { approve: ['pending'], reject: ['pending', 'pending_payment'], pause: ['active'], restore: ['paused'] };
+      if (!from[action].includes(s.status)) throw conflict(`This sub-agent is ${s.status.replace('_', ' ')}`);
+      const to = action === 'approve' || action === 'restore' ? 'active' : action === 'reject' ? 'rejected' : 'paused';
+      await db.query(`UPDATE agents SET status = $2, approved_at = CASE WHEN $2 = 'active' AND approved_at IS NULL THEN now() ELSE approved_at END, updated_at = now() WHERE id = $1`, [s.id, to]);
+      await audit(ctx, `subagent.${action}`, 'agent', s.id, { status: s.status }, { status: to, by_agent: a.id }, db);
+    });
+    return { ok: true };
+  });
+  // Add a sub-agent by hand: the person must already have an AIG Data Solution account.
+  r.post('/api/agent/subagents', requireUser, async (ctx) => {
+    const a = await requireRecruiter(ctx);
+    if (a.status !== 'active') throw conflict('Your agent account is not active yet');
+    const b = z.object({ email: z.string().trim().toLowerCase().email('Enter their account email'), store_name: zStoreName, slug: zSlug }).parse(ctx.body);
+    const u = await one('SELECT id, full_name, phone FROM users WHERE lower(email) = $1 AND role = $2', [b.email, 'customer']);
+    if (!u) throw new HttpError(404, 'No customer account uses that email. Ask them to create an account first.', 'no_account', { email: 'No account with this email' });
+    const created = await tx(async (db) => {
+      const n = await one<{ n: number }>(`SELECT count(*)::int AS n FROM agents WHERE parent_agent_id = $1 AND status <> 'rejected'`, [a.id], db);
+      if (n!.n >= a.max_subagents) throw conflict('You have reached your maximum number of sub-agents');
+      if (await one('SELECT 1 FROM agents WHERE user_id = $1', [u.id], db)) throw conflict('This person is already an agent');
+      if (await agentBySlug(b.slug, db)) throw new HttpError(409, 'That store link is taken', 'slug_taken', { slug: 'That store link is taken' });
+      const row = await one(`INSERT INTO agents (user_id, name, phone, referral_code, store_name, slug, whatsapp, parent_agent_id, plan, status, approved_at)
+          VALUES ($1,$2,$3,$4,$5,$6,$3,$7,'sub','active',now()) RETURNING id`, [u.id, u.full_name, u.phone || '', `AG${humanCode(6)}`, b.store_name, b.slug, a.id], db);
+      await audit(ctx, 'subagent.add', 'agent', row.id, null, { parent: a.id, email: b.email }, db);
+      return row;
+    });
+    ctx.json(201, { id: Number(created.id) });
+  });
+
+  // ---------- Leaderboard ----------
+  r.get('/api/agent/leaderboard', requireUser, async (ctx) => {
+    const a = await requireAgent(ctx);
+    return leaderboard(Number(a.id));
+  });
+}
+
+function agentOrderRow(o: any) {
+  const cs = customerStatus(o.status);
+  return {
+    reference: o.reference, status: cs.status, statusLabel: cs.label, refundNote: cs.refundNote, network: o.network_code, product: o.product_snapshot?.name, dataMb: o.product_snapshot?.data_mb ?? null,
+    recipientPhone: o.recipient_phone, totalMinor: Number(o.total_minor), profitMinor: Number(o.agent_profit_minor), createdAt: o.created_at,
+    cancelled: !!o.cancelled_at, canCancel: o.status === 'needs_review' && o.unresolved === false,
+  };
+}
+

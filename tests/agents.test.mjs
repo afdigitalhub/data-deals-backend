@@ -1,0 +1,262 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { start, stop, sql, Client, makeOwner, liveDataProduct, payOrder, postWebhook, orderStatus, newKey, mod } from './helpers.mjs';
+
+let owner; let product; let n = 0;
+before(async () => {
+  await start();
+  owner = await makeOwner();
+  // Retail GHS 10.00; agent cost set by admin to GHS 8.00.
+  product = await liveDataProduct(owner, { name: '2GB A', price_minor: 1000 });
+  assert.equal((await owner.put('/api/admin/agent-pricing', { items: [{ product_id: product.id, price_minor: 800 }] })).status, 200);
+});
+after(async () => { await stop(); });
+
+async function customer(name = 'Kwame Asante') {
+  n++;
+  const c = new Client();
+  const r = await c.post('/api/auth/register', { full_name: name, email: `agent${n}@example.com`, phone: `02400000${String(n).padStart(2, '0')}`, password: 'Passw0rd123' });
+  assert.equal(r.status, 201, JSON.stringify(r.data));
+  c.id = r.data.user.id;
+  return c;
+}
+async function credit(c, amount) {
+  assert.equal((await owner.post(`/api/admin/customers/${c.id}/wallet`, { amount_minor: amount, reason: 'Test credit for agent' })).status, 200);
+}
+const walletBal = async (c) => (await c.get('/api/account/wallet')).data.balanceMinor;
+async function setAgents(patch) {
+  const cur = (await owner.get('/api/admin/settings')).data.settings.agents;
+  const r = await owner.put('/api/admin/settings/agents', { ...cur, ...patch });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+}
+async function activeAgent(slug, name) {
+  const c = await customer(name);
+  const r = await c.post('/api/agent/apply', { store_name: `${name} Data`, whatsapp: '0241112233', slug });
+  assert.equal(r.status, 201, JSON.stringify(r.data));
+  if (r.data.agent.status === 'pending') assert.equal((await owner.post(`/api/admin/agents/${r.data.agent.id}/status`, { action: 'approve', note: 'Looks good' })).status, 200);
+  c.agentId = r.data.agent.id;
+  return c;
+}
+const storeBuy = (c, slug, body = {}) => c.post('/api/checkout/orders', { idempotency_key: newKey(), product_id: product.id, network_code: 'MTN', recipient_phone: '0241234567', email: 'buyer@example.com', store_slug: slug, ...body });
+async function deliver(ref) {
+  await mod.jobs.drainJobs();
+  const r = await owner.post(`/api/admin/orders/${ref}/record-delivery`, { note: 'Sent via the portal', confirm: true });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+}
+const ledger = (agentId) => sql(`SELECT type, amount_minor::int AS amt FROM agent_ledger WHERE agent_id = $1 ORDER BY id`, [agentId]);
+
+test('free plan with admin approval: apply, slug rules, store hidden until approved', async () => {
+  const c = await customer('Ama Boateng');
+  assert.equal((await new Client().post('/api/agent/apply', { store_name: 'X Store', whatsapp: '0241112233', slug: 'xstore' })).status, 401);
+  assert.equal((await c.post('/api/agent/apply', { store_name: 'Ama Data', whatsapp: '0241112233', slug: 'a' })).status, 400, 'too short');
+  assert.equal((await c.post('/api/agent/apply', { store_name: 'Ama Data', whatsapp: '0241112233', slug: 'admin' })).status, 400, 'reserved');
+  const r = await c.post('/api/agent/apply', { store_name: 'Ama Data', whatsapp: '0241112233', slug: 'ama-data' });
+  assert.equal(r.status, 201, JSON.stringify(r.data));
+  assert.equal(r.data.agent.status, 'pending');
+  assert.equal((await new Client().get('/api/store/ama-data')).status, 404, 'pending stores are not public');
+  const other = await customer('Yaw');
+  assert.equal((await other.post('/api/agent/apply', { store_name: 'Yaw Data', whatsapp: '0241112233', slug: 'AMA-DATA' })).status, 409, 'slug taken');
+  assert.equal((await c.post(`/api/admin/agents/${r.data.agent.id}/status`, { action: 'approve', note: 'ok' })).status, 403, 'customers cannot approve');
+  assert.equal((await owner.post(`/api/admin/agents/${r.data.agent.id}/status`, { action: 'approve', note: 'Checked her details' })).status, 200);
+  const store = await new Client().get('/api/store/ama-data');
+  assert.equal(store.status, 200);
+  assert.equal(store.data.store.closedReason, null);
+  assert.equal(store.data.products.find((p) => p.id === product.id).priceMinor, 1000, 'sells at retail until the agent sets prices');
+  assert.ok((await sql(`SELECT 1 FROM audit_logs WHERE action = 'agent.approve'`)).length);
+});
+
+test('one-time fee: paid from the wallet once; paid by MoMo is applied once across webhook and verify replays', async () => {
+  await setAgents({ plan: 'one_time', fee_minor: 5000, auto_approve: true });
+  const c = await customer('Esi');
+  const broke = await c.post('/api/agent/apply', { store_name: 'Esi Data', whatsapp: '0241112233', slug: 'esi-data', pay_with: 'wallet' });
+  assert.equal(broke.status, 409, 'not enough in the wallet');
+  await credit(c, 6000);
+  const r = await c.post('/api/agent/apply', { store_name: 'Esi Data', whatsapp: '0241112233', slug: 'esi-data', pay_with: 'wallet' });
+  assert.equal(r.status, 201, JSON.stringify(r.data));
+  assert.equal(r.data.payment.paid, true);
+  assert.equal(r.data.agent.status, 'active');
+  assert.equal(await walletBal(c), 1000);
+  assert.equal((await c.post('/api/agent/pay', { pay_with: 'wallet' })).status, 409, 'nothing left to pay');
+  assert.equal(await walletBal(c), 1000);
+
+  const m = await customer('Kojo');
+  const r2 = await m.post('/api/agent/apply', { store_name: 'Kojo Data', whatsapp: '0241112233', slug: 'kojo-data', pay_with: 'mobile_money' });
+  assert.equal(r2.status, 201);
+  assert.equal(r2.data.agent.status, 'pending_payment');
+  const ref = r2.data.payment.reference;
+  assert.match(ref, /^AF/);
+  await postWebhook({ event: 'charge.success', data: { reference: ref, n: 1 } });
+  assert.equal((await sql('SELECT status FROM agents WHERE id = $1', [r2.data.agent.id]))[0].status, 'pending_payment', 'not before Paystack confirms');
+  mod.provider.fakeLedger.get(ref).status = 'success';
+  await postWebhook({ event: 'charge.success', data: { reference: ref, n: 2 } });
+  await postWebhook({ event: 'charge.success', data: { reference: ref, n: 3 } });
+  const v = await m.get(`/api/agent/fees/${ref}`);
+  assert.equal(v.data.payment.status, 'paid');
+  assert.equal(v.data.agent.status, 'active');
+  assert.equal((await sql(`SELECT count(*)::int AS n FROM agent_fee_payments WHERE agent_id = $1 AND status = 'success'`, [r2.data.agent.id]))[0].n, 1);
+  await setAgents({ plan: 'free', fee_minor: 0, auto_approve: false });
+});
+
+test('monthly plan: store closes when the subscription lapses and opens again after renewal', async () => {
+  await setAgents({ plan: 'monthly', fee_minor: 2000, auto_approve: true });
+  const c = await customer('Akua');
+  await credit(c, 5000);
+  const r = await c.post('/api/agent/apply', { store_name: 'Akua Data', whatsapp: '0241112233', slug: 'akua-data', pay_with: 'wallet' });
+  assert.equal(r.status, 201);
+  assert.equal((await new Client().get('/api/store/akua-data')).data.store.closedReason, null);
+  await sql(`UPDATE agents SET paid_until = now() - interval '1 day' WHERE id = $1`, [r.data.agent.id]);
+  const closed = await new Client().get('/api/store/akua-data');
+  assert.equal(closed.data.store.closedReason, 'lapsed');
+  assert.equal(closed.data.products.length, 0);
+  const buy = await storeBuy(new Client(), 'akua-data');
+  assert.equal(buy.status, 409);
+  assert.equal(buy.data.error.code, 'store_closed');
+  assert.equal((await c.post('/api/agent/pay', { pay_with: 'wallet' })).status, 200);
+  assert.equal((await new Client().get('/api/store/akua-data')).data.store.closedReason, null);
+  assert.equal(await walletBal(c), 1000);
+  await setAgents({ plan: 'free', fee_minor: 0, auto_approve: false });
+});
+
+test('store pricing: never below cost; markup to all; sub-agent prices never below the agent cost', async () => {
+  const a = await activeAgent('price-shop', 'Fiifi');
+  const p = (await a.get('/api/agent/products')).data.products.find((x) => x.productId === product.id);
+  assert.equal(p.costMinor, 800);
+  assert.equal(p.sellMinor, 1000);
+  const low = await a.put('/api/agent/prices', { items: [{ product_id: product.id, price_minor: 799 }] });
+  assert.equal(low.status, 400);
+  assert.equal(low.data.error.code, 'below_cost');
+  assert.equal((await a.put('/api/agent/prices', { items: [{ product_id: product.id, price_minor: 1100 }] })).status, 200);
+  const mk = await a.post('/api/agent/markup', { mode: 'fixed', value: 1.5 });
+  assert.equal(mk.data.products.find((x) => x.productId === product.id).sellMinor, 950);
+  const pct = await a.post('/api/agent/markup', { mode: 'percent', value: 25 });
+  assert.equal(pct.data.products.find((x) => x.productId === product.id).sellMinor, 1000);
+  assert.equal((await a.put('/api/agent/sub-prices', { items: [{ product_id: product.id, price_minor: 700 }] })).status, 400);
+  assert.equal((await new Client().get('/api/store/price-shop')).data.products.find((x) => x.id === product.id).priceMinor, 1000);
+});
+
+test('profit split: sub-agent and parent agent are credited on delivery, exactly once; the registration fee goes to the agent', async () => {
+  const parent = await activeAgent('team-lead', 'Kofi');
+  assert.equal((await parent.patch('/api/agent/recruitment', { recruit_fee_minor: 300, max_subagents: 5, auto_approve: false })).status, 200);
+  assert.equal((await parent.put('/api/agent/sub-prices', { items: [{ product_id: product.id, price_minor: 850 }] })).status, 200);
+  const join = await new Client().get('/api/join/team-lead');
+  assert.equal(join.data.team.feeMinor, 300);
+
+  const sub = await customer('Abena');
+  await credit(sub, 1000);
+  const ap = await sub.post('/api/agent/apply', { store_name: 'Abena Data', whatsapp: '0241112233', slug: 'abena-sub', parent_slug: 'team-lead', pay_with: 'wallet' });
+  assert.equal(ap.status, 201, JSON.stringify(ap.data));
+  assert.equal(ap.data.agent.status, 'pending', 'waits for the agent to approve');
+  assert.equal(await walletBal(sub), 700);
+  assert.deepEqual(await ledger(parent.agentId), [{ type: 'sub_fee', amt: 300 }]);
+  assert.equal((await parent.post(`/api/agent/subagents/${ap.data.agent.id}/approve`)).status, 200);
+  assert.equal((await sub.post('/api/agent/subagents', { email: 'x@example.com', store_name: 'Nope Store', slug: 'nope-store' })).status, 403, 'sub-agents cannot recruit');
+  assert.equal((await new Client().get('/api/join/abena-sub')).status, 404);
+
+  const sp = (await sub.get('/api/agent/products')).data.products.find((x) => x.productId === product.id);
+  assert.equal(sp.costMinor, 850);
+  assert.equal(sp.parentCostMinor, 800);
+  assert.equal((await sub.put('/api/agent/prices', { items: [{ product_id: product.id, price_minor: 840 }] })).status, 400);
+  assert.equal((await sub.put('/api/agent/prices', { items: [{ product_id: product.id, price_minor: 1050 }] })).status, 200);
+
+  const guest = new Client();
+  const o = await storeBuy(guest, 'abena-sub');
+  assert.equal(o.status, 200, JSON.stringify(o.data));
+  assert.equal(o.data.totalMinor, 1050, 'the customer pays the store price');
+  await payOrder(o.data.reference);
+  const [row] = await sql('SELECT agent_id, parent_agent_id, agent_profit_minor::int AS ap, parent_profit_minor::int AS pp FROM orders WHERE reference = $1', [o.data.reference]);
+  assert.equal(Number(row.agent_id), ap.data.agent.id);
+  assert.equal(row.ap, 200); assert.equal(row.pp, 50);
+  assert.equal((await ledger(ap.data.agent.id)).length, 0, 'nothing before delivery');
+  const pend = (await sub.get('/api/agent/dashboard')).data.money;
+  assert.equal(pend.pendingMinor, 200);
+  await deliver(o.data.reference);
+  assert.deepEqual(await ledger(ap.data.agent.id), [{ type: 'sale_profit', amt: 200 }]);
+  assert.deepEqual(await ledger(parent.agentId), [{ type: 'sub_fee', amt: 300 }, { type: 'sub_profit', amt: 50 }]);
+  const pd = (await parent.get('/api/agent/dashboard')).data;
+  assert.equal(pd.money.subProfitMinor, 50);
+  assert.equal(pd.subAgents.salesMinor, 1050);
+
+  // The agent buys for themself at cost from the wallet: no profit for themself; the parent still earns the difference.
+  await credit(sub, 2000);
+  const own = await storeBuy(sub, 'abena-sub', { payment_method: 'wallet', email: undefined });
+  assert.equal(own.status, 200, JSON.stringify(own.data));
+  assert.equal(own.data.totalMinor, 850);
+  await deliver(own.data.reference);
+  assert.deepEqual((await ledger(ap.data.agent.id)).map((x) => x.type), ['sale_profit']);
+  assert.equal((await ledger(parent.agentId)).at(-1).amt, 50);
+});
+
+test('refunds: undelivered store orders never pay profit; profit is reversed if a delivered sale is refunded', async () => {
+  const a = await activeAgent('refund-shop', 'Nana');
+  await a.put('/api/agent/prices', { items: [{ product_id: product.id, price_minor: 1200 }] });
+  const buyer = await customer('Buyer One');
+  await credit(buyer, 5000);
+  const o = await storeBuy(buyer, 'refund-shop', { payment_method: 'wallet', email: undefined });
+  await mod.jobs.drainJobs();
+  await owner.post(`/api/admin/orders/${o.data.reference}/mark-failed`, { reason: 'Network rejected the number' });
+  assert.equal((await owner.post(`/api/admin/orders/${o.data.reference}/refund`, { reason: 'Refund to the wallet please' })).status, 200);
+  assert.equal((await ledger(a.agentId)).length, 0);
+  assert.equal((await a.get('/api/agent/dashboard')).data.money.pendingMinor, 0);
+
+  // A delivered sale (profit credited) that is later refunded has its profit taken back, once.
+  const o2 = await storeBuy(buyer, 'refund-shop', { payment_method: 'wallet', email: undefined, recipient_phone: '0241234568' });
+  await deliver(o2.data.reference);
+  assert.deepEqual(await ledger(a.agentId), [{ type: 'sale_profit', amt: 400 }]);
+  await sql(`UPDATE orders SET status = 'failed' WHERE reference = $1`, [o2.data.reference]); // e.g. the network reversed the bundle
+  assert.equal((await owner.post(`/api/admin/orders/${o2.data.reference}/refund`, { reason: 'Bundle was reversed by MTN' })).status, 200);
+  assert.deepEqual(await ledger(a.agentId), [{ type: 'sale_profit', amt: 400 }, { type: 'profit_reversal', amt: -400 }]);
+});
+
+test('an agent can cancel a held (Registering) order for a refund; the admin sees who cancelled', async () => {
+  const a = await activeAgent('cancel-shop', 'Adjoa');
+  const other = await activeAgent('other-shop', 'Mensah');
+  const o = await storeBuy(new Client(), 'cancel-shop', { recipient_phone: '0241234569' });
+  await payOrder(o.data.reference);
+  await mod.jobs.drainJobs();
+  assert.equal((await a.post(`/api/agent/orders/${o.data.reference}/cancel`, { reason: 'Customer asked' })).status, 409, 'only held orders');
+  await owner.post(`/api/admin/orders/${o.data.reference}/set-registering`, { note: 'New number, being registered' });
+  const list = (await a.get('/api/agent/orders?status=registering')).data.orders;
+  assert.equal(list[0].reference, o.data.reference);
+  assert.equal(list[0].canCancel, true);
+  assert.equal((await other.post(`/api/agent/orders/${o.data.reference}/cancel`, { reason: 'Not my order' })).status, 404);
+  assert.equal((await a.post(`/api/agent/orders/${o.data.reference}/cancel`, { reason: 'Customer needs it urgently' })).status, 200);
+  assert.equal(await orderStatus(o.data.reference), 'failed');
+  const rf = await sql(`SELECT r.status, r.requested_by_type FROM refunds r JOIN orders o ON o.id = r.order_id WHERE o.reference = $1`, [o.data.reference]);
+  assert.equal(rf[0].status, 'requested');
+  const cancelled = (await owner.get('/api/admin/orders?queue=cancelled')).data.orders;
+  assert.equal(cancelled[0].reference, o.data.reference);
+  assert.equal(cancelled[0].cancelledBy, 'Adjoa');
+  assert.ok((await sql(`SELECT 1 FROM audit_logs WHERE action = 'order.agent_cancel'`)).length);
+});
+
+test('withdrawals: minimum, cannot exceed available earnings, and concurrent requests cannot overdraw', async () => {
+  const a = await activeAgent('cash-shop', 'Selorm');
+  await a.put('/api/agent/prices', { items: [{ product_id: product.id, price_minor: 3800 }] }); // GHS 30.00 profit per sale
+  const o = await storeBuy(new Client(), 'cash-shop', { recipient_phone: '0241234570' });
+  await payOrder(o.data.reference);
+  await deliver(o.data.reference);
+  const w = (await a.get('/api/agent/withdrawals')).data;
+  assert.equal(w.availableMinor, 3000);
+  const body = { network: 'MTN', number: '0241112233', name: 'Selorm Agbeko' };
+  assert.equal((await a.post('/api/agent/withdrawals', { ...body, amount_minor: 500 })).status, 400, 'below the GHS 20.00 minimum');
+  assert.equal((await a.post('/api/agent/withdrawals', { ...body, amount_minor: 3100 })).status, 409);
+  const res = await Promise.all([1, 2, 3].map(() => a.post('/api/agent/withdrawals', { ...body, amount_minor: 2000 })));
+  assert.deepEqual(res.map((x) => x.status).sort(), [201, 409, 409]);
+  assert.equal((await a.get('/api/agent/withdrawals')).data.availableMinor, 1000);
+  await assert.rejects(sql(`INSERT INTO agent_ledger (agent_id, type, amount_minor, note) VALUES ($1,'withdrawal',-1500,'x')`, [a.agentId]), /Insufficient agent balance/);
+  const [wd] = await sql(`SELECT id FROM agent_withdrawals WHERE agent_id = $1`, [a.agentId]);
+  assert.equal((await owner.post(`/api/admin/withdrawals/${wd.id}`, { action: 'paid', payout_reference: 'MOMO-12345' })).status, 200);
+});
+
+test('weekly leaderboard ranks by delivered sales and shows store names only', async () => {
+  const lb = await (await activeAgent('lb-viewer', 'Viewer')).get('/api/agent/leaderboard');
+  assert.equal(lb.status, 200);
+  const names = lb.data.top.map((t) => t.storeName);
+  assert.ok(names.indexOf('Abena Data') > names.indexOf('Selorm Data') && names.indexOf('Selorm Data') === 0, 'GHS 38.00 beats GHS 19.00: ' + names.join(','));
+  assert.equal(lb.data.top[0].rank, 1);
+  assert.ok(lb.data.top.every((t) => !('phone' in t) && !('slug' in t)));
+  assert.equal(lb.data.you.rank, null, 'no sales yet this week');
+  const day = new Date(lb.data.weekStart);
+  assert.equal(day.getUTCDay(), 0, 'weeks start on Sunday (Ghana time is UTC)');
+  assert.equal(day.getUTCHours(), 0);
+});

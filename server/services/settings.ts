@@ -31,7 +31,17 @@ export const settingSchemas = {
     custom_title: optStr(60),
     custom_message: optStr(180),
   }),
-  agents: z.object({ enabled: z.boolean(), default_commission_bps: z.number().int().min(0).max(5000), min_withdrawal_minor: z.number().int().min(100).max(10_000_000) }),
+  agents: z.object({
+    enabled: z.boolean(),
+    default_commission_bps: z.number().int().min(0).max(5000),
+    min_withdrawal_minor: z.number().int().min(100).max(10_000_000),
+    // Agent subscription: free (instant or admin-approved), a one-time fee, or a monthly fee.
+    plan: z.enum(['free', 'one_time', 'monthly']).default('free'),
+    fee_minor: z.number().int().min(0).max(10_000_000).default(0),
+    auto_approve: z.boolean().default(false),
+    // Agent cost price when no per-bundle agent price is set: retail minus this % (basis points).
+    default_discount_bps: z.number().int().min(0).max(9000).default(500),
+  }).refine((v) => v.plan === 'free' || v.fee_minor >= 100, { message: 'Set a fee of at least GHS 1.00 for a paid plan', path: ['fee_minor'] }),
   wallet: z.object({
     enabled: z.boolean(),
     min_deposit_minor: z.number().int().min(100, 'Minimum deposit cannot be below GHS 1.00').max(1_000_000),
