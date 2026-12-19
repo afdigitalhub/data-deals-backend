@@ -6,6 +6,7 @@ import { Link, navigate, useLocation, usePageTitle } from '../lib/router';
 import { SiteLayout } from '../components/layout';
 import { Alert, CopyButton, Empty, Loading, Spinner, StatusPill, errMsg } from '../components/ui';
 import { IcGift, IcLock, IcTag, IcTrophy, IcUsers, IcWallet, IcWhatsApp } from '../components/icons';
+import { ClaimForm, GiftMark } from '../components/Claim';
 
 const wa = (text: string) => `https://wa.me/?text=${encodeURIComponent(text)}`;
 
@@ -13,7 +14,8 @@ function RewardsShell({ title, icon, lead, children }: { title: string; icon: Re
   usePageTitle(title);
   const { user, userLoaded } = useApp();
   const { path } = useLocation();
-  useEffect(() => { if (userLoaded && !user && path !== '/rewards/leaderboard') navigate(`/login?next=${encodeURIComponent(path)}`, { replace: true }); }, [user, userLoaded, path]);
+  const open = path === '/rewards/leaderboard' || path === '/rewards/claim';
+  useEffect(() => { if (userLoaded && !user && !open) navigate(`/login?next=${encodeURIComponent(path)}`, { replace: true }); }, [user, userLoaded, path]);
   return (
     <SiteLayout>
       <section className="rw-hero">
@@ -24,9 +26,9 @@ function RewardsShell({ title, icon, lead, children }: { title: string; icon: Re
       </section>
       <div className="container rw-body">
         <nav className="chip-row rw-tabs" aria-label="Rewards">
-          {[['/rewards/refer', 'Refer & earn'], ['/rewards/spin', 'Spin & win'], ['/rewards/promos', 'Promo codes'], ['/rewards/leaderboard', 'Leaderboard']].map(([to, l]) => <Link key={to} to={to} className={`chip ${path === to ? 'active' : ''}`}>{l}</Link>)}
+          {[['/rewards/refer', 'Refer & earn'], ['/rewards/spin', 'Spin & win'], ['/rewards/claim', 'Claim a code'], ['/rewards/promos', 'Promo codes'], ['/rewards/leaderboard', 'Leaderboard']].map(([to, l]) => <Link key={to} to={to} className={`chip ${path === to ? 'active' : ''}`}>{l}</Link>)}
         </nav>
-        {user || path === '/rewards/leaderboard' ? children : <Loading />}
+        {user || open ? children : <Loading />}
       </div>
     </SiteLayout>
   );
@@ -38,6 +40,23 @@ function Progress({ label, value, max, text }: { label: string; value: number; m
     <div className="rw-prog">
       <div className="rw-prog-top"><span>{label}</span><b>{text}</b></div>
       <div className="rw-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label={label}><span style={{ width: `${pct}%` }} /></div>
+    </div>
+  );
+}
+
+/** "2 more orders to your next spin" with a slim bar: N delivered orders earn one spin (set by the admin). */
+export function SpinProgress({ p, minOrderMinor }: { p: { every: number; have: number; need: number; role: string }; minOrderMinor?: number }) {
+  const ticks = Array.from({ length: Math.min(p.every, 12) }, (_, i) => i < Math.round((p.have / p.every) * Math.min(p.every, 12)));
+  return (
+    <div className="spin-prog">
+      <div className="spin-prog-top">
+        <b>{p.need} more {p.role === 'agent' ? 'store ' : ''}order{p.need === 1 ? '' : 's'} to your next spin</b>
+        <span>{p.have} of {p.every}</span>
+      </div>
+      {p.every <= 12
+        ? <div className="spin-ticks" role="progressbar" aria-valuemin={0} aria-valuemax={p.every} aria-valuenow={p.have} aria-label="Orders toward your next spin">{ticks.map((on, i) => <span key={i} className={on ? 'on' : ''} />)}</div>
+        : <div className="rw-bar" role="progressbar" aria-valuemin={0} aria-valuemax={p.every} aria-valuenow={p.have} aria-label="Orders toward your next spin"><span style={{ width: `${Math.round((p.have / p.every) * 100)}%` }} /></div>}
+      <p className="tiny muted">One spin for every {p.every} delivered {p.role === 'agent' ? 'store ' : ''}order{p.every === 1 ? '' : 's'}{minOrderMinor ? ` of ${ghs(minOrderMinor)} or more` : ''}.</p>
     </div>
   );
 }
@@ -181,14 +200,15 @@ export function SpinPage() {
     } catch (e) { setErr(errMsg(e)); setSpinning(false); }
   };
   return (
-    <RewardsShell title="Spin & win" icon={<IcGift />} lead="Every qualifying order gives you a free spin.">
+    <RewardsShell title="Spin & win" icon={<IcGift />} lead={st?.progress && st.progress.every > 1 ? `Every ${st.progress.every} delivered orders give you a free spin.` : 'Every qualifying order gives you a free spin.'}>
       {!st ? (err ? <Alert>{err}</Alert> : <Loading />) : !st.enabled ? <div className="card-soft">Spin & win is switched off at the moment.</div> : (
         <>
           <div className="card spin-card">
             <Wheel prizes={st.prizes} rotation={rotation} spinning={spinning && !reduced} />
             <div className="spin-meta"><b>{st.available}</b> spin{st.available === 1 ? '' : 's'} available</div>
+            {st.mode === 'per_order' && st.available <= 0 && st.progress && st.progress.need > 0 && <SpinProgress p={st.progress} minOrderMinor={st.minOrderMinor} />}
             <button className="btn btn-yellow btn-block btn-lg" disabled={spinning || st.available <= 0} onClick={go}>{spinning ? <><Spinner /> Spinning…</> : st.available > 0 ? 'Spin the wheel' : 'No spins right now'}</button>
-            <p className="tiny muted" style={{ textAlign: 'center', margin: '10px 0 0' }}>{st.mode === 'per_order' ? `One spin for every delivered order of ${ghs(st.minOrderMinor)} or more, up to ${st.maxPerDay} a day.` : `One free spin every day.`} Prizes are decided by our system, not by your phone.</p>
+            <p className="tiny muted" style={{ textAlign: 'center', margin: '10px 0 0' }}>{st.mode === 'per_order' ? `One spin for every ${st.progress?.every > 1 ? `${st.progress.every} delivered orders` : 'delivered order'} of ${ghs(st.minOrderMinor)} or more, up to ${st.maxPerDay} a day.` : `One free spin every day.`} Prizes are decided by our system, not by your phone.</p>
           </div>
           {err && <div style={{ marginTop: 12 }}><Alert>{err}</Alert></div>}
           {result && (
@@ -207,6 +227,20 @@ export function SpinPage() {
           </div>
         </>
       )}
+    </RewardsShell>
+  );
+}
+
+// ---------- Claim a code (campaign codes shared on WhatsApp; typed, never shown) ----------
+export function ClaimPage() {
+  return (
+    <RewardsShell title="Claim a code" icon={<GiftMark size={26} />} lead="Type the code we shared on WhatsApp with your phone number.">
+      <div className="card claim-page-card"><ClaimForm compact /></div>
+      <div className="claim-how">
+        <div><b>1</b><span>We share a code on our WhatsApp channel, status or social media.</span></div>
+        <div><b>2</b><span>Type it here with the number you buy bundles for.</span></div>
+        <div><b>3</b><span>The reward comes off that number's next bundle, on any AIG Data store.</span></div>
+      </div>
     </RewardsShell>
   );
 }
@@ -339,6 +373,18 @@ export function OrderSpinCard({ reference, token }: { reference: string; token?:
     } catch (e) { setErr(errMsg(e)); setSpinning(false); }
   };
   const until = (d: string | null) => (d ? dateOnly(d) : '');
+  if (st.state === 'progress' && !result) {
+    return (
+      <div className="card ospin is-progress" id="spin">
+        <div className="ospin-head">
+          <span className="ospin-ic"><IcGift /></span>
+          <div><h2>Spin & win</h2><p>This order counts toward your next free spin.</p></div>
+        </div>
+        <SpinProgress p={st.progress} minOrderMinor={st.minOrderMinor} />
+        <Link to="/data-bundles" className="btn btn-light btn-block" style={{ marginTop: 12 }}>Buy another bundle</Link>
+      </div>
+    );
+  }
   const share = result?.code ? `I won ${result.label} on AIG Data Solution. My code: ${result.code}` : '';
   return (
     <div className="card ospin" id="spin">

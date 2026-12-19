@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { config } from '../config.js';
 import { one, q } from '../db/pool.js';
-import { zText, zNetwork, page } from '../lib/util.js';
+import { zText, zNetwork, zPhone, page } from '../lib/util.js';
+import { adminClaims, claimAvailability, claimCode } from '../services/claims.js';
 import { conflict, notFound, type Router } from '../http/core.js';
 import { rateLimit } from '../http/security.js';
 import { requirePerm, requireUser } from '../auth/sessions.js';
@@ -70,6 +71,8 @@ export function registerRewardRoutes(r: Router) {
 
   r.get('/api/admin/promos', requirePerm('analytics.view'), async () => ({
     promos: await q(`SELECT p.*, (SELECT count(*)::int FROM orders o WHERE o.platform_promo_id = p.id AND o.status NOT IN ('expired','payment_failed')) AS uses,
+        (SELECT count(*)::int FROM promo_claims c WHERE c.promo_id = p.id) AS claims,
+        (SELECT count(*)::int FROM phone_credits pc WHERE pc.promo_id = p.id AND pc.status = 'used') AS claims_used,
         (SELECT COALESCE(sum(platform_discount_minor), 0)::bigint FROM orders o WHERE o.platform_promo_id = p.id AND o.status = 'successful') AS given_minor, u.full_name AS owner
       FROM promo_codes p LEFT JOIN users u ON u.id = p.personal_user_id ORDER BY (p.source = 'admin') DESC, p.id DESC LIMIT 300`),
   }));
@@ -81,9 +84,24 @@ export function registerRewardRoutes(r: Router) {
       max_uses: z.number().int().positive().nullable().default(null), max_per_customer: z.number().int().positive().nullable().default(null),
       expires_at: z.string().datetime().nullable().default(null), networks: z.array(zNetwork).nullable().default(null), product_ids: z.array(z.number().int().positive()).nullable().default(null),
       min_delivered_orders: z.number().int().min(0).max(1000).default(0), note: z.string().trim().max(200).nullable().default(null),
-    }).refine((v) => v.kind === 'fixed' || v.value <= 10000, { message: 'At most 100%', path: ['value'] }).parse(ctx.body);
+      // Campaign codes are shared outside the site and claimed with a phone number in "Claim a code".
+      campaign: z.boolean().default(false), reward_kind: z.enum(['amount', 'percent', 'bundle']).nullable().default(null),
+      audience: z.enum(['all', 'customers', 'agents']).default('all'), min_delivered_agent: z.number().int().min(0).max(10_000).default(0),
+      max_claims: z.number().int().positive().nullable().default(null), reward_days: z.number().int().min(1).max(365).default(30),
+    }).refine((v) => v.kind === 'fixed' || v.value <= 10000, { message: 'At most 100%', path: ['value'] })
+      .refine((v) => !v.campaign || v.reward_kind !== 'bundle' || (v.product_ids?.length === 1), { message: 'Choose the one bundle this code gives free', path: ['product_ids'] })
+      .parse(ctx.body);
     ctx.json(201, { promo: await adminCreatePromo(ctx, b) });
   });
+  r.get('/api/admin/promos/:id/claims', requirePerm('analytics.view'), async (ctx) => ({ claims: await adminClaims(Number(ctx.params.id) || 0) }));
+
+  // ---------- Claim a code (anyone, with the phone number that should get the reward) ----------
+  r.post('/api/claim', rateLimit('claim-code', 20, 10 * 60_000), async (ctx) => {
+    const b = z.object({ code: z.string().trim().min(1, 'Type the code').max(30), phone: zPhone }).parse(ctx.body);
+    return { claim: await claimCode(ctx, b) };
+  });
+  r.get('/api/claim/available', rateLimit('claim-available', 120, 60_000), async (ctx) => ({ available: await claimAvailability(ctx) }));
+
   r.post('/api/admin/promos/:id', requirePerm('settings.manage'), async (ctx) => {
     const b = z.object({ active: z.boolean() }).parse(ctx.body);
     const row = await one('UPDATE promo_codes SET active = $2 WHERE id = $1 RETURNING id', [Number(ctx.params.id) || 0, b.active]);

@@ -276,6 +276,15 @@ export function SettingsPage() {
             <Field label="Agent price: default discount off retail (%)" hint="Used for bundles without their own agent price (Agents → Agent prices)"><Input inputMode="decimal" value={String((v.default_discount_bps ?? 0) / 100)} onChange={(e) => set({ ...v, default_discount_bps: Math.round(Number(e.target.value) * 100) || 0 })} /></Field>
             <Field label="Minimum withdrawal (GHS)"><Input inputMode="decimal" value={minorToCedis(v.min_withdrawal_minor)} onChange={(e) => set({ ...v, min_withdrawal_minor: cedisToMinor(e.target.value) || 0 })} /></Field>
           </div>
+          <div className="sub-fee-admin">
+            <b>Sub-agent joining fee</b>
+            <p className="tiny muted" style={{ margin: '2px 0 10px' }}>Agents choose a fee inside this range, one-time or monthly. Every fee paid is split between AIG Data and the agent, once.</p>
+            <div className="grid-3">
+              <Field label="Lowest fee (GHS)" hint="0 allows free joining"><Input inputMode="decimal" value={minorToCedis(v.sub_fee_min_minor ?? 1000)} onChange={(e) => set({ ...v, sub_fee_min_minor: cedisToMinor(e.target.value) || 0 })} /></Field>
+              <Field label="Highest fee (GHS)"><Input inputMode="decimal" value={minorToCedis(v.sub_fee_max_minor ?? 8000)} onChange={(e) => set({ ...v, sub_fee_max_minor: cedisToMinor(e.target.value) || 0 })} /></Field>
+              <Field label="AIG Data share (%)" hint={`The agent gets ${100 - (v.sub_fee_platform_bps ?? 3000) / 100}%`}><Input inputMode="decimal" value={String((v.sub_fee_platform_bps ?? 3000) / 100)} onChange={(e) => set({ ...v, sub_fee_platform_bps: Math.min(10000, Math.round(Number(e.target.value) * 100) || 0) })} /></Field>
+            </div>
+          </div>
           <label className="check" style={{ marginBottom: 10 }}><input type="checkbox" checked={v.leaderboard_enabled !== false} onChange={(e) => set({ ...v, leaderboard_enabled: e.target.checked })} /><span><b>Show the weekly leaderboard</b> to agents (ranked by delivered sales, store names only)</span></label>
           <label className="check" style={{ marginBottom: 12 }}><input type="checkbox" checked={!!v.auto_approve} onChange={(e) => set({ ...v, auto_approve: e.target.checked })} /><span><b>Approve new agents automatically</b> (after any fee is paid). Untick to approve each one yourself in Agents.</span></label>
           <p className="tiny muted" style={{ margin: 0 }}>Changes apply to new agents. To change one agent's plan or fee, open the agent in Agents.</p>

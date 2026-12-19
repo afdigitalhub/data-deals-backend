@@ -589,7 +589,7 @@ export function registerAdminRoutes(r: Router) {
       a.parent_agent_id ? one('SELECT id, store_name, slug FROM agents WHERE id = $1', [a.parent_agent_id]) : null,
       q(`SELECT s.id, s.store_name, s.slug, s.status, s.created_at, (SELECT COALESCE(sum(total_minor),0)::bigint FROM orders o WHERE o.agent_id = s.id AND o.status = 'successful') AS sales_minor FROM agents s WHERE s.parent_agent_id = $1 ORDER BY s.id`, [id]),
       q(`SELECT l.id, l.type, l.amount_minor, l.note, l.created_at, o.reference AS order_reference FROM agent_ledger l LEFT JOIN orders o ON o.id = l.order_id WHERE l.agent_id = $1 ORDER BY l.id DESC LIMIT 100`, [id]),
-      q(`SELECT reference, kind, method, amount_minor, status, created_at, paid_at FROM agent_fee_payments WHERE agent_id = $1 ORDER BY id DESC LIMIT 20`, [id]),
+      q(`SELECT reference, kind, method, amount_minor, agent_share_minor, platform_share_minor, status, created_at, paid_at FROM agent_fee_payments WHERE agent_id = $1 ORDER BY id DESC LIMIT 20`, [id]),
       q(`SELECT reference, status, total_minor, agent_profit_minor, recipient_phone, created_at FROM orders WHERE agent_id = $1 AND via_store ORDER BY id DESC LIMIT 20`, [id]),
       q(`SELECT id, amount_minor, momo_network, momo_number, momo_name, status, payout_reference, created_at FROM agent_withdrawals WHERE agent_id = $1 ORDER BY id DESC LIMIT 20`, [id]),
     ]);
@@ -601,6 +601,30 @@ export function registerAdminRoutes(r: Router) {
     const b = z.object({ action: z.enum(['approve', 'reject', 'pause', 'restore']), note: zText(300, 3) }).parse(ctx.body);
     return adminAgentStatus(ctx, zId.parse(ctx.params.id), b.action, b.note);
   });
+
+  // Override what an agent did to a sub-agent: withdrawals hold, or bring a removed sub-agent back.
+  r.post('/api/admin/agents/:id/controls', requirePerm('agents.manage'), async (ctx) => {
+    const id = zId.parse(ctx.params.id);
+    const b = z.object({ action: z.enum(['block_withdrawals', 'unblock_withdrawals', 'reinstate']), note: zText(300, 3) }).parse(ctx.body);
+    await tx(async (db) => {
+      const a = await one('SELECT id, status, withdrawals_blocked, removed_at FROM agents WHERE id = $1 FOR NO KEY UPDATE', [id], db);
+      if (!a) throw notFound('Agent not found');
+      if (b.action === 'reinstate') {
+        if (!a.removed_at) throw conflict('This agent was not removed');
+        await db.query(`UPDATE agents SET removed_at = NULL, removed_by = NULL, status = 'active', store_open = true, status_note = NULL, updated_at = now() WHERE id = $1`, [id]);
+      } else await db.query('UPDATE agents SET withdrawals_blocked = $2, updated_at = now() WHERE id = $1', [id, b.action === 'block_withdrawals']);
+      await audit(ctx, `agent.${b.action}`, 'agent', id, a, { action: b.action, note: b.note, by_admin: true }, db);
+    });
+    return { ok: true };
+  });
+
+  // Sub-agent fees: what each paid, and the platform and agent shares.
+  r.get('/api/admin/sub-fees', requirePerm('agents.manage'), async () => ({
+    fees: await q(`SELECT f.reference, f.kind, f.amount_minor, f.platform_share_minor, f.agent_share_minor, f.paid_at, s.store_name AS subagent, p.store_name AS agent
+      FROM agent_fee_payments f JOIN agents s ON s.id = f.agent_id LEFT JOIN agents p ON p.id = f.payee_agent_id
+      WHERE f.kind IN ('sub_registration','sub_renewal') AND f.status = 'success' ORDER BY f.id DESC LIMIT 200`),
+    totals: await one(`SELECT COALESCE(sum(amount_minor),0)::bigint AS platform_minor, count(*)::int AS n FROM platform_ledger WHERE type = 'sub_fee_share'`),
+  }));
 
   r.post('/api/admin/agents/:id/plan', requirePerm('agents.manage'), async (ctx) => {
     const b = z.object({ plan: z.enum(['free', 'one_time', 'monthly']), fee_minor: z.number().int().min(0).max(10_000_000), paid_until: z.string().datetime().nullable().optional() }).parse(ctx.body);

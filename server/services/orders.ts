@@ -98,7 +98,9 @@ export async function priceOrder(ctx: Ctx, input: PriceInput, db?: Queryable, lo
   let storeCode: string | undefined; const platformCodes: string[] = [];
   const storeAgent = input.storeSlug ? await agentBySlug(input.storeSlug, db) : null;
   for (const c of codes) {
-    if (storeAgent && !storeCode && await one('SELECT 1 FROM store_promos WHERE agent_id = $1 AND code = $2', [storeAgent.id, c], db)) storeCode = c;
+    // A store's own codes, or (for a sub-agent's store) a code their agent made for the team.
+    if (storeAgent && !storeCode && await one(`SELECT 1 FROM store_promos WHERE code = $2 AND ((agent_id = $1 AND audience = 'customers') OR (agent_id = $3 AND audience = 'subagents')) LIMIT 1`,
+      [storeAgent.id, c, storeAgent.parent_agent_id ?? 0], db)) storeCode = c;
     else platformCodes.push(c);
   }
   if (platformCodes.length > 1) throw new HttpError(400, 'Use one promo code per order', 'promo_one');
@@ -129,12 +131,17 @@ export async function priceOrder(ctx: Ctx, input: PriceInput, db?: Queryable, lo
   }
   // Spin & win credit won by this phone (guests), used automatically on any store.
   let phoneCredit: { id: number; minor: number } | null = null;
-  const pcs = await availablePhoneCredits(phones, db);
-  if (pcs[0] && total > 1) {
-    if (lock) await one('SELECT id FROM phone_credits WHERE id = $1 FOR UPDATE', [pcs[0].id], db);
-    phoneCredit = { id: Number(pcs[0].id), minor: Math.min(Number(pcs[0].amount_minor), total - 1) };
-    total -= phoneCredit.minor;
-    lines.push({ label: 'Spin & win credit', minor: phoneCredit.minor });
+  // Rewards on this phone (Spin & win, or a claimed code): an amount, a percent, or a free bundle (that bundle only).
+  const pcs = (await availablePhoneCredits(phones, db)).filter((c: any) => c.kind !== 'bundle' || Number(c.product_id) === Number(input.productId));
+  const pc = pcs.find((c: any) => c.kind === 'bundle') ?? pcs[0];
+  if (pc && total > 1) {
+    if (lock) await one('SELECT id FROM phone_credits WHERE id = $1 FOR UPDATE', [pc.id], db);
+    const raw = pc.kind === 'percent' ? bpsOf(total, Number(pc.value_bps)) : pc.kind === 'bundle' ? total : Number(pc.amount_minor);
+    phoneCredit = { id: Number(pc.id), minor: Math.max(0, Math.min(raw, total - 1)) };
+    if (phoneCredit.minor > 0) {
+      total -= phoneCredit.minor;
+      lines.push({ label: pc.source === 'claim' ? `Code ${pc.code_label || 'reward'}` : 'Spin & win credit', minor: phoneCredit.minor });
+    } else phoneCredit = null;
   }
   let inviteTokenId: number | null = null;
   if (input.inviteToken) {

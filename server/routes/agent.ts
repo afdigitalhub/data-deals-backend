@@ -8,12 +8,14 @@ import { HttpError, conflict, forbidden, notFound, type Ctx, type Router } from 
 import { rateLimit } from '../http/security.js';
 import { requireUser } from '../auth/sessions.js';
 import { audit } from '../services/audit.js';
+import { notify } from '../services/notify.js';
 import { getSetting } from '../services/settings.js';
 import { customerStatus } from '../services/status.js';
 import { estimateAll } from '../services/eta.js';
 import { agentCancelOrder } from '../services/orders.js';
 import {
   agentBalance, agentBySlug, agentByUser, applyAgent, normalizeCode, promoUses, storeQuote, confirmFeePayment, leaderboard, payAgentFee, requestWithdrawal, slugOk, storeClosedReason, storePrices, type AgentRow,
+  subFeeFor, splitSubFee, sendSubagentReset,
 } from '../services/agents.js';
 
 const zSlug = z.string().trim().toLowerCase().min(3, 'Use at least 3 characters').max(30, 'Use at most 30 characters').refine(slugOk, 'Use letters, numbers and single dashes only');
@@ -62,7 +64,7 @@ export function registerAgentRoutes(r: Router) {
     const a = await agentBySlug(String(ctx.params.slug));
     if (!a || a.parent_agent_id || a.status !== 'active') throw notFound('This recruitment link is not active');
     const n = await one<{ n: number }>(`SELECT count(*)::int AS n FROM agents WHERE parent_agent_id = $1 AND status <> 'rejected'`, [a.id]);
-    return { team: { storeName: a.store_name || a.name, slug: a.slug, feeMinor: Number(a.recruit_fee_minor), autoApprove: a.auto_approve_subagents, full: n!.n >= a.max_subagents } };
+    return { team: { storeName: a.store_name || a.name, slug: a.slug, feeMinor: subFeeFor(a, await getSetting('agents')), feePlan: a.recruit_plan === 'monthly' ? 'monthly' : 'one_time', autoApprove: a.auto_approve_subagents, full: n!.n >= a.max_subagents } };
   });
 
   // ---------- Becoming an agent ----------
@@ -90,6 +92,13 @@ export function registerAgentRoutes(r: Router) {
     const a = await requireAgent(ctx);
     const b = z.object({ pay_with: z.enum(['wallet', 'mobile_money', 'card']) }).parse(ctx.body);
     if (a.status === 'pending_payment') return { payment: await payAgentFee(ctx, a, a.parent_agent_id ? 'sub_registration' : 'signup', b.pay_with) };
+    if (a.plan === 'sub_monthly') {
+      // Monthly sub-agent fee: the current amount set by their agent, split with the platform.
+      const parent = (await one<AgentRow>('SELECT * FROM agents WHERE id = $1', [a.parent_agent_id]))!;
+      const fee = subFeeFor(parent, await getSetting('agents'));
+      await q('UPDATE agents SET fee_minor = $2 WHERE id = $1', [a.id, fee]);
+      return { payment: await payAgentFee(ctx, { ...a, fee_minor: fee }, 'sub_renewal', b.pay_with) };
+    }
     if (a.plan !== 'monthly') throw conflict('There is nothing to pay');
     return { payment: await payAgentFee(ctx, a, 'renewal', b.pay_with) };
   });
@@ -257,35 +266,71 @@ export function registerAgentRoutes(r: Router) {
   r.get('/api/agent/subagents', requireUser, async (ctx) => {
     const a = await requireRecruiter(ctx);
     const includeTest = paymentsMode() !== 'live';
-    const rows = await q(`SELECT s.id, s.store_name, s.slug, s.status, s.created_at, u.full_name, u.phone,
+    const term = String(ctx.query.get('q') || '').trim().toLowerCase().slice(0, 60);
+    const rows = await q(`SELECT s.id, s.store_name, s.slug, s.status, s.created_at, s.withdrawals_blocked, s.removed_at, s.plan, s.paid_until, u.full_name, u.phone, u.email,
         (SELECT count(*)::int FROM orders o WHERE o.agent_id = s.id AND o.status = 'successful' AND ($2 OR NOT o.is_test)) AS delivered,
         (SELECT COALESCE(sum(o.total_minor), 0)::bigint FROM orders o WHERE o.agent_id = s.id AND o.status = 'successful' AND ($2 OR NOT o.is_test)) AS sales,
-        (SELECT COALESCE(sum(l.amount_minor), 0)::bigint FROM agent_ledger l JOIN orders o ON o.id = l.order_id WHERE l.agent_id = $1 AND o.agent_id = s.id AND l.type IN ('sub_profit','profit_reversal')) AS my_profit
-      FROM agents s JOIN users u ON u.id = s.user_id WHERE s.parent_agent_id = $1 ORDER BY (s.status = 'pending') DESC, s.created_at DESC`, [a.id, includeTest]);
+        (SELECT COALESCE(sum(l.amount_minor), 0)::bigint FROM agent_ledger l JOIN orders o ON o.id = l.order_id WHERE l.agent_id = $1 AND o.agent_id = s.id AND l.type IN ('sub_profit','profit_reversal')) AS my_profit,
+        (SELECT COALESCE(sum(l.amount_minor), 0)::bigint FROM agent_ledger l JOIN agent_fee_payments f ON f.id = l.fee_payment_id WHERE l.agent_id = $1 AND f.agent_id = s.id AND l.type = 'sub_fee') AS my_fees,
+        (SELECT COALESCE(sum(amount_minor), 0)::bigint FROM agent_ledger WHERE agent_id = s.id) AS balance
+      FROM agents s JOIN users u ON u.id = s.user_id WHERE s.parent_agent_id = $1
+        AND ($3 = '' OR lower(s.store_name) LIKE '%' || $3 || '%' OR lower(u.full_name) LIKE '%' || $3 || '%' OR u.phone LIKE '%' || $3 || '%' OR lower(s.slug) LIKE '%' || $3 || '%')
+      ORDER BY (s.status = 'pending') DESC, s.created_at DESC`, [a.id, includeTest, term]);
+    const st = await getSetting('agents');
     return {
-      settings: { recruitFeeMinor: Number(a.recruit_fee_minor), maxSubagents: a.max_subagents, autoApprove: a.auto_approve_subagents, slug: a.slug },
-      subagents: rows.map((s) => ({ id: Number(s.id), storeName: s.store_name, slug: s.slug, status: s.status, name: s.full_name, phone: s.phone, createdAt: s.created_at, delivered: s.delivered, salesMinor: Number(s.sales), myProfitMinor: Number(s.my_profit) })),
+      settings: { recruitFeeMinor: Number(a.recruit_fee_minor), recruitPlan: a.recruit_plan ?? 'one_time', maxSubagents: a.max_subagents, autoApprove: a.auto_approve_subagents, slug: a.slug,
+        feeMinMinor: Number(st?.sub_fee_min_minor ?? 1000), feeMaxMinor: Number(st?.sub_fee_max_minor ?? 8000), platformBps: Number(st?.sub_fee_platform_bps ?? 3000) },
+      subagents: rows.map((x) => ({
+        id: Number(x.id), storeName: x.store_name, slug: x.slug, status: x.removed_at ? 'removed' : x.status, name: x.full_name, phone: x.phone, createdAt: x.created_at,
+        delivered: x.delivered, salesMinor: Number(x.sales), myProfitMinor: Number(x.my_profit), myFeesMinor: Number(x.my_fees), balanceMinor: Number(x.balance),
+        withdrawalsBlocked: x.withdrawals_blocked, plan: x.plan, paidUntil: x.paid_until,
+      })),
+      fees: await q(`SELECT f.reference, f.kind, f.amount_minor, f.agent_share_minor, f.platform_share_minor, f.paid_at, s.store_name FROM agent_fee_payments f JOIN agents s ON s.id = f.agent_id
+        WHERE f.payee_agent_id = $1 AND f.status = 'success' ORDER BY f.id DESC LIMIT 30`, [a.id]),
     };
   });
   r.patch('/api/agent/recruitment', requireUser, async (ctx) => {
     const a = await requireRecruiter(ctx);
-    const b = z.object({ recruit_fee_minor: z.number().int().min(0).max(1_000_000), max_subagents: z.number().int().min(0).max(1000), auto_approve: z.boolean() }).parse(ctx.body);
-    await q(`UPDATE agents SET recruit_fee_minor = $2, max_subagents = $3, auto_approve_subagents = $4, updated_at = now() WHERE id = $1`, [a.id, b.recruit_fee_minor, b.max_subagents, b.auto_approve]);
-    return { ok: true };
+    const st = await getSetting('agents');
+    const min = Number(st?.sub_fee_min_minor ?? 1000); const max = Number(st?.sub_fee_max_minor ?? 8000);
+    const b = z.object({
+      recruit_fee_minor: z.number().int().min(min, `The lowest fee you can set is ${formatGhs(min)}`).max(max, `The highest fee you can set is ${formatGhs(max)}`),
+      recruit_plan: z.enum(['one_time', 'monthly']).default('one_time'),
+      max_subagents: z.number().int().min(0).max(1000), auto_approve: z.boolean(),
+    }).parse(ctx.body);
+    await q(`UPDATE agents SET recruit_fee_minor = $2, max_subagents = $3, auto_approve_subagents = $4, recruit_plan = $5, updated_at = now() WHERE id = $1`, [a.id, b.recruit_fee_minor, b.max_subagents, b.auto_approve, b.recruit_plan]);
+    await audit(ctx, 'agent.recruitment', 'agent', a.id, { fee: a.recruit_fee_minor, plan: a.recruit_plan }, b);
+    return { ok: true, split: splitSubFee(b.recruit_fee_minor, Number(st?.sub_fee_platform_bps ?? 3000)) };
   });
-  r.post('/api/agent/subagents/:id/:action', requireUser, async (ctx) => {
+  r.post('/api/agent/subagents/:id/:action', requireUser, rateLimit('subagent-action', 60, 10 * 60_000), async (ctx) => {
     const a = await requireRecruiter(ctx);
     const action = String(ctx.params.action);
-    if (!['approve', 'reject', 'pause', 'restore'].includes(action)) throw notFound();
+    if (!['approve', 'reject', 'pause', 'restore', 'block_withdrawals', 'unblock_withdrawals', 'remove', 'reset_password'].includes(action)) throw notFound();
     const id = Number(ctx.params.id) || 0;
+    if (action === 'reset_password') {
+      const s = await one<AgentRow & { email: string; full_name: string }>('SELECT a.*, u.email, u.full_name FROM agents a JOIN users u ON u.id = a.user_id WHERE a.id = $1 AND a.parent_agent_id = $2', [id, a.id]);
+      if (!s) throw notFound('Sub-agent not found');
+      const sent = await sendSubagentReset(ctx, s);
+      await audit(ctx, 'subagent.reset_password', 'agent', s.id, null, { by_agent: a.id, sent });
+      return { ok: true, sent };
+    }
     await tx(async (db) => {
       const s = await one<AgentRow>('SELECT * FROM agents WHERE id = $1 AND parent_agent_id = $2 FOR NO KEY UPDATE', [id, a.id], db);
       if (!s) throw notFound('Sub-agent not found');
-      const from: Record<string, string[]> = { approve: ['pending'], reject: ['pending', 'pending_payment'], pause: ['active'], restore: ['paused'] };
-      if (!from[action].includes(s.status)) throw conflict(`This sub-agent is ${s.status.replace('_', ' ')}`);
-      const to = action === 'approve' || action === 'restore' ? 'active' : action === 'reject' ? 'rejected' : 'paused';
-      await db.query(`UPDATE agents SET status = $2, approved_at = CASE WHEN $2 = 'active' AND approved_at IS NULL THEN now() ELSE approved_at END, updated_at = now() WHERE id = $1`, [s.id, to]);
-      await audit(ctx, `subagent.${action}`, 'agent', s.id, { status: s.status }, { status: to, by_agent: a.id }, db);
+      if (s.removed_at) throw conflict('This sub-agent was removed');
+      if (action === 'block_withdrawals' || action === 'unblock_withdrawals') {
+        await db.query('UPDATE agents SET withdrawals_blocked = $2, updated_at = now() WHERE id = $1', [s.id, action === 'block_withdrawals']);
+      } else if (action === 'remove') {
+        // The store closes; earnings stay payable; order history is kept.
+        await db.query(`UPDATE agents SET status = 'suspended', removed_at = now(), removed_by = $2, store_open = false, status_note = 'Removed by their agent', updated_at = now() WHERE id = $1`, [s.id, ctx.user!.id]);
+        await notify({ userId: Number(s.user_id), type: 'agent', title: 'Your store was closed by your agent', body: `${a.store_name} removed you from their team. Your order history stays, and you can still withdraw what you earned.` }, db);
+      } else {
+        const from: Record<string, string[]> = { approve: ['pending'], reject: ['pending', 'pending_payment'], pause: ['active'], restore: ['paused'] };
+        if (!from[action].includes(s.status)) throw conflict(`This sub-agent is ${s.status.replace('_', ' ')}`);
+        const to = action === 'approve' || action === 'restore' ? 'active' : action === 'reject' ? 'rejected' : 'paused';
+        await db.query(`UPDATE agents SET status = $2, approved_at = CASE WHEN $2 = 'active' AND approved_at IS NULL THEN now() ELSE approved_at END, status_note = CASE WHEN $2 = 'paused' THEN 'Paused by their agent' ELSE status_note END, updated_at = now() WHERE id = $1`, [s.id, to]);
+      }
+      await audit(ctx, `subagent.${action}`, 'agent', s.id, { status: s.status, withdrawals_blocked: s.withdrawals_blocked }, { action, by_agent: a.id }, db);
     });
     return { ok: true };
   });
@@ -325,8 +370,9 @@ export function registerAgentRoutes(r: Router) {
     max_uses: z.number().int().positive().max(100_000).nullable().optional(),
     expires_at: z.string().datetime().nullable().optional(),
     active: z.boolean().default(true),
+    audience: z.enum(['customers', 'subagents']).default('customers'),
   }).superRefine((v, c) => { if (v.kind === 'percent' && v.value > 100) c.addIssue({ code: 'custom', path: ['value'], message: 'At most 100%' }); });
-  const promoRow = async (p: any) => ({ id: Number(p.id), code: p.code, kind: p.kind, value: p.kind === 'percent' ? Number(p.value) / 100 : Number(p.value) / 100, maxUses: p.max_uses, uses: await promoUses(Number(p.id)), expiresAt: p.expires_at, active: p.active, createdAt: p.created_at });
+  const promoRow = async (p: any) => ({ id: Number(p.id), code: p.code, audience: p.audience ?? 'customers', kind: p.kind, value: p.kind === 'percent' ? Number(p.value) / 100 : Number(p.value) / 100, maxUses: p.max_uses, uses: await promoUses(Number(p.id)), expiresAt: p.expires_at, active: p.active, createdAt: p.created_at });
   r.get('/api/agent/promos', requireUser, async (ctx) => {
     const a = await requireAgent(ctx);
     const rows = await q('SELECT * FROM store_promos WHERE agent_id = $1 ORDER BY active DESC, id DESC', [a.id]);
@@ -335,9 +381,10 @@ export function registerAgentRoutes(r: Router) {
   r.post('/api/agent/promos', requireUser, async (ctx) => {
     const a = await requireAgent(ctx);
     const b = promoBody.parse(ctx.body);
+    if (b.audience === 'subagents' && a.parent_agent_id) throw forbidden('Sub-agents cannot make team codes');
     const value = Math.round(b.value * 100); // percent -> basis points; GHS -> pesewas
     try {
-      const row = await one(`INSERT INTO store_promos (agent_id, code, kind, value, max_uses, expires_at, active) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`, [a.id, b.code, b.kind, value, b.max_uses ?? null, b.expires_at ?? null, b.active]);
+      const row = await one(`INSERT INTO store_promos (agent_id, code, kind, value, max_uses, expires_at, active, audience) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`, [a.id, b.code, b.kind, value, b.max_uses ?? null, b.expires_at ?? null, b.active, b.audience]);
       ctx.json(201, { promo: await promoRow(row) });
     } catch (e: any) {
       if (e?.code === '23505') throw new HttpError(409, 'You already have a promo code with that name', 'code_taken', { code: 'Already used in your store' });

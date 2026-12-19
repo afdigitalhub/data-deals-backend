@@ -8,14 +8,16 @@ import { Panel, useLoad } from './common';
 import { ReasonAction } from './orders';
 
 const STATUS_LABEL: Record<string, string> = { pending_payment: 'Not paid yet', pending: 'Waiting for approval', active: 'Active', paused: 'Paused', rejected: 'Rejected', suspended: 'Suspended' };
-const PLAN_LABEL: Record<string, string> = { free: 'Free', one_time: 'One-time', monthly: 'Monthly', sub: 'Sub-agent' };
+const PLAN_LABEL: Record<string, string> = { free: 'Free', one_time: 'One-time', monthly: 'Monthly', sub: 'Sub-agent (one-time fee)', sub_monthly: 'Sub-agent (monthly fee)' };
+const FEE_LABEL: Record<string, string> = { signup: 'Sign-up fee', renewal: 'Monthly renewal', sub_registration: 'Sub-agent joining fee', sub_renewal: 'Sub-agent monthly fee' };
 const pill = (s: string) => (s === 'pending_payment' || s === 'pending' ? 'pending' : s);
 
 export function AgentsPage() {
   usePageTitle('Agents');
-  const [tab, setTab] = useState<'pending' | 'active' | 'all' | 'withdrawals' | 'leaderboard'>('pending');
+  const [tab, setTab] = useState<'pending' | 'active' | 'all' | 'withdrawals' | 'leaderboard' | 'fees'>('pending');
   const list = useLoad<any>(`/api/admin/agents${tab === 'pending' || tab === 'active' ? `?status=${tab}` : ''}`);
   const lb = useLoad<any>(tab === 'leaderboard' ? '/api/admin/agents/leaderboard' : null);
+  const fees = useLoad<any>(tab === 'fees' ? '/api/admin/sub-fees' : null);
   const [pay, setPay] = useState<any | null>(null);
   const [reject, setReject] = useState<any | null>(null);
   const d = list.data;
@@ -24,7 +26,7 @@ export function AgentsPage() {
     <>
       <div className="admin-head"><h1>Agents</h1><div className="row"><Link to="/admin/agents/pricing" className="btn btn-light btn-sm">Agent prices</Link><Link to="/admin/settings" className="btn btn-light btn-sm">Subscription settings</Link></div></div>
       <div className="seg" style={{ marginBottom: 14 }}>
-        {([['pending', `Approvals${d?.counts?.pending ? ` (${d.counts.pending})` : ''}`], ['active', 'Active'], ['all', 'All agents'], ['withdrawals', `Withdrawals${d?.counts?.open_withdrawals ? ` (${d.counts.open_withdrawals})` : ''}`], ['leaderboard', 'Leaderboard']] as const).map(([v, l]) => <button key={v} className={tab === v ? 'active' : ''} onClick={() => setTab(v)}>{l}</button>)}
+        {([['pending', `Approvals${d?.counts?.pending ? ` (${d.counts.pending})` : ''}`], ['active', 'Active'], ['all', 'All agents'], ['withdrawals', `Withdrawals${d?.counts?.open_withdrawals ? ` (${d.counts.open_withdrawals})` : ''}`], ['leaderboard', 'Leaderboard'], ['fees', 'Sub-agent fees']] as const).map(([v, l]) => <button key={v} className={tab === v ? 'active' : ''} onClick={() => setTab(v)}>{l}</button>)}
       </div>
       {list.error && <Alert>{list.error}</Alert>}
       {tab === 'withdrawals' ? (
@@ -37,6 +39,19 @@ export function AgentsPage() {
           ))}
           {open.length > 0 && <p className="tiny muted" style={{ marginTop: 10 }}>Send the money by Mobile Money first, then mark it paid with the transaction ID. Rejecting returns the amount to the agent's earnings.</p>}
         </Panel>
+      ) : tab === 'fees' ? (
+        <>
+          <div className="row" style={{ gap: 10, marginBottom: 12 }}>
+            <div className="panel" style={{ margin: 0, flex: '1 1 180px' }}><div className="small muted">AIG Data share received</div><div style={{ fontWeight: 800, fontSize: '1.3rem' }}>{fees.data ? ghs(fees.data.totals.platform_minor) : '—'}</div></div>
+            <div className="panel" style={{ margin: 0, flex: '1 1 180px' }}><div className="small muted">Fees paid</div><div style={{ fontWeight: 800, fontSize: '1.3rem' }}>{fees.data ? fees.data.totals.n : '—'}</div></div>
+          </div>
+          {!fees.data ? <Loading /> : fees.data.fees.length === 0 ? <div className="panel empty">No sub-agent fees paid yet.</div> : (
+            <div className="table-wrap"><table className="table">
+              <thead><tr><th>Paid</th><th>Sub-agent</th><th>Agent</th><th>Type</th><th className="num">Fee</th><th className="num">AIG Data</th><th className="num">Agent</th></tr></thead>
+              <tbody>{fees.data.fees.map((f: any) => <tr key={f.reference}><td className="small nowrap">{dateTime(f.paid_at)}</td><td><b>{f.subagent}</b><div className="tiny muted mono">{f.reference}</div></td><td>{f.agent}</td><td className="small">{f.kind === 'sub_renewal' ? 'Monthly' : 'Joining'}</td><td className="num">{ghs(f.amount_minor)}</td><td className="num"><b>{ghs(f.platform_share_minor)}</b></td><td className="num">{ghs(f.agent_share_minor)}</td></tr>)}</tbody>
+            </table></div>
+          )}
+        </>
       ) : tab === 'leaderboard' ? (
         <Panel title="This week (Sunday to Saturday)">
           {!lb.data ? <Loading /> : lb.data.top.length === 0 ? <div className="small muted">No delivered store sales this week yet.</div> : (
@@ -86,6 +101,7 @@ export function AgentDetailPage({ id }: { id: string }) {
   usePageTitle('Agent');
   const { data, error, reload } = useLoad<any>(`/api/admin/agents/${id}`);
   const [act, setAct] = useState<null | 'approve' | 'reject' | 'pause' | 'restore' | 'plan'>(null);
+  const [ctl, setCtl] = useState<null | 'block_withdrawals' | 'unblock_withdrawals' | 'reinstate'>(null);
   const [msg, setMsg] = useState<string | null>(null);
   if (error) return <Alert>{error}</Alert>;
   if (!data) return <Loading />;
@@ -102,10 +118,14 @@ export function AgentDetailPage({ id }: { id: string }) {
           {a.status === 'active' && <button className="btn btn-light btn-sm" onClick={() => setAct('pause')}>Pause store</button>}
           {['paused', 'suspended'].includes(a.status) && <button className="btn btn-dark btn-sm" onClick={() => setAct('restore')}>Restore</button>}
           {!a.parent_agent_id && <button className="btn btn-light btn-sm" onClick={() => setAct('plan')}>Change plan or fee</button>}
+          {a.removed_at ? <button className="btn btn-dark btn-sm" onClick={() => setCtl('reinstate')}>Bring back</button>
+            : a.withdrawals_blocked ? <button className="btn btn-light btn-sm" onClick={() => setCtl('unblock_withdrawals')}>Allow withdrawals</button>
+              : <button className="btn btn-light btn-sm" onClick={() => setCtl('block_withdrawals')}>Hold withdrawals</button>}
           {a.slug && <a className="btn btn-ghost btn-sm" href={`/store/${a.slug}`} target="_blank" rel="noopener">Open store</a>}
         </div>
       </div>
       {msg && <div style={{ marginBottom: 12 }}><Alert kind="success">{msg}</Alert></div>}
+      {(a.removed_at || a.withdrawals_blocked) && <div style={{ marginBottom: 12 }}><Alert kind="warn">{a.removed_at ? `Removed from ${data.parent?.store_name || 'their agent'}'s team on ${dateTime(a.removed_at)}. Their store is closed; their history and earnings remain.` : 'Withdrawals are on hold for this account.'}{a.removed_at && a.withdrawals_blocked ? ' Withdrawals are also on hold.' : ''}</Alert></div>}
       <div className="grid-2" style={{ gap: 16, alignItems: 'start' }}>
         <Panel title="Details">
           <dl className="kv">
@@ -114,7 +134,8 @@ export function AgentDetailPage({ id }: { id: string }) {
             <dt>Plan</dt><dd>{PLAN_LABEL[a.plan]}{a.plan !== 'free' && a.plan !== 'sub' ? ` · ${ghs(a.fee_minor)}` : ''}{a.plan === 'monthly' ? ` · paid until ${a.paid_until ? dateTime(a.paid_until) : 'not paid'}` : ''}</dd>
             <dt>Store</dt><dd>{a.store_open ? 'Open' : 'Closed by the agent'}</dd>
             <dt>Earnings balance</dt><dd><b>{ghs(data.balanceMinor)}</b></dd>
-            {!a.parent_agent_id && <><dt>Recruiting</dt><dd>Fee {ghs(a.recruit_fee_minor)} · up to {a.max_subagents} · {a.auto_approve_subagents ? 'auto-approve' : 'approves each one'}</dd></>}
+            {!a.parent_agent_id && <><dt>Recruiting</dt><dd>Fee {ghs(a.recruit_fee_minor)} {a.recruit_plan === 'monthly' ? 'a month' : 'once'} · up to {a.max_subagents} · {a.auto_approve_subagents ? 'auto-approve' : 'approves each one'}</dd></>}
+            <dt>Withdrawals</dt><dd>{a.withdrawals_blocked ? 'On hold' : 'Allowed'}</dd>
             <dt>Joined</dt><dd>{dateTime(a.created_at)}</dd>
           </dl>
         </Panel>
@@ -131,11 +152,12 @@ export function AgentDetailPage({ id }: { id: string }) {
       </Panel>
       <div className="grid-2" style={{ gap: 16, alignItems: 'start' }}>
         <Panel title="Recent store orders">{data.orders.length === 0 ? <div className="small muted">None.</div> : data.orders.map((o: any) => <Link key={o.reference} to={`/admin/orders/${o.reference}`} className="list-row"><span className="mono small" style={{ flex: 1 }}>{o.reference}</span><span className="small">{ghs(o.total_minor)}</span><StatusPill status={o.status} /></Link>)}</Panel>
-        <Panel title="Fees paid">{data.fees.length === 0 ? <div className="small muted">None.</div> : data.fees.map((f: any) => <div key={f.reference} className="list-row"><span className="small" style={{ flex: 1 }}>{f.kind.replace('_', ' ')} · {f.method} · {dateTime(f.created_at)}</span><b className="small">{ghs(f.amount_minor)}</b><StatusPill status={f.status} /></div>)}</Panel>
+        <Panel title="Fees paid">{data.fees.length === 0 ? <div className="small muted">None.</div> : data.fees.map((f: any) => <div key={f.reference} className="list-row"><span className="small" style={{ flex: 1 }}>{FEE_LABEL[f.kind] || f.kind} · {f.method} · {dateTime(f.created_at)}{f.platform_share_minor ? <span className="tiny muted"> · AIG Data {ghs(f.platform_share_minor)}, agent {ghs(f.agent_share_minor)}</span> : null}</span><b className="small">{ghs(f.amount_minor)}</b><StatusPill status={f.status} /></div>)}</Panel>
       </div>
       <Panel title="History">{data.history.length === 0 ? <div className="small muted">No admin actions yet.</div> : <ul className="event-list">{data.history.map((h: any, i: number) => <li key={i}><b>{h.action}</b> by {h.actor || 'system'} <span className="tiny muted">· {dateTime(h.created_at)}</span>{h.after_data?.note && <div className="tiny muted">{h.after_data.note}</div>}</li>)}</ul>}</Panel>
       {act && act !== 'plan' && <ReasonAction title={act === 'approve' ? 'Approve this agent' : act === 'reject' ? 'Reject this application' : act === 'pause' ? 'Pause this store' : 'Restore this store'} label="Note (recorded permanently; the agent sees it)" confirmLabel={act === 'approve' ? 'Approve' : act === 'reject' ? 'Reject' : act === 'pause' ? 'Pause store' : 'Restore'} onClose={() => setAct(null)} run={(note) => post(`/api/admin/agents/${id}/status`, { action: act, note })} onDone={() => done(act === 'approve' ? 'Agent approved. Their store is live.' : 'Saved.')} />}
       {act === 'plan' && <PlanModal a={a} onClose={() => setAct(null)} onDone={() => done('Plan updated.')} />}
+      {ctl && <ReasonAction title={ctl === 'reinstate' ? 'Bring this sub-agent back' : ctl === 'block_withdrawals' ? 'Hold withdrawals' : 'Allow withdrawals'} label="Note (recorded permanently)" confirmLabel={ctl === 'reinstate' ? 'Bring back and reopen the store' : ctl === 'block_withdrawals' ? 'Hold withdrawals' : 'Allow withdrawals'} onClose={() => setCtl(null)} run={(note) => post(`/api/admin/agents/${id}/controls`, { action: ctl, note })} onDone={() => { setCtl(null); setMsg('Saved.'); reload(); }} />}
     </>
   );
 }

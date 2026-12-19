@@ -8,7 +8,7 @@ import { audit } from './audit.js';
 import { alertAdmins, notify } from './notify.js';
 import { getSetting } from './settings.js';
 import { lockWallet, walletBalance } from './wallet.js';
-import { phoneCreditDelivered, releasePhoneCredit, voidSpinFromOrder } from './orderspin.js';
+import { phoneCreditDelivered, releasePhoneCredit, spinAllowance, voidSpinFromOrder } from './orderspin.js';
 
 // Rewards: refer & earn, invite-a-friend credits, platform promo codes, claimable promos, spin & win, leaderboard.
 // Money rules match the wallet: every credit has a unique reward_ref so it happens exactly once, reversals never
@@ -252,6 +252,7 @@ export async function platformPromo(code: string, c: PromoContext, db?: Queryabl
   const bad = (m: string, codeName = 'promo_invalid') => new HttpError(400, m, codeName, { promo_code: m });
   const p = await one(`SELECT * FROM promo_codes WHERE code = $1 ${lock ? 'FOR UPDATE' : ''}`, [code.trim().toUpperCase().replace(/[^A-Z0-9]/g, '')], db);
   if (!p || !p.active) return null;
+  if (p.campaign) throw bad('Claim this code first in "Claim a code" with your phone number. The reward then comes off automatically.', 'promo_claim_first');
   if (p.expires_at && new Date(p.expires_at).getTime() < Date.now()) throw bad('This promo code has expired');
   if (p.personal_user_id && Number(p.personal_user_id) !== c.userId) throw bad('This promo code belongs to another account. Log in to use your own codes.');
   if (p.personal_phone && !(c.phones || []).includes(p.personal_phone)) throw bad('This code belongs to another phone number. Use it with the number that won it.');
@@ -277,11 +278,14 @@ export async function platformPromo(code: string, c: PromoContext, db?: Queryabl
   return { promo: p, discountMinor: discount };
 }
 
-export async function adminCreatePromo(ctx: Ctx, b: { code: string; kind: 'percent' | 'fixed'; value: number; min_order_minor: number; max_uses: number | null; max_per_customer: number | null; expires_at: string | null; networks: string[] | null; product_ids: number[] | null; min_delivered_orders: number; note: string | null }) {
+export async function adminCreatePromo(ctx: Ctx, b: { code: string; kind: 'percent' | 'fixed'; value: number; min_order_minor: number; max_uses: number | null; max_per_customer: number | null; expires_at: string | null; networks: string[] | null; product_ids: number[] | null; min_delivered_orders: number; note: string | null;
+  campaign?: boolean; reward_kind?: 'amount' | 'percent' | 'bundle' | null; audience?: 'all' | 'customers' | 'agents'; min_delivered_agent?: number; max_claims?: number | null; reward_days?: number }) {
   try {
-    const row = await one(`INSERT INTO promo_codes (code, kind, value, min_order_minor, max_uses, max_per_customer, expires_at, networks, product_ids, min_delivered_orders, note, created_by)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
-      [b.code, b.kind, b.value, b.min_order_minor, b.max_uses, b.max_per_customer, b.expires_at, b.networks?.length ? b.networks : null, b.product_ids?.length ? b.product_ids : null, b.min_delivered_orders, b.note, ctx.user!.id]);
+    const row = await one(`INSERT INTO promo_codes (code, kind, value, min_order_minor, max_uses, max_per_customer, expires_at, networks, product_ids, min_delivered_orders, note, created_by,
+          campaign, reward_kind, audience, min_delivered_agent, max_claims, reward_days)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING *`,
+      [b.code, b.kind, b.value, b.min_order_minor, b.max_uses, b.max_per_customer, b.expires_at, b.networks?.length ? b.networks : null, b.product_ids?.length ? b.product_ids : null, b.min_delivered_orders, b.note, ctx.user!.id,
+        !!b.campaign, b.campaign ? b.reward_kind ?? (b.kind === 'percent' ? 'percent' : 'amount') : null, b.audience ?? 'all', b.min_delivered_agent ?? 0, b.max_claims ?? null, b.reward_days ?? 30]);
     await audit(ctx, 'promo.create', 'promo_code', row.id, null, b);
     return row;
   } catch (e) {
@@ -334,16 +338,16 @@ export type Prize = { id: string; label: string; kind: 'wallet' | 'percent_off' 
 export async function spinStatus(userId: number, db?: Queryable) {
   const s = (await rewardsSettings()).spin;
   const usedToday = (await one<{ n: number }>(`SELECT count(*)::int AS n FROM spins WHERE user_id = $1 AND day = (now() AT TIME ZONE 'Africa/Accra')::date`, [userId], db))!.n;
-  let earned = 0; let nextOrderId: number | null = null;
+  let earned = 0; const nextOrderId: number | null = null; let progress: { every: number; have: number; need: number; role: string } | null = null;
   if (s.mode === 'per_order') {
-    const rows = await q(`SELECT o.id FROM orders o WHERE o.user_id = $1 AND o.status = 'successful' AND o.total_minor >= $2 AND o.delivered_at > now() - interval '14 days'
-        AND NOT EXISTS (SELECT 1 FROM spins sp WHERE sp.order_id = o.id) ORDER BY o.delivered_at`, [userId, s.min_order_minor], db);
-    earned = rows.length; nextOrderId = rows[0] ? Number(rows[0].id) : null;
+    // One spin for every N delivered qualifying orders (N set by the admin for customers and for agents).
+    const al = await spinAllowance({ userId }, db);
+    earned = al.available; progress = { every: al.every, have: al.progress, need: al.need, role: al.role };
   } else {
     earned = (await one<{ n: number }>(`SELECT count(*)::int AS n FROM spins WHERE user_id = $1 AND source = 'daily' AND day = (now() AT TIME ZONE 'Africa/Accra')::date`, [userId], db))!.n ? 0 : 1;
   }
   const available = s.enabled ? Math.max(0, Math.min(earned, s.max_per_day - usedToday)) : 0;
-  return { enabled: s.enabled, mode: s.mode, minOrderMinor: s.min_order_minor, maxPerDay: s.max_per_day, usedToday, available, nextOrderId,
+  return { enabled: s.enabled, mode: s.mode, minOrderMinor: s.min_order_minor, maxPerDay: s.max_per_day, usedToday, available, nextOrderId, progress,
     prizes: s.prizes.map((p: Prize) => ({ id: p.id, label: p.label, kind: p.kind })) };
 }
 

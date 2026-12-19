@@ -1,4 +1,8 @@
 import { config, paymentsMode } from '../config.js';
+import { randomToken, sha256 } from '../lib/crypto.js';
+import { emailConfigured, sendEmail } from './notify.js';
+import { smsStatus } from './messaging.js';
+import { smsProvider } from './sms.js';
 import { one, q, tx, isUniqueViolation, type Queryable } from '../db/pool.js';
 import { humanCode } from '../lib/crypto.js';
 import { log } from '../lib/log.js';
@@ -26,7 +30,7 @@ export const slugOk = (s: string) => /^[a-z0-9](?:[a-z0-9-]{1,28}[a-z0-9])$/.tes
 
 export type AgentRow = {
   id: number; user_id: number; name: string; phone: string; referral_code: string; status: string; store_name: string | null; slug: string | null;
-  whatsapp: string | null; logo_data: string | null; store_open: boolean; spin_enabled?: boolean; parent_agent_id: number | null; plan: string; fee_minor: number; paid_until: Date | null;
+  whatsapp: string | null; logo_data: string | null; store_open: boolean; spin_enabled?: boolean; withdrawals_blocked?: boolean; removed_at?: Date | null; recruit_plan?: string; parent_agent_id: number | null; plan: string; fee_minor: number; paid_until: Date | null;
   recruit_fee_minor: number; max_subagents: number; auto_approve_subagents: boolean; created_at: Date;
 };
 
@@ -34,7 +38,7 @@ export type AgentRow = {
 export function storeClosedReason(a: AgentRow): null | 'pending' | 'paused' | 'lapsed' | 'closed' {
   if (a.status === 'pending' || a.status === 'pending_payment' || a.status === 'rejected') return 'pending';
   if (a.status !== 'active') return 'paused';
-  if (a.plan === 'monthly' && (!a.paid_until || new Date(a.paid_until).getTime() < Date.now())) return 'lapsed';
+  if ((a.plan === 'monthly' || a.plan === 'sub_monthly') && (!a.paid_until || new Date(a.paid_until).getTime() < Date.now())) return 'lapsed';
   if (!a.store_open) return 'closed';
   return null;
 }
@@ -101,7 +105,7 @@ export async function promoUses(promoId: number, db?: Queryable) {
  */
 export async function promoFor(agent: AgentRow, price: StorePrice, code: string, db?: Queryable) {
   const c = normalizeCode(code);
-  const promo = await one(`SELECT * FROM store_promos WHERE agent_id = $1 AND code = $2`, [agent.id, c], db);
+  const promo = await one(`SELECT * FROM store_promos WHERE agent_id = $1 AND code = $2 AND audience = 'customers'`, [agent.id, c], db);
   const bad = (m: string) => new HttpError(400, m, 'promo_invalid', { promo_code: m });
   if (!promo || !promo.active) throw bad('This promo code is not valid for this store');
   if (promo.expires_at && new Date(promo.expires_at).getTime() < Date.now()) throw bad('This promo code has expired');
@@ -109,6 +113,20 @@ export async function promoFor(agent: AgentRow, price: StorePrice, code: string,
   const raw = promo.kind === 'percent' ? bpsOf(price.sellMinor, Number(promo.value)) : Number(promo.value);
   const discount = Math.min(raw, price.sellMinor - price.costMinor);
   if (discount <= 0) throw bad('This promo code cannot be used on this bundle');
+  return { promo, discountMinor: discount };
+}
+
+/** A code an agent made for their sub-agents. Capped at the agent's own profit on the sale, so the platform price is never cut. */
+export async function teamPromoFor(parentId: number, price: StorePrice, parentProfit: number, code: string, db?: Queryable) {
+  const c = normalizeCode(code);
+  const promo = await one(`SELECT * FROM store_promos WHERE agent_id = $1 AND code = $2 AND audience = 'subagents'`, [parentId, c], db);
+  const bad = (m: string) => new HttpError(400, m, 'promo_invalid', { promo_code: m });
+  if (!promo || !promo.active) throw bad('This code is not valid for your team');
+  if (promo.expires_at && new Date(promo.expires_at).getTime() < Date.now()) throw bad('This promo code has expired');
+  if (promo.max_uses !== null && (await promoUses(Number(promo.id), db)) >= promo.max_uses) throw bad('This promo code has been used up');
+  const raw = promo.kind === 'percent' ? bpsOf(price.costMinor, Number(promo.value)) : Number(promo.value);
+  const discount = Math.min(raw, parentProfit);
+  if (discount <= 0) throw bad('This code cannot be used on this bundle');
   return { promo, discountMinor: discount };
 }
 
@@ -121,13 +139,24 @@ export async function storeQuote(slug: string, productId: number, buyerUserId: n
   const price = (await storePrices(agent, db)).find((p) => p.productId === productId);
   if (!price) throw new HttpError(404, 'This bundle is not sold in this store', 'product_unavailable');
   const ownPurchase = buyerUserId !== null && Number(agent.user_id) === buyerUserId;
+  const parentProfit = agent.parent_agent_id && price.parentCostMinor !== null ? price.costMinor - price.parentCostMinor : 0;
+  if (ownPurchase && promoCode && agent.parent_agent_id) {
+    // A sub-agent buying at cost with a code from their agent: the discount comes out of the agent's team profit only.
+    const team = await teamPromoFor(Number(agent.parent_agent_id), price, parentProfit, promoCode, db);
+    const total = price.costMinor - team.discountMinor;
+    return {
+      agent, price, totalMinor: total, ownPurchase, promoId: Number(team.promo.id), promoMaxUses: team.promo.max_uses ?? null, discountMinor: team.discountMinor,
+      agentCostMinor: price.costMinor, agentProfitMinor: 0,
+      parentAgentId: agent.parent_agent_id, parentCostMinor: price.parentCostMinor, parentProfitMinor: parentProfit - team.discountMinor,
+    };
+  }
   const promo = promoCode && !ownPurchase ? await promoFor(agent, price, promoCode, db) : null;
   const total = ownPurchase ? price.costMinor : price.sellMinor - (promo?.discountMinor ?? 0);
   return {
     agent, price, totalMinor: total, ownPurchase, promoId: promo ? Number(promo.promo.id) : null, promoMaxUses: promo?.promo.max_uses ?? null, discountMinor: promo?.discountMinor ?? 0,
     agentCostMinor: price.costMinor, agentProfitMinor: total - price.costMinor,
     parentAgentId: agent.parent_agent_id, parentCostMinor: price.parentCostMinor,
-    parentProfitMinor: agent.parent_agent_id && price.parentCostMinor !== null ? price.costMinor - price.parentCostMinor : 0,
+    parentProfitMinor: parentProfit,
   };
 }
 
@@ -191,8 +220,9 @@ export async function applyAgent(ctx: Ctx, input: ApplyInput) {
       const n = await one<{ n: number }>(`SELECT count(*)::int AS n FROM agents WHERE parent_agent_id = $1 AND status NOT IN ('rejected')`, [parent.id], db);
       if (n!.n >= parent.max_subagents) throw conflict('This team is full right now. Ask the agent to make room.', 'team_full');
     }
-    let fee = parent ? Number(parent.recruit_fee_minor) : s.plan === 'free' ? 0 : s.fee_minor;
-    const plan = parent ? 'sub' : s.plan;
+    // Sub-agents pay the fee their agent set, kept inside the range the admin allows.
+    let fee = parent ? subFeeFor(parent, s) : s.plan === 'free' ? 0 : s.fee_minor;
+    const plan = parent ? ((parent as any).recruit_plan === 'monthly' ? 'sub_monthly' : 'sub') : s.plan;
     // Refer & earn reward: enough referral sales opens a store free once (the first fee is waived).
     let freeStore = false;
     if (!parent && fee > 0) {
@@ -234,11 +264,22 @@ export async function applyAgent(ctx: Ctx, input: ApplyInput) {
   return { agent: fresh, payment };
 }
 
+/** The sub-agent fee an agent charges, kept inside the admin's range. */
+export function subFeeFor(parent: AgentRow, s: any): number {
+  const min = Number(s?.sub_fee_min_minor ?? 1000); const max = Number(s?.sub_fee_max_minor ?? 8000);
+  return Math.min(max, Math.max(min, Number(parent.recruit_fee_minor)));
+}
+/** Platform share rounded to the pesewa; the agent gets the rest, so the two always add up to the fee. */
+export function splitSubFee(amountMinor: number, platformBps: number) {
+  const platformShare = Math.round((amountMinor * platformBps) / 10000);
+  return { platformShare, agentShare: amountMinor - platformShare };
+}
+
 /** Starts (Paystack) or completes (wallet) a fee payment. Wallet payments debit the wallet in the same transaction. */
-export async function payAgentFee(ctx: Ctx, agent: AgentRow, kind: 'signup' | 'renewal' | 'sub_registration', payWith: 'wallet' | 'mobile_money' | 'card') {
+export async function payAgentFee(ctx: Ctx, agent: AgentRow, kind: 'signup' | 'renewal' | 'sub_registration' | 'sub_renewal', payWith: 'wallet' | 'mobile_money' | 'card') {
   const amount = Number(agent.fee_minor);
   if (amount <= 0) throw conflict('There is no fee to pay');
-  const payee = kind === 'sub_registration' ? agent.parent_agent_id : null;
+  const payee = kind === 'sub_registration' || kind === 'sub_renewal' ? agent.parent_agent_id : null;
   const isTest = paymentsMode() !== 'live';
   if (payWith === 'wallet') {
     const ref = await tx(async (db) => {
@@ -247,7 +288,7 @@ export async function payAgentFee(ctx: Ctx, agent: AgentRow, kind: 'signup' | 'r
       const pay = (await insertFeePayment(db, agent, kind, 'wallet', amount, payee, isTest))!;
       await db.query(`UPDATE agent_fee_payments SET status = 'success', paid_at = now(), verified_at = now(), channel = 'wallet' WHERE id = $1`, [pay.id]);
       await db.query(`INSERT INTO wallet_ledger (user_id, type, amount_minor, fee_payment_id, note) VALUES ($1,'agent_fee',$2,$3,$4)`,
-        [ctx.user!.id, -amount, pay.id, `${kind === 'renewal' ? 'Store renewal' : kind === 'sub_registration' ? 'Sub-agent registration fee' : 'Agent sign-up fee'} ${pay.reference}`]);
+        [ctx.user!.id, -amount, pay.id, `${kind === 'renewal' ? 'Store renewal' : kind === 'sub_registration' ? 'Sub-agent registration fee' : kind === 'sub_renewal' ? 'Sub-agent monthly fee' : 'Agent sign-up fee'} ${pay.reference}`]);
       await applyFeeEffects(db, { ...pay, status: 'success' });
       return pay.reference as string;
     });
@@ -294,13 +335,19 @@ async function applyFeeEffects(db: Queryable, pay: any) {
     sets.push(`status = '${next}'`);
     if (next === 'active') sets.push('approved_at = now()');
   }
-  if (agent.plan === 'monthly' && (pay.kind === 'signup' || pay.kind === 'renewal')) {
+  if ((agent.plan === 'monthly' && (pay.kind === 'signup' || pay.kind === 'renewal')) || (agent.plan === 'sub_monthly' && (pay.kind === 'sub_registration' || pay.kind === 'sub_renewal'))) {
     sets.push(`paid_until = GREATEST(COALESCE(paid_until, now()), now()) + interval '${MONTH_DAYS} days'`);
   }
   if (sets.length) await db.query(`UPDATE agents SET ${sets.join(', ')}, updated_at = now() WHERE id = $1`, [agent.id]);
-  if (pay.kind === 'sub_registration' && pay.payee_agent_id) {
-    await db.query(`INSERT INTO agent_ledger (agent_id, type, amount_minor, fee_payment_id, note) VALUES ($1,'sub_fee',$2,$3,$4) ON CONFLICT DO NOTHING`,
-      [pay.payee_agent_id, pay.amount_minor, pay.id, `Registration fee from ${agent.store_name || agent.name}`]);
+  if ((pay.kind === 'sub_registration' || pay.kind === 'sub_renewal') && pay.payee_agent_id) {
+    // Split every sub-agent fee: the platform's share (default 30%) and the agent's share (default 70%), exactly once.
+    const { agentShare, platformShare } = splitSubFee(Number(pay.amount_minor), s?.sub_fee_platform_bps ?? 3000);
+    const label = `${pay.kind === 'sub_renewal' ? 'Monthly fee' : 'Registration fee'} from ${agent.store_name || agent.name}`;
+    const ins = await db.query(`INSERT INTO platform_ledger (type, amount_minor, fee_payment_id, agent_id, note) VALUES ('sub_fee_share',$1,$2,$3,$4) ON CONFLICT DO NOTHING`,
+      [platformShare, pay.id, pay.payee_agent_id, `Platform share of ${label}`]);
+    if (agentShare > 0) await db.query(`INSERT INTO agent_ledger (agent_id, type, amount_minor, fee_payment_id, note) VALUES ($1,'sub_fee',$2,$3,$4) ON CONFLICT DO NOTHING`,
+      [pay.payee_agent_id, agentShare, pay.id, `${label} (your ${100 - (s?.sub_fee_platform_bps ?? 3000) / 100}%)`]);
+    if (ins.rowCount) await db.query('UPDATE agent_fee_payments SET agent_share_minor = $2, platform_share_minor = $3 WHERE id = $1', [pay.id, agentShare, platformShare]);
   }
   await notify({ userId: Number(agent.user_id), type: 'agent_fee', title: `Payment received: ${formatGhs(Number(pay.amount_minor))}`, body: pay.kind === 'renewal' ? 'Your store has been renewed for another month.' : 'Thank you. Your agent account is being set up.' }, db);
 }
@@ -352,7 +399,9 @@ export async function requestWithdrawal(agentId: number, input: { amountMinor: n
   if (input.amountMinor < (s?.min_withdrawal_minor ?? 0)) throw new HttpError(400, `The smallest withdrawal is ${formatGhs(s.min_withdrawal_minor)}`, 'below_minimum');
   return tx(async (db) => {
     const a = await lockAgent(db, agentId);
-    if (a.status !== 'active') throw conflict('Withdrawals are available once your agent account is active');
+    if ((a as any).withdrawals_blocked) throw new HttpError(403, 'Withdrawals are on hold for this account. Please talk to your agent or AIG Data support.', 'withdrawals_blocked');
+    // Removed sub-agents can still take out what they earned.
+    if (a.status !== 'active' && !(a as any).removed_at) throw conflict('Withdrawals are available once your agent account is active');
     const bal = await agentBalance(agentId, db);
     if (bal < input.amountMinor) throw new HttpError(409, `You can withdraw up to ${formatGhs(Math.max(0, bal))}`, 'insufficient_balance');
     const w = await one(`INSERT INTO agent_withdrawals (agent_id, amount_minor, momo_number, momo_network, momo_name) VALUES ($1,$2,$3,$4,$5) RETURNING id`,
@@ -406,4 +455,23 @@ export async function leaderboard(viewerAgentId: number | null, limit = 20) {
     you: me ? { rank: me.rank, salesMinor: Number(me.sales), orders: me.orders } : viewerAgentId ? { rank: null, salesMinor: 0, orders: 0 } : null,
     total: rows.length,
   };
+}
+
+/**
+ * An agent asks for a sub-agent's password to be reset. The link goes straight to the sub-agent (email, or SMS when
+ * connected). The agent never sees the link, a code or a password.
+ */
+export async function sendSubagentReset(_ctx: Ctx, s: { user_id: number; email: string; full_name: string; phone: string; whatsapp: string | null }): Promise<'email' | 'sms' | 'not_sent'> {
+  const sms = await smsStatus().catch(() => null);
+  const canEmail = emailConfigured() && !config.isTest;
+  if (!canEmail && !sms?.connected) return 'not_sent';
+  const token = randomToken(32);
+  await q(`INSERT INTO password_reset_tokens (user_id, token_hash, expires_at) VALUES ($1,$2, now() + interval '1 hour')`, [s.user_id, sha256(token)]);
+  const link = `${config.publicBaseUrl}/reset-password?token=${token}`;
+  if (canEmail && (await sendEmail(s.email, 'Reset your AIG Data Solution password', `Hello ${s.full_name.split(' ')[0]},\n\nYour agent asked us to help you set a new password. Use this link within 1 hour:\n\n${link}\n\nIf you did not expect this, you can ignore it.`))) return 'email';
+  if (sms?.connected) {
+    const r = await smsProvider(sms.provider).send([s.phone || s.whatsapp || ''], `AIG Data: set a new password within 1 hour: ${link}`, sms.senderId);
+    if (r.ok) return 'sms';
+  }
+  return 'not_sent';
 }

@@ -10,6 +10,38 @@ import { walletBalance } from './wallet.js';
 const PAID_OK = ['paid', 'queued', 'processing', 'needs_review', 'successful'];
 const SPIN_DAYS = 14;
 
+/**
+ * Spins earned by counting delivered qualifying orders: one spin for every N of them (admin: N for customers, and
+ * for agents and sub-agents who count their store's delivered orders). Guests are counted by phone number.
+ * `pendingOrder` lets the order just paid count towards the next spin before it is delivered.
+ */
+export async function spinAllowance(who: { userId?: number | null; phone?: string | null }, db?: Queryable, pendingOrder?: any) {
+  const s = (await rewardsSettings()).spin;
+  let q2 = 0; let used = 0; let every = s.customer_every ?? 1; let role: 'customer' | 'agent' = 'customer';
+  const min = s.min_order_minor;
+  if (who.userId) {
+    const ag = await one(`SELECT id FROM agents WHERE user_id = $1 AND status = 'active' AND slug IS NOT NULL`, [who.userId], db);
+    if (ag) {
+      role = 'agent'; every = s.agent_every ?? 1;
+      q2 = (await one<{ n: number }>(`SELECT count(*)::int AS n FROM orders WHERE agent_id = $1 AND via_store AND status = 'successful' AND total_minor >= $2`, [ag.id, min], db))!.n;
+    } else {
+      q2 = (await one<{ n: number }>(`SELECT count(*)::int AS n FROM orders WHERE user_id = $1 AND status = 'successful' AND total_minor >= $2`, [who.userId, min], db))!.n;
+    }
+    used = (await one<{ n: number }>(`SELECT count(*)::int AS n FROM spins WHERE user_id = $1 AND source = 'order'`, [who.userId], db))!.n;
+  } else if (who.phone) {
+    q2 = (await one<{ n: number }>(`SELECT count(*)::int AS n FROM orders WHERE (recipient_phone = $1 OR contact_phone = $1) AND status = 'successful' AND total_minor >= $2`, [who.phone, min], db))!.n;
+    used = (await one<{ n: number }>(`SELECT count(*)::int AS n FROM spins WHERE user_id IS NULL AND phone = $1`, [who.phone], db))!.n;
+  }
+  if (pendingOrder && pendingOrder.status !== 'successful' && Number(pendingOrder.total_minor) >= min) {
+    // The order just paid counts now (for an agent, only if it is a sale in their own store).
+    if (role === 'customer' || pendingOrder.via_store) q2 += 1;
+  }
+  const earned = Math.floor(q2 / every);
+  const available = Math.max(0, earned - used);
+  const towardNext = Math.max(0, q2 - every * used);
+  return { role, every, counted: q2, used, available, need: available > 0 ? 0 : Math.max(1, every * (used + 1) - q2), progress: Math.min(towardNext, every) };
+}
+
 /** Why an order can or cannot be spun. */
 export async function orderSpinStatus(order: any, db?: Queryable) {
   const s = (await rewardsSettings()).spin;
@@ -30,7 +62,10 @@ export async function orderSpinStatus(order: any, db?: Queryable) {
     const used = (await one<{ n: number }>(`SELECT count(*)::int AS n FROM spins WHERE user_id = $1 AND day = (now() AT TIME ZONE 'Africa/Accra')::date`, [order.user_id], db))!.n;
     if (used >= s.max_per_day) reason = 'daily_limit';
   }
-  return { state: reason ? ('unavailable' as const) : ('ready' as const), reason, prizes, minOrderMinor: s.min_order_minor };
+  if (reason) return { state: 'unavailable' as const, reason, prizes, minOrderMinor: s.min_order_minor };
+  const al = await spinAllowance(order.user_id ? { userId: Number(order.user_id) } : { phone: order.contact_phone || order.recipient_phone }, db, order);
+  if (al.available <= 0) return { state: 'progress' as const, reason: 'not_yet', prizes, minOrderMinor: s.min_order_minor, progress: { every: al.every, have: al.progress, need: al.need, role: al.role } };
+  return { state: 'ready' as const, reason: null, prizes, minOrderMinor: s.min_order_minor, progress: { every: al.every, have: al.progress, need: 0, role: al.role } };
 }
 
 async function presentSpin(sp: any, db?: Queryable) {
@@ -58,7 +93,7 @@ export async function spinOrder(orderId: number) {
     if (order.user_id) await db.query('SELECT id FROM users WHERE id = $1 FOR NO KEY UPDATE', [order.user_id]);
     const st = await orderSpinStatus(order, db);
     if (st.state === 'spun') throw conflict('This order has already been spun', 'already_spun');
-    if (st.state !== 'ready') throw conflict(REASON_TEXT[st.reason!] || 'This order cannot be spun', 'no_spin');
+    if (st.state !== 'ready') throw conflict(st.state === 'progress' ? `${st.progress!.need} more order${st.progress!.need === 1 ? '' : 's'} to your next spin.` : REASON_TEXT[st.reason!] || 'This order cannot be spun', 'no_spin');
 
     const spent = Number((await one(`SELECT COALESCE(sum(cost_minor), 0)::bigint AS c FROM spins WHERE day = (now() AT TIME ZONE 'Africa/Accra')::date`, [], db))!.c);
     let prize = pickPrize(s.prizes);
@@ -135,7 +170,8 @@ export const REASON_TEXT: Record<string, string> = {
 /** A live spin credit for any of these phones (oldest first). */
 export async function availablePhoneCredits(phones: string[], db?: Queryable) {
   if (!phones.length) return [];
-  return q(`SELECT * FROM phone_credits WHERE phone = ANY($1) AND status = 'available' AND expires_at > now() ORDER BY id`, [phones], db);
+  return q(`SELECT c.*, p.code AS code_label FROM phone_credits c LEFT JOIN promo_codes p ON p.id = c.promo_id
+    WHERE c.phone = ANY($1) AND c.status = 'available' AND c.expires_at > now() ORDER BY c.id`, [phones], db);
 }
 export async function reservePhoneCredit(db: Queryable, creditId: number, orderId: number) {
   const r = await db.query(`UPDATE phone_credits SET status = 'reserved', used_order_id = $2 WHERE id = $1 AND status = 'available' AND expires_at > now()`, [creditId, orderId]);

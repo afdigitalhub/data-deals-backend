@@ -1,4 +1,5 @@
 import { ChatWidget } from './ChatWidget';
+import { ClaimFab } from './Claim';
 import { InstallBanner } from './InstallBanner';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, navigate, useLocation } from '../lib/router';
@@ -39,6 +40,7 @@ function useMenu(): { title: string; items: DrawerItem[] }[] {
     { title: 'Rewards', items: [
       { to: '/rewards/refer', label: 'Refer & earn', icon: <IcGift /> },
       { to: '/rewards/spin', label: 'Spin & win', icon: <IcSpin /> },
+      { to: '/rewards/claim', label: 'Claim a code', icon: <IcGift /> },
       { to: '/rewards/promos', label: 'Promo codes', icon: <IcTag /> },
       { to: '/rewards/leaderboard', label: 'Top buyers', icon: <IcTrophy /> },
     ] },
@@ -204,6 +206,7 @@ export function SiteLayout({ children, onYellow = false }: { children: ReactNode
       <main id="main">{children}</main>
       <Footer />
       <InstallBanner />
+      <ClaimFab />
       <ChatWidget />
       <BottomNav />
     </div>

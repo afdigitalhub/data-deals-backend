@@ -7,6 +7,7 @@ import { Link, navigate, useLocation, usePageTitle } from '../lib/router';
 import { SiteLayout } from '../components/layout';
 import { TrackForm } from './track';
 import { NotifyCard } from '../components/NotifyCard';
+import { ClaimNudge } from '../components/Claim';
 import { twiGreeting } from '../lib/greeting';
 import { Alert, CopyButton, Empty, Field, Input, Loading, NetworkBadge, Select, Spinner, StatusPill, errMsg, fieldErr } from '../components/ui';
 import { IcGift, IcSpin, IcTag, IcTrophy, IcAlert as IcAlert2, IcArrow, IcCart, IcArrowDown, IcArrowUp, IcBookmark, IcBox, IcCard, IcChat, IcClock, IcDeposit, IcList, IcPhone, IcPlus, IcReceipt, IcTrash, IcWallet, IcWifi } from '../components/icons';
@@ -128,6 +129,7 @@ export function AccountHome() {
         </div>
       </section>
 
+      <ClaimNudge />
       <RewardsRow />
 
       <section className="dash-section">

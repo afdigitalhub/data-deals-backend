@@ -1,3 +1,4 @@
+import { ClaimNudge } from '../components/Claim';
 import { Marquee } from '../components/Marquee';
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { get, patch, post, put } from '../lib/api';
@@ -10,7 +11,7 @@ import { NetworkPicker, PhoneInput, checkoutUrl } from '../components/BuyWidget'
 import { DeliveryCard, NumberCheckLink, SizeText, validityChip } from '../components/delivery';
 import { useDelivery } from '../lib/delivery';
 import { RewardsRow } from './account';
-import { IcBox, IcCard, IcChart, IcCheckCircle, IcClock, IcList, IcPhone, IcShare, IcStore, IcTag, IcTeam, IcTrophy, IcUsers, IcWallet, IcWhatsApp, IcWifi } from '../components/icons';
+import { IcBox, IcCard, IcChart, IcCheckCircle, IcClock, IcList, IcPhone, IcSearch, IcShare, IcStore, IcTag, IcTeam, IcTrophy, IcUsers, IcWallet, IcWhatsApp, IcWifi } from '../components/icons';
 
 const NET_NAME = (c: string) => (c === 'AT' ? 'AirtelTigo' : NETWORK_META[c]?.name || c);
 const storeUrl = (slug: string | null) => `${location.origin}/store/${slug}`;
@@ -251,6 +252,7 @@ export function AgentDashboard() {
         </div>
       </section>
       <div className="store-link-bar"><span className="mono">{link.replace(/^https?:\/\//, '')}</span><CopyButton text={link} label="Copy link" /></div>
+      <ClaimNudge />
 
       <section className="dash-section">
         <div className="dash-sec-head"><h2>Sales</h2></div>
@@ -318,11 +320,11 @@ function AgentOrderList({ orders, onCancel }: { orders: any[]; onCancel?: (o: an
 }
 
 // ---------- Products & pricing ----------
-export function AgentProducts() {
+export function AgentProducts({ embed }: { embed?: 'sub' } = {}) {
   const { agent } = useApp();
   const [rows, setRows] = useState<any[] | null>(null);
   const [edit, setEdit] = useState<Record<number, string>>({});
-  const [target, setTarget] = useState<'sell' | 'sub'>('sell');
+  const [target, setTarget] = useState<'sell' | 'sub'>(embed ?? 'sell');
   const [net, setNet] = useState('MTN');
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<unknown>(null);
@@ -341,12 +343,14 @@ export function AgentProducts() {
       setRows(r.products); setEdit({}); setMsg('Prices saved. Your store shows them now.');
     } catch (e) { setErr(e); } finally { setBusy(false); }
   };
-  return (
-    <AgentShell title="Products & prices">
+  const body = (
+    <>
+      {embed ? <div className="row between" style={{ marginBottom: 10 }}><p className="small muted" style={{ margin: 0, flex: '1 1 220px' }}>What each sub-agent pays you per bundle. You earn the difference on every bundle they deliver.</p><button className="btn btn-light btn-sm" onClick={() => setMarkup({ mode: 'fixed', value: '1' })}>Apply markup to all</button></div> : <>
       <div className="page-title-row"><h2>Products & prices</h2><button className="btn btn-light btn-sm" onClick={() => setMarkup({ mode: 'fixed', value: '1' })}>Apply markup to all</button></div>
       <p className="small muted" style={{ marginTop: -4 }}>Your cost is what you pay us. Your price is what customers pay on your store. Your profit is the difference, added when each order is delivered.</p>
-      {!agent?.isSubAgent && <div className="seg" style={{ marginBottom: 12 }}><button className={target === 'sell' ? 'active' : ''} onClick={() => { setTarget('sell'); setEdit({}); }}>My store prices</button><button className={target === 'sub' ? 'active' : ''} onClick={() => { setTarget('sub'); setEdit({}); }}>Sub-agent prices</button></div>}
-      {target === 'sub' && <div style={{ marginBottom: 12 }}><Alert kind="info">What your sub-agents pay per bundle. It must be at least your own cost. You earn the difference on every bundle they deliver.</Alert></div>}
+      </>}
+      {!agent?.isSubAgent && !embed && <div className="seg" style={{ marginBottom: 12 }}><button className={target === 'sell' ? 'active' : ''} onClick={() => { setTarget('sell'); setEdit({}); }}>My store prices</button><button className={target === 'sub' ? 'active' : ''} onClick={() => { setTarget('sub'); setEdit({}); }}>Sub-agent prices</button></div>}
+      {target === 'sub' && !embed && <div style={{ marginBottom: 12 }}><Alert kind="info">What your sub-agents pay per bundle. It must be at least your own cost. You earn the difference on every bundle they deliver.</Alert></div>}
       <div className="net-tabs" role="tablist">{['MTN', 'AT', 'TELECEL'].map((n) => <button key={n} role="tab" aria-selected={net === n} className={`net-tab ${net === n ? 'active' : ''}`} onClick={() => setNet(n)}><NetworkBadge code={n} size="sm" />{NET_NAME(n)}</button>)}</div>
       <div className="card price-table">
         <div className="price-row price-head"><span>Bundle</span><span>Cost</span><span>{target === 'sell' ? 'Your price' : 'Sub-agent pays'}</span><span>Profit</span></div>
@@ -379,8 +383,9 @@ export function AgentProducts() {
           <button className="btn btn-dark btn-block" disabled={busy || !markup.value} onClick={async () => { setBusy(true); try { const r = await post('/api/agent/markup', { target, mode: markup.mode, value: Number(markup.value) }); setRows(r.products); setEdit({}); setMarkup(null); setMsg('Markup applied to all bundles.'); } catch (e) { setErr(e); setMarkup(null); } finally { setBusy(false); } }}>Apply to all bundles</button>
         </Modal>
       )}
-    </AgentShell>
+    </>
   );
+  return embed ? body : <AgentShell title="Products & prices">{body}</AgentShell>;
 }
 
 // ---------- Orders ----------
@@ -511,55 +516,199 @@ export function AgentWithdrawals() {
   );
 }
 
-// ---------- Sub-agents ----------
+// ---------- Sub-agents: Team / Applications / Prices ----------
+type SubTab = 'team' | 'applications' | 'prices';
+const SUB_STATUS: Record<string, { pill: string; label: string }> = {
+  active: { pill: 'active', label: 'Active' }, paused: { pill: 'paused', label: 'Suspended' }, removed: { pill: 'neutral', label: 'Removed' },
+  pending: { pill: 'pending', label: 'Waiting for you' }, pending_payment: { pill: 'pending', label: 'Fee not paid' }, rejected: { pill: 'neutral', label: 'Rejected' }, suspended: { pill: 'suspended', label: 'Suspended by AIG Data' },
+};
+
 export function AgentSubagents() {
   const { agent } = useApp();
+  const [tab, setTab] = useState<SubTab>('team');
   const [d, setD] = useState<any>(null);
-  const [cfg, setCfg] = useState<{ fee: string; max: string; auto: boolean } | null>(null);
+  const [q, setQ] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
+  const [warn, setWarn] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [add, setAdd] = useState(false);
-  const load = () => get('/api/agent/subagents').then((r) => { setD(r); setCfg({ fee: (r.settings.recruitFeeMinor / 100).toFixed(2), max: String(r.settings.maxSubagents), auto: r.settings.autoApprove }); }).catch((e) => setErr(errMsg(e)));
+  const [confirm, setConfirm] = useState<{ s: any; action: 'remove' | 'reset_password' | 'block_withdrawals' } | null>(null);
+  const load = () => get('/api/agent/subagents').then(setD).catch((e) => setErr(errMsg(e)));
   useEffect(() => { load(); }, []);
   const link = `${location.origin}/join/${agent?.slug}`;
-  const act = async (id: number, action: string) => { setErr(null); try { await post(`/api/agent/subagents/${id}/${action}`); load(); } catch (e) { setErr(errMsg(e)); } };
-  const pending = d?.subagents.filter((s: any) => s.status === 'pending') ?? [];
-  const others = d?.subagents.filter((s: any) => s.status !== 'pending') ?? [];
+  const act = async (s: any, action: string, done?: string) => {
+    setErr(null); setMsg(null); setWarn(null);
+    try {
+      const r = await post(`/api/agent/subagents/${s.id}/${action}`);
+      if (action === 'reset_password') { if (r.sent === 'not_sent') setWarn(`We could not send a reset link to ${s.storeName} right now. Ask them to use Forgot password on the log in page.`); else setMsg(`A reset link was sent to ${s.storeName} by ${r.sent === 'email' ? 'email' : 'SMS'}. You will not see it.`); }
+      else if (done) setMsg(done);
+      load();
+    } catch (e) { setErr(errMsg(e)); }
+  };
+  const subs: any[] = d?.subagents ?? [];
+  const team = subs.filter((s) => ['active', 'paused', 'removed', 'suspended'].includes(s.status));
+  const term = q.trim().toLowerCase();
+  const digits = term.replace(/\D/g, '');
+  const shown = !term ? team : team.filter((s) => [s.storeName, s.name, s.slug].some((x) => String(x || '').toLowerCase().includes(term)) || (digits.length >= 3 && String(s.phone || '').includes(digits)));
+  const apps = subs.filter((s) => ['pending', 'pending_payment', 'rejected'].includes(s.status));
+  const waiting = apps.filter((s) => s.status === 'pending').length;
+  const earned = team.reduce((a, s) => a + s.myProfitMinor + s.myFeesMinor, 0);
   return (
     <AgentShell title="Sub-agents">
       <div className="page-title-row"><h2>Sub-agents</h2><button className="btn btn-light btn-sm" onClick={() => setAdd(true)}>Add by email</button></div>
+      <div className="sub-summary">
+        <div><span>Team</span><b>{d ? team.filter((s) => s.status === 'active').length : '—'}</b><em>active</em></div>
+        <div><span>Applications</span><b>{d ? waiting : '—'}</b><em>waiting</em></div>
+        <div className="is-earn"><span>You earned</span><b>{d ? ghs(earned) : '—'}</b><em>sales and fees</em></div>
+      </div>
       <div className="card recruit-card">
         <b>Your recruitment link</b>
         <div className="store-link-bar flat"><span className="mono">{link.replace(/^https?:\/\//, '')}</span><CopyButton text={link} label="Copy" /></div>
         <a className="btn btn-whatsapp btn-block" href={waShare(`Join my data team and open your own store: ${link}`)} target="_blank" rel="noopener"><IcWhatsApp width={18} height={18} />Share on WhatsApp</a>
       </div>
-      {cfg && <form className="card" style={{ marginTop: 12 }} onSubmit={async (e) => { e.preventDefault(); setMsg(null); setErr(null); try { await patch('/api/agent/recruitment', { recruit_fee_minor: cedis(cfg.fee || '0'), max_subagents: Number(cfg.max) || 0, auto_approve: cfg.auto }); setMsg('Saved'); } catch (e2) { setErr(errMsg(e2)); } }}>
-        <b>Recruitment settings</b>
-        <div className="grid-2" style={{ gap: 0, marginTop: 10 }}>
-          <Field label="Registration fee" hint="0 for free. Paid to your earnings"><div className="prefix-input"><span>GHS</span><input inputMode="decimal" value={cfg.fee} onChange={(e) => setCfg({ ...cfg, fee: e.target.value.replace(/[^\d.]/g, '') })} /></div></Field>
-          <Field label="Maximum sub-agents"><Input inputMode="numeric" value={cfg.max} onChange={(e) => setCfg({ ...cfg, max: e.target.value.replace(/\D/g, '') })} /></Field>
-        </div>
-        <label className="check" style={{ marginBottom: 12 }}><input type="checkbox" checked={cfg.auto} onChange={(e) => setCfg({ ...cfg, auto: e.target.checked })} /><span>Approve new sub-agents automatically</span></label>
-        <div className="row"><button className="btn btn-dark btn-sm">Save settings</button><Link to="/agent/products" className="link small">Set sub-agent prices</Link></div>
-      </form>}
-      {msg && <div style={{ marginTop: 12 }}><Alert kind="success">{msg}</Alert></div>}
-      {err && <div style={{ marginTop: 12 }}><Alert>{err}</Alert></div>}
-      {pending.length > 0 && <><h3 style={{ marginTop: 20 }}>Waiting for your approval</h3><div className="card" style={{ paddingTop: 4, paddingBottom: 4 }}>{pending.map((s: any) => (
-        <div key={s.id} className="list-row" style={{ flexWrap: 'wrap' }}>
-          <div style={{ flex: 1, minWidth: 160 }}><b>{s.storeName}</b><div className="tiny muted">{s.name} · {s.phone} · applied {dateTime(s.createdAt)}</div></div>
-          <div className="row" style={{ gap: 8 }}><button className="btn btn-dark btn-sm" onClick={() => act(s.id, 'approve')}>Approve</button><button className="btn btn-light btn-sm" onClick={() => act(s.id, 'reject')}>Reject</button></div>
-        </div>))}</div></>}
-      <h3 style={{ marginTop: 20 }}>Your team</h3>
-      <div className="card" style={{ paddingTop: 4, paddingBottom: 4 }}>
-        {!d ? <Loading /> : others.length === 0 ? <Empty icon={<IcTeam />} title="No sub-agents yet">Share your recruitment link. You earn on every bundle your sub-agents sell.</Empty> : others.map((s: any) => (
-          <div key={s.id} className="list-row" style={{ flexWrap: 'wrap' }}>
-            <div style={{ flex: 1, minWidth: 160 }}><b>{s.storeName}</b><div className="tiny muted">/store/{s.slug} · {s.delivered} delivered · sales {ghs(s.salesMinor)}</div><div className="tiny" style={{ color: 'var(--success)', fontWeight: 700 }}>You earned {ghs(s.myProfitMinor)}</div></div>
-            <div className="row" style={{ gap: 8 }}><StatusPill status={s.status === 'pending_payment' ? 'pending' : s.status} label={s.status === 'pending_payment' ? 'Not paid yet' : undefined} />{s.status === 'active' && <button className="btn btn-light btn-sm" onClick={() => act(s.id, 'pause')}>Pause</button>}{s.status === 'paused' && <button className="btn btn-light btn-sm" onClick={() => act(s.id, 'restore')}>Restore</button>}</div>
-          </div>
+      <div className="seg sub-tabs" role="tablist" aria-label="Sub-agents">
+        {([['team', 'Team', team.length], ['applications', 'Applications', waiting], ['prices', 'Prices', null]] as const).map(([v, l, n]) => (
+          <button key={v} role="tab" aria-selected={tab === v} className={tab === v ? 'active' : ''} onClick={() => { setTab(v); setMsg(null); setWarn(null); setErr(null); }}>{l}{n ? <span className="seg-count">{n}</span> : null}</button>
         ))}
       </div>
+      {msg && <div style={{ marginBottom: 12 }}><Alert kind="success">{msg}</Alert></div>}
+      {warn && <div style={{ marginBottom: 12 }}><Alert kind="warn">{warn}</Alert></div>}
+      {err && <div style={{ marginBottom: 12 }}><Alert>{err}</Alert></div>}
+
+      {tab === 'team' && <>
+        <div className="sub-search">
+          <IcSearch width={18} height={18} aria-hidden="true" />
+          <input className="input" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name, phone or store" aria-label="Search sub-agents" />
+        </div>
+        {!d ? <Loading /> : shown.length === 0 ? <div className="card"><Empty icon={<IcTeam />} title={term ? 'No match' : 'No sub-agents yet'}>{term ? 'Try another name, phone number or store link.' : 'Share your recruitment link. You earn on every bundle your sub-agents sell.'}</Empty></div> : (
+          <div className="sub-list">{shown.map((s) => <SubCard key={s.id} s={s} onAct={act} onConfirm={(action) => setConfirm({ s, action })} />)}</div>
+        )}
+      </>}
+
+      {tab === 'applications' && <>
+        <RecruitSettings d={d} onSaved={(m) => { setMsg(m); load(); }} onError={setErr} />
+        <h3 style={{ marginTop: 20 }}>Applications</h3>
+        <div className="card" style={{ paddingTop: 4, paddingBottom: 4 }}>
+          {!d ? <Loading /> : apps.length === 0 ? <Empty icon={<IcTeam />} title="No applications">People who open your recruitment link and apply show up here.</Empty> : apps.map((s) => (
+            <div key={s.id} className="list-row" style={{ flexWrap: 'wrap' }}>
+              <div style={{ flex: 1, minWidth: 160 }}><b>{s.storeName}</b><div className="tiny muted">{s.name} · {s.phone} · applied {dateTime(s.createdAt)}</div></div>
+              <div className="row" style={{ gap: 8 }}>
+                <StatusPill status={SUB_STATUS[s.status]?.pill || 'neutral'} label={SUB_STATUS[s.status]?.label} />
+                {s.status === 'pending' && <><button className="btn btn-dark btn-sm" onClick={() => act(s, 'approve', `${s.storeName} is now on your team.`)}>Approve</button><button className="btn btn-light btn-sm" onClick={() => act(s, 'reject', 'Application rejected.')}>Reject</button></>}
+              </div>
+            </div>
+          ))}
+        </div>
+        {d?.fees?.length > 0 && <>
+          <h3 style={{ marginTop: 20 }}>Fees received</h3>
+          <div className="card" style={{ paddingTop: 4, paddingBottom: 4 }}>{d.fees.map((f: any) => (
+            <div key={f.reference} className="list-row">
+              <div style={{ flex: 1, minWidth: 0 }}><b>{f.store_name}</b><div className="tiny muted">{f.kind === 'sub_renewal' ? 'Monthly fee' : 'Joining fee'} {ghs(f.amount_minor)} · {dateTime(f.paid_at)}</div></div>
+              <div style={{ textAlign: 'right' }}><b className="text-earn">+{ghs(f.agent_share_minor ?? f.amount_minor)}</b>{f.platform_share_minor ? <div className="tiny muted">AIG Data {ghs(f.platform_share_minor)}</div> : null}</div>
+            </div>
+          ))}</div>
+        </>}
+      </>}
+
+      {tab === 'prices' && <AgentProducts embed="sub" />}
+
+      {confirm && <SubConfirm c={confirm} onClose={() => setConfirm(null)} onGo={async () => { const c = confirm; setConfirm(null); await act(c.s, c.action, c.action === 'remove' ? `${c.s.storeName} was removed. Their store is closed; their order history stays.` : c.action === 'block_withdrawals' ? `Withdrawals for ${c.s.storeName} are on hold.` : undefined); }} />}
       {add && <AddSubModal onClose={() => setAdd(false)} onDone={() => { setAdd(false); setMsg('Sub-agent added and active.'); load(); }} />}
     </AgentShell>
+  );
+}
+
+function SubCard({ s, onAct, onConfirm }: { s: any; onAct: (s: any, action: string, done?: string) => void; onConfirm: (a: 'remove' | 'reset_password' | 'block_withdrawals') => void }) {
+  const st = SUB_STATUS[s.status] || { pill: 'neutral', label: s.status };
+  const removed = s.status === 'removed';
+  return (
+    <article className={`sub-card ${removed ? 'is-removed' : ''}`}>
+      <header className="sub-card-head">
+        <span className="store-av" style={{ width: 40, height: 40, fontSize: 16 }} aria-hidden="true">{(s.storeName || s.name || '?').charAt(0).toUpperCase()}</span>
+        <div className="sub-card-id">
+          <b>{s.storeName}</b>
+          <span className="tiny muted">{s.name} · {s.phone} · /store/{s.slug}</span>
+        </div>
+        <div className="sub-card-pills">
+          <StatusPill status={st.pill} label={st.label} />
+          {s.withdrawalsBlocked && <StatusPill status="needs_review" label="Withdrawals on hold" />}
+        </div>
+      </header>
+      <dl className="sub-stats">
+        <div><dt>Sales</dt><dd>{ghs(s.salesMinor)}</dd></div>
+        <div><dt>Delivered</dt><dd>{s.delivered}</dd></div>
+        <div><dt>Their balance</dt><dd>{ghs(s.balanceMinor)}</dd></div>
+        <div className="is-earn"><dt>You earned</dt><dd>{ghs(s.myProfitMinor + s.myFeesMinor)}</dd>{s.myFeesMinor > 0 && <span className="sub-earn-split">{ghs(s.myProfitMinor)} sales · {ghs(s.myFeesMinor)} fees</span>}</div>
+      </dl>
+      {removed ? <p className="tiny muted sub-removed-note">Removed from your team. Their store is closed. Their order history stays and they can still withdraw what they earned.</p> : (
+        <div className="sub-actions">
+          {s.status === 'active' && <button className="btn btn-light btn-sm" onClick={() => onAct(s, 'pause', `${s.storeName} is suspended. Their store is paused.`)}>Suspend</button>}
+          {s.status === 'paused' && <button className="btn btn-dark btn-sm" onClick={() => onAct(s, 'restore', `${s.storeName} is active again.`)}>Restore</button>}
+          {s.withdrawalsBlocked
+            ? <button className="btn btn-light btn-sm" onClick={() => onAct(s, 'unblock_withdrawals', `${s.storeName} can withdraw again.`)}>Allow withdrawals</button>
+            : <button className="btn btn-light btn-sm" onClick={() => onConfirm('block_withdrawals')}>Hold withdrawals</button>}
+          <button className="btn btn-light btn-sm" onClick={() => onConfirm('reset_password')}>Reset password</button>
+          <button className="btn btn-ghost btn-sm sub-remove" onClick={() => onConfirm('remove')}>Remove</button>
+        </div>
+      )}
+    </article>
+  );
+}
+
+function SubConfirm({ c, onClose, onGo }: { c: { s: any; action: 'remove' | 'reset_password' | 'block_withdrawals' }; onClose: () => void; onGo: () => void }) {
+  const t = {
+    remove: { title: `Remove ${c.s.storeName}?`, body: ['Their store closes straight away and they leave your team.', 'Their order history is kept, and they can still withdraw what they have earned.', 'AIG Data Solution can see this and bring them back.'], go: 'Remove from my team', danger: true },
+    reset_password: { title: 'Send a password reset?', body: [`We send a one-time reset link straight to ${c.s.name} by email or SMS.`, 'You will not see the link or their password.'], go: 'Send reset link', danger: false },
+    block_withdrawals: { title: `Hold withdrawals for ${c.s.storeName}?`, body: ['They keep selling and earning, but cannot request a withdrawal until you allow it again.', 'AIG Data Solution can see this and change it.'], go: 'Hold withdrawals', danger: false },
+  }[c.action];
+  return (
+    <Modal title={t.title} onClose={onClose}>
+      <ul className="sub-confirm-list">{t.body.map((b) => <li key={b}>{b}</li>)}</ul>
+      <div className="row" style={{ gap: 8, justifyContent: 'flex-end' }}>
+        <button className="btn btn-light" onClick={onClose}>Cancel</button>
+        <button className={`btn ${t.danger ? 'btn-danger' : 'btn-dark'}`} onClick={onGo}>{t.go}</button>
+      </div>
+    </Modal>
+  );
+}
+
+function RecruitSettings({ d, onSaved, onError }: { d: any; onSaved: (m: string) => void; onError: (m: string | null) => void }) {
+  const st = d?.settings;
+  const [f, setF] = useState<{ fee: string; plan: 'one_time' | 'monthly'; max: string; auto: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { if (st && !f) setF({ fee: (st.recruitFeeMinor / 100).toFixed(2), plan: st.recruitPlan === 'monthly' ? 'monthly' : 'one_time', max: String(st.maxSubagents), auto: st.autoApprove }); }, [st, f]);
+  if (!st || !f) return <div className="card"><Loading /></div>;
+  const fee = cedis(f.fee || '0');
+  const out = !Number.isFinite(fee) || fee < st.feeMinMinor || fee > st.feeMaxMinor;
+  const platform = Number.isFinite(fee) ? Math.round((fee * st.platformBps) / 10000) : 0;
+  const mine = Number.isFinite(fee) ? fee - platform : 0;
+  return (
+    <form className="card fee-card" noValidate onSubmit={async (e) => {
+      e.preventDefault(); onError(null); setBusy(true);
+      try { await patch('/api/agent/recruitment', { recruit_fee_minor: fee, recruit_plan: f.plan, max_subagents: Number(f.max) || 0, auto_approve: f.auto }); onSaved('Joining fee and settings saved.'); } catch (x) { onError(errMsg(x)); } finally { setBusy(false); }
+    }}>
+      <div className="fee-card-head"><b>Joining fee for sub-agents</b><span className="tiny muted">Between {ghs(st.feeMinMinor)} and {ghs(st.feeMaxMinor)}</span></div>
+      <div className="seg" role="group" aria-label="How often" style={{ margin: '10px 0 12px' }}>
+        <button type="button" className={f.plan === 'one_time' ? 'active' : ''} onClick={() => setF({ ...f, plan: 'one_time' })}>One-time</button>
+        <button type="button" className={f.plan === 'monthly' ? 'active' : ''} onClick={() => setF({ ...f, plan: 'monthly' })}>Monthly</button>
+      </div>
+      <Field label={f.plan === 'monthly' ? 'Fee each month' : 'Fee, paid once'} error={out ? `Set a fee from ${ghs(st.feeMinMinor)} to ${ghs(st.feeMaxMinor)}` : null}>
+        <div className={`prefix-input ${out ? 'is-bad' : ''}`}><span>GHS</span><input inputMode="decimal" value={f.fee} onChange={(e) => setF({ ...f, fee: e.target.value.replace(/[^\d.]/g, '') })} aria-invalid={out || undefined} /></div>
+      </Field>
+      <div className="split-preview" aria-live="polite">
+        <div className="split-bar" aria-hidden="true"><span style={{ width: `${100 - st.platformBps / 100}%` }} /></div>
+        <div className="split-legend">
+          <div className="is-you"><i aria-hidden="true" /><span>You get</span><b>{out ? '—' : ghs(mine)}</b><em>{100 - st.platformBps / 100}%</em></div>
+          <div><i aria-hidden="true" /><span>AIG Data</span><b>{out ? '—' : ghs(platform)}</b><em>{st.platformBps / 100}%</em></div>
+        </div>
+        <p className="tiny muted">Every {f.plan === 'monthly' ? 'monthly ' : ''}fee a sub-agent pays is split like this and added to your earnings once it is paid.</p>
+      </div>
+      <div className="grid-2" style={{ gap: 0, marginTop: 6 }}>
+        <Field label="Maximum sub-agents"><Input inputMode="numeric" value={f.max} onChange={(e) => setF({ ...f, max: e.target.value.replace(/\D/g, '') })} /></Field>
+      </div>
+      <label className="check" style={{ marginBottom: 12 }}><input type="checkbox" checked={f.auto} onChange={(e) => setF({ ...f, auto: e.target.checked })} /><span>Approve new sub-agents automatically</span></label>
+      <button className="btn btn-dark btn-sm" disabled={busy || out}>{busy ? <Spinner /> : 'Save'}</button>
+    </form>
   );
 }
 
@@ -605,8 +754,9 @@ export function AgentLeaderboard() {
 
 // ---------- Promo codes ----------
 export function AgentPromos() {
+  const { agent } = useApp();
   const [list, setList] = useState<any[] | null>(null);
-  const [f, setF] = useState({ code: '', kind: 'percent' as 'percent' | 'fixed', value: '', max_uses: '', expires: '' });
+  const [f, setF] = useState({ code: '', kind: 'percent' as 'percent' | 'fixed', value: '', max_uses: '', expires: '', audience: 'customers' as 'customers' | 'subagents' });
   const [err, setErr] = useState<unknown>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -615,15 +765,20 @@ export function AgentPromos() {
   return (
     <AgentShell title="Promo codes">
       <h2 style={{ fontSize: '1.5rem' }}>Promo codes</h2>
-      <p className="small muted" style={{ marginTop: -6 }}>Give your customers a discount on your store. It comes out of your profit, so your price never goes below your cost.</p>
+      <p className="small muted" style={{ marginTop: -6 }}>{agent?.isSubAgent ? 'Give your customers a discount on your store. It comes out of your profit, so your price never goes below your cost.' : 'Give your customers or your sub-agents a discount. It comes out of your own profit, so no price ever goes below cost.'}</p>
       <form className="card" noValidate onSubmit={async (e) => {
         e.preventDefault(); setErr(null); setMsg(null); setBusy(true);
         try {
-          await post('/api/agent/promos', { code: f.code, kind: f.kind, value: Number(f.value), max_uses: f.max_uses ? Number(f.max_uses) : null, expires_at: f.expires ? new Date(f.expires + 'T23:59:59Z').toISOString() : null });
-          setMsg(`Code ${f.code.toUpperCase()} is ready to share.`); setF({ code: '', kind: f.kind, value: '', max_uses: '', expires: '' }); load();
+          await post('/api/agent/promos', { code: f.code, kind: f.kind, value: Number(f.value), max_uses: f.max_uses ? Number(f.max_uses) : null, expires_at: f.expires ? new Date(f.expires + 'T23:59:59Z').toISOString() : null, audience: f.audience });
+          setMsg(`Code ${f.code.toUpperCase()} is ready to share${f.audience === 'subagents' ? ' with your sub-agents' : ''}.`); setF({ code: '', kind: f.kind, value: '', max_uses: '', expires: '', audience: f.audience }); load();
         } catch (e2) { setErr(e2); } finally { setBusy(false); }
       }}>
         <b>New promo code</b>
+        {!agent?.isSubAgent && <div className="seg" role="group" aria-label="Who the code is for" style={{ margin: '10px 0 2px' }}>
+          <button type="button" className={f.audience === 'customers' ? 'active' : ''} onClick={() => setF({ ...f, audience: 'customers' })}>For my customers</button>
+          <button type="button" className={f.audience === 'subagents' ? 'active' : ''} onClick={() => setF({ ...f, audience: 'subagents' })}>For my sub-agents</button>
+        </div>}
+        {f.audience === 'subagents' && <p className="tiny muted" style={{ margin: '6px 0 0' }}>Your sub-agents use it when they buy bundles at their cost on their own store. The discount comes out of what you earn on that bundle.</p>}
         <div className="grid-2" style={{ gap: 0, marginTop: 10 }}>
           <Field label="Code" error={fieldErr(err, 'code')} hint="Letters and numbers, e.g. KOFI10"><Input value={f.code} onChange={(e) => setF({ ...f, code: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') })} maxLength={20} autoCapitalize="characters" /></Field>
           <Field label="Discount" error={fieldErr(err, 'value')}>
@@ -643,7 +798,7 @@ export function AgentPromos() {
       <div className="card" style={{ paddingTop: 4, paddingBottom: 4 }}>
         {list === null ? <Loading /> : list.length === 0 ? <Empty icon={<IcTag />} title="No promo codes yet" /> : list.map((p) => (
           <div key={p.id} className="list-row" style={{ flexWrap: 'wrap' }}>
-            <div style={{ flex: 1, minWidth: 160 }}><span className="promo-code">{p.code}</span><div className="tiny muted" style={{ marginTop: 4 }}>{p.kind === 'percent' ? `${p.value}% off` : `${ghs(Math.round(p.value * 100))} off`} · used {p.uses}{p.maxUses ? ` of ${p.maxUses}` : ''} times{p.expiresAt ? ` · ends ${new Date(p.expiresAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : ''}</div></div>
+            <div style={{ flex: 1, minWidth: 160 }}><span className="promo-code">{p.code}</span>{p.audience === 'subagents' && <span className="pill pill-dark" style={{ marginLeft: 6 }}>Sub-agents</span>}<div className="tiny muted" style={{ marginTop: 4 }}>{p.kind === 'percent' ? `${p.value}% off` : `${ghs(Math.round(p.value * 100))} off`} · used {p.uses}{p.maxUses ? ` of ${p.maxUses}` : ''} times{p.expiresAt ? ` · ends ${new Date(p.expiresAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : ''}</div></div>
             <div className="row" style={{ gap: 8 }}><StatusPill status={p.active ? 'active' : 'paused'} label={p.active ? 'On' : 'Off'} /><button className="btn btn-light btn-sm" onClick={async () => { await patch(`/api/agent/promos/${p.id}`, { active: !p.active }); load(); }}>{p.active ? 'Turn off' : 'Turn on'}</button></div>
           </div>
         ))}
@@ -797,7 +952,7 @@ export function JoinPage({ slug }: { slug: string }) {
             : !user ? <div className="card apply-card"><h2>Create your account first</h2><p className="muted">It takes a minute. Then come back to this page to join.</p><div className="row"><Link to={`/register?next=/join/${slug}`} className="btn btn-yellow">Create account</Link><Link to={`/login?next=/join/${slug}`} className="btn btn-outline">Log in</Link></div></div>
               : <ApplyForm prog={null} parentSlug={slug} fee={d.feeMinor} />}
         {d && <div className="join-facts">
-          <div><IcCheckCircle /><span>{d.feeMinor ? `Registration fee ${ghs(d.feeMinor)}, paid once` : 'Free to join'}</span></div>
+          <div><IcCheckCircle /><span>{d.feeMinor ? `Registration fee ${ghs(d.feeMinor)}${d.feePlan === 'monthly' ? ' a month' : ', paid once'}` : 'Free to join'}</span></div>
           <div><IcCheckCircle /><span>{d.autoApprove ? 'You can start selling straight away' : `${d.storeName} approves new members`}</span></div>
           <div><IcCheckCircle /><span>Withdraw your profit to Mobile Money</span></div>
         </div>}

@@ -136,18 +136,18 @@ test('store pricing: never below cost; markup to all; sub-agent prices never bel
 
 test('profit split: sub-agent and parent agent are credited on delivery, exactly once; the registration fee goes to the agent', async () => {
   const parent = await activeAgent('team-lead', 'Kofi');
-  assert.equal((await parent.patch('/api/agent/recruitment', { recruit_fee_minor: 300, max_subagents: 5, auto_approve: false })).status, 200);
+  assert.equal((await parent.patch('/api/agent/recruitment', { recruit_fee_minor: 1000, max_subagents: 5, auto_approve: false })).status, 200);
   assert.equal((await parent.put('/api/agent/sub-prices', { items: [{ product_id: product.id, price_minor: 850 }] })).status, 200);
   const join = await new Client().get('/api/join/team-lead');
-  assert.equal(join.data.team.feeMinor, 300);
+  assert.equal(join.data.team.feeMinor, 1000);
 
   const sub = await customer('Abena');
-  await credit(sub, 1000);
+  await credit(sub, 2000);
   const ap = await sub.post('/api/agent/apply', { store_name: 'Abena Data', whatsapp: '0241112233', slug: 'abena-sub', parent_slug: 'team-lead', pay_with: 'wallet' });
   assert.equal(ap.status, 201, JSON.stringify(ap.data));
   assert.equal(ap.data.agent.status, 'pending', 'waits for the agent to approve');
-  assert.equal(await walletBal(sub), 700);
-  assert.deepEqual(await ledger(parent.agentId), [{ type: 'sub_fee', amt: 300 }]);
+  assert.equal(await walletBal(sub), 1000);
+  assert.deepEqual(await ledger(parent.agentId), [{ type: 'sub_fee', amt: 700 }]);
   assert.equal((await parent.post(`/api/agent/subagents/${ap.data.agent.id}/approve`)).status, 200);
   assert.equal((await sub.post('/api/agent/subagents', { email: 'x@example.com', store_name: 'Nope Store', slug: 'nope-store' })).status, 403, 'sub-agents cannot recruit');
   assert.equal((await new Client().get('/api/join/abena-sub')).status, 404);
@@ -171,7 +171,7 @@ test('profit split: sub-agent and parent agent are credited on delivery, exactly
   assert.equal(pend.pendingMinor, 200);
   await deliver(o.data.reference);
   assert.deepEqual(await ledger(ap.data.agent.id), [{ type: 'sale_profit', amt: 200 }]);
-  assert.deepEqual(await ledger(parent.agentId), [{ type: 'sub_fee', amt: 300 }, { type: 'sub_profit', amt: 50 }]);
+  assert.deepEqual(await ledger(parent.agentId), [{ type: 'sub_fee', amt: 700 }, { type: 'sub_profit', amt: 50 }]);
   const pd = (await parent.get('/api/agent/dashboard')).data;
   assert.equal(pd.money.subProfitMinor, 50);
   assert.equal(pd.subAgents.salesMinor, 1050);

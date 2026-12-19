@@ -3,7 +3,7 @@ import { post, put } from '../lib/api';
 import { useApp } from '../lib/app-state';
 import { cedisToMinor, dateTime, ghs, minorToCedis } from '../lib/format';
 import { usePageTitle } from '../lib/router';
-import { Alert, Field, Input, Loading, Select, Spinner, StatusPill, Textarea, errMsg } from '../components/ui';
+import { Alert, Field, Input, Loading, Modal, Select, Spinner, StatusPill, Textarea, errMsg } from '../components/ui';
 import { Panel, useLoad } from './common';
 import { ReasonAction } from './orders';
 
@@ -73,6 +73,8 @@ function RewardSettings() {
       </> })}
       {Box({ title: 'Promo codes and the free promo', children: <>
         <label className="check" style={{ marginBottom: 12 }}><input type="checkbox" checked={v.promos.allow_stacking} onChange={(e) => set('promos', { allow_stacking: e.target.checked })} /><span>Allow an AIG Data promo code and an agent store code on the same order</span></label>
+        <Toggle on={v.claim_button?.enabled !== false} set={(x) => set('claim_button', { enabled: x })} label="Floating Claim code button is on" />
+        <p className="small muted" style={{ margin: '-4px 0 14px' }}>Shows a gold Claim code button while a campaign code is open. Signed-in people only see it when they qualify or are 2 orders away. Make campaign codes in Promo codes.</p>
         <Toggle on={v.claim.enabled} set={(x) => set('claim', { enabled: x })} label="Claim free promo button is on" />
         <div className="grid-3">
           <Field label="Unlock after delivered orders"><Input inputMode="numeric" value={String(v.claim.min_delivered_orders)} onChange={(e) => set('claim', { min_delivered_orders: int(e.target.value) })} /></Field>
@@ -83,13 +85,15 @@ function RewardSettings() {
       {Box({ title: 'Spin & win', children: <>
         <Toggle on={sp.enabled} set={(x) => set('spin', { enabled: x })} label="Spin & win is on" />
         <div className="grid-3">
-          <Field label="Customers earn spins"><Select value={sp.mode} onChange={(e) => set('spin', { mode: e.target.value })}><option value="per_order">One per delivered order</option><option value="per_day">One per day</option></Select></Field>
-          {sp.mode === 'per_order' && <Field label="Minimum order (GHS)"><Input inputMode="decimal" value={minorToCedis(sp.min_order_minor)} onChange={(e) => set('spin', { min_order_minor: cedisToMinor(e.target.value) || 0 })} /></Field>}
+          <Field label="Spins are earned"><Select value={sp.mode} onChange={(e) => set('spin', { mode: e.target.value })}><option value="per_order">By delivered orders</option><option value="per_day">One per day</option></Select></Field>
+          {sp.mode === 'per_order' && <Field label="Customers: 1 spin every" hint={`${sp.customer_every ?? 1} delivered order${(sp.customer_every ?? 1) === 1 ? '' : 's'}. Guests are counted by phone number. 1 = every order`}><Input inputMode="numeric" value={String(sp.customer_every ?? 1)} onChange={(e) => set('spin', { customer_every: Math.max(1, int(e.target.value)) })} /></Field>}
+          {sp.mode === 'per_order' && <Field label="Agents and sub-agents: 1 spin every" hint={`${sp.agent_every ?? 1} delivered store order${(sp.agent_every ?? 1) === 1 ? '' : 's'}`}><Input inputMode="numeric" value={String(sp.agent_every ?? 1)} onChange={(e) => set('spin', { agent_every: Math.max(1, int(e.target.value)) })} /></Field>}
+          {sp.mode === 'per_order' && <Field label="Minimum order (GHS)" hint="Smaller orders do not count"><Input inputMode="decimal" value={minorToCedis(sp.min_order_minor)} onChange={(e) => set('spin', { min_order_minor: cedisToMinor(e.target.value) || 0 })} /></Field>}
           <Field label="Most spins per day"><Input inputMode="numeric" value={String(sp.max_per_day)} onChange={(e) => set('spin', { max_per_day: int(e.target.value) })} /></Field>
           <Field label="Daily budget (GHS)" hint="After this, only Try again and percent-off prizes"><Input inputMode="decimal" value={minorToCedis(sp.daily_budget_minor)} onChange={(e) => set('spin', { daily_budget_minor: cedisToMinor(e.target.value) || 0 })} /></Field>
           <Field label="Guest prizes last (days)" hint="Credits and codes won without an account"><Input inputMode="numeric" value={String(sp.guest_prize_days ?? 30)} onChange={(e) => set('spin', { guest_prize_days: int(e.target.value) })} /></Field>
         </div>
-        <p className="small muted" style={{ margin: '0 0 10px' }}>Every paid order of the minimum or more gets one spin on its order page, for guests too, on the main site and on every agent and sub-agent store. Guests get a credit or a code tied to their phone instead of wallet money.</p>
+        <p className="small muted" style={{ margin: '0 0 10px' }}>Orders of the minimum or more count toward the next spin, for guests too, on the main site and on every agent and sub-agent store. Until a spin is earned, the order page shows how many orders are left. Guests get a credit or a code tied to their phone instead of wallet money.</p>
         <Toggle on={!!sp.charge_store} set={(x) => set('spin', { charge_store: x })} label="Charge store spin prizes to the store owner" />
         <p className="small muted" style={{ margin: '-4px 0 14px' }}>{sp.charge_store ? 'Cash prizes won on a store come out of that sale\'s profit for the store owner, never below zero. The platform pays the rest from the spin budget.' : 'Off: the platform pays every prize from the spin budget, also on stores.'}</p>
         <div className="prize-table">
@@ -155,53 +159,104 @@ function Referrals() {
 
 function Promos() {
   const { data, error, reload } = useLoad<any>('/api/admin/promos');
-  const [f, setF] = useState({ code: '', kind: 'percent', value: '', min_order: '', max_uses: '', max_per_customer: '1', expires: '', networks: [] as string[], min_delivered: '0', note: '' });
+  const products = useLoad<any>('/api/admin/products');
+  const [f, setF] = useState({ code: '', kind: 'percent', value: '', min_order: '', max_uses: '', max_per_customer: '1', expires: '', networks: [] as string[], min_delivered: '0', note: '',
+    campaign: false, reward_kind: 'amount', audience: 'all', min_agent: '0', max_claims: '', reward_days: '30', product_id: '' });
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [claimsFor, setClaimsFor] = useState<any>(null);
+  const isPct = f.campaign ? f.reward_kind === 'percent' : f.kind === 'percent';
   const create = async () => {
     setBusy(true); setErr(null);
     try {
-      await post('/api/admin/promos', { code: f.code, kind: f.kind, value: f.kind === 'percent' ? toBps(f.value) : cedisToMinor(f.value), min_order_minor: cedisToMinor(f.min_order || '0') || 0,
+      const kind = f.campaign ? (f.reward_kind === 'percent' ? 'percent' : 'fixed') : f.kind;
+      const value = f.campaign && f.reward_kind === 'bundle' ? 10000 : kind === 'percent' ? toBps(f.value) : cedisToMinor(f.value);
+      await post('/api/admin/promos', { code: f.code, kind, value, min_order_minor: cedisToMinor(f.min_order || '0') || 0,
         max_uses: f.max_uses ? int(f.max_uses) : null, max_per_customer: f.max_per_customer ? int(f.max_per_customer) : null, expires_at: f.expires ? new Date(f.expires + 'T23:59:59Z').toISOString() : null,
-        networks: f.networks.length ? f.networks : null, min_delivered_orders: int(f.min_delivered), note: f.note || null });
+        networks: f.networks.length ? f.networks : null, min_delivered_orders: int(f.min_delivered), note: f.note || null,
+        ...(f.campaign ? { campaign: true, reward_kind: f.reward_kind, audience: f.audience, min_delivered_agent: int(f.min_agent), max_claims: f.max_claims ? int(f.max_claims) : null, reward_days: Math.max(1, int(f.reward_days)),
+          product_ids: f.reward_kind === 'bundle' && f.product_id ? [Number(f.product_id)] : null } : {}) });
       setF({ ...f, code: '', value: '', note: '' }); reload();
     } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); }
   };
+  const bundles = (products.data?.products || []).filter((p: any) => p.status === 'live' && p.kind === 'data');
   return (
     <>
       <Panel title="New promo code">
+        <div className="seg" style={{ marginBottom: 14 }} role="group" aria-label="Code type">
+          <button type="button" className={!f.campaign ? 'active' : ''} onClick={() => setF({ ...f, campaign: false })}>Typed at checkout</button>
+          <button type="button" className={f.campaign ? 'active' : ''} onClick={() => setF({ ...f, campaign: true })}>Campaign code (claimed)</button>
+        </div>
+        {f.campaign && <p className="small muted" style={{ margin: '0 0 12px' }}>Share this code on WhatsApp or anywhere outside the site. People type it with their phone number in Claim a code. The code is never shown or copied on the site. The reward sits on that number and comes off its next bundle on any store.</p>}
         <div className="grid-3">
-          <Field label="Code"><Input value={f.code} onChange={(e) => setF({ ...f, code: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') })} placeholder="e.g. WEEKEND10" /></Field>
-          <Field label="Discount"><div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}><select className="select" style={{ width: 110 }} value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })}><option value="percent">%</option><option value="fixed">GHS</option></select><Input inputMode="decimal" value={f.value} onChange={(e) => setF({ ...f, value: e.target.value })} /></div></Field>
-          <Field label="Minimum order (GHS)"><Input inputMode="decimal" value={f.min_order} onChange={(e) => setF({ ...f, min_order: e.target.value })} placeholder="None" /></Field>
-          <Field label="Total uses"><Input inputMode="numeric" value={f.max_uses} onChange={(e) => setF({ ...f, max_uses: e.target.value })} placeholder="No limit" /></Field>
-          <Field label="Uses per customer"><Input inputMode="numeric" value={f.max_per_customer} onChange={(e) => setF({ ...f, max_per_customer: e.target.value })} placeholder="No limit" /></Field>
-          <Field label="Expires"><Input type="date" value={f.expires} onChange={(e) => setF({ ...f, expires: e.target.value })} /></Field>
-          <Field label="Only for customers with delivered orders"><Input inputMode="numeric" value={f.min_delivered} onChange={(e) => setF({ ...f, min_delivered: e.target.value })} /></Field>
-          <Field label="Networks"><div className="row" style={{ gap: 12 }}>{['MTN', 'AT', 'TELECEL'].map((n) => <label key={n} className="check"><input type="checkbox" checked={f.networks.includes(n)} onChange={(e) => setF({ ...f, networks: e.target.checked ? [...f.networks, n] : f.networks.filter((x) => x !== n) })} /><span>{n === 'AT' ? 'AirtelTigo' : n === 'TELECEL' ? 'Telecel' : n}</span></label>)}</div></Field>
+          <Field label="Code"><Input value={f.code} onChange={(e) => setF({ ...f, code: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') })} placeholder={f.campaign ? 'e.g. AIGXMAS' : 'e.g. WEEKEND10'} /></Field>
+          {f.campaign ? <>
+            <Field label="Reward"><Select value={f.reward_kind} onChange={(e) => setF({ ...f, reward_kind: e.target.value })}><option value="amount">Amount off next bundle</option><option value="percent">Percent off next bundle</option><option value="bundle">A free bundle</option></Select></Field>
+            {f.reward_kind === 'bundle'
+              ? <Field label="Free bundle"><Select value={f.product_id} onChange={(e) => setF({ ...f, product_id: e.target.value })}><option value="">Choose a bundle</option>{bundles.map((p: any) => <option key={p.id} value={p.id}>{p.network_code} {p.name} · {ghs(Number(p.price_minor) + Number(p.fee_minor || 0))}</option>)}</Select></Field>
+              : <Field label={isPct ? 'Percent off' : 'Amount off (GHS)'}><Input inputMode="decimal" value={f.value} onChange={(e) => setF({ ...f, value: e.target.value })} /></Field>}
+            <Field label="Who can claim"><Select value={f.audience} onChange={(e) => setF({ ...f, audience: e.target.value })}><option value="all">Customers and agents</option><option value="customers">Customers only</option><option value="agents">Agents and sub-agents only</option></Select></Field>
+            {f.audience !== 'agents' && <Field label="Customers need delivered orders" hint="0 = any number that has received a bundle"><Input inputMode="numeric" value={f.min_delivered} onChange={(e) => setF({ ...f, min_delivered: e.target.value })} /></Field>}
+            {f.audience !== 'customers' && <Field label="Agents need delivered store orders"><Input inputMode="numeric" value={f.min_agent} onChange={(e) => setF({ ...f, min_agent: e.target.value })} /></Field>}
+            <Field label="Total claims"><Input inputMode="numeric" value={f.max_claims} onChange={(e) => setF({ ...f, max_claims: e.target.value })} placeholder="No limit" /></Field>
+            <Field label="Code expires"><Input type="date" value={f.expires} onChange={(e) => setF({ ...f, expires: e.target.value })} /></Field>
+            <Field label="Reward lasts (days)" hint="After claiming"><Input inputMode="numeric" value={f.reward_days} onChange={(e) => setF({ ...f, reward_days: e.target.value })} /></Field>
+          </> : <>
+            <Field label="Discount"><div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}><select className="select" style={{ width: 110 }} value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })}><option value="percent">%</option><option value="fixed">GHS</option></select><Input inputMode="decimal" value={f.value} onChange={(e) => setF({ ...f, value: e.target.value })} /></div></Field>
+            <Field label="Minimum order (GHS)"><Input inputMode="decimal" value={f.min_order} onChange={(e) => setF({ ...f, min_order: e.target.value })} placeholder="None" /></Field>
+            <Field label="Total uses"><Input inputMode="numeric" value={f.max_uses} onChange={(e) => setF({ ...f, max_uses: e.target.value })} placeholder="No limit" /></Field>
+            <Field label="Uses per customer"><Input inputMode="numeric" value={f.max_per_customer} onChange={(e) => setF({ ...f, max_per_customer: e.target.value })} placeholder="No limit" /></Field>
+            <Field label="Expires"><Input type="date" value={f.expires} onChange={(e) => setF({ ...f, expires: e.target.value })} /></Field>
+            <Field label="Only for customers with delivered orders"><Input inputMode="numeric" value={f.min_delivered} onChange={(e) => setF({ ...f, min_delivered: e.target.value })} /></Field>
+            <Field label="Networks"><div className="row" style={{ gap: 12 }}>{['MTN', 'AT', 'TELECEL'].map((n) => <label key={n} className="check"><input type="checkbox" checked={f.networks.includes(n)} onChange={(e) => setF({ ...f, networks: e.target.checked ? [...f.networks, n] : f.networks.filter((x) => x !== n) })} /><span>{n === 'AT' ? 'AirtelTigo' : n === 'TELECEL' ? 'Telecel' : n}</span></label>)}</div></Field>
+          </>}
           <Field label="Note (for the team)"><Input value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></Field>
         </div>
         {err && <div style={{ marginBottom: 10 }}><Alert>{err}</Alert></div>}
-        <button className="btn btn-dark btn-sm" disabled={busy || !f.code || !f.value} onClick={create}>{busy ? <Spinner /> : 'Create promo code'}</button>
+        <button className="btn btn-dark btn-sm" disabled={busy || !f.code || (f.campaign && f.reward_kind === 'bundle' ? !f.product_id : !f.value)} onClick={create}>{busy ? <Spinner /> : f.campaign ? 'Create campaign code' : 'Create promo code'}</button>
       </Panel>
       {error && <Alert>{error}</Alert>}
       {!data ? <Loading /> : (
         <div className="table-wrap"><table className="table">
-          <thead><tr><th>Code</th><th>Discount</th><th>Rules</th><th className="num">Used</th><th className="num">Given</th><th>Status</th><th /></tr></thead>
+          <thead><tr><th>Code</th><th>Reward</th><th>Rules</th><th className="num">Used</th><th className="num">Given</th><th>Status</th><th /></tr></thead>
           <tbody>{data.promos.map((p: any) => (
             <tr key={p.id}>
-              <td><span className="promo-code">{p.code}</span><div className="tiny muted">{p.source === 'admin' ? p.note || 'Admin code' : p.source === 'claim' ? `Claimed by ${p.owner}` : `Spin prize for ${p.owner}`}</div></td>
-              <td>{p.kind === 'percent' ? `${p.value / 100}%` : ghs(p.value)}</td>
-              <td className="small">{[p.min_order_minor > 0 && `min ${ghs(p.min_order_minor)}`, p.networks?.length && p.networks.join(', '), p.min_delivered_orders > 0 && `${p.min_delivered_orders}+ delivered orders`, p.max_per_customer && `${p.max_per_customer} per customer`, p.expires_at && `ends ${dateTime(p.expires_at)}`].filter(Boolean).join(' · ') || 'None'}</td>
-              <td className="num">{p.uses}{p.max_uses ? ` / ${p.max_uses}` : ''}</td>
+              <td><span className="promo-code">{p.code}</span>{p.campaign && <span className="pill pill-dark" style={{ marginLeft: 6 }}>Campaign</span>}<div className="tiny muted">{p.source === 'admin' ? p.note || (p.campaign ? 'Claimed with a phone number' : 'Admin code') : p.source === 'claim' ? `Claimed by ${p.owner}` : `Spin prize for ${p.owner}`}</div></td>
+              <td>{p.campaign && p.reward_kind === 'bundle' ? 'Free bundle' : p.kind === 'percent' ? `${p.value / 100}%` : ghs(p.value)}</td>
+              <td className="small">{(p.campaign
+                ? [p.audience === 'customers' ? 'Customers only' : p.audience === 'agents' ? 'Agents only' : null, p.audience !== 'agents' && `customers ${p.min_delivered_orders}+ orders`, p.audience !== 'customers' && `agents ${p.min_delivered_agent}+ store orders`, 'once per number', p.expires_at && `ends ${dateTime(p.expires_at)}`]
+                : [p.min_order_minor > 0 && `min ${ghs(p.min_order_minor)}`, p.networks?.length && p.networks.join(', '), p.min_delivered_orders > 0 && `${p.min_delivered_orders}+ delivered orders`, p.max_per_customer && `${p.max_per_customer} per customer`, p.expires_at && `ends ${dateTime(p.expires_at)}`]).filter(Boolean).join(' · ') || 'None'}</td>
+              <td className="num">{p.campaign ? <>{p.claims}{p.max_claims ? ` / ${p.max_claims}` : ''} claimed<div className="tiny muted">{p.claims_used} used</div></> : <>{p.uses}{p.max_uses ? ` / ${p.max_uses}` : ''}</>}</td>
               <td className="num">{ghs(p.given_minor)}</td>
               <td><StatusPill status={p.active ? 'active' : 'paused'} label={p.active ? 'On' : 'Off'} /></td>
-              <td><button className="btn btn-light btn-sm" onClick={async () => { await post(`/api/admin/promos/${p.id}`, { active: !p.active }); reload(); }}>{p.active ? 'Turn off' : 'Turn on'}</button></td>
+              <td><div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>{p.campaign && <button className="btn btn-light btn-sm" onClick={() => setClaimsFor(p)}>Claims</button>}<button className="btn btn-light btn-sm" onClick={async () => { await post(`/api/admin/promos/${p.id}`, { active: !p.active }); reload(); }}>{p.active ? 'Turn off' : 'Turn on'}</button></div></td>
             </tr>
           ))}</tbody>
         </table></div>
       )}
+      {claimsFor && <ClaimsModal promo={claimsFor} onClose={() => setClaimsFor(null)} />}
     </>
+  );
+}
+
+function ClaimsModal({ promo, onClose }: { promo: any; onClose: () => void }) {
+  const { data } = useLoad<any>(`/api/admin/promos/${promo.id}/claims`);
+  return (
+    <Modal title={`Claims for ${promo.code}`} onClose={onClose}>
+      {!data ? <Loading /> : data.claims.length === 0 ? <div className="empty small">No one has claimed this code yet.</div> : (
+        <div className="table-wrap" style={{ maxHeight: '60vh' }}><table className="table">
+          <thead><tr><th>Phone</th><th>Who</th><th>Claimed</th><th>Reward</th></tr></thead>
+          <tbody>{data.claims.map((c: any) => (
+            <tr key={c.id}>
+              <td className="mono">{c.phone}</td>
+              <td>{c.full_name || 'Guest'}<div className="tiny muted">{c.role === 'agent' ? 'Agent' : 'Customer'}</div></td>
+              <td className="small nowrap">{dateTime(c.created_at)}</td>
+              <td>{c.used ? <><StatusPill status="success" label="Used" /><div className="tiny muted mono">{c.used_on}</div></> : <StatusPill status={c.reward_status === 'available' ? 'pending' : 'neutral'} label={c.reward_status === 'available' ? 'Waiting' : cap(c.reward_status || 'void')} />}</td>
+            </tr>
+          ))}</tbody>
+        </table></div>
+      )}
+    </Modal>
   );
 }
 

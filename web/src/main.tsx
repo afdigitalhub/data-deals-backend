@@ -11,7 +11,7 @@ import { AccountDeposit, AccountHome, AccountOrders, AccountTransactions, Accoun
 import { HoldListPage, TrackPage, NotificationsPage } from './pages/track';
 import { BulkPage, NumberCheckPage } from './pages/tools';
 import { AgentRoute, JoinPage, StorePage } from './pages/agent';
-import { CustomerLeaderboardPage, InviteLanding, PromosPage, ReferPage, SpinPage } from './pages/rewards';
+import { CustomerLeaderboardPage, InviteLanding, ClaimPage, PromosPage, ReferPage, SpinPage } from './pages/rewards';
 import { adminBase, navigate } from './lib/router';
 import { AboutPage, ContactPage, HowItWorksPage, NotFoundPage, PrivacyPage, RefundPolicyPage, SupportPage, TermsPage, TicketPage } from './pages/content';
 
@@ -56,6 +56,7 @@ const routes: R[] = [
   ['/store/:slug', (p) => <StorePage key={p.slug} slug={p.slug.toLowerCase()} />],
   ['/rewards/refer', () => <ReferPage />],
   ['/rewards/spin', () => <SpinPage />],
+  ['/rewards/claim', () => <ClaimPage />],
   ['/rewards/promos', () => <PromosPage />],
   ['/rewards/leaderboard', () => <CustomerLeaderboardPage />],
   ['/refer', () => <Redirect to="/rewards/refer" />],
