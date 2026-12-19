@@ -8,13 +8,14 @@ import { Pager, Panel, isoDay, useLoad } from './common';
 
 export function PaymentsPage() {
   usePageTitle('Payments & refunds');
-  const [tab, setTab] = useState<'payments' | 'refunds' | 'webhooks' | 'reconciliation'>('payments');
+  const [tab, setTab] = useState<'payments' | 'deposits' | 'refunds' | 'webhooks' | 'reconciliation'>('payments');
   return (
     <>
       <div className="admin-head"><h1>Payments & refunds</h1>
-        <div className="seg">{([['payments', 'Payments'], ['refunds', 'Refunds'], ['reconciliation', 'Reconciliation'], ['webhooks', 'Webhook log']] as const).map(([v, l]) => <button key={v} className={tab === v ? 'active' : ''} onClick={() => setTab(v)}>{l}</button>)}</div>
+        <div className="seg">{([['payments', 'Payments'], ['deposits', 'Wallet top-ups'], ['refunds', 'Refunds'], ['reconciliation', 'Reconciliation'], ['webhooks', 'Webhook log']] as const).map(([v, l]) => <button key={v} className={tab === v ? 'active' : ''} onClick={() => setTab(v)}>{l}</button>)}</div>
       </div>
       {tab === 'payments' && <PaymentsTab />}
+      {tab === 'deposits' && <DepositsTab />}
       {tab === 'refunds' && <RefundsTab />}
       {tab === 'webhooks' && <WebhooksTab />}
       {tab === 'reconciliation' && <ReconTab />}
@@ -44,6 +45,42 @@ function PaymentsTab() {
       )}
       {data && <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />}
       <p className="tiny muted" style={{ marginTop: 10 }}>A payment only counts as successful after our server verifies it with Paystack's API. Browser redirects and screenshots are never accepted as proof.</p>
+    </>
+  );
+}
+
+function DepositsTab() {
+  const [status, setStatus] = useState('');
+  const [page, setPage] = useState(1);
+  const [msg, setMsg] = useState<string | null>(null);
+  const { data, error, reload } = useLoad<any>(`/api/admin/wallet/deposits?page=${page}${status ? `&status=${status}` : ''}`);
+  return (
+    <>
+      {data && <div className="row" style={{ gap: 10, marginBottom: 12 }}>
+        <div className="panel" style={{ margin: 0, flex: '1 1 180px' }}><div className="small muted">Live top-ups received</div><div style={{ fontWeight: 800, fontSize: '1.3rem' }}>{ghs(data.summary.live_received)}</div></div>
+        <div className="panel" style={{ margin: 0, flex: '1 1 180px' }}><div className="small muted">All customer balances (money you owe in bundles)</div><div style={{ fontWeight: 800, fontSize: '1.3rem' }}>{ghs(data.summary.total_balances)}</div></div>
+        <div className="panel" style={{ margin: 0, flex: '1 1 180px' }}><div className="small muted">Top-ups to check (wrong amount)</div><div style={{ fontWeight: 800, fontSize: '1.3rem' }}>{data.summary.needs_review}</div></div>
+      </div>}
+      <div className="toolbar"><select className="select" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} aria-label="Status"><option value="">All top-ups</option><option value="success">Credited</option><option value="initialized">Waiting</option><option value="needs_review">Needs review</option><option value="failed">Failed</option><option value="abandoned">Abandoned</option></select></div>
+      {msg && <div style={{ marginBottom: 10 }}><Alert kind="info">{msg}</Alert></div>}
+      {error && <Alert>{error}</Alert>}
+      {!data ? <Loading /> : data.deposits.length === 0 ? <div className="panel empty">No wallet top-ups yet.</div> : (
+        <div className="table-wrap"><table className="table">
+          <thead><tr><th>Reference</th><th>Customer</th><th className="num">Amount</th><th>Status</th><th>Channel</th><th>Created</th><th></th></tr></thead>
+          <tbody>{data.deposits.map((d: any) => (
+            <tr key={d.id}>
+              <td className="mono nowrap">{d.reference} {d.is_test && <span className="tag-test">TEST</span>}</td>
+              <td><a className="link" href={`/admin/customers/${d.user_id}`} onClick={(e) => { e.preventDefault(); navigate(`/admin/customers/${d.user_id}`); }}>{d.full_name}</a></td>
+              <td className="num nowrap">{ghs(d.amount_minor)}</td>
+              <td><StatusPill status={d.status === 'success' ? 'credited' : d.status} label={d.status === 'success' ? 'Credited' : d.status === 'initialized' ? 'Waiting' : undefined} />{d.status === 'needs_review' && <div className="tiny muted">{d.gateway_response}</div>}</td>
+              <td className="small">{d.channel || '—'}</td>
+              <td className="small nowrap">{dateTime(d.created_at)}</td>
+              <td>{d.status === 'initialized' && <button className="btn btn-light btn-sm" onClick={async () => { try { const r = await post(`/api/admin/wallet/deposits/${d.reference}/check`); setMsg(`${d.reference}: ${r.result.replace(/_/g, ' ')}`); reload(); } catch (e) { setMsg(errMsg(e)); } }}>Check Paystack</button>}</td>
+            </tr>
+          ))}</tbody>
+        </table></div>
+      )}
+      {data && <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />}
     </>
   );
 }
@@ -154,6 +191,31 @@ export function SettingsPage() {
           )}
         </>
       )} />
+      {s.eta && <SettingForm k="eta" title="Estimated delivery time" value={s.eta} canEdit={canEdit} onSaved={reload} render={(v: any, set) => (
+        <>
+          <p className="small muted" style={{ marginTop: 0 }}>Shows customers how long delivery usually takes: when choosing a bundle, at checkout, and on the order and tracking pages. Switch it off and nothing is shown.</p>
+          <Switch checked={v.enabled} onChange={(on) => set({ ...v, enabled: on })} label="Show estimated delivery time to customers" />
+          <div className="grid-3" style={{ marginTop: 14, opacity: v.enabled ? 1 : .55 }}>
+            {(['MTN', 'AT', 'TELECEL'] as const).map((n) => (
+              <Field key={n} label={`${n === 'AT' ? 'AirtelTigo (AT)' : n === 'TELECEL' ? 'Telecel' : 'MTN'}: typical minutes`}>
+                <Input inputMode="numeric" value={String(v.minutes?.[n] ?? '')} onChange={(e) => set({ ...v, minutes: { ...v.minutes, [n]: Number(e.target.value.replace(/\D/g, '')) || 0 } })} disabled={!v.enabled} />
+              </Field>
+            ))}
+          </div>
+          <label className="check" style={{ marginBottom: 12, opacity: v.enabled ? 1 : .55 }}><input type="checkbox" checked={v.use_recent} disabled={!v.enabled} onChange={(e) => set({ ...v, use_recent: e.target.checked })} /><span><b>Use real recent times</b>: show the middle time of the last 20 delivered orders on each network. Until a network has 5 delivered orders, the typical minutes above are used.</span></label>
+          {v.enabled && <p className="tiny muted" style={{ margin: 0 }}>Customers see, for example: "Estimated delivery: about {v.minutes?.MTN || 5} minutes" or "Recent orders arrived in under a minute".</p>}
+        </>
+      )} />}
+      {s.wallet && <SettingForm k="wallet" title="Customer wallet" value={s.wallet} canEdit={canEdit} onSaved={reload} render={(v: any, set) => (
+        <>
+          <p className="small muted" style={{ marginTop: 0 }}>Customers with an account can top up a wallet with Mobile Money or card and pay for bundles from it. Guests still pay at checkout.</p>
+          <Switch checked={v.enabled} onChange={(on) => set({ ...v, enabled: on })} label="Allow wallet top-ups and wallet payments" />
+          <div className="grid-2" style={{ marginTop: 14 }}>
+            <Field label="Smallest top-up (GHS)"><Input inputMode="decimal" value={minorToCedis(v.min_deposit_minor)} onChange={(e) => set({ ...v, min_deposit_minor: cedisToMinor(e.target.value) || 0 })} /></Field>
+            <Field label="Largest top-up (GHS)"><Input inputMode="decimal" value={minorToCedis(v.max_deposit_minor)} onChange={(e) => set({ ...v, max_deposit_minor: cedisToMinor(e.target.value) || 0 })} /></Field>
+          </div>
+        </>
+      )} />}
       {s.notice && <SettingForm k="notice" title="Notice bar for customers" value={s.notice} canEdit={canEdit} onSaved={reload} render={(v, set) => (
         <>
           <p className="small muted" style={{ marginTop: 0 }}>Shows a message at the top of every page and at checkout. Customers can still buy. Use it when a network is slow.</p>
@@ -290,5 +352,19 @@ function PushPanel({ canEdit }: { canEdit: boolean }) {
         </>
       )}
     </Panel>
+  );
+}
+
+/** Accessible on/off switch (a real checkbox underneath). */
+function Switch({ checked, onChange, label }: { checked: boolean; onChange: (on: boolean) => void; label: string }) {
+  return (
+    <label className="switch-row">
+      <span className="switch-label">{label}</span>
+      <span className={`switch ${checked ? 'on' : ''}`}>
+        <input type="checkbox" role="switch" checked={checked} aria-checked={checked} onChange={(e) => onChange(e.target.checked)} />
+        <span className="switch-track" aria-hidden="true"><span className="switch-knob" /></span>
+        <span className="switch-state" aria-hidden="true">{checked ? 'On' : 'Off'}</span>
+      </span>
+    </label>
   );
 }

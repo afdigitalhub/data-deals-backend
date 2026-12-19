@@ -7,7 +7,7 @@ import { Loading } from './components/ui';
 import { AirtimePage, DataBundlesPage, HomePage, RatesPage } from './pages/shop';
 import { CheckoutPage, OrderPage } from './pages/checkout';
 import { ForgotPage, InviteAcceptPage, LoginPage, RegisterPage, ResetPage } from './pages/auth';
-import { AccountAgent, AccountHome, AccountOrders, AccountProfile, AccountRecipients, AccountTickets, GuestOrdersPage } from './pages/account';
+import { AccountAgent, AccountDeposit, AccountHome, AccountOrders, AccountTransactions, AccountProfile, AccountRecipients, AccountTickets, GuestOrdersPage } from './pages/account';
 import { TrackPage, NotificationsPage } from './pages/track';
 import { AboutPage, ContactPage, HowItWorksPage, NotFoundPage, PrivacyPage, RefundPolicyPage, SupportPage, TermsPage, TicketPage } from './pages/content';
 
@@ -37,6 +37,8 @@ const routes: R[] = [
   ['/ticket/:ref', (p) => <TicketPage reference={p.ref.toUpperCase()} />],
   ['/account', () => <AccountHome />],
   ['/account/orders', () => <AccountOrdersOrGuest />],
+  ['/account/deposit', () => <AccountDeposit />],
+  ['/account/transactions', () => <AccountTransactions />],
   ['/account/recipients', () => <AccountRecipients />],
   ['/account/tickets', () => <AccountTickets />],
   ['/account/profile', () => <AccountProfile />],

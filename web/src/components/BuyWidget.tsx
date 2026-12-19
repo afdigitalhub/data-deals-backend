@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { get, post } from '../lib/api';
+import { get } from '../lib/api';
 import { useApp, type Product } from '../lib/app-state';
 import { CATEGORY_LABEL, NETWORK_META, cedisToMinor, dataSize, ghs, guessNetwork, normalizePhone, type Network } from '../lib/format';
 import { navigate } from '../lib/router';
 import { Alert, NetworkBadge, Spinner } from './ui';
+import { useEta, useNumberCheck } from '../lib/delivery';
+import { EtaLine, NumberStatusNote } from './delivery';
 import { IcContacts, IcPhone, IcWifi } from './icons';
 
 export type Mode = 'airtime' | 'data';
@@ -57,17 +59,9 @@ export function PhoneInput({ value, onChange, id = 'phone', network }: { value: 
   const { user, config } = useApp();
   const status = config ? phoneStatus(value, config.networks, network) : null;
   const [saved, setSaved] = useState<{ id: number; label: string; phone: string }[]>([]);
-  // First-time numbers can be held by the supplier for a one-time check, so we warn before payment.
+  // Number check before payment: verified (we have delivered to it before) or not verified (first delivery can take longer).
   const normal = status && (status.tone === 'ok' || status.tone === 'warn') ? normalizePhone(value) : null;
-  const [firstTime, setFirstTime] = useState<string | null>(null);
-  useEffect(() => {
-    if (!normal) return;
-    let off = false;
-    const t = setTimeout(() => {
-      post<{ firstTime: boolean }>('/api/checkout/recipient-check', { phone: normal }).then((r) => { if (!off) setFirstTime(r.firstTime ? normal : null); }).catch(() => {});
-    }, 350);
-    return () => { off = true; clearTimeout(t); };
-  }, [normal]);
+  const check = useNumberCheck(normal, network);
   const contactsSupported = typeof navigator !== 'undefined' && 'contacts' in navigator && 'select' in (navigator as any).contacts;
   useEffect(() => {
     if (user) get('/api/account/recipients').then((r) => setSaved(r.recipients)).catch(() => {});
@@ -88,11 +82,7 @@ export function PhoneInput({ value, onChange, id = 'phone', network }: { value: 
       <div id={`${id}-check`} className={`phone-check ${status ? `is-${status.tone}` : ''}`} aria-live="polite">
         {status && <><span className="phone-check-ic" aria-hidden="true">{status.tone === 'ok' ? '✓' : status.tone === 'bad' ? '✕' : status.tone === 'warn' ? '!' : '…'}</span>{status.text}</>}
       </div>
-      {normal && firstTime === normal && (
-        <div className="phone-check is-info" role="note">
-          <span className="phone-check-ic" aria-hidden="true">i</span>First time for this number. It may go through a one-time verification, so delivery can take longer than usual.
-        </div>
-      )}
+      {normal && check && <NumberStatusNote short status={check.status} />}
       {saved.length > 0 && (
         <div className="amount-chips" aria-label="Saved numbers">
           {saved.slice(0, 6).map((s) => <button key={s.id} type="button" className={`chip ${normalizePhone(value) === s.phone ? 'active' : ''}`} onClick={() => onChange(s.phone)}>{s.label}</button>)}
@@ -104,6 +94,7 @@ export function PhoneInput({ value, onChange, id = 'phone', network }: { value: 
 
 export function BuyWidget({ initialMode = 'data' }: { initialMode?: Mode }) {
   const { config, products, loadProducts } = useApp();
+  const eta = useEta();
   const [mode, setMode] = useState<Mode>(initialMode);
   const [network, setNetwork] = useState<string | null>(null);
   const [manualNetwork, setManualNetwork] = useState(false);
@@ -176,6 +167,7 @@ export function BuyWidget({ initialMode = 'data' }: { initialMode?: Mode }) {
           {airtime && airtime.airtimeFeeBps > 0 && <p className="tiny muted" style={{ marginTop: -8 }}>A service fee of {(airtime.airtimeFeeBps / 100).toFixed(2)}% is added at checkout.</p>}
         </>
       )}
+      {network && !noneOnSale && eta?.enabled && <div style={{ marginBottom: 14 }}><EtaLine eta={eta.networks[network]} /></div>}
       {noneOnSale && <Alert kind="info">{mode === 'data' ? 'Data bundles' : 'Airtime'} for {NETWORK_META[network!]?.name} will be available soon.</Alert>}
       {loadErr && <Alert kind="error">We couldn't load prices. Check your connection and refresh.</Alert>}
       {error && <div style={{ marginBottom: 12 }}><Alert>{error}</Alert></div>}

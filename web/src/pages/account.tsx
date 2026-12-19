@@ -6,12 +6,13 @@ import { Link, navigate, useLocation, usePageTitle } from '../lib/router';
 import { SiteLayout } from '../components/layout';
 import { TrackForm } from './track';
 import { NotifyCard } from '../components/NotifyCard';
-import { dailyTwiLine, twiGreeting } from '../lib/greeting';
+import { twiGreeting } from '../lib/greeting';
 import { Alert, CopyButton, Empty, Field, Input, Loading, NetworkBadge, Select, Spinner, StatusPill, errMsg, fieldErr } from '../components/ui';
-import { IcArrow, IcBolt, IcBookmark, IcBox, IcCard, IcChart, IcChat, IcCheckCircle, IcClock, IcHeadset, IcLife, IcList, IcPhone, IcPlus, IcSearch, IcShield, IcTag, IcTrash, IcTruck, IcWifi } from '../components/icons';
+import { IcAlert as IcAlert2, IcArrow, IcCart, IcArrowDown, IcArrowUp, IcBookmark, IcBox, IcCard, IcChat, IcClock, IcDeposit, IcList, IcPhone, IcPlus, IcReceipt, IcTrash, IcWallet, IcWifi } from '../components/icons';
 
 const TABS = [
   { to: '/account', label: 'Overview' },
+  { to: '/account/transactions', label: 'Wallet', also: '/account/deposit' },
   { to: '/account/orders', label: 'Orders' },
   { to: '/account/recipients', label: 'Saved numbers' },
   { to: '/account/tickets', label: 'Support tickets' },
@@ -24,14 +25,14 @@ function AccountShell({ children, title }: { children: ReactNode; title: string 
   const { path } = useLocation();
   useEffect(() => { if (userLoaded && !user) navigate(`/login?next=${encodeURIComponent(path)}`, { replace: true }); }, [user, userLoaded, path]);
   if (!user) return <SiteLayout><Loading /></SiteLayout>;
-  const tabs = config?.agentsEnabled ? [...TABS.slice(0, 4), { to: '/account/agent', label: 'Agent earnings' }, TABS[4]] : TABS;
+  const tabs: { to: string; label: string; also?: string }[] = config?.agentsEnabled ? [...TABS.slice(0, 5), { to: '/account/agent', label: 'Agent earnings' }, TABS[5]] : TABS;
   return (
     <SiteLayout>
       <div className="container account-layout">
         <aside>
-          <div className="acct-hello" style={{ marginBottom: 12 }}><div style={{ fontWeight: 800, fontSize: '1.15rem' }}>Akwaaba, {user.fullName.split(' ')[0]} 👋</div><div className="small muted">{user.email}</div></div>
-          <nav className="side-nav" aria-label="Account">{tabs.map((t) => <Link key={t.to} to={t.to} className={path === t.to || (t.to !== '/account' && path.startsWith(t.to)) ? 'active' : ''}>{t.label}</Link>)}</nav>
-          <button className="btn btn-ghost btn-sm" style={{ marginTop: 10 }} onClick={async () => { await logout(); navigate('/'); }}>Log out</button>
+          <div className="acct-hello" style={{ marginBottom: 12 }}><div style={{ fontWeight: 800, fontSize: '1.15rem' }}>{user.fullName}</div><div className="small muted">{user.email}</div></div>
+          <nav className="side-nav" aria-label="Account">{tabs.map((t) => <Link key={t.to} to={t.to} className={path === t.to || path === t.also || (t.to !== '/account' && path.startsWith(t.to)) ? 'active' : ''}>{t.label}</Link>)}</nav>
+          <button className="btn btn-ghost btn-sm acct-logout" style={{ marginTop: 10 }} onClick={async () => { await logout(); navigate('/'); }}>Log out</button>
         </aside>
         <section style={{ minWidth: 0 }}>{children}</section>
       </div>
@@ -39,7 +40,7 @@ function AccountShell({ children, title }: { children: ReactNode; title: string 
   );
 }
 
-interface OrderRow { reference: string; status: string; statusLabel: string; kind: string; network: string; product: any; recipientPhone: string; totalMinor: number; faceValueMinor: number | null; createdAt: string; isTest: boolean }
+interface OrderRow { reference: string; status: string; statusLabel: string; refundNote?: string | null; kind: string; network: string; product: any; recipientPhone: string; totalMinor: number; faceValueMinor: number | null; createdAt: string; isTest: boolean }
 const productText = (o: { kind: string; product: any; faceValueMinor: number | null }) => o.kind === 'data' ? `${o.product?.data_mb ? dataSize(o.product.data_mb) : o.product?.name} data` : `${ghs(o.faceValueMinor)} airtime`;
 
 function OrderList({ orders }: { orders: OrderRow[] }) {
@@ -52,100 +53,227 @@ function OrderList({ orders }: { orders: OrderRow[] }) {
             <div style={{ fontWeight: 700 }}>{productText(o)} → {o.recipientPhone} {o.isTest && <span className="tag-test">TEST</span>}</div>
             <div className="tiny muted">{o.reference} · {dateTime(o.createdAt)}</div>
           </div>
-          <div style={{ textAlign: 'right' }}><div style={{ fontWeight: 800 }}>{ghs(o.totalMinor)}</div><StatusPill status={o.status} label={o.statusLabel} /></div>
+          <div style={{ textAlign: 'right' }}><div style={{ fontWeight: 800 }}>{ghs(o.totalMinor)}</div><StatusPill status={o.status} label={o.statusLabel} />{o.refundNote && <div className="tiny muted" style={{ marginTop: 2 }}>{o.refundNote}</div>}</div>
         </Link>
       ))}
     </div>
   );
 }
 
-interface Summary { delivered: number; ordersToday: number; deliveredThisMonth: number; spentThisMonthMinor: number; dataThisMonthMb: number; inProgress: number; totalOrders: number; savedNumbers: number }
+interface Dashboard { balanceMinor: number; ordersToday: number; dataTodayMb: number; spentTodayMinor: number; totalDepositsMinor: number; inProgress: number; totalOrders: number; recentOrders: OrderRow[] }
+
+/** 2048 MB -> "2 GB", 1536 -> "1.5 GB", 0 -> "0 GB" */
+const gb = (mb: number) => `${+(mb / 1024).toFixed(2)} GB`;
+const cedis = (minor: number) => (minor / 100).toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+function Stat({ label, value, icon, wide = false }: { label: string; value: string | number | null; icon: ReactNode; wide?: boolean }) {
+  return (
+    <div className={`stat ${wide ? 'wide' : ''}`}>
+      <div className="stat-top"><span className="stat-label">{label}</span><span className="stat-ic" aria-hidden="true">{icon}</span></div>
+      <div className="stat-value">{value === null ? <span className="skeleton" style={{ display: 'inline-block', width: 64, height: 22 }} /> : value}</div>
+    </div>
+  );
+}
+
+const BUY_NETWORKS = [
+  { code: 'MTN', name: 'MTN', sub: 'Non-expiry bundles' },
+  { code: 'AT', name: 'AirtelTigo', sub: 'AT data bundles' },
+  { code: 'TELECEL', name: 'Telecel', sub: 'Data bundles' },
+] as const;
 
 export function AccountHome() {
   const { user, config } = useApp();
-  const [orders, setOrders] = useState<OrderRow[] | null>(null);
-  const [notes, setNotes] = useState<any[]>([]);
-  const [sum, setSum] = useState<Summary | null>(null);
-  useEffect(() => {
-    get('/api/account/orders?pageSize=5').then((r) => setOrders(r.orders)).catch(() => setOrders([]));
-    get('/api/account/notifications').then((r) => setNotes(r.notifications)).catch(() => {});
-    get('/api/account/summary').then((r) => setSum(r.summary)).catch(() => {});
-  }, []);
-  const unread = notes.filter((n) => !n.read_at);
+  const [d, setD] = useState<Dashboard | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => { get('/api/account/dashboard').then((r) => setD(r.dashboard)).catch(() => setFailed(true)); }, []);
   const g = twiGreeting();
   const firstName = (user?.fullName || '').split(' ')[0];
-  const isNew = sum !== null && sum.totalOrders === 0;
-  const line = isNew ? { twi: 'Akwaaba!', en: 'Welcome to AIG Data Solution. Your first bundle is a few taps away.' } : dailyTwiLine();
-  const stat = (v: string | number | undefined) => (sum === null ? '—' : v);
+  const walletOn = config?.wallet?.enabled !== false;
   return (
     <AccountShell title="My account">
-      <div className="dash-hero">
-        <div className="dash-hero-glow" aria-hidden="true" />
-        <div className="dash-kicker"><span className="dash-dot" /> {g.en}</div>
-        <h1 className="dash-hello">{g.twi}, <span>{firstName}</span> 👋</h1>
-        <p className="dash-twi"><b>{line.twi}</b> <span>{line.en}</span></p>
-        <div className="dash-actions">
-          <Link to="/data-bundles" className="btn dash-btn-primary"><IcWifi /> Buy Data</Link>
-          <Link to="/airtime" className="btn dash-btn-ghost"><IcPhone /> Airtime</Link>
-          <Link to="/track" className="btn dash-btn-ghost"><IcSearch /> Track order</Link>
+      <section className="wal-card" aria-label="Wallet">
+        <div className="wal-top">
+          <div style={{ minWidth: 0 }}>
+            <p className="wal-greet">{g.en}, {firstName}</p>
+            <p className="wal-label">Wallet balance</p>
+            <p className="wal-amount">{d ? <><span className="wal-cur">GHS</span>{cedis(d.balanceMinor)}</> : <span className="skeleton wal-skel" />}</p>
+          </div>
+          {walletOn && <Link to="/account/deposit" className="btn wal-deposit"><IcPlus width={18} height={18} />Deposit</Link>}
         </div>
-        <div className="dash-stats">
-          <div className="dash-stat"><div className="dash-stat-ic"><IcCheckCircle /></div><div><div className="dash-stat-v">{stat(sum?.delivered)}</div><div className="dash-stat-l">Delivered</div></div></div>
-          <div className="dash-stat"><div className="dash-stat-ic"><IcBox /></div><div><div className="dash-stat-v">{stat(sum?.ordersToday)}</div><div className="dash-stat-l">Orders today</div></div></div>
-          <div className="dash-stat"><div className="dash-stat-ic"><IcWifi /></div><div><div className="dash-stat-v">{stat(sum ? (sum.dataThisMonthMb ? dataSize(sum.dataThisMonthMb) : '0 GB') : undefined)}</div><div className="dash-stat-l">Data this month</div></div></div>
-          <div className="dash-stat"><div className="dash-stat-ic"><IcCard /></div><div><div className="dash-stat-v">{stat(sum ? ghs(sum.spentThisMonthMinor) : undefined)}</div><div className="dash-stat-l">Spent this month</div></div></div>
-        </div>
-      </div>
+        <nav className="wal-quick" aria-label="Quick links">
+          <Link to="/account/orders"><span className="wq-ic"><IcCart /></span>Orders</Link>
+          <Link to="/account/transactions"><span className="wq-ic"><IcReceipt /></span>Transactions</Link>
+          <Link to="/data-bundles"><span className="wq-ic"><IcWifi /></span>Buy data</Link>
+        </nav>
+      </section>
 
-      <NotifyCard variant="dashboard" />
-
-      {sum && sum.inProgress > 0 && (
-        <Link to="/account/orders" className="dash-banner"><IcClock /> <span><b>{sum.inProgress} order{sum.inProgress > 1 ? 's' : ''} in progress.</b> Tap to follow {sum.inProgress > 1 ? 'them' : 'it'} live.</span> <IcArrow /></Link>
+      {failed && <div style={{ marginBottom: 16 }}><Alert kind="warn">We could not load your figures. Check your connection and refresh the page.</Alert></div>}
+      {d && d.inProgress > 0 && (
+        <Link to="/account/orders" className="dash-banner"><IcClock /> <span><b>{d.inProgress} order{d.inProgress > 1 ? 's' : ''} on the way.</b> Tap to follow {d.inProgress > 1 ? 'them' : 'it'} live.</span> <IcArrow /></Link>
       )}
 
-      <div className="dash-card">
-        <div className="dash-card-head"><h3>Place new order</h3><span className="tiny muted">Choose a network</span></div>
-        <div className="net-tiles">
-          {(['MTN', 'TELECEL', 'AT'] as const).map((c) => (
-            <Link key={c} to={`/data-bundles?network=${c}`} className={`net-tile net-${c.toLowerCase()}`}>
-              <NetworkBadge code={c} />
-              <span className="net-tile-name">{NETWORK_META[c].name}</span>
-              <span className="net-tile-sub">Data bundles</span>
+      <section className="dash-section">
+        <div className="dash-sec-head"><h2>Buy data</h2><Link to="/data-bundles" className="link small">All bundles</Link></div>
+        <div className="net-pick">
+          {BUY_NETWORKS.map((n) => (
+            <Link key={n.code} to={`/data-bundles?network=${n.code}`} className="net-pick-tile">
+              <NetworkBadge code={n.code} size="lg" />
+              <span className="net-pick-name">{n.name}</span>
+              <span className="net-pick-sub">{n.sub}</span>
             </Link>
           ))}
-          <Link to="/airtime" className="net-tile net-air">
-            <span className="net-air-ic"><IcBolt /></span>
-            <span className="net-tile-name">Airtime</span>
-            <span className="net-tile-sub">All networks</span>
-          </Link>
         </div>
-      </div>
+      </section>
 
-      <div className="dash-card">
-        <div className="dash-card-head"><h3>Quick actions</h3></div>
-        <div className="qa-grid">
-          <Link to="/account/orders" className="qa"><span className="qa-ic"><IcList /></span>My orders</Link>
-          <Link to="/account/recipients" className="qa"><span className="qa-ic"><IcBookmark /></span>Saved numbers{sum && sum.savedNumbers > 0 ? <em>{sum.savedNumbers}</em> : null}</Link>
-          <Link to="/track" className="qa"><span className="qa-ic"><IcTruck /></span>Track order</Link>
-          <Link to="/rates" className="qa"><span className="qa-ic"><IcTag /></span>Prices</Link>
-          <Link to="/account/tickets" className="qa"><span className="qa-ic"><IcHeadset /></span>Support</Link>
-          <Link to="/account/profile" className="qa"><span className="qa-ic"><IcShield /></span>Security</Link>
-          {config?.agentsEnabled && <Link to="/account/agent" className="qa"><span className="qa-ic"><IcChart /></span>Agent earnings</Link>}
-          <Link to="/contact" className="qa"><span className="qa-ic"><IcChat /></span>Talk to us</Link>
-          {!config?.agentsEnabled && <Link to="/how-it-works" className="qa"><span className="qa-ic"><IcLife /></span>How it works</Link>}
+      <section className="dash-section">
+        <div className="dash-sec-head"><h2>Today</h2><span className="small muted">{new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</span></div>
+        <div className="stat-grid">
+          <Stat label="Orders today" value={d ? d.ordersToday : null} icon={<IcBox />} />
+          <Stat label="Balance" value={d ? ghs(d.balanceMinor) : null} icon={<IcWallet />} />
+          <Stat label="GB sold today" value={d ? gb(d.dataTodayMb) : null} icon={<IcWifi />} />
+          <Stat label="Spent today" value={d ? ghs(d.spentTodayMinor) : null} icon={<IcCard />} />
+          <Stat label="Total deposits" value={d ? ghs(d.totalDepositsMinor) : null} icon={<IcDeposit />} wide />
         </div>
-      </div>
+      </section>
 
-      {unread.length > 0 && (
-        <div className="dash-card">
-          <div className="dash-card-head"><h3>Updates</h3><button className="link small" onClick={async () => { await post('/api/account/notifications/read'); setNotes(notes.map((n) => ({ ...n, read_at: new Date().toISOString() }))); }}>Mark all read</button></div>
-          <ul className="event-list">{unread.slice(0, 5).map((n) => <li key={n.id}><b>{n.title}</b><div className="small muted">{n.body}</div><div className="tiny muted">{timeAgo(n.created_at)}</div></li>)}</ul>
-        </div>
+      <section className="dash-card">
+        <div className="dash-card-head"><h3>Recent orders</h3><Link to="/account/orders" className="link small">See all orders</Link></div>
+        {!d ? (failed ? <Empty icon={<IcList />} title="Orders unavailable">Refresh the page to try again.</Empty> : <Loading />) : d.recentOrders.length ? <OrderList orders={d.recentOrders} /> : <Empty icon={<IcList />} title="No orders yet">Your purchases will appear here. <Link to="/data-bundles" className="link">Buy your first bundle</Link></Empty>}
+      </section>
+
+      <NotifyCard variant="dashboard" />
+    </AccountShell>
+  );
+}
+
+// ---------- Wallet: deposit ----------
+export function AccountDeposit() {
+  const { config } = useApp();
+  const { search } = useLocation();
+  const ref = search.get('ref');
+  const min = config?.wallet?.minDepositMinor ?? 100;
+  const max = config?.wallet?.maxDepositMinor ?? 500000;
+  const [balance, setBalance] = useState<number | null>(null);
+  const [amount, setAmount] = useState('');
+  const [method, setMethod] = useState<'mobile_money' | 'card'>('mobile_money');
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { get('/api/account/wallet?pageSize=1').then((r) => setBalance(r.balanceMinor)).catch(() => {}); }, []);
+  const minor = Math.round(Number(amount.replace(/,/g, '')) * 100);
+  const valid = Number.isFinite(minor) && minor >= min && minor <= max;
+  const submit = async (e: FormEvent) => {
+    e.preventDefault(); setErr(null);
+    if (!valid) return setErr(`Enter an amount between ${ghs(min)} and ${ghs(max)}`);
+    setBusy(true);
+    try {
+      const r = await post<{ authorizationUrl: string }>('/api/account/wallet/deposits', { amount_minor: minor, payment_method: method });
+      location.href = r.authorizationUrl; // Paystack's secure page
+    } catch (e2) { setErr(errMsg(e2)); setBusy(false); }
+  };
+  if (ref) return <AccountShell title="Wallet top-up"><DepositResult reference={ref} /></AccountShell>;
+  return (
+    <AccountShell title="Deposit">
+      <div className="page-title-row"><h2>Deposit</h2>{balance !== null && <span className="small muted">Balance <b className="ink">{ghs(balance)}</b></span>}</div>
+      <p className="muted small" style={{ marginTop: -6 }}>Add money to your wallet with Mobile Money or card, then buy bundles in one tap.</p>
+      {config?.wallet && !config.wallet.enabled ? <Alert kind="info">Wallet top-ups are switched off right now. You can still buy with Mobile Money at checkout.</Alert> : (
+        <form className="card" onSubmit={submit} noValidate>
+          <label className="step-label" htmlFor="dep-amount" style={{ display: 'block' }}>Amount</label>
+          <div className="prefix-input"><span>GHS</span><input id="dep-amount" inputMode="decimal" placeholder="0.00" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))} autoComplete="off" /></div>
+          <div className="amount-chips" style={{ marginBottom: 6 }}>
+            {[1000, 2000, 5000, 10000, 20000].filter((v) => v >= min && v <= max).map((v) => <button type="button" key={v} className={`chip ${minor === v ? 'active' : ''}`} onClick={() => setAmount(String(v / 100))}>GHS {v / 100}</button>)}
+          </div>
+          <p className="tiny muted" style={{ margin: '0 0 16px' }}>From {ghs(min)} up to {ghs(max)} per deposit.</p>
+          <div className="step-label">Pay with</div>
+          <div className="stack" role="radiogroup" aria-label="Pay with" style={{ marginBottom: 16 }}>
+            {([['mobile_money', 'Mobile Money', 'MTN MoMo, Telecel Cash or AT Money', <IcPhone key="m" />], ['card', 'Card', 'Visa or Mastercard', <IcCard key="c" />]] as const).map(([val, title, sub, icon]) => (
+              <label key={val} className={`pay-opt ${method === val ? 'on' : ''}`}>
+                <span className="pay-opt-ic">{icon}</span>
+                <span className="pay-opt-text"><b>{title}</b><span className="small muted">{sub}</span></span>
+                <input type="radio" name="dep-method" checked={method === val} onChange={() => setMethod(val)} />
+              </label>
+            ))}
+          </div>
+          {err && <div style={{ marginBottom: 12 }}><Alert>{err}</Alert></div>}
+          <button className="btn btn-yellow btn-block btn-lg" disabled={busy}>{busy ? <><Spinner /> Opening secure payment…</> : valid ? `Deposit ${ghs(minor)}` : 'Deposit'}</button>
+          <p className="tiny muted" style={{ margin: '12px 0 0', textAlign: 'center' }}>You confirm the payment on Paystack's secure page. The money is added as soon as Paystack confirms it, usually within seconds.</p>
+        </form>
       )}
+      <div className="row" style={{ marginTop: 16 }}><Link to="/account/transactions" className="link small">See your wallet transactions</Link></div>
+    </AccountShell>
+  );
+}
 
-      <div className="dash-card">
-        <div className="dash-card-head"><h3>Recent orders</h3><Link to="/account/orders" className="link small">View all</Link></div>
-        {orders === null ? <Loading /> : orders.length ? <OrderList orders={orders} /> : <Empty icon={<IcList />} title="No orders yet">Your purchases will appear here. <Link to="/data-bundles" className="link">Buy your first bundle</Link></Empty>}
+function DepositResult({ reference }: { reference: string }) {
+  const [d, setD] = useState<{ deposit: { reference: string; amountMinor: number; status: 'credited' | 'pending' | 'failed'; isTest: boolean }; balanceMinor: number } | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const started = useState(() => Date.now())[0];
+  useEffect(() => {
+    let timer: number | undefined; let off = false;
+    const load = async () => {
+      try {
+        const r = await get(`/api/account/wallet/deposits/${encodeURIComponent(reference)}`);
+        if (off) return;
+        setD(r); setErr(null);
+        if (r.deposit.status === 'pending' && Date.now() - started < 15 * 60_000) timer = window.setTimeout(load, 3000);
+      } catch (e) { if (!off) setErr(errMsg(e)); }
+    };
+    load();
+    return () => { off = true; clearTimeout(timer); };
+  }, [reference, started]);
+  if (err && !d) return <Empty icon={<IcWallet />} title="Top-up not found">{err}</Empty>;
+  if (!d) return <Loading text="Checking your top-up…" />;
+  const st = d.deposit.status;
+  return (
+    <div className="card-elev status-hero">
+      <div className={`status-icon ${st === 'credited' ? 'ok' : st === 'failed' ? 'bad' : 'wait'}`}>{st === 'credited' ? <IcArrowDown /> : st === 'failed' ? <IcAlert2 /> : <IcClock />}</div>
+      <h1 style={{ fontSize: '1.5rem', marginBottom: 6 }}>{st === 'credited' ? `${ghs(d.deposit.amountMinor)} added to your wallet` : st === 'failed' ? 'Top-up not completed' : 'Confirming your payment'}</h1>
+      <p className="muted" style={{ maxWidth: '40ch', margin: '0 auto 14px' }}>{st === 'credited' ? `Your new balance is ${ghs(d.balanceMinor)}. You can now pay for bundles straight from your wallet.` : st === 'failed' ? 'No money was added. If you were charged, contact support with the reference below and we will sort it out.' : 'Approve the prompt on your phone if you have not yet. This page updates by itself.'}</p>
+      <div className="small muted" style={{ marginBottom: 16 }}>Reference <span className="mono">{d.deposit.reference}</span>{d.deposit.isTest && <span className="tag-test" style={{ marginLeft: 8 }}>TEST</span>}</div>
+      {st === 'pending' && <div className="row tiny muted" style={{ justifyContent: 'center', marginBottom: 12 }}><Spinner /> Checking with Paystack…</div>}
+      <div className="row" style={{ justifyContent: 'center' }}>
+        {st === 'credited' ? <Link to="/data-bundles" className="btn btn-yellow">Buy data</Link> : <Link to="/account/deposit" className="btn btn-yellow">Try again</Link>}
+        <Link to="/account" className="btn btn-light">Back to dashboard</Link>
+      </div>
+    </div>
+  );
+}
+
+// ---------- Wallet: transactions ----------
+interface Txn { id: string; type: 'deposit' | 'purchase' | 'refund' | 'adjustment'; label: string; amountMinor: number; status: 'completed' | 'pending' | 'failed'; orderReference: string | null; depositReference: string | null; note: string | null; createdAt: string }
+
+export function AccountTransactions() {
+  const [data, setData] = useState<{ balanceMinor: number; transactions: Txn[]; total: number; pageSize: number } | null>(null);
+  const [pg, setPg] = useState(1);
+  useEffect(() => { get(`/api/account/wallet?page=${pg}`).then(setData).catch(() => setData({ balanceMinor: 0, transactions: [], total: 0, pageSize: 20 })); }, [pg]);
+  return (
+    <AccountShell title="Transactions">
+      <div className="page-title-row"><h2>Transactions</h2><Link to="/account/deposit" className="btn btn-yellow btn-sm"><IcPlus width={16} height={16} />Deposit</Link></div>
+      <div className="bal-strip"><span className="small muted">Wallet balance</span><b>{data ? ghs(data.balanceMinor) : '—'}</b></div>
+      <div className="card" style={{ paddingTop: 6, paddingBottom: 6 }}>
+        {!data ? <Loading /> : data.transactions.length === 0 ? <Empty icon={<IcReceipt />} title="No transactions yet">Deposits, purchases and refunds will appear here. <Link to="/account/deposit" className="link">Make your first deposit</Link></Empty> : data.transactions.map((t) => {
+          const credit = t.amountMinor > 0 && t.type !== 'purchase';
+          return (
+            <div key={t.id} className="txn">
+              <span className={`txn-ic ${t.status === 'failed' ? 'is-failed' : credit ? 'is-in' : 'is-out'}`} aria-hidden="true">{credit ? <IcArrowDown /> : <IcArrowUp />}</span>
+              <div className="txn-main">
+                <div className="txn-title">{t.label}</div>
+                <div className="tiny muted">{dateTime(t.createdAt)}{t.orderReference ? <> · <Link to={`/order/${t.orderReference}`} className="link">{t.orderReference}</Link></> : t.depositReference ? ` · ${t.depositReference}` : ''}</div>
+                {t.note && <div className="tiny muted">{t.note}</div>}
+              </div>
+              <div className="txn-side">
+                <div className={`txn-amt ${t.status !== 'completed' ? 'is-muted' : credit ? 'is-in' : ''}`}>{credit ? '+' : '−'}{ghs(Math.abs(t.amountMinor))}</div>
+                <StatusPill status={t.status} label={t.status === 'completed' ? 'Completed' : t.status === 'pending' ? 'Pending' : 'Failed'} />
+              </div>
+            </div>
+          );
+        })}
+        {data && data.total > data.pageSize && (
+          <div className="row between" style={{ margin: '12px 0' }}>
+            <button className="btn btn-light btn-sm" disabled={pg <= 1} onClick={() => setPg(pg - 1)}>Previous</button>
+            <span className="small muted">Page {pg} of {Math.ceil(data.total / data.pageSize)}</span>
+            <button className="btn btn-light btn-sm" disabled={pg * data.pageSize >= data.total} onClick={() => setPg(pg + 1)}>Next</button>
+          </div>
+        )}
       </div>
     </AccountShell>
   );
@@ -256,7 +384,7 @@ export function AccountTickets() {
 }
 
 export function AccountProfile() {
-  const { user, refreshUser } = useApp();
+  const { user, refreshUser, logout } = useApp();
   const [f, setF] = useState({ full_name: user?.fullName || '', email: user?.email || '', phone: user?.phone || '', current_password: '' });
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<unknown>(null);
@@ -308,6 +436,7 @@ export function AccountProfile() {
         {sessions.map((s) => <div key={s.id} className="list-row"><div style={{ flex: 1, minWidth: 0 }}><b>{deviceName(s.user_agent)}</b> {s.current && <span className="pill pill-success">This device</span>}<div className="tiny muted">Last active {timeAgo(s.last_seen_at)}</div></div></div>)}
         {sessions.length > 1 && <button className="btn btn-light btn-sm" style={{ marginTop: 10 }} onClick={async () => { await post('/api/account/sessions/revoke-others'); loadSessions(); }}>Sign out all other devices</button>}
       </div>
+      <button className="btn btn-outline btn-block" style={{ marginTop: 20 }} onClick={async () => { await logout(); navigate('/'); }}>Log out of this device</button>
     </AccountShell>
   );
 }

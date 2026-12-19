@@ -49,3 +49,10 @@ export const IcChat = (p: P) => <S {...p}><path d="M21 12a8 8 0 0 1-11.6 7.1L3 2
 export const IcContacts = (p: P) => <S {...p}><rect x="4" y="3" width="16" height="18" rx="2" /><circle cx="12" cy="10" r="3" /><path d="M7.5 17a5 5 0 0 1 9 0" /></S>;
 export const IcHistory = (p: P) => <S {...p}><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5M12 7v5l3 2" /></S>;
 export const IcShare = (p: P) => <S {...p}><circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" /><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4" /></S>;
+export const IcWallet = (p: P) => <S {...p}><path d="M19 7V5a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H5a2 2 0 0 1-2-2V6" /><path d="M16 13.5h.01" strokeWidth={3} /></S>;
+export const IcDeposit = (p: P) => <S {...p}><path d="M12 3v12" /><path d="m7 10 5 5 5-5" /><path d="M4 19h16" /></S>;
+export const IcReceipt = (p: P) => <S {...p}><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Z" /><path d="M9 8h6M9 12h6" /></S>;
+export const IcArrowDown = (p: P) => <S {...p}><path d="M12 5v14" /><path d="m6 13 6 6 6-6" /></S>;
+export const IcArrowUp = (p: P) => <S {...p}><path d="M12 19V5" /><path d="m6 11 6-6 6 6" /></S>;
+export const IcGauge = (p: P) => <S {...p}><path d="M4 18a8 8 0 1 1 16 0" /><path d="m12 18 4-6" /></S>;
+export const IcBadgeCheck = (p: P) => <S {...p}><path d="M12 2.5 14.6 4l3 .2.7 2.9 2.2 2-1.1 2.8 1.1 2.8-2.2 2-.7 2.9-3 .2L12 21.5 9.4 20l-3-.2-.7-2.9-2.2-2 1.1-2.8-1.1-2.8 2.2-2 .7-2.9 3-.2L12 2.5Z" /><path d="m8.5 12 2.3 2.3 4.7-4.6" /></S>;

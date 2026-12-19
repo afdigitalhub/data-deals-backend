@@ -10,6 +10,7 @@ export interface PublicConfig {
   networks: Network[];
   payments: { enabled: boolean; testMode: boolean };
   agentsEnabled: boolean;
+  wallet?: { enabled: boolean; minDepositMinor: number; maxDepositMinor: number };
   refundWindowDays: number;
 }
 export interface Product {

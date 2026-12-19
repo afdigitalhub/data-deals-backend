@@ -6,6 +6,13 @@ import { Alert, CopyButton, Field, Input, Loading, Modal, NetworkBadge, StatusPi
 import { Pager, Panel, useLoad } from './common';
 import { IcBack, IcChat } from '../components/icons';
 
+// What the customer sees for each internal status (the four delivery words once paid).
+const CUSTOMER_WORD: Record<string, [string, string]> = {
+  pending_payment: ['pending_payment', 'Awaiting payment'], payment_failed: ['payment_failed', 'Payment failed'], expired: ['expired', 'Expired'],
+  paid: ['sending', 'Sending'], queued: ['sending', 'Sending'], processing: ['sending', 'Sending'], needs_review: ['registering', 'Registering'],
+  successful: ['delivered', 'Delivered'], failed: ['failed', 'Failed'], refund_pending: ['failed', 'Failed · refund on the way'], refunded: ['failed', 'Failed · refunded'],
+};
+
 const STATUSES = ['pending_payment', 'paid', 'queued', 'processing', 'needs_review', 'successful', 'failed', 'refund_pending', 'refunded', 'payment_failed', 'expired'];
 
 export function OrdersPage({ queue }: { queue?: 'manual' | 'review' }) {
@@ -54,7 +61,7 @@ export function OrdersPage({ queue }: { queue?: 'manual' | 'review' }) {
                 <td><NetworkBadge code={o.network} size="sm" /></td>
                 <td>{o.product}</td>
                 <td className="num nowrap">{ghs(o.totalMinor)}</td>
-                <td><StatusPill status={o.paymentStatus === 'none' ? 'initialized' : o.paymentStatus} label={o.paymentStatus === 'none' ? 'None' : undefined} /></td>
+                <td><StatusPill status={o.paymentStatus === 'none' ? 'initialized' : o.paymentStatus} label={o.paymentStatus === 'none' ? 'None' : o.paymentStatus === 'wallet' ? 'Wallet' : undefined} /></td>
                 <td><StatusPill status={o.status} /></td>
                 <td className="mono tiny">{o.supplierReference || '—'}</td>
                 <td className="nowrap small">{dateTime(o.createdAt)}</td>
@@ -69,7 +76,7 @@ export function OrdersPage({ queue }: { queue?: 'manual' | 'review' }) {
   );
 }
 
-type ActionKind = 'deliver' | 'fail' | 'retry' | 'refund' | 'escalate' | 'reconcile' | null;
+type ActionKind = 'deliver' | 'fail' | 'retry' | 'refund' | 'escalate' | 'reconcile' | 'message' | 'registering' | null;
 
 export function OrderDetailPage({ reference }: { reference: string }) {
   usePageTitle(`Order ${reference}`);
@@ -88,6 +95,7 @@ export function OrderDetailPage({ reference }: { reference: string }) {
         <div className="row">
           {a.recordDelivery && <button className="btn btn-yellow btn-sm" onClick={() => setAction('deliver')}>{a.supplierCheckRequired ? 'Confirm delivered' : 'Record delivery'}</button>}
           {a.markFailed && <button className="btn btn-light btn-sm" onClick={() => setAction('fail')}>Mark failed</button>}
+          {a.setRegistering && <button className="btn btn-light btn-sm" onClick={() => setAction('registering')}>Set to Registering (unverified)</button>}
           {a.retry && <button className="btn btn-dark btn-sm" onClick={() => setAction('retry')}>Retry delivery</button>}
           {a.refund && <button className="btn btn-light btn-sm" onClick={() => setAction('refund')}>Refund</button>}
           {a.reconcile && <button className="btn btn-light btn-sm" onClick={() => setAction('reconcile')}>Check Paystack / supplier</button>}
@@ -96,6 +104,7 @@ export function OrderDetailPage({ reference }: { reference: string }) {
         </div>
       </div>
       {flash && <div style={{ marginBottom: 12 }}><Alert kind="success">{flash}</Alert></div>}
+      <div className="cust-sees small"><span className="muted">Customer sees:</span> <StatusPill status={CUSTOMER_WORD[o.status]?.[0] || 'neutral'} label={CUSTOMER_WORD[o.status]?.[1] || o.statusLabel} /></div>
       {o.status === 'needs_review' && <div style={{ marginBottom: 12 }}><Alert kind="warn">This order needs investigation. {a.supplierCheckRequired ? 'The last supplier request has an unknown result — it may have been delivered. Check the supplier portal for the request ID below before choosing “Confirm delivered” or “Mark failed”.' : 'Read the history below to see why.'}</Alert></div>}
 
       <div className="grid-2" style={{ gap: 16, alignItems: 'start' }}>
@@ -106,6 +115,7 @@ export function OrderDetailPage({ reference }: { reference: string }) {
             <dt>Customer</dt><dd>{o.customer_id ? <Link to={`/admin/customers/${o.customer_id}`} className="link">{o.customer_name}</Link> : 'Guest'} · {o.contact_email}{o.contact_phone ? ` · ${o.contact_phone}` : ''}</dd>
             <dt>Price / fee</dt><dd>{ghs(o.price_minor)} + {ghs(o.fee_minor)}</dd>
             <dt>Total paid</dt><dd><b>{ghs(o.total_minor)}</b></dd>
+            <dt>Paid with</dt><dd>{o.payment_source === 'wallet' ? <StatusPill status="wallet" label="Customer wallet" /> : 'Paystack (Mobile Money / card)'}</dd>
             <dt>Supplier cost</dt><dd>{o.actual_cost_minor !== null ? ghs(o.actual_cost_minor) : o.expected_cost_minor !== null ? `${ghs(o.expected_cost_minor)} (expected)` : <span className="muted">Not recorded</span>}</dd>
             <dt>Margin</dt><dd>{(o.actual_cost_minor ?? o.expected_cost_minor) !== null ? ghs(o.total_minor - (o.actual_cost_minor ?? o.expected_cost_minor)) : '—'}</dd>
             <dt>Fulfilment</dt><dd style={{ textTransform: 'capitalize' }}>{o.fulfilment_mode}{o.supplier_reference ? ` · ref ${o.supplier_reference}` : ''}</dd>
@@ -163,7 +173,10 @@ export function OrderDetailPage({ reference }: { reference: string }) {
       {action === 'fail' && <FailModal o={o} unknown={a.supplierCheckRequired} onClose={() => setAction(null)} onDone={() => done('Order marked as failed.')} />}
       {action === 'message' && <MessageCustomer reference={o.reference} onClose={() => setAction(null)} />}
       {action === 'retry' && <SimpleAction title="Retry delivery" onClose={() => setAction(null)} confirmLabel="Retry now" body={<p>The previous supplier request was a confirmed failure, so it is safe to try again. A new request will be created (or it goes to the manual queue if no supplier is connected).</p>} run={() => post(`/api/admin/orders/${o.reference}/retry`)} onDone={() => done('Retry queued.')} />}
-      {action === 'refund' && <ReasonAction title="Refund this order" label="Reason for refund" confirmLabel={`Refund ${ghs(o.total_minor)} via Paystack`} onClose={() => setAction(null)} body={<Alert kind="warn">Only refund if you are sure the top-up was NOT delivered. This sends the money back to the customer through Paystack.</Alert>} run={(reason) => post(`/api/admin/orders/${o.reference}/refund`, { reason })} onDone={() => done('Refund submitted to Paystack. It will show as completed once Paystack confirms.')} />}
+      {action === 'refund' && (a.refundToWallet
+        ? <ReasonAction title="Refund to the customer's wallet" label="Reason for refund" confirmLabel={`Refund ${ghs(o.total_minor)} to wallet`} onClose={() => setAction(null)} body={<Alert kind="warn">Only refund if you are sure the top-up was NOT delivered. This order was paid from the wallet, so the money goes straight back into the customer's wallet.</Alert>} run={(reason) => post(`/api/admin/orders/${o.reference}/refund`, { reason })} onDone={() => done('Refunded to the customer\'s wallet.')} />
+        : <ReasonAction title="Refund this order" label="Reason for refund" confirmLabel={`Refund ${ghs(o.total_minor)} via Paystack`} onClose={() => setAction(null)} body={<Alert kind="warn">Only refund if you are sure the top-up was NOT delivered. This sends the money back to the customer through Paystack.</Alert>} run={(reason) => post(`/api/admin/orders/${o.reference}/refund`, { reason })} onDone={() => done('Refund submitted to Paystack. It will show as completed once Paystack confirms.')} />)}
+      {action === 'registering' && <ReasonAction title="Set to Registering (unverified)" label="Note (recorded in the history)" confirmLabel="Set to Registering" onClose={() => setAction(null)} body={<p className="small" style={{ margin: 0 }}>Use this when the network is registering a first-time or held number. The customer sees <b>Registering</b> straight away. Afterwards, record the delivery or mark it failed as usual.</p>} run={(note) => post(`/api/admin/orders/${o.reference}/set-registering`, { note })} onDone={() => done('Order set to Registering. The customer sees it now.')} />}
       {action === 'escalate' && <ReasonAction title="Escalate order" label="What needs attention?" confirmLabel="Escalate" onClose={() => setAction(null)} run={(note) => post(`/api/admin/orders/${o.reference}/escalate`, { note })} onDone={() => done('Order escalated.')} />}
       {action === 'reconcile' && <SimpleAction title="Check with Paystack and supplier" onClose={() => setAction(null)} confirmLabel="Run checks" body={<p>We'll ask Paystack for the latest status of any open payment, and ask the supplier about any pending request. Nothing is charged or sent.</p>} run={() => post(`/api/admin/orders/${o.reference}/reconcile`)} onDone={() => done('Checks completed. See history for results.')} />}
     </>

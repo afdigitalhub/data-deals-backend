@@ -45,6 +45,14 @@ The old address `data-deals-frontend.onrender.com` forwards customers to the new
 - Customer refund requests (from the Support form) appear on the order with **Approve & refund / Reject**.
 - If a customer is ever charged twice, the system detects it and creates a refund request automatically.
 
+## 4b. Customer wallet, delivery words and estimates
+- **Wallet**: customers with an account can top up (Mobile Money or card through Paystack) and pay for bundles from the balance. A top-up is added only after Paystack confirms the full amount. Failed wallet orders are refunded straight back into the wallet (Refund button on the order).
+- **Adjust a wallet** (e.g. MoMo sent to you directly): Customers → open the customer → Wallet → Adjust balance. A reason is required and it is recorded permanently.
+- **Top-ups list**: Payments & refunds → Wallet top-ups. "All customer balances" is money customers have paid you but not yet spent: keep enough supplier balance to cover it.
+- **What customers see**: once paid, only Sending, Registering, Delivered or Failed. You still see the full detail.
+- **Registering (unverified)**: on an order that is being sent, use "Set to Registering (unverified)" with a note when the network is registering a first-time number. Then record delivery or mark failed as usual.
+- **Estimated delivery time**: Settings → Estimated delivery time. Switch on/off, set typical minutes per network, or use real recent times.
+
 ## 5. Money and reports
 - **Dashboard / Reports**: sales, delivered sales, supplier cost, margin, Paystack fees, by network and product. Test orders are hidden unless you tick "Include test orders".
 - **Payments & refunds → Reconciliation**: daily money received — compare with your Paystack settlement report.

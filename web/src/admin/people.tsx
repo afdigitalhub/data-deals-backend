@@ -21,8 +21,8 @@ export function CustomersPage() {
       {error && <Alert>{error}</Alert>}
       {!data ? <Loading /> : data.customers.length === 0 ? <div className="panel empty">No customers yet.</div> : (
         <div className="table-wrap"><table className="table">
-          <thead><tr><th>Name</th><th>Email</th><th>Phone</th><th className="num">Paid orders</th><th className="num">Delivered spend</th><th>Status</th><th>Joined</th></tr></thead>
-          <tbody>{data.customers.map((c: any) => <tr key={c.id} className="clickable" onClick={() => navigate(`/admin/customers/${c.id}`)}><td><b>{c.full_name}</b></td><td>{c.email}</td><td>{c.phone}</td><td className="num">{c.paid_orders}</td><td className="num">{ghs(c.spent)}</td><td><StatusPill status={c.status} /></td><td className="small">{dateTime(c.created_at)}</td></tr>)}</tbody>
+          <thead><tr><th>Name</th><th>Email</th><th>Phone</th><th className="num">Paid orders</th><th className="num">Delivered spend</th><th className="num">Wallet</th><th>Status</th><th>Joined</th></tr></thead>
+          <tbody>{data.customers.map((c: any) => <tr key={c.id} className="clickable" onClick={() => navigate(`/admin/customers/${c.id}`)}><td><b>{c.full_name}</b></td><td>{c.email}</td><td>{c.phone}</td><td className="num">{c.paid_orders}</td><td className="num">{ghs(c.spent)}</td><td className="num">{ghs(Number(c.wallet_minor || 0))}</td><td><StatusPill status={c.status} /></td><td className="small">{dateTime(c.created_at)}</td></tr>)}</tbody>
         </table></div>
       )}
       {data && <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />}
@@ -35,7 +35,7 @@ export function CustomerDetailPage({ id }: { id: string }) {
   const { user } = useApp();
   const canRestrict = !!user?.permissions.includes('customers.restrict');
   const { data, error, reload } = useLoad<any>(`/api/admin/customers/${id}`);
-  const [act, setAct] = useState<null | 'restrict'>(null);
+  const [act, setAct] = useState<null | 'restrict' | 'wallet'>(null);
   const [link, setLink] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   if (error) return <Alert>{error}</Alert>;
@@ -57,6 +57,7 @@ export function CustomerDetailPage({ id }: { id: string }) {
         <Panel title="Details"><dl className="kv"><dt>Email</dt><dd>{c.email}</dd><dt>Phone</dt><dd>{c.phone || '—'}</dd><dt>Role</dt><dd style={{ textTransform: 'capitalize' }}>{c.role}</dd></dl></Panel>
         <Panel title="Admin actions on this account">{data.actions.length === 0 ? <div className="small muted">None.</div> : <ul className="event-list">{data.actions.map((a: any, i: number) => <li key={i}><b>{a.action}</b> by {a.actor || 'system'} <span className="tiny muted">· {dateTime(a.created_at)}</span>{a.after_data?.reason && <div className="tiny muted">{a.after_data.reason}</div>}</li>)}</ul>}</Panel>
       </div>
+      <WalletPanel wallet={data.wallet} onAdjust={() => setAct('wallet')} />
       <Panel title="Orders">
         {data.orders.length === 0 ? <div className="small muted">No orders.</div> : (
           <div className="table-wrap" style={{ border: 0 }}><table className="table"><thead><tr><th>Reference</th><th>Recipient</th><th>Product</th><th className="num">Amount</th><th>Status</th><th>Date</th></tr></thead>
@@ -64,6 +65,7 @@ export function CustomerDetailPage({ id }: { id: string }) {
         )}
       </Panel>
       <Panel title="Support tickets">{data.tickets.length === 0 ? <div className="small muted">None.</div> : data.tickets.map((t: any) => <Link key={t.reference} to={`/admin/support/${t.reference}`} className="list-row"><span className="mono small">{t.reference}</span><span style={{ flex: 1 }}>{t.subject}</span><StatusPill status={t.status} /></Link>)}</Panel>
+      {act === 'wallet' && <AdjustWallet id={id} balance={data.wallet.balanceMinor} name={c.full_name} onClose={() => setAct(null)} onDone={(m) => { setAct(null); setMsg(m); reload(); }} />}
       {act === 'restrict' && <ReasonAction title="Restrict this account" label="Reason (recorded permanently)" confirmLabel="Restrict and sign out" onClose={() => setAct(null)} body={<p className="small">The customer will be signed out and blocked from logging in or buying while signed in.</p>} run={(reason) => post(`/api/admin/customers/${id}/restrict`, { reason })} onDone={() => { setAct(null); setMsg('Account restricted'); reload(); }} />}
     </>
   );
@@ -191,6 +193,52 @@ function PayModal({ w, onClose, onDone }: { w: any; onClose: () => void; onDone:
       <Field label="Mobile Money transaction ID"><Input value={ref} onChange={(e) => setRef(e.target.value)} /></Field>
       {err && <div style={{ marginBottom: 12 }}><Alert>{err}</Alert></div>}
       <button className="btn btn-dark btn-block" disabled={ref.trim().length < 3} onClick={async () => { try { await post(`/api/admin/withdrawals/${w.id}`, { action: 'paid', payout_reference: ref }); onDone(); } catch (e) { setErr(errMsg(e)); } }}>Mark as paid</button>
+    </Modal>
+  );
+}
+
+const LEDGER_LABEL: Record<string, string> = { deposit: 'Top-up (Paystack)', purchase: 'Bundle purchase', refund: 'Refund to wallet', adjustment: 'Manual adjustment' };
+
+function WalletPanel({ wallet, onAdjust }: { wallet: any; onAdjust: () => void }) {
+  if (!wallet) return null;
+  return (
+    <Panel title={<>Wallet <span className="muted" style={{ fontWeight: 600 }}>· balance</span> {ghs(wallet.balanceMinor)}</>} action={wallet.canAdjust && <button className="btn btn-dark btn-sm" onClick={onAdjust}>Adjust balance</button>}>
+      {wallet.openDeposits?.length > 0 && <div style={{ marginBottom: 10 }}><Alert kind="info">Top-ups not completed: {wallet.openDeposits.map((d: any) => `${d.reference} ${ghs(d.amount_minor)} (${d.status === 'initialized' ? 'waiting' : d.status.replace('_', ' ')})`).join(', ')}</Alert></div>}
+      {wallet.ledger.length === 0 ? <div className="small muted">No wallet activity yet.</div> : (
+        <div>{wallet.ledger.map((l: any) => (
+          <div key={l.id} className="list-row" style={{ alignItems: 'flex-start' }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 700 }}>{LEDGER_LABEL[l.type] || l.type}</div>
+              <div className="tiny muted">{dateTime(l.created_at)}{l.order_reference ? <> · <Link to={`/admin/orders/${l.order_reference}`} className="link mono">{l.order_reference}</Link></> : l.deposit_reference ? <> · <span className="mono">{l.deposit_reference}</span></> : null}</div>
+              {l.type === 'adjustment' && <div className="small" style={{ marginTop: 2 }}>{l.note}{l.created_by_name ? <span className="muted"> · by {l.created_by_name}</span> : null}</div>}
+            </div>
+            <div className="nowrap" style={{ fontWeight: 800, color: l.amount_minor > 0 ? 'var(--success)' : undefined }}>{l.amount_minor > 0 ? '+' : '−'}{ghs(Math.abs(l.amount_minor))}</div>
+          </div>
+        ))}</div>
+      )}
+    </Panel>
+  );
+}
+
+function AdjustWallet({ id, name, balance, onClose, onDone }: { id: string; name: string; balance: number; onClose: () => void; onDone: (msg: string) => void }) {
+  const [dir, setDir] = useState<'credit' | 'debit'>('credit');
+  const [amount, setAmount] = useState('');
+  const [reason, setReason] = useState('');
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const minor = Math.round(Number(amount) * 100);
+  const ok = Number.isFinite(minor) && minor > 0 && reason.trim().length >= 5 && (dir === 'credit' || minor <= balance);
+  return (
+    <Modal title={`Adjust wallet: ${name}`} onClose={onClose}>
+      <p className="small muted" style={{ marginTop: 0 }}>Current balance <b className="ink">{ghs(balance)}</b>. Every adjustment is recorded permanently with your name and reason, and the customer is told.</p>
+      <div className="seg" style={{ marginBottom: 14 }}>{(['credit', 'debit'] as const).map((d) => <button key={d} type="button" className={dir === d ? 'active' : ''} onClick={() => setDir(d)}>{d === 'credit' ? 'Add money' : 'Take money out'}</button>)}</div>
+      <Field label="Amount (GHS)" hint={dir === 'debit' ? `At most ${ghs(balance)}` : 'For example a Mobile Money transfer you received directly'}><Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))} placeholder="0.00" /></Field>
+      <Field label="Reason (required)" hint="At least 5 characters"><Textarea value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. MoMo transfer received, transaction ID 123456789" /></Field>
+      {err && <div style={{ marginBottom: 12 }}><Alert>{err}</Alert></div>}
+      <button className="btn btn-dark btn-block" disabled={busy || !ok} onClick={async () => {
+        setBusy(true); setErr(null);
+        try { const r = await post<{ balanceMinor: number }>(`/api/admin/customers/${id}/wallet`, { amount_minor: dir === 'credit' ? minor : -minor, reason: reason.trim() }); onDone(`Wallet ${dir === 'credit' ? 'credited' : 'debited'}. New balance ${ghs(r.balanceMinor)}.`); } catch (e) { setErr(errMsg(e)); setBusy(false); }
+      }}>{busy ? <Spinner /> : `${dir === 'credit' ? 'Add' : 'Take out'} ${Number.isFinite(minor) && minor > 0 ? ghs(minor) : ''}`}</button>
     </Modal>
   );
 }

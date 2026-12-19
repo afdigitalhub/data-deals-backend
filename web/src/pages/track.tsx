@@ -5,7 +5,9 @@ import { rememberOrder, rememberedOrders } from '../lib/app-state';
 import { dateOnly } from '../lib/format';
 import { Link, navigate, useLocation, usePageTitle } from '../lib/router';
 import { SiteLayout } from '../components/layout';
-import { Alert, Field, Input, Spinner, errMsg } from '../components/ui';
+import { Alert, Field, Input, NetworkBadge, Spinner, errMsg } from '../components/ui';
+import { useEta } from '../lib/delivery';
+import { NETWORK_META } from '../lib/format';
 
 /** Find an order with its order number + the phone number used on it. No account needed. */
 export function TrackForm({ compact = false }: { compact?: boolean }) {
@@ -41,6 +43,24 @@ export function TrackForm({ compact = false }: { compact?: boolean }) {
   );
 }
 
+/** Current delivery times per network (only when the owner has estimates switched on). */
+export function DeliveryTimes() {
+  const eta = useEta();
+  if (!eta?.enabled || !Object.keys(eta.networks).length) return null;
+  return (
+    <div className="card eta-card">
+      <div className="eta-card-head"><h3>Delivery times right now</h3></div>
+      {(['MTN', 'AT', 'TELECEL'] as const).filter((n) => eta.networks[n]).map((n) => (
+        <div key={n} className="eta-row">
+          <NetworkBadge code={n} size="sm" />
+          <span className="eta-row-name">{n === 'AT' ? 'AirtelTigo' : NETWORK_META[n].name}</span>
+          <span className="eta-row-val">{eta.networks[n].text.replace(/^Estimated delivery: |^Recent orders arrived in /, '')}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function TrackPage() {
   usePageTitle('Track Your Order');
   const recent = rememberedOrders();
@@ -49,8 +69,9 @@ export function TrackPage() {
       <div className="container" style={{ maxWidth: 560, padding: '24px 16px 48px' }}>
         <div className="eyebrow">Track order</div>
         <h1 style={{ fontSize: '1.9rem' }}>Where is my bundle?</h1>
-        <p className="muted">Enter your order number and phone number to see exactly where your order is: paid, delivering or delivered.</p>
+        <p className="muted">Enter your order number and phone number to see where your order is: Sending, Registering, Delivered or Failed.</p>
         <TrackForm />
+        <div style={{ marginTop: 16 }}><DeliveryTimes /></div>
         {recent.length > 0 && (
           <div className="card" style={{ marginTop: 16 }}>
             <h3>Orders on this phone</h3>
