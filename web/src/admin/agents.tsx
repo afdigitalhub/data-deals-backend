@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { post, put } from '../lib/api';
 import { NETWORK_META, cedisToMinor, dataSize, dateTime, ghs, minorToCedis } from '../lib/format';
-import { Link, navigate, usePageTitle } from '../lib/router';
+import { Link, navigate, useLocation, usePageTitle } from '../lib/router';
 import { Alert, Field, Input, Loading, Modal, NetworkBadge, Select, Spinner, StatusPill, errMsg } from '../components/ui';
 import { IcBack } from '../components/icons';
 import { Panel, useLoad } from './common';
@@ -14,7 +14,8 @@ const pill = (s: string) => (s === 'pending_payment' || s === 'pending' ? 'pendi
 
 export function AgentsPage() {
   usePageTitle('Agents');
-  const [tab, setTab] = useState<'pending' | 'active' | 'all' | 'withdrawals' | 'leaderboard' | 'fees'>('pending');
+  const { search } = useLocation();
+  const [tab, setTab] = useState<'pending' | 'active' | 'all' | 'withdrawals' | 'leaderboard' | 'fees'>(() => (['withdrawals', 'fees', 'active', 'all', 'leaderboard'].includes(search.get('tab') || '') ? search.get('tab') as any : 'pending'));
   const list = useLoad<any>(`/api/admin/agents${tab === 'pending' || tab === 'active' ? `?status=${tab}` : ''}`);
   const lb = useLoad<any>(tab === 'leaderboard' ? '/api/admin/agents/leaderboard' : null);
   const fees = useLoad<any>(tab === 'fees' ? '/api/admin/sub-fees' : null);

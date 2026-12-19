@@ -4,7 +4,7 @@ import { get } from '../lib/api';
 import { NETWORK_META, dateTime, ghs } from '../lib/format';
 import { Link, match, navigate, useLocation, usePageTitle } from '../lib/router';
 import { Alert, Loading, NetworkBadge, StatusPill } from '../components/ui';
-import { Bolt, IcBox, IcCart, IcChart, IcCheckCircle, IcClock, IcFile, IcHome, IcLife, IcLogout, IcMenu, IcPlug, IcRefund, IcSettings, IcShare, IcUsers, IcAlert, IcChat, IcGift, Shield, IcLock, IcBell, IcContacts, IcGlobe, IcShield } from '../components/icons';
+import { Bolt, IcBox, IcCart, IcChart, IcCheckCircle, IcClock, IcFile, IcHome, IcLife, IcLogout, IcMenu, IcPlug, IcRefund, IcSettings, IcShare, IcUsers, IcAlert, IcChat, IcGift, Shield, IcLock, IcBell, IcContacts, IcGlobe, IcShield, IcGauge } from '../components/icons';
 import { AreaChart, Panel, fillDays, isoDay, useLoad } from './common';
 import { OrdersPage, OrderDetailPage } from './orders';
 import { LiveChatPage, TeamChatPage } from './chat';
@@ -16,9 +16,10 @@ import { AgentsPage, AgentDetailPage, AgentPricingPage } from './agents';
 import { RewardsAdminPage } from './rewards';
 import { PaymentsPage, SettingsPage, AuditPage } from './system';
 import { DailyReportCard } from './report';
+import { CommandCenter } from './command';
 
 const NAV: { to: string; label: string; icon: ReactNode; perm: string; group?: string }[] = [
-  { to: '/admin', label: 'Dashboard', icon: <IcHome />, perm: 'orders.view' },
+  { to: '/admin', label: 'Command center', icon: <IcGauge />, perm: 'orders.view' },
   { to: '/admin/orders', label: 'Orders', icon: <IcCart />, perm: 'orders.view' },
   { to: '/admin/queue', label: 'Manual delivery', icon: <IcClock />, perm: 'orders.view' },
   { to: '/admin/review', label: 'Needs review', icon: <IcAlert />, perm: 'orders.view' },
@@ -65,7 +66,7 @@ export default function AdminApp() {
 
   let page: ReactNode = <div className="panel">Page not found.</div>;
   const m = (p: string) => match(p, path);
-  if (path === '/admin') page = can('analytics.view') ? <Dashboard /> : <OrdersPage />;
+  if (path === '/admin') page = <CommandCenter />;
   else if (path === '/admin/orders') page = <OrdersPage />;
   else if (path === '/admin/queue') page = <OrdersPage queue="manual" />;
   else if (path === '/admin/review') page = <OrdersPage queue="review" />;

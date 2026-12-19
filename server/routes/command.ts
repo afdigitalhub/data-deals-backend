@@ -1,0 +1,69 @@
+import { createHash } from 'node:crypto';
+import { z } from 'zod';
+import { config } from '../config.js';
+import { type Ctx, type Router } from '../http/core.js';
+import { rateLimit } from '../http/security.js';
+import { can, requirePerm } from '../auth/sessions.js';
+import { audit } from '../services/audit.js';
+import { FEED_TYPES, exportRows, feed, health, people, presenceCounts, resolvePeriod, summary, visitorPing, type FeedType, type PeopleKind } from '../services/command.js';
+import { toCsv } from './control.js';
+
+/** Full phone numbers and emails only for the owner, and only when asked for. */
+const reveal = (ctx: Ctx) => ctx.user?.role === 'owner' && ctx.query.get('reveal') === '1';
+
+export function registerCommandRoutes(r: Router) {
+  // Money totals, comparison and charts: admin and owner only (support sees no money).
+  r.get('/api/admin/command/summary', requirePerm('analytics.view'), async (ctx) => {
+    const p = resolvePeriod(ctx.query.get('range') || 'today', ctx.query.get('from'), ctx.query.get('to'));
+    return summary(p);
+  });
+
+  r.get('/api/admin/command/health', requirePerm('orders.view'), async (ctx) => {
+    const h = await health();
+    // Money amounts only for roles that may see money.
+    return { health: can(ctx.user, 'analytics.view') ? h : { ...h, pendingWithdrawalsMinor: null } };
+  });
+
+  r.get('/api/admin/command/feed', requirePerm('orders.view'), rateLimit('command-feed', 240, 10 * 60_000), async (ctx) => {
+    const types = (ctx.query.get('types') || '').split(',').filter((x): x is FeedType => (FEED_TYPES as readonly string[]).includes(x));
+    const b = ctx.query.get('before');
+    const before = b && !Number.isNaN(Date.parse(b)) ? new Date(b) : null;
+    const limit = Number(ctx.query.get('limit')) || 50;
+    // Support staff see what happened, not the money, and not admin actions.
+    const money = can(ctx.user, 'analytics.view');
+    const allowed = money ? types : types.filter((t) => t !== 'admin_action');
+    const list = allowed.length ? allowed : money ? [] : FEED_TYPES.filter((t) => t !== 'admin_action');
+    return feed({ types: list, before, limit, showMoney: money, reveal: reveal(ctx) });
+  });
+
+  r.get('/api/admin/command/people', requirePerm('customers.view'), async (ctx) => {
+    const kind = (['all', 'customer', 'agent', 'subagent', 'staff'].includes(ctx.query.get('kind') || '') ? ctx.query.get('kind') : 'all') as PeopleKind;
+    const list = await people({ kind, q: ctx.query.get('q') || '', sort: ctx.query.get('sort') === 'name' ? 'name' : 'active', online: ctx.query.get('online') === '1', reveal: reveal(ctx) });
+    return { people: list, presence: await presenceCounts() };
+  });
+
+  // The owner turns on full numbers: recorded once each time.
+  r.post('/api/admin/command/reveal', requirePerm('team.manage'), async (ctx) => {
+    await audit(ctx, 'command.reveal_contacts', 'user', ctx.user!.id, null, { on: true });
+    return { ok: true };
+  });
+
+  r.get('/api/admin/command/export', requirePerm('analytics.view'), async (ctx) => {
+    const p = resolvePeriod(ctx.query.get('range') || 'today', ctx.query.get('from'), ctx.query.get('to'));
+    const full = ctx.user?.role === 'owner';
+    const { header, rows } = await exportRows(p.from, p.to, full);
+    await audit(ctx, 'command.export', 'report', null, null, { from: p.from, to: p.to, rows: rows.length, full_numbers: full });
+    const name = `aig-transactions-${p.from.toISOString().slice(0, 10)}-to-${new Date(p.to.getTime() - 1).toISOString().slice(0, 10)}.csv`;
+    ctx.sent = true;
+    ctx.res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${name}"`, 'Cache-Control': 'no-store' });
+    ctx.res.end('\uFEFF' + toCsv(header, rows));
+  });
+
+  // Anonymous "I am here" from the website, about once a minute while a tab is visible.
+  r.post('/api/public/presence', rateLimit('presence', 12, 60_000), async (ctx) => {
+    const b = z.object({ vid: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/) }).parse(ctx.body);
+    const hash = createHash('sha256').update(`${config.appSecret}:visitor:${b.vid}`).digest('hex').slice(0, 40);
+    await visitorPing(hash, !!ctx.user);
+    return { ok: true };
+  });
+}

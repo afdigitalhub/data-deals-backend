@@ -1,6 +1,7 @@
 import './styles.css';
 import { Suspense, lazy, useEffect, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { usePresence } from './lib/presence';
 import { AppProvider, useApp } from './lib/app-state';
 import { RouterProvider, match, useLocation } from './lib/router';
 import { Loading } from './components/ui';
@@ -78,6 +79,8 @@ function AccountOrdersOrGuest() {
 
 function App() {
   const { path } = useLocation();
+  const isAdmin = path === '/admin' || path.startsWith('/admin/');
+  usePresence(!isAdmin);
   if (path === '/admin' || (path.startsWith('/admin/') && !path.startsWith('/admin/invite/'))) {
     if (!adminBase()) return <NotFoundPage />;
     return <Suspense fallback={<Loading text="Opening dashboard…" />}><AdminApp /></Suspense>;

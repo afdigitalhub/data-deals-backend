@@ -9,6 +9,7 @@ export interface SessionUser { id: number; email: string; full_name: string; pho
 export const COOKIE = config.secureCookies ? '__Host-dd_session' : 'dd_session';
 const CUSTOMER_TTL_S = 30 * 24 * 3600;
 const STAFF_TTL_S = 12 * 3600;
+export const USER_SEEN_THROTTLE_MS = 60_000;
 
 export async function createSession(ctx: Ctx, user: SessionUser, db?: Queryable) {
   // Session rotation: a sign-in always gets a brand-new token and the session it replaces is closed.
@@ -23,14 +24,18 @@ export async function createSession(ctx: Ctx, user: SessionUser, db?: Queryable)
 export async function loadSession(ctx: Ctx) {
   const token = ctx.cookies[COOKIE];
   if (!token || token.length > 100) return;
-  const row = await one<SessionUser & { session_id: number; last_seen_at: Date }>(
-    `SELECT s.id AS session_id, s.last_seen_at, u.id, u.email, u.full_name, u.phone, u.role, u.status, u.totp_enabled_at IS NOT NULL AS totp
+  const row = await one<SessionUser & { session_id: number; last_seen_at: Date; user_seen_at: Date | null }>(
+    `SELECT s.id AS session_id, s.last_seen_at, u.last_seen_at AS user_seen_at, u.id, u.email, u.full_name, u.phone, u.role, u.status, u.totp_enabled_at IS NOT NULL AS totp
        FROM sessions s JOIN users u ON u.id = s.user_id
       WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > now()`, [sha256(token)]);
   if (!row) return;
-  const { session_id, last_seen_at, ...user } = row;
+  const { session_id, last_seen_at, user_seen_at, ...user } = row;
   ctx.user = user;
   ctx.sessionId = session_id;
+  // "Last seen" for the command center: at most one write per user per minute, and never in the way of the request.
+  if (!user_seen_at || Date.now() - new Date(user_seen_at).getTime() > USER_SEEN_THROTTLE_MS) {
+    q('UPDATE users SET last_seen_at = now() WHERE id = $1 AND (last_seen_at IS NULL OR last_seen_at < now() - make_interval(secs => $2))', [user.id, USER_SEEN_THROTTLE_MS / 1000]).catch(() => {});
+  }
   if (Date.now() - new Date(last_seen_at).getTime() > 5 * 60_000) {
     q('UPDATE sessions SET last_seen_at = now() WHERE id = $1', [session_id]).catch(() => {});
   }
