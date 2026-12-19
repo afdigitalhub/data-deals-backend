@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { one, q } from '../db/pool.js';
 
+const zNetworkLoose = z.enum(['MTN', 'AT', 'TELECEL']);
 const etaMinutes = z.number().int('Use whole minutes').min(1, 'At least 1 minute').max(1440, 'At most 1440 minutes (24 hours)');
 const optStr = (max: number) => z.string().trim().max(max).nullable().transform((v) => (v ? v : null));
 
@@ -48,6 +49,41 @@ export const settingSchemas = {
     min_deposit_minor: z.number().int().min(100, 'Minimum deposit cannot be below GHS 1.00').max(1_000_000),
     max_deposit_minor: z.number().int().min(100).max(1_000_000, 'Maximum deposit cannot be above GHS 10,000.00'),
   }).refine((v) => v.max_deposit_minor >= v.min_deposit_minor, { message: 'Maximum must be at least the minimum', path: ['max_deposit_minor'] }),
+  rewards: z.object({
+    referral: z.object({
+      enabled: z.boolean(),
+      commission_bps: z.number().int().min(0).max(2000),
+      commission_days: z.number().int().min(1).max(3650),
+      discount_min_referrals: z.number().int().min(1).max(1000),
+      discount_bps: z.number().int().min(0).max(2000),
+      free_store_total_minor: z.number().int().min(0).max(100_000_000),
+      free_store_min_buyers: z.number().int().min(1).max(1000),
+    }),
+    invite: z.object({ enabled: z.boolean(), amount_minor: z.number().int().min(1).max(10_000) }),
+    promos: z.object({ allow_stacking: z.boolean() }),
+    claim: z.object({ enabled: z.boolean(), min_delivered_orders: z.number().int().min(1).max(1000), kind: z.enum(['percent', 'fixed']), value: z.number().int().min(1).max(1_000_000), valid_days: z.number().int().min(1).max(365) })
+      .refine((v) => v.kind === 'fixed' || v.value <= 10000, { message: 'At most 100%', path: ['value'] }),
+    spin: z.object({
+      enabled: z.boolean(),
+      mode: z.enum(['per_order', 'per_day']),
+      min_order_minor: z.number().int().min(0).max(1_000_000),
+      max_per_day: z.number().int().min(1).max(50),
+      daily_budget_minor: z.number().int().min(0).max(100_000_000),
+      prizes: z.array(z.object({
+        id: z.string().trim().regex(/^[a-z0-9_-]{1,20}$/, 'Use short ids like c100'),
+        label: z.string().trim().min(2).max(40),
+        kind: z.enum(['wallet', 'percent_off', 'free_bundle', 'none']),
+        value: z.number().int().min(0).max(1_000_000),
+        weight: z.number().int().min(0).max(10_000),
+        network: zNetworkLoose.optional(),
+        data_mb: z.number().int().positive().max(1_000_000).optional(),
+      })).min(2).max(12)
+        .refine((p) => p.some((x) => x.kind === 'none'), 'Keep at least one "Try again" slice')
+        .refine((p) => p.reduce((a, x) => a + x.weight, 0) > 0, 'Odds must add up to more than zero')
+        .refine((p) => new Set(p.map((x) => x.id)).size === p.length, 'Each prize needs a different id'),
+    }),
+    leaderboard: z.object({ enabled: z.boolean(), metric: z.enum(['gb', 'amount']), reward_note: optStr(160) }),
+  }),
   eta: z.object({
     enabled: z.boolean(),
     use_recent: z.boolean(),

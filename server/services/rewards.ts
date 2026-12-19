@@ -1,0 +1,432 @@
+import { randomInt } from 'node:crypto';
+import { paymentsMode } from '../config.js';
+import { one, q, tx, isUniqueViolation, type Queryable } from '../db/pool.js';
+import { humanCode } from '../lib/crypto.js';
+import { bpsOf, formatGhs } from '../lib/util.js';
+import { HttpError, conflict, notFound, type Ctx } from '../http/core.js';
+import { audit } from './audit.js';
+import { alertAdmins, notify } from './notify.js';
+import { getSetting } from './settings.js';
+import { lockWallet, walletBalance } from './wallet.js';
+
+// Rewards: refer & earn, invite-a-friend credits, platform promo codes, claimable promos, spin & win, leaderboard.
+// Money rules match the wallet: every credit has a unique reward_ref so it happens exactly once, reversals never
+// take a wallet below zero, and outcomes (spins, discounts) are always decided on the server.
+
+const today = `date_trunc('day', now() AT TIME ZONE 'Africa/Accra') AT TIME ZONE 'Africa/Accra'`;
+const weekStart = `(date_trunc('week', (now() AT TIME ZONE 'Africa/Accra') + interval '1 day') - interval '1 day') AT TIME ZONE 'Africa/Accra'`;
+const PAID = `('paid','queued','processing','needs_review','successful','failed','refund_pending','refunded')`;
+
+async function rewardsSettings() { return (await getSetting('rewards'))!; }
+
+/** Credits a reward to a wallet exactly once (reward_ref is unique). Returns false if it was already credited. */
+export async function creditReward(db: Queryable, userId: number, amountMinor: number, ref: string, note: string) {
+  await db.query('SAVEPOINT reward_credit');
+  try {
+    await db.query(`INSERT INTO wallet_ledger (user_id, type, amount_minor, reward_ref, note) VALUES ($1,'reward',$2,$3,$4)`, [userId, amountMinor, ref, note]);
+    await db.query('RELEASE SAVEPOINT reward_credit');
+    return true;
+  } catch (e) {
+    await db.query('ROLLBACK TO SAVEPOINT reward_credit');
+    if (isUniqueViolation(e)) return false;
+    throw e;
+  }
+}
+
+/** Takes a reward back, never below a zero balance. What cannot be recovered is reported to the team. */
+async function reverseReward(db: Queryable, userId: number, amountMinor: number, ref: string, note: string) {
+  const bal = await lockWallet(db, userId);
+  const take = Math.min(amountMinor, Math.max(0, bal));
+  if (take > 0) {
+    await db.query(`INSERT INTO wallet_ledger (user_id, type, amount_minor, reward_ref, note) VALUES ($1,'reward_reversal',$2,$3,$4) ON CONFLICT DO NOTHING`, [userId, -take, ref, note]);
+  }
+  if (take < amountMinor) alertAdmins('Reward could not be fully reversed', `${note}: ${formatGhs(amountMinor - take)} was already spent from the wallet of user #${userId}.`);
+}
+
+// ---------- Refer & earn ----------
+const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+function newCode(n = 6) { let s = ''; for (let i = 0; i < n; i++) s += CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]; return s; }
+
+export async function ensureReferralCode(userId: number): Promise<string> {
+  const u = await one<{ referral_code: string | null }>('SELECT referral_code FROM users WHERE id = $1', [userId]);
+  if (u?.referral_code) return u.referral_code;
+  for (let i = 0; i < 8; i++) {
+    const code = newCode();
+    try {
+      const r = await one<{ referral_code: string }>('UPDATE users SET referral_code = COALESCE(referral_code, $2) WHERE id = $1 RETURNING referral_code', [userId, code]);
+      return r!.referral_code;
+    } catch (e) { if (!isUniqueViolation(e)) throw e; }
+  }
+  throw new HttpError(500, 'Could not create a referral code, please try again');
+}
+
+/** Links a new account to the person who referred it. Self-referral (same account or same phone) is refused quietly. */
+export async function attachReferral(db: Queryable, newUser: { id: number; phone: string | null }, code: string | undefined) {
+  if (!code) return null;
+  const s = await rewardsSettings();
+  if (!s.referral.enabled) return null;
+  const ref = await one<{ id: number; phone: string | null }>('SELECT id, phone FROM users WHERE referral_code = $1', [code.trim().toUpperCase()], db);
+  if (!ref || ref.id === newUser.id) return null;
+  if (ref.phone && newUser.phone && ref.phone === newUser.phone) return null;
+  await db.query('INSERT INTO referrals (referrer_user_id, referred_user_id) VALUES ($1,$2) ON CONFLICT (referred_user_id) DO NOTHING', [ref.id, newUser.id]);
+  return ref.id;
+}
+
+/** Numbers that belong to the referrer: their own phone and every number they have bought for. */
+async function referrerNumbers(db: Queryable, referrerId: number): Promise<Set<string>> {
+  const rows = await q(`SELECT phone AS p FROM users WHERE id = $1 UNION SELECT recipient_phone FROM orders WHERE user_id = $1 UNION SELECT contact_phone FROM orders WHERE user_id = $1 AND contact_phone IS NOT NULL`, [referrerId], db);
+  return new Set(rows.map((r) => r.p).filter(Boolean));
+}
+
+async function referralOnDelivered(db: Queryable, order: any) {
+  if (!order.user_id) return;
+  const s = await rewardsSettings();
+  if (!s.referral.enabled) return;
+  const r = await one('SELECT * FROM referrals WHERE referred_user_id = $1 FOR UPDATE', [order.user_id], db);
+  if (!r || r.status === 'blocked') return;
+  if (r.status === 'joined') {
+    // Anti-abuse: the first delivery must not go to one of the referrer's own numbers.
+    const mine = await referrerNumbers(db, Number(r.referrer_user_id));
+    if (mine.has(order.recipient_phone) || (order.contact_phone && mine.has(order.contact_phone))) {
+      await db.query(`UPDATE referrals SET status = 'blocked', blocked_reason = $2 WHERE id = $1`, [r.id, `Delivery went to one of the referrer's own numbers (${order.reference})`]);
+      return;
+    }
+    await db.query(`UPDATE referrals SET status = 'verified', verified_at = now() WHERE id = $1`, [r.id]);
+  }
+  const referrer = await one('SELECT id, reward_choice FROM users WHERE id = $1', [r.referrer_user_id], db);
+  if (referrer?.reward_choice !== 'commission' || s.referral.commission_bps <= 0) return;
+  if (paymentsMode() === 'live' && order.is_test) return;
+  const first = await one<{ t: Date | null }>(`SELECT min(paid_at) AS t FROM orders WHERE user_id = $1 AND paid_at IS NOT NULL`, [order.user_id], db);
+  if (!first?.t || new Date(order.paid_at).getTime() > new Date(first.t).getTime() + s.referral.commission_days * 86_400_000) return;
+  const amount = bpsOf(Number(order.total_minor), s.referral.commission_bps);
+  if (amount <= 0) return;
+  const status = r.flagged ? 'held' : 'paid';
+  const c = await one(`INSERT INTO referral_commissions (referral_id, referrer_user_id, order_id, amount_minor, status, paid_at) VALUES ($1,$2,$3,$4,$5, CASE WHEN $5 = 'paid' THEN now() END)
+      ON CONFLICT (order_id) DO NOTHING RETURNING id`, [r.id, r.referrer_user_id, order.id, amount, status], db);
+  if (c && status === 'paid') await creditReward(db, Number(r.referrer_user_id), amount, `refc:${order.id}`, `Referral commission on ${order.reference}`);
+}
+
+async function referralOnRefund(db: Queryable, order: any) {
+  const c = await one(`SELECT * FROM referral_commissions WHERE order_id = $1 FOR UPDATE`, [order.id], db);
+  if (!c || c.status === 'reversed') return;
+  await db.query(`UPDATE referral_commissions SET status = 'reversed', reversed_at = now() WHERE id = $1`, [c.id]);
+  if (c.status === 'paid') await reverseReward(db, Number(c.referrer_user_id), Number(c.amount_minor), `refc-rev:${order.id}`, `Referral commission reversed: ${order.reference} was refunded`);
+}
+
+export async function referralSummary(userId: number) {
+  const s = await rewardsSettings();
+  const code = await ensureReferralCode(userId);
+  const u = await one('SELECT reward_choice, free_store_used_at FROM users WHERE id = $1', [userId]);
+  const counts = await one(`SELECT count(*)::int AS joined, count(*) FILTER (WHERE status = 'verified')::int AS verified FROM referrals WHERE referrer_user_id = $1`, [userId]);
+  const money = await one(`SELECT COALESCE(sum(amount_minor) FILTER (WHERE status = 'paid'), 0)::bigint AS paid, COALESCE(sum(amount_minor) FILTER (WHERE status = 'held'), 0)::bigint AS held FROM referral_commissions WHERE referrer_user_id = $1`, [userId]);
+  const pending = await one(`SELECT COALESCE(sum(o.total_minor), 0)::bigint AS t FROM orders o JOIN referrals r ON r.referred_user_id = o.user_id
+      WHERE r.referrer_user_id = $1 AND r.status <> 'blocked' AND o.status IN ('paid','queued','processing','needs_review')`, [userId]);
+  const store = await freeStoreProgress(userId);
+  const list = await q(`SELECT r.status, r.created_at, r.verified_at, r.flagged, u.full_name,
+      COALESCE((SELECT sum(amount_minor) FROM referral_commissions c WHERE c.referral_id = r.id AND c.status = 'paid'), 0)::bigint AS earned
+    FROM referrals r JOIN users u ON u.id = r.referred_user_id WHERE r.referrer_user_id = $1 ORDER BY r.id DESC LIMIT 50`, [userId]);
+  return {
+    enabled: s.referral.enabled, code, choice: u.reward_choice as 'commission' | 'discount',
+    joined: counts.joined, verified: counts.verified, earnedMinor: Number(money.paid), heldMinor: Number(money.held),
+    pendingMinor: s.referral.commission_bps ? bpsOf(Number(pending.t), s.referral.commission_bps) : 0,
+    rules: { commissionPercent: s.referral.commission_bps / 100, commissionDays: s.referral.commission_days, discountMinReferrals: s.referral.discount_min_referrals, discountPercent: s.referral.discount_bps / 100 },
+    discountActive: u.reward_choice === 'discount' && counts.verified >= s.referral.discount_min_referrals,
+    freeStore: store,
+    referrals: list.map((x) => ({ name: maskName(x.full_name), status: x.flagged && x.status === 'verified' ? 'on_hold' : x.status, joinedAt: x.created_at, earnedMinor: Number(x.earned) })),
+  };
+}
+
+export async function setRewardChoice(userId: number, choice: 'commission' | 'discount') {
+  await q('UPDATE users SET reward_choice = $2, updated_at = now() WHERE id = $1', [userId, choice]);
+}
+
+/** "Cheaper prices": basis points off the user's own main-site purchases, or 0. */
+export async function rewardDiscountBps(userId: number | null | undefined, db?: Queryable) {
+  if (!userId) return 0;
+  const s = await rewardsSettings();
+  if (!s.referral.enabled || s.referral.discount_bps <= 0) return 0;
+  const u = await one('SELECT reward_choice FROM users WHERE id = $1', [userId], db);
+  if (u?.reward_choice !== 'discount') return 0;
+  const n = await one<{ n: number }>(`SELECT count(*)::int AS n FROM referrals WHERE referrer_user_id = $1 AND status = 'verified'`, [userId], db);
+  return n!.n >= s.referral.discount_min_referrals ? s.referral.discount_bps : 0;
+}
+
+/** Free store activation: referrals bought GHS T in total from at least P different people. */
+export async function freeStoreProgress(userId: number, db?: Queryable) {
+  const s = await rewardsSettings();
+  const r = await one(`SELECT COALESCE(sum(o.total_minor), 0)::bigint AS total, count(DISTINCT o.user_id)::int AS buyers
+      FROM orders o JOIN referrals r ON r.referred_user_id = o.user_id
+      WHERE r.referrer_user_id = $1 AND r.status = 'verified' AND o.status = 'successful'`, [userId], db);
+  const u = await one('SELECT free_store_used_at FROM users WHERE id = $1', [userId], db);
+  const total = Number(r.total); const buyers = Number(r.buyers);
+  const eligible = s.referral.enabled && total >= s.referral.free_store_total_minor && buyers >= s.referral.free_store_min_buyers;
+  return { totalMinor: total, targetMinor: s.referral.free_store_total_minor, buyers, targetBuyers: s.referral.free_store_min_buyers, eligible, used: !!u?.free_store_used_at };
+}
+
+export async function adminFlagReferral(ctx: Ctx, id: number, flagged: boolean, note: string) {
+  await tx(async (db) => {
+    const r = await one('SELECT * FROM referrals WHERE id = $1 FOR UPDATE', [id], db);
+    if (!r) throw notFound('Referral not found');
+    await db.query('UPDATE referrals SET flagged = $2, flag_note = $3 WHERE id = $1', [id, flagged, note]);
+    if (!flagged) {
+      // Unflagged: pay the commissions that were waiting for review.
+      const held = await q(`SELECT c.*, o.reference FROM referral_commissions c JOIN orders o ON o.id = c.order_id WHERE c.referral_id = $1 AND c.status = 'held' FOR UPDATE OF c`, [id], db);
+      for (const c of held) {
+        await db.query(`UPDATE referral_commissions SET status = 'paid', paid_at = now() WHERE id = $1`, [c.id]);
+        await creditReward(db, Number(c.referrer_user_id), Number(c.amount_minor), `refc:${c.order_id}`, `Referral commission on ${c.reference} (after review)`);
+      }
+    }
+    await audit(ctx, flagged ? 'referral.flag' : 'referral.unflag', 'referral', id, { flagged: r.flagged }, { flagged, note }, db);
+  });
+}
+
+// ---------- Invite a friend ----------
+export async function inviteTokenFor(phone: string, userId: number | null) {
+  const found = await one('SELECT token FROM invite_tokens WHERE phone = $1', [phone]);
+  if (found) return found.token as string;
+  for (let i = 0; i < 6; i++) {
+    try { return (await one('INSERT INTO invite_tokens (token, phone, user_id) VALUES ($1,$2,$3) ON CONFLICT (phone) DO UPDATE SET phone = EXCLUDED.phone RETURNING token', [newCode(8), phone, userId]))!.token as string; }
+    catch (e) { if (!isUniqueViolation(e)) throw e; }
+  }
+  throw new HttpError(500, 'Could not create an invite link');
+}
+
+/** The phone numbers a buyer is known by on an order. */
+export const orderPhones = (o: { recipient_phone: string; contact_phone?: string | null }) => [o.recipient_phone, o.contact_phone].filter(Boolean) as string[];
+
+/** Invite credits waiting for any of these phone numbers (oldest first). */
+export async function availableInviteCredits(phones: string[], db?: Queryable) {
+  if (!phones.length) return [];
+  return q(`SELECT * FROM invite_rewards WHERE sharer_phone = ANY($1) AND status = 'available' ORDER BY id`, [phones], db);
+}
+
+/**
+ * When an order bought through someone's invite link is delivered and the buyer has never bought on this platform
+ * before, the sharer earns a credit off their next order. On an agent store the agent's profit on that sale pays for it
+ * (never below zero); the platform covers the rest. Must run before store profit is credited.
+ */
+async function inviteOnDelivered(db: Queryable, order: any) {
+  if (!order.invite_token_id) return;
+  const s = await rewardsSettings();
+  if (!s.invite.enabled) return;
+  const token = await one('SELECT * FROM invite_tokens WHERE id = $1', [order.invite_token_id], db);
+  const phones = orderPhones(order);
+  if (!token || phones.includes(token.phone)) return;
+  const seen = await one(`SELECT 1 FROM orders WHERE id <> $1 AND status IN ${PAID} AND (recipient_phone = ANY($2) OR contact_phone = ANY($2)) LIMIT 1`, [order.id, phones], db);
+  if (seen) return; // not a first-time buyer
+  const amount = s.invite.amount_minor;
+  const agentShare = order.via_store ? Math.min(amount, Math.max(0, Number(order.agent_profit_minor))) : 0;
+  const ins = await one(`INSERT INTO invite_rewards (token_id, sharer_phone, new_buyer_phone, order_id, amount_minor, agent_id, agent_covered_minor, platform_covered_minor)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT DO NOTHING RETURNING id`,
+    [token.id, token.phone, order.recipient_phone, order.id, amount, order.via_store ? order.agent_id : null, agentShare, amount - agentShare], db);
+  if (!ins) return;
+  if (agentShare > 0) {
+    await db.query('UPDATE orders SET agent_profit_minor = agent_profit_minor - $2 WHERE id = $1', [order.id, agentShare]);
+    order.agent_profit_minor = Number(order.agent_profit_minor) - agentShare;
+  }
+  if (token.user_id) await notify({ userId: Number(token.user_id), type: 'invite_reward', title: `You earned ${formatGhs(amount)} off`, body: 'Someone you invited just bought their first bundle. Your discount is applied automatically at your next checkout.' }, db);
+}
+
+async function inviteOnRefund(db: Queryable, order: any) {
+  await db.query(`UPDATE invite_rewards SET status = 'void' WHERE order_id = $1 AND status = 'available'`, [order.id]);
+  await releaseInviteCredit(db, order.id);
+}
+
+/** An unpaid order that expired gives its reserved invite credit back. */
+export async function releaseInviteCredit(db: Queryable, orderId: number) {
+  await db.query(`UPDATE invite_rewards SET status = 'available', used_order_id = NULL WHERE used_order_id = $1 AND status = 'reserved'`, [orderId]);
+}
+
+// ---------- Platform promo codes ----------
+export interface PromoContext { userId: number | null; email: string | null; productId: number; network: string; totalMinor: number }
+
+async function deliveredCount(c: PromoContext, db?: Queryable) {
+  const r = await one<{ n: number }>(`SELECT count(*)::int AS n FROM orders WHERE status = 'successful' AND (($1::bigint IS NOT NULL AND user_id = $1) OR ($1::bigint IS NULL AND lower(contact_email) = lower($2)))`, [c.userId, c.email ?? ''], db);
+  return r!.n;
+}
+
+/** Validates a platform promo code for one purchase and returns the discount. Locks the code when db is a transaction. */
+export async function platformPromo(code: string, c: PromoContext, db?: Queryable, lock = false) {
+  const bad = (m: string, codeName = 'promo_invalid') => new HttpError(400, m, codeName, { promo_code: m });
+  const p = await one(`SELECT * FROM promo_codes WHERE code = $1 ${lock ? 'FOR UPDATE' : ''}`, [code.trim().toUpperCase().replace(/[^A-Z0-9]/g, '')], db);
+  if (!p || !p.active) return null;
+  if (p.expires_at && new Date(p.expires_at).getTime() < Date.now()) throw bad('This promo code has expired');
+  if (p.personal_user_id && Number(p.personal_user_id) !== c.userId) throw bad('This promo code belongs to another account. Log in to use your own codes.');
+  if (c.totalMinor < Number(p.min_order_minor)) throw bad(`This code needs an order of at least ${formatGhs(Number(p.min_order_minor))}`);
+  if (p.networks?.length && !p.networks.includes(c.network)) throw bad('This code does not work for this network');
+  if (p.product_ids?.length && !p.product_ids.map(Number).includes(c.productId)) throw bad('This code does not work for this bundle');
+  if (p.min_delivered_orders > 0) {
+    const n = await deliveredCount(c, db);
+    if (n < p.min_delivered_orders) throw bad(`This code is for customers with ${p.min_delivered_orders} delivered orders. You have ${n}.`);
+  }
+  if (p.max_uses !== null) {
+    const used = await one<{ n: number }>(`SELECT count(*)::int AS n FROM orders WHERE platform_promo_id = $1 AND status NOT IN ('expired','payment_failed')`, [p.id], db);
+    if (used!.n >= p.max_uses) throw bad('This promo code has been used up');
+  }
+  if (p.max_per_customer !== null) {
+    const mine = await one<{ n: number }>(`SELECT count(*)::int AS n FROM orders WHERE platform_promo_id = $1 AND status NOT IN ('expired','payment_failed')
+        AND (($2::bigint IS NOT NULL AND user_id = $2) OR ($2::bigint IS NULL AND lower(contact_email) = lower($3)))`, [p.id, c.userId, c.email ?? ''], db);
+    if (mine!.n >= p.max_per_customer) throw bad('You have already used this promo code');
+  }
+  const raw = p.kind === 'percent' ? bpsOf(c.totalMinor, Number(p.value)) : Number(p.value);
+  const discount = Math.min(raw, c.totalMinor - 1); // an order always costs at least 1 pesewa
+  if (discount <= 0) throw bad('This promo code cannot be used on this order');
+  return { promo: p, discountMinor: discount };
+}
+
+export async function adminCreatePromo(ctx: Ctx, b: { code: string; kind: 'percent' | 'fixed'; value: number; min_order_minor: number; max_uses: number | null; max_per_customer: number | null; expires_at: string | null; networks: string[] | null; product_ids: number[] | null; min_delivered_orders: number; note: string | null }) {
+  try {
+    const row = await one(`INSERT INTO promo_codes (code, kind, value, min_order_minor, max_uses, max_per_customer, expires_at, networks, product_ids, min_delivered_orders, note, created_by)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
+      [b.code, b.kind, b.value, b.min_order_minor, b.max_uses, b.max_per_customer, b.expires_at, b.networks?.length ? b.networks : null, b.product_ids?.length ? b.product_ids : null, b.min_delivered_orders, b.note, ctx.user!.id]);
+    await audit(ctx, 'promo.create', 'promo_code', row.id, null, b);
+    return row;
+  } catch (e) {
+    if (isUniqueViolation(e)) throw new HttpError(409, 'A promo code with that name already exists', 'code_taken', { code: 'Already exists' });
+    throw e;
+  }
+}
+
+// ---------- Claim a free promo ----------
+export async function claimStatus(userId: number) {
+  const s = (await rewardsSettings()).claim;
+  const done = (await one<{ n: number }>(`SELECT count(*)::int AS n FROM orders WHERE user_id = $1 AND status = 'successful'`, [userId]))!.n;
+  const claimed = await one(`SELECT code, kind, value, expires_at, (SELECT count(*)::int FROM orders o WHERE o.platform_promo_id = p.id AND o.status NOT IN ('expired','payment_failed')) AS used FROM promo_codes p WHERE personal_user_id = $1 AND source = 'claim'`, [userId]);
+  return {
+    enabled: s.enabled, required: s.min_delivered_orders, done: Math.min(done, s.min_delivered_orders), unlocked: done >= s.min_delivered_orders,
+    reward: { kind: s.kind, value: s.kind === 'percent' ? s.value / 100 : s.value / 100 },
+    claimed: claimed ? { code: claimed.code, expiresAt: claimed.expires_at, used: claimed.used > 0 } : null,
+  };
+}
+
+export async function claimPromo(userId: number) {
+  const s = (await rewardsSettings()).claim;
+  if (!s.enabled) throw conflict('Free promos are switched off right now');
+  const st = await claimStatus(userId);
+  if (st.claimed) return st;
+  if (!st.unlocked) throw conflict(`Complete ${s.min_delivered_orders} delivered orders to unlock your free promo`);
+  for (let i = 0; i < 6; i++) {
+    try {
+      await q(`INSERT INTO promo_codes (code, kind, value, max_uses, max_per_customer, expires_at, personal_user_id, source, note)
+          VALUES ($1,$2,$3,1,1, now() + make_interval(days => $4), $5, 'claim', 'Free promo claimed from the dashboard')`, [`FREE${newCode(6)}`, s.kind, s.value, s.valid_days, userId]);
+      break;
+    } catch (e) {
+      if (isUniqueViolation(e, 'promo_codes_one_claim')) break;
+      if (!isUniqueViolation(e)) throw e;
+    }
+  }
+  return claimStatus(userId);
+}
+
+export async function myPromoCodes(userId: number) {
+  return q(`SELECT p.code, p.kind, p.value, p.expires_at, p.source, p.min_order_minor, p.networks,
+      (SELECT count(*)::int FROM orders o WHERE o.platform_promo_id = p.id AND o.status NOT IN ('expired','payment_failed')) AS used, p.max_uses
+    FROM promo_codes p WHERE p.personal_user_id = $1 AND p.active ORDER BY p.id DESC LIMIT 20`, [userId]);
+}
+
+// ---------- Spin & win ----------
+type Prize = { id: string; label: string; kind: 'wallet' | 'percent_off' | 'free_bundle' | 'none'; value: number; weight: number; network?: string; data_mb?: number };
+
+/** Spins this user can take right now. per_order: one per delivered order of at least the minimum in the last 14 days. */
+export async function spinStatus(userId: number, db?: Queryable) {
+  const s = (await rewardsSettings()).spin;
+  const usedToday = (await one<{ n: number }>(`SELECT count(*)::int AS n FROM spins WHERE user_id = $1 AND day = (now() AT TIME ZONE 'Africa/Accra')::date`, [userId], db))!.n;
+  let earned = 0; let nextOrderId: number | null = null;
+  if (s.mode === 'per_order') {
+    const rows = await q(`SELECT o.id FROM orders o WHERE o.user_id = $1 AND o.status = 'successful' AND o.total_minor >= $2 AND o.delivered_at > now() - interval '14 days'
+        AND NOT EXISTS (SELECT 1 FROM spins sp WHERE sp.order_id = o.id) ORDER BY o.delivered_at`, [userId, s.min_order_minor], db);
+    earned = rows.length; nextOrderId = rows[0] ? Number(rows[0].id) : null;
+  } else {
+    earned = (await one<{ n: number }>(`SELECT count(*)::int AS n FROM spins WHERE user_id = $1 AND source = 'daily' AND day = (now() AT TIME ZONE 'Africa/Accra')::date`, [userId], db))!.n ? 0 : 1;
+  }
+  const available = s.enabled ? Math.max(0, Math.min(earned, s.max_per_day - usedToday)) : 0;
+  return { enabled: s.enabled, mode: s.mode, minOrderMinor: s.min_order_minor, maxPerDay: s.max_per_day, usedToday, available, nextOrderId,
+    prizes: s.prizes.map((p: Prize) => ({ id: p.id, label: p.label, kind: p.kind })) };
+}
+
+function pickPrize(prizes: Prize[]): Prize {
+  const total = prizes.reduce((a, p) => a + p.weight, 0);
+  let r = randomInt(total);
+  for (const p of prizes) { if (r < p.weight) return p; r -= p.weight; }
+  return prizes[prizes.length - 1];
+}
+
+/** Spins the wheel on the server. The result, the budget check and the credit happen in one transaction. */
+export async function spin(userId: number) {
+  const s = (await rewardsSettings()).spin;
+  if (!s.enabled) throw conflict('Spin & win is switched off right now');
+  return tx(async (db) => {
+    await lockWallet(db, userId); // one spin at a time per customer
+    const st = await spinStatus(userId, db);
+    if (st.available <= 0) throw new HttpError(409, st.usedToday >= s.max_per_day ? 'You have used all your spins for today. Come back tomorrow.' : s.mode === 'per_order' ? 'Buy a bundle to earn your next spin.' : 'You have had your spin for today.', 'no_spins');
+    // Daily budget: once today's paid-out value reaches the cap, only prizes that cost nothing can be won.
+    const spent = Number((await one(`SELECT COALESCE(sum(cost_minor), 0)::bigint AS c FROM spins WHERE day = (now() AT TIME ZONE 'Africa/Accra')::date`, [], db))!.c);
+    let prize = pickPrize(s.prizes);
+    let product: any = null;
+    let cost = prize.kind === 'wallet' ? prize.value : 0;
+    if (prize.kind === 'free_bundle') {
+      product = await one(`SELECT id, price_minor, fee_minor, name FROM products WHERE status = 'live' AND kind = 'data' AND network_code = $1 AND data_mb = $2 ORDER BY price_minor LIMIT 1`, [prize.network ?? 'MTN', prize.data_mb ?? 1024], db);
+      cost = product ? Number(product.price_minor) + Number(product.fee_minor) : Infinity;
+    }
+    let capped = false;
+    if (spent + cost > s.daily_budget_minor) {
+      capped = true;
+      const free = s.prizes.filter((p: Prize) => (p.kind === 'none' || p.kind === 'percent_off') && p.weight > 0);
+      prize = free.length ? pickPrize(free) : s.prizes.find((p: Prize) => p.kind === 'none')!;
+      cost = 0; product = null;
+    }
+    let promoId: number | null = null; let code: string | null = null;
+    if (prize.kind === 'percent_off' || (prize.kind === 'free_bundle' && product)) {
+      code = `SPIN${newCode(6)}`;
+      const p = await one(`INSERT INTO promo_codes (code, kind, value, max_uses, max_per_customer, expires_at, personal_user_id, source, product_ids, note)
+          VALUES ($1,'percent',$2,1,1, now() + interval '30 days', $3, 'spin', $4, $5) RETURNING id`,
+        [code, prize.kind === 'percent_off' ? Math.min(prize.value, 10000) : 10000, userId, prize.kind === 'free_bundle' ? [product.id] : null, `Spin & win: ${prize.label}`], db);
+      promoId = Number(p.id);
+    }
+    const row = await one(`INSERT INTO spins (user_id, source, order_id, prize_id, prize_label, prize_kind, cost_minor, promo_code_id, capped) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
+      [userId, s.mode === 'per_order' ? 'order' : 'daily', s.mode === 'per_order' ? st.nextOrderId : null, prize.id, prize.label, prize.kind, cost, promoId, capped], db);
+    if (prize.kind === 'wallet') await creditReward(db, userId, prize.value, `spin:${row.id}`, `Spin & win: ${prize.label}`);
+    return { spin: { id: Number(row.id), prizeId: prize.id, label: prize.label, kind: prize.kind, code, walletMinor: prize.kind === 'wallet' ? prize.value : 0 }, status: await spinStatus(userId, db), balanceMinor: await walletBalance(userId, db) };
+  });
+}
+
+// ---------- Customer leaderboard (Sunday to Saturday) ----------
+export function maskName(name: string | null) {
+  const parts = String(name || 'Customer').trim().split(/\s+/);
+  return parts.length > 1 ? `${parts[0]} ${parts[parts.length - 1].charAt(0).toUpperCase()}.` : parts[0];
+}
+export const maskPhone = (p: string | null) => (p && p.length >= 10 ? `${p.slice(0, 3)}•••${p.slice(-3)}` : '');
+
+export async function customerLeaderboard(viewerUserId: number | null) {
+  const s = (await rewardsSettings()).leaderboard;
+  if (!s.enabled) return { enabled: false, top: [], you: null, metric: s.metric, rewardNote: null, weekStart: null };
+  const includeTest = paymentsMode() !== 'live';
+  const rows = await q(`WITH b AS (
+      SELECT COALESCE('u' || o.user_id, 'p' || o.recipient_phone) AS k, max(o.user_id) AS user_id, max(u.full_name) AS name, max(COALESCE(u.phone, o.recipient_phone)) AS phone,
+        COALESCE(sum((o.product_snapshot->>'data_mb')::bigint) FILTER (WHERE o.kind = 'data'), 0)::bigint AS mb, sum(o.total_minor)::bigint AS amount, count(*)::int AS orders
+      FROM orders o LEFT JOIN users u ON u.id = o.user_id
+      WHERE o.status = 'successful' AND o.delivered_at >= ${weekStart} AND ($1 OR NOT o.is_test) AND (u.id IS NULL OR u.role = 'customer')
+      GROUP BY 1)
+    SELECT *, rank() OVER (ORDER BY ${s.metric === 'gb' ? 'mb' : 'amount'} DESC, orders DESC)::int AS rank FROM b ORDER BY rank, k LIMIT 500`, [includeTest]);
+  const view = (r: any) => ({ rank: r.rank, name: maskName(r.name), phone: maskPhone(r.phone), dataMb: Number(r.mb), amountMinor: Number(r.amount), orders: r.orders, isYou: viewerUserId !== null && Number(r.user_id) === viewerUserId });
+  const me = viewerUserId ? rows.find((r) => Number(r.user_id) === viewerUserId) : null;
+  const ws = await one<{ d: Date }>(`SELECT ${weekStart} AS d`);
+  return { enabled: true, metric: s.metric, rewardNote: s.reward_note, weekStart: ws!.d, top: rows.slice(0, 20).map(view), you: me ? view(me) : viewerUserId ? { rank: null } : null };
+}
+
+// ---------- Hooks called by the order lifecycle ----------
+/** Runs when an order is delivered, before agent profit is credited. */
+export async function rewardsOnDelivered(db: Queryable, order: any) {
+  await inviteOnDelivered(db, order);
+  await referralOnDelivered(db, order);
+  if (Number(order.invite_credit_minor) > 0) {
+    await db.query(`UPDATE invite_rewards SET status = 'used', used_at = COALESCE(used_at, now()) WHERE used_order_id = $1`, [order.id]);
+  }
+}
+/** Runs when a paid order is refunded. */
+export async function rewardsOnRefund(db: Queryable, order: any) {
+  await referralOnRefund(db, order);
+  await inviteOnRefund(db, order);
+}
+
+export { today };

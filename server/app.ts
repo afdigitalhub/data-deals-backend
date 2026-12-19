@@ -10,6 +10,7 @@ import { registerWebhookRoutes } from './routes/webhooks.js';
 import { registerPushRoutes } from './routes/push.js';
 import { registerChatRoutes } from './routes/chat.js';
 import { registerAgentRoutes } from './routes/agent.js';
+import { registerRewardRoutes } from './routes/rewards.js';
 import { serveWeb } from './web.js';
 import { fakeLedger } from './payments/provider.js';
 import { log } from './lib/log.js';
@@ -23,6 +24,7 @@ export function buildRouter() {
   registerPushRoutes(r);
   registerChatRoutes(r);
   registerAgentRoutes(r);
+  registerRewardRoutes(r);
   return r;
 }
 

@@ -10,7 +10,8 @@ import { createSession, destroySession, permissionsFor, requireUser, revokeAllSe
 import { paymentProvider } from '../payments/provider.js';
 import { audit } from '../services/audit.js';
 import { emailConfigured, sendEmail } from '../services/notify.js';
-import { confirmPayment, createOrder, quote, retryPayment } from '../services/orders.js';
+import { confirmPayment, createOrder, priceOrder, retryPayment } from '../services/orders.js';
+import { attachReferral } from '../services/rewards.js';
 import { customerStatus, customerTimeline } from '../services/status.js';
 import { estimateAll, estimateDelivery } from '../services/eta.js';
 import { checkNumber } from '../services/numbers.js';
@@ -44,6 +45,12 @@ export async function publicOrder(o: any) {
     reference: o.reference, status: cs.status, statusLabel: cs.label, refundNote: cs.refundNote, kind: o.kind, network: o.network_code,
     product: o.product_snapshot, recipientPhone: o.recipient_phone, faceValueMinor: o.face_value_minor,
     priceMinor: Number(o.price_minor) + Number(o.discount_minor ?? 0), feeMinor: o.fee_minor, totalMinor: o.total_minor, currency: o.currency, discountMinor: Number(o.discount_minor ?? 0),
+    discounts: [
+      ...(Number(o.discount_minor) > 0 ? [{ label: 'Store promo', minor: Number(o.discount_minor) }] : []),
+      ...(Number(o.platform_discount_minor) > 0 ? [{ label: 'Promo code', minor: Number(o.platform_discount_minor) }] : []),
+      ...(Number(o.reward_discount_minor) > 0 ? [{ label: 'Referral reward', minor: Number(o.reward_discount_minor) }] : []),
+      ...(Number(o.invite_credit_minor) > 0 ? [{ label: 'Invite credit', minor: Number(o.invite_credit_minor) }] : []),
+    ],
     isTest: o.is_test, createdAt: o.created_at, paidAt: o.paid_at, deliveredAt: o.delivered_at,
     paymentChannel: o.payment_source === 'wallet' ? 'wallet' : payment?.channel ?? null, paymentSource: o.payment_source ?? 'paystack', contactEmail: o.contact_email,
     timeline: customerTimeline(events),
@@ -75,7 +82,9 @@ const checkoutSchema = z.object({
   referral_code: z.string().trim().max(20).optional(),
   payment_method: z.enum(['mobile_money', 'card', 'wallet']).optional(),
   store_slug: z.string().trim().toLowerCase().max(30).optional(),
-  promo_code: z.string().trim().max(20).optional(),
+  promo_code: z.string().trim().max(24).optional(),
+  promo_codes: z.array(z.string().trim().max(24)).max(2).optional(),
+  invite_token: z.string().trim().max(16).optional(),
 });
 
 export function registerPublicRoutes(r: Router) {
@@ -111,14 +120,17 @@ export function registerPublicRoutes(r: Router) {
 
   // ---------- Checkout ----------
   r.post('/api/checkout/quote', rateLimit('quote', 120, 60_000), async (ctx) => {
-    const b = z.object({ product_id: zId, amount_minor: z.number().int().positive().optional(), store_slug: z.string().trim().toLowerCase().max(30).optional(), promo_code: z.string().trim().max(20).optional() }).parse(ctx.body);
-    const { quote: qt } = await quote(b.product_id, b.amount_minor);
-    let discountMinor = 0;
-    if (b.store_slug) {
-      const st = await storeQuote(b.store_slug, b.product_id, ctx.user?.id ?? null, undefined, b.promo_code || undefined);
-      qt.priceMinor = st.totalMinor + st.discountMinor; qt.feeMinor = 0; qt.totalMinor = st.totalMinor; discountMinor = st.discountMinor;
-    }
-    return { quote: { productId: qt.productId, kind: qt.kind, network: qt.network, name: qt.name, faceValueMinor: qt.faceValueMinor, priceMinor: qt.priceMinor, feeMinor: qt.feeMinor, totalMinor: qt.totalMinor, currency: qt.currency, discountMinor } };
+    const b = z.object({
+      product_id: zId, amount_minor: z.number().int().positive().optional(), store_slug: z.string().trim().toLowerCase().max(30).optional(),
+      promo_code: z.string().trim().max(24).optional(), promo_codes: z.array(z.string().trim().max(24)).max(2).optional(),
+      recipient_phone: zPhone.optional(), contact_phone: zPhone.optional(), email: zEmail.optional(), invite_token: z.string().trim().max(16).optional(),
+    }).parse(ctx.body);
+    const pr = await priceOrder(ctx, { productId: b.product_id, amountMinor: b.amount_minor, storeSlug: b.store_slug || undefined, promoCodes: [...(b.promo_codes || []), ...(b.promo_code ? [b.promo_code] : [])],
+      recipientPhone: b.recipient_phone ?? null, contactPhone: b.contact_phone ?? null, email: b.email ?? null, inviteToken: b.invite_token });
+    const qt = pr.qt;
+    const storeDiscount = pr.store?.discountMinor ?? 0;
+    return { quote: { productId: qt.productId, kind: qt.kind, network: qt.network, name: qt.name, faceValueMinor: qt.faceValueMinor, priceMinor: qt.priceMinor + storeDiscount, feeMinor: qt.feeMinor,
+      totalMinor: pr.totalMinor, currency: qt.currency, discountMinor: storeDiscount, discounts: pr.lines } };
   });
 
   // Number check before payment: "verified" (we have delivered to it before) or "not verified" (first delivery
@@ -140,7 +152,7 @@ export function registerPublicRoutes(r: Router) {
     if (ctx.user && ctx.user.status !== 'active') throw new HttpError(403, 'Your account is restricted. Please contact support.', 'restricted');
     return createOrder(ctx, {
       idempotencyKey: b.idempotency_key, productId: b.product_id, networkCode: b.network_code, recipientPhone: b.recipient_phone,
-      amountMinor: b.amount_minor, email: b.email, contactPhone: b.contact_phone, referralCode: b.referral_code, paymentMethod: b.payment_method, storeSlug: b.store_slug || undefined, promoCode: b.promo_code || undefined,
+      amountMinor: b.amount_minor, email: b.email, contactPhone: b.contact_phone, referralCode: b.referral_code, paymentMethod: b.payment_method, storeSlug: b.store_slug || undefined, promoCode: b.promo_code || undefined, promoCodes: b.promo_codes, inviteToken: b.invite_token || undefined,
     });
   });
 
@@ -176,11 +188,15 @@ export function registerPublicRoutes(r: Router) {
 
   // ---------- Auth ----------
   r.post('/api/auth/register', rateLimit('register', 10, 60 * 60_000), async (ctx) => {
-    const b = z.object({ full_name: zName, email: zEmail, phone: zPhone, password: zPassword }).parse(ctx.body);
+    const b = z.object({ full_name: zName, email: zEmail, phone: zPhone, password: zPassword, ref: z.string().trim().max(12).optional() }).parse(ctx.body);
     const hash = await hashPassword(b.password);
     let user: SessionUser | undefined;
     try {
-      user = await one(`INSERT INTO users (email, phone, full_name, password_hash) VALUES ($1,$2,$3,$4) RETURNING id, email, full_name, phone, role, status`, [b.email, b.phone, b.full_name, hash]);
+      user = await tx(async (db) => {
+        const u = await one(`INSERT INTO users (email, phone, full_name, password_hash) VALUES ($1,$2,$3,$4) RETURNING id, email, full_name, phone, role, status`, [b.email, b.phone, b.full_name, hash], db);
+        if (b.ref) await attachReferral(db, { id: u.id, phone: u.phone }, b.ref);
+        return u;
+      });
     } catch (e) {
       if (isUniqueViolation(e)) throw conflict('An account with this email already exists. Try logging in.', 'email_taken');
       throw e;

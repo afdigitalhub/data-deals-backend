@@ -13,7 +13,8 @@ import { scheduleOwnerReport } from './report.js';
 import { getSetting } from './settings.js';
 import { audit } from './audit.js';
 import { creditRefund, debitForOrder, reconcileDeposits } from './wallet.js';
-import { agentByUser, creditStoreProfit, promoUses, reconcileFeePayments, reverseStoreProfit, storeQuote } from './agents.js';
+import { agentBySlug, agentByUser, creditStoreProfit, normalizeCode, promoUses, reconcileFeePayments, reverseStoreProfit, storeQuote } from './agents.js';
+import { availableInviteCredits, platformPromo, releaseInviteCredit, rewardDiscountBps, rewardsOnDelivered, rewardsOnRefund } from './rewards.js';
 export { customerStatus, customerTimeline } from './status.js';
 export { clearEtaCache } from './eta.js';
 
@@ -77,7 +78,58 @@ export async function quote(productId: number, amountMinor: number | undefined, 
 
 // ---------- Create order + start payment ----------
 export type PayMethod = 'mobile_money' | 'card' | 'wallet';
-export interface CreateOrderInput { idempotencyKey: string; productId: number; networkCode: string; recipientPhone: string; amountMinor?: number; email?: string; contactPhone?: string; referralCode?: string; paymentMethod?: PayMethod; storeSlug?: string; promoCode?: string }
+export interface CreateOrderInput { idempotencyKey: string; productId: number; networkCode: string; recipientPhone: string; amountMinor?: number; email?: string; contactPhone?: string; referralCode?: string; paymentMethod?: PayMethod; storeSlug?: string; promoCode?: string; promoCodes?: string[]; inviteToken?: string }
+
+export interface PriceInput { productId: number; amountMinor?: number; storeSlug?: string; promoCodes?: string[]; recipientPhone?: string | null; contactPhone?: string | null; email?: string | null; inviteToken?: string }
+
+/**
+ * Works out what a purchase costs, in one place for the checkout preview and the order itself:
+ * retail (or the store's price and store promo), then a platform promo code, then the "cheaper prices" referral
+ * reward (main site only), then any invite-a-friend credit for the buyer's phone. Store and platform promo codes
+ * only stack when the admin allows it. With lock=true (inside the order transaction) the promo and credit rows are locked.
+ */
+export async function priceOrder(ctx: Ctx, input: PriceInput, db?: Queryable, lock = false) {
+  const { quote: qt, product } = await quote(input.productId, input.amountMinor, db);
+  const codes = Array.from(new Set((input.promoCodes || []).map(normalizeCode).filter(Boolean)));
+  let storeCode: string | undefined; const platformCodes: string[] = [];
+  const storeAgent = input.storeSlug ? await agentBySlug(input.storeSlug, db) : null;
+  for (const c of codes) {
+    if (storeAgent && !storeCode && await one('SELECT 1 FROM store_promos WHERE agent_id = $1 AND code = $2', [storeAgent.id, c], db)) storeCode = c;
+    else platformCodes.push(c);
+  }
+  if (platformCodes.length > 1) throw new HttpError(400, 'Use one promo code per order', 'promo_one');
+  if (storeCode && platformCodes.length && !(await getSetting('rewards'))?.promos?.allow_stacking) throw new HttpError(409, 'Only one promo code can be used per order', 'promo_no_stacking', { promo_code: 'Only one promo code per order' });
+  const store = input.storeSlug ? await storeQuote(input.storeSlug, input.productId, ctx.user?.id ?? null, db, storeCode) : null;
+  if (store) { qt.priceMinor = store.totalMinor; qt.feeMinor = 0; qt.totalMinor = store.totalMinor; }
+  let total = qt.totalMinor;
+  const lines: { label: string; minor: number }[] = [];
+  if (store?.discountMinor) lines.push({ label: `Store promo ${storeCode}`, minor: store.discountMinor });
+  let platform: { promo: any; discountMinor: number } | null = null;
+  if (platformCodes[0]) {
+    platform = await platformPromo(platformCodes[0], { userId: ctx.user?.id ?? null, email: ctx.user?.email ?? input.email ?? null, productId: input.productId, network: qt.network, totalMinor: total }, db, lock);
+    if (!platform) throw new HttpError(400, 'This promo code is not valid', 'promo_invalid', { promo_code: 'This promo code is not valid' });
+    total -= platform.discountMinor;
+    lines.push({ label: `Promo ${platform.promo.code}`, minor: platform.discountMinor });
+  }
+  const rewardBps = store ? 0 : await rewardDiscountBps(ctx.user?.id, db);
+  const rewardDiscount = Math.min(bpsOf(total, rewardBps), total - 1);
+  if (rewardDiscount > 0) { total -= rewardDiscount; lines.push({ label: 'Referral reward', minor: rewardDiscount }); }
+  const phones = [input.recipientPhone, input.contactPhone, ctx.user?.phone].filter(Boolean) as string[];
+  let credit: { id: number; minor: number } | null = null;
+  const credits = await availableInviteCredits(phones, db);
+  if (credits[0] && total > 1) {
+    if (lock) await one('SELECT id FROM invite_rewards WHERE id = $1 FOR UPDATE', [credits[0].id], db);
+    credit = { id: Number(credits[0].id), minor: Math.min(Number(credits[0].amount_minor), total - 1) };
+    total -= credit.minor;
+    lines.push({ label: 'Invite credit', minor: credit.minor });
+  }
+  let inviteTokenId: number | null = null;
+  if (input.inviteToken) {
+    const t = await one('SELECT id, phone FROM invite_tokens WHERE token = $1', [input.inviteToken.toUpperCase()], db);
+    if (t && !phones.includes(t.phone)) inviteTokenId = Number(t.id);
+  }
+  return { qt, product, store, platform, rewardDiscount, credit, inviteTokenId, totalMinor: total, lines };
+}
 
 export async function createOrder(ctx: Ctx, input: CreateOrderInput) {
   const maintenance = await getSetting('maintenance');
@@ -97,11 +149,12 @@ export async function createOrder(ctx: Ctx, input: CreateOrderInput) {
   const email = ctx.user ? ctx.user.email : input.email;
   if (!email) throw new HttpError(400, 'Enter your email address for the receipt', 'email_required');
 
-  const { quote: qt, product } = await quote(input.productId, input.amountMinor);
+  const priceIn: PriceInput = { productId: input.productId, amountMinor: input.amountMinor, storeSlug: input.storeSlug, promoCodes: [...(input.promoCodes || []), ...(input.promoCode ? [input.promoCode] : [])],
+    recipientPhone: input.recipientPhone, contactPhone: input.contactPhone ?? null, email, inviteToken: input.inviteToken };
+  // First pass (no locks) for clear validation errors; the order transaction prices it again with locks.
+  const first = await priceOrder(ctx, priceIn);
+  const { qt, product, store } = first;
   if (qt.network !== input.networkCode) throw new HttpError(400, 'The selected product is for a different network', 'network_mismatch');
-  // Agent store sale: the agent's selling price replaces the retail price, and the profit split is fixed now.
-  const store = input.storeSlug ? await storeQuote(input.storeSlug, input.productId, ctx.user?.id ?? null, undefined, input.promoCode) : null;
-  if (store) { qt.priceMinor = store.totalMinor; qt.feeMinor = 0; qt.totalMinor = store.totalMinor; }
 
   const limits = await getSetting('limits');
   if (qt.totalMinor > limits.max_order_minor) throw new HttpError(400, `Orders above ${formatGhs(limits.max_order_minor)} are not allowed`, 'limit_exceeded');
@@ -121,13 +174,24 @@ export async function createOrder(ctx: Ctx, input: CreateOrderInput) {
     const reference = `DD${humanCode(8)}`;
     try {
       order = await tx(async (db) => {
+        const pr = await priceOrder(ctx, priceIn, db, true);
+        qt.totalMinor = pr.totalMinor;
         const o = await one(`INSERT INTO orders (reference, idempotency_key, access_token_hash, user_id, contact_email, contact_phone, recipient_phone, network_code, product_id, kind,
               product_snapshot, face_value_minor, price_minor, fee_minor, total_minor, expected_cost_minor, currency, agent_id, agent_commission_minor, is_test, client_ip)
             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21) RETURNING *`,
           [reference, input.idempotencyKey, sha256(accessToken('order', reference)), ctx.user?.id ?? null, email, input.contactPhone ?? ctx.user?.phone ?? null, input.recipientPhone,
             qt.network, qt.productId, qt.kind, snapshot, qt.faceValueMinor, qt.priceMinor, qt.feeMinor, qt.totalMinor, qt.expectedCostMinor, qt.currency,
             agent?.id ?? null, commission, paymentsMode() !== 'live', ctx.ip], db);
-        await addEvent(db, o.id, 'created', `Order created for ${qt.name} to ${input.recipientPhone}`, { type: ctx.user ? 'customer' : 'system', userId: ctx.user?.id }, { total_minor: qt.totalMinor });
+        await addEvent(db, o.id, 'created', `Order created for ${qt.name} to ${input.recipientPhone}`, { type: ctx.user ? 'customer' : 'system', userId: ctx.user?.id }, { total_minor: qt.totalMinor, discounts: pr.lines });
+        if (pr.platform || pr.rewardDiscount || pr.credit || pr.inviteTokenId) {
+          await db.query(`UPDATE orders SET platform_promo_id = $2, platform_discount_minor = $3, reward_discount_minor = $4, invite_credit_minor = $5, invite_token_id = $6 WHERE id = $1`,
+            [o.id, pr.platform ? pr.platform.promo.id : null, pr.platform?.discountMinor ?? 0, pr.rewardDiscount, pr.credit?.minor ?? 0, pr.inviteTokenId]);
+          Object.assign(o, { invite_token_id: pr.inviteTokenId, invite_credit_minor: pr.credit?.minor ?? 0 });
+          if (pr.credit) {
+            const r2 = await db.query(`UPDATE invite_rewards SET status = 'reserved', used_order_id = $2 WHERE id = $1 AND status = 'available'`, [pr.credit.id, o.id]);
+            if (!r2.rowCount) throw new HttpError(409, 'Your invite credit was just used on another order. Please try again.', 'credit_used');
+          }
+        }
         if (store) {
           if (store.promoId) {
             // Lock the promo so two buyers cannot both take its last use.
@@ -381,6 +445,8 @@ export async function applyDeliveryResult(attemptId: number, result: DeliveryRes
 }
 
 async function onDelivered(db: Queryable, order: any) {
+  // Rewards first: an invite reward earned on a store sale is paid out of that sale's agent profit.
+  await rewardsOnDelivered(db, order);
   await creditStoreProfit(db, order);
   if (order.agent_id && order.agent_commission_minor > 0 && !order.via_store) {
     await db.query(`INSERT INTO agent_ledger (agent_id, order_id, type, amount_minor, note) VALUES ($1,$2,'commission',$3,$4) ON CONFLICT (order_id) WHERE type = 'commission' DO NOTHING`,
@@ -428,7 +494,10 @@ export async function periodicTasks() {
   for (const o of expiring) {
     await tx(async (db) => {
       const cur = (await one('SELECT * FROM orders WHERE id = $1 FOR UPDATE', [o.id], db))!;
-      if (['pending_payment', 'payment_failed'].includes(cur.status)) await transition(db, cur, 'expired', { type: 'system' }, 'expired', 'Order expired without a completed payment');
+      if (['pending_payment', 'payment_failed'].includes(cur.status)) {
+        await transition(db, cur, 'expired', { type: 'system' }, 'expired', 'Order expired without a completed payment');
+        await releaseInviteCredit(db, Number(cur.id));
+      }
     }).catch((e) => log.warn('expire failed', { err: e }));
   }
   // 3) Supplier requests stuck in "sending" (process crashed mid-request) become "unknown" and go to review.
@@ -462,6 +531,7 @@ export async function finishRefund(refundId: number, outcome: 'processed' | 'fai
       if (outcome === 'processed') {
         await transition(db, order, 'refunded', { type: 'payment_provider' }, 'refunded', `Refund of ${formatGhs(r.amount_minor)} completed by Paystack`, { source });
         await reverseStoreProfit(db, order);
+        await rewardsOnRefund(db, order);
         await notify({ userId: order.user_id, email: order.contact_email, orderId: order.id, type: 'order_refunded', title: `Refunded: order ${order.reference}`, body: `This order failed and we refunded ${formatGhs(r.amount_minor)} to your Mobile Money or card. Reference: ${order.reference}` }, db);
       } else {
         await transition(db, order, 'failed', { type: 'payment_provider' }, 'refund_failed', 'Paystack could not complete the refund. An admin needs to follow up.', { source });
@@ -633,6 +703,7 @@ async function adminRefundToWallet(ctx: Ctx, reference: string, input: { reason:
     await transition(db, o, 'refund_pending', admin, 'refund_started', `Refund of ${formatGhs(o.total_minor)} to the customer's wallet: ${input.reason}`);
     await transition(db, o, 'refunded', admin, 'refunded', `${formatGhs(o.total_minor)} returned to the customer's wallet`, { source: 'wallet' });
     await reverseStoreProfit(db, o);
+    await rewardsOnRefund(db, o);
     await audit(ctx, 'order.refund', 'order', o.reference, { status: 'failed' }, { refund_id: refund!.id, reason: input.reason, to: 'wallet' }, db);
     await notify({ userId: o.user_id, email: o.contact_email, orderId: o.id, type: 'order_refunded', title: `Refunded: order ${o.reference}`, body: `This order failed and we returned ${formatGhs(o.total_minor)} to your AIG Data Solution wallet. You can use it for your next purchase.` }, db);
   });

@@ -9,6 +9,7 @@ import { audit } from './audit.js';
 import { alertAdmins, notify } from './notify.js';
 import { getSetting } from './settings.js';
 import { insufficient, lockWallet } from './wallet.js';
+import { freeStoreProgress } from './rewards.js';
 
 // Agent stores and sub-agents.
 // Money rules (same as the wallet): agent earnings live in the append-only agent_ledger; every debit locks the
@@ -190,8 +191,14 @@ export async function applyAgent(ctx: Ctx, input: ApplyInput) {
       const n = await one<{ n: number }>(`SELECT count(*)::int AS n FROM agents WHERE parent_agent_id = $1 AND status NOT IN ('rejected')`, [parent.id], db);
       if (n!.n >= parent.max_subagents) throw conflict('This team is full right now. Ask the agent to make room.', 'team_full');
     }
-    const fee = parent ? Number(parent.recruit_fee_minor) : s.plan === 'free' ? 0 : s.fee_minor;
+    let fee = parent ? Number(parent.recruit_fee_minor) : s.plan === 'free' ? 0 : s.fee_minor;
     const plan = parent ? 'sub' : s.plan;
+    // Refer & earn reward: enough referral sales opens a store free once (the first fee is waived).
+    let freeStore = false;
+    if (!parent && fee > 0) {
+      const fs = await freeStoreProgress(user.id, db);
+      if (fs.eligible && !fs.used) { freeStore = true; fee = 0; await db.query('UPDATE users SET free_store_used_at = now() WHERE id = $1', [user.id]); }
+    }
     const status = fee > 0 ? 'pending_payment' : (parent ? parent.auto_approve_subagents : s.auto_approve) ? 'active' : 'pending';
     if (existing) {
       // Started earlier but never paid: refresh the details and try paying again.
@@ -201,9 +208,9 @@ export async function applyAgent(ctx: Ctx, input: ApplyInput) {
     for (let i = 0; i < 5; i++) {
       try {
         await db.query('SAVEPOINT agent_ins');
-        const a = await one<AgentRow>(`INSERT INTO agents (user_id, name, phone, referral_code, store_name, slug, whatsapp, parent_agent_id, plan, fee_minor, status, approved_at)
-            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11, CASE WHEN $11 = 'active' THEN now() END) RETURNING *`,
-          [user.id, user.full_name, user.phone || input.whatsapp, `AG${humanCode(6)}`, input.storeName, slug, input.whatsapp, parent?.id ?? null, plan, fee, status], db);
+        const a = await one<AgentRow>(`INSERT INTO agents (user_id, name, phone, referral_code, store_name, slug, whatsapp, parent_agent_id, plan, fee_minor, status, approved_at, paid_until)
+            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11, CASE WHEN $11 = 'active' THEN now() END, CASE WHEN $12 AND $9 = 'monthly' THEN now() + interval '${MONTH_DAYS} days' END) RETURNING *`,
+          [user.id, user.full_name, user.phone || input.whatsapp, `AG${humanCode(6)}`, input.storeName, slug, input.whatsapp, parent?.id ?? null, plan, freeStore ? s.fee_minor : fee, status, freeStore], db);
         await db.query('RELEASE SAVEPOINT agent_ins');
         return a!;
       } catch (e) {
