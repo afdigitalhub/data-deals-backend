@@ -1554,3 +1554,27 @@ p, li { text-wrap: pretty; }
 .ospin-code { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
 .ospin-code .mono { font-size: 1.25rem; font-weight: 800; letter-spacing: .12em; padding: 8px 12px; border-radius: var(--r-xs); border: 1.5px dashed var(--yellow-deep); background: var(--surface); color: var(--ink); }
 .btn svg { flex-shrink: 0; }
+
+/* ===================================================================
+   Stage 7: moving words strip
+   =================================================================== */
+.mq { position: relative; overflow: hidden; background: var(--aig-dark); color: #F4FBF7; border-top: 1px solid var(--aig-gold); border-bottom: 1px solid rgba(224,176,64,.35); height: 52px; display: flex; align-items: center; contain: layout paint; }
+.mq-track { display: flex; width: max-content; animation: mq-move 40s linear infinite; will-change: transform; }
+.mq:hover .mq-track, .mq.is-paused .mq-track { animation-play-state: paused; }
+.mq-half { display: flex; flex-shrink: 0; }
+.mq-item, .mq-still li { display: inline-flex; align-items: center; gap: 14px; padding-right: 28px; white-space: nowrap; font-family: var(--font-display); font-weight: 700; font-size: 1.02rem; letter-spacing: -0.012em; }
+.mq-mark { width: 14px; height: 14px; fill: var(--aig-gold); flex-shrink: 0; }
+@keyframes mq-move { from { transform: translate3d(0,0,0); } to { transform: translate3d(-50%,0,0); } }
+.mq.is-still { height: auto; min-height: 52px; padding: 10px 16px; }
+.mq-still { list-style: none; margin: 0 auto; padding: 4px 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px 24px; width: 100%; max-width: 1168px; }
+.mq-still li { padding-right: 0; font-size: var(--fs-ui); white-space: normal; }
+@media (prefers-reduced-motion: reduce) { .mq-track { animation: none; } }
+@media (min-width: 768px) { .mq { height: 56px; } .mq-item { font-size: 1.08rem; } }
+.dash-mq { margin: 0 0 16px; border-radius: var(--r-md); overflow: hidden; }
+.store-mq { margin: 24px 0 0; }
+.mq-edit { display: grid; gap: 8px; margin: 6px 0 10px; }
+.mq-edit-row { display: grid; grid-template-columns: 22px 1fr auto auto; gap: 8px; align-items: center; }
+.mq-edit-n { font-size: var(--fs-caption); font-weight: 700; color: var(--muted); text-align: right; }
+.mq-edit-btns { display: flex; gap: 2px; }
+.mq-edit-btns .btn { padding: 0 8px; min-height: 36px; }
+@media (max-width: 640px) { .mq-edit-row { grid-template-columns: 22px 1fr auto; } .mq-edit-btns { grid-column: 2 / -1; } }

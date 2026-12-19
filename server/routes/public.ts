@@ -112,6 +112,7 @@ export function registerPublicRoutes(r: Router) {
       brand: { primary: s.brand?.primary ?? '#0A3D2C', accent: s.brand?.accent ?? '#E0B040', shortName: s.brand?.short_name ?? 'AIG Data', logoUrl: s.brand?.logo_asset_id ? `/api/public/media/${s.brand.logo_asset_id}` : null },
       homepage: s.homepage ? { kicker: s.homepage.kicker, headline: s.homepage.headline, lead: s.homepage.lead,
         banner: s.homepage.banner?.enabled ? { title: s.homepage.banner.title, text: s.homepage.banner.text, ctaLabel: s.homepage.banner.cta_label, ctaUrl: s.homepage.banner.cta_url, imageUrl: s.homepage.banner.image_asset_id ? `/api/public/media/${s.homepage.banner.image_asset_id}` : null } : null } : null,
+      marquee: s.marquee ? { enabled: !!s.marquee.enabled, liveFacts: !!s.marquee.live_facts, items: s.marquee.items ?? [] } : { enabled: false, liveFacts: false, items: [] },
       customPages: Object.fromEntries(Object.entries(s.pages ?? {}).map(([k, v]) => [k, !!v])),
     }, { 'Cache-Control': 'public, max-age=30' });
   });

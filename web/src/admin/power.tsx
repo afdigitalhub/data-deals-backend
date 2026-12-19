@@ -542,6 +542,7 @@ export function SiteBrandPage() {
       {!edit && <div style={{ marginBottom: 12 }}><Alert kind="info">You can look, but only admins can change these.</Alert></div>}
       {tab === 'brand' && <BrandEditor initial={s.brand} edit={edit} onSaved={reload} />}
       {tab === 'home' && <HomeEditor initial={s.homepage} edit={edit} onSaved={reload} />}
+      {tab === 'home' && s.marquee && <MarqueeEditor initial={s.marquee} edit={edit} onSaved={reload} />}
       {tab === 'pages' && <PagesEditor initial={s.pages} edit={edit} onSaved={reload} />}
       {tab === 'contact' && <ContactEditor initial={s.business} edit={edit} onSaved={reload} />}
     </>
@@ -647,6 +648,40 @@ function HomeEditor({ initial, edit, onSaved }: { initial: any; edit: boolean; o
     </div>
   );
 }
+function MarqueeEditor({ initial, edit, onSaved }: { initial: any; edit: boolean; onSaved: () => void }) {
+  const [v, setV] = useState<{ enabled: boolean; live_facts: boolean; items: string[] }>(initial);
+  const sv = useSaver('marquee', onSaved);
+  const setItem = (i: number, t: string) => setV({ ...v, items: v.items.map((x, j) => (j === i ? t : x)) });
+  const move = (i: number, d: number) => { const it = [...v.items]; const j = i + d; if (j < 0 || j >= it.length) return; [it[i], it[j]] = [it[j], it[i]]; setV({ ...v, items: it }); };
+  const tooLong = v.items.some((t) => t.trim().length > 60 || t.trim().length < 2);
+  return (
+    <div className="panel" style={{ marginTop: 16, maxWidth: 760 }}>
+      <h2>Moving words</h2>
+      <p className="small muted" style={{ marginTop: -6 }}>The strip that scrolls under the buy box on the home page, under the wallet on the dashboard, and on every agent and sub-agent store.</p>
+      <Switch label="Show the moving words" on={v.enabled} set={(x) => setV({ ...v, enabled: x })} disabled={!edit} />
+      <Switch label="Add live delivery times when there are real recent deliveries" on={v.live_facts} set={(x) => setV({ ...v, live_facts: x })} disabled={!edit} />
+      <div className="mq-edit">
+        {v.items.map((t, i) => (
+          <div key={i} className="mq-edit-row">
+            <span className="mq-edit-n">{i + 1}</span>
+            <Input disabled={!edit} value={t} maxLength={60} onChange={(e) => setItem(i, e.target.value)} aria-label={`Line ${i + 1}`} />
+            <span className={`tiny ${t.trim().length > 60 ? 'danger-text' : 'muted'} nowrap`}>{t.trim().length}/60</span>
+            {edit && <div className="mq-edit-btns">
+              <button type="button" className="btn btn-ghost btn-sm" disabled={i === 0} onClick={() => move(i, -1)} aria-label={`Move line ${i + 1} up`}>Up</button>
+              <button type="button" className="btn btn-ghost btn-sm" disabled={i === v.items.length - 1} onClick={() => move(i, 1)} aria-label={`Move line ${i + 1} down`}>Down</button>
+              <button type="button" className="btn btn-ghost btn-sm danger-text" disabled={v.items.length <= 1} onClick={() => setV({ ...v, items: v.items.filter((_, j) => j !== i) })}>Remove</button>
+            </div>}
+          </div>
+        ))}
+      </div>
+      {edit && v.items.length < 10 && <button type="button" className="btn btn-light btn-sm" onClick={() => setV({ ...v, items: [...v.items, ''] })}>Add a line</button>}
+      <p className="tiny muted">Up to 10 lines, 60 characters each. Short, plain sentences read best while moving.</p>
+      {sv.note}
+      {edit && <button className="btn btn-dark" disabled={sv.busy || tooLong} onClick={() => sv.save({ ...v, items: v.items.map((t) => t.trim()) })}>{sv.busy ? <Spinner /> : 'Save moving words'}</button>}
+    </div>
+  );
+}
+
 function PagesEditor({ initial, edit, onSaved }: { initial: any; edit: boolean; onSaved: () => void }) {
   const [v, setV] = useState(initial);
   const [key, setKey] = useState('about');

@@ -1,3 +1,4 @@
+import { Marquee } from '../components/Marquee';
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { get, patch, post, put } from '../lib/api';
 import { useApp, type MyAgent } from '../lib/app-state';
@@ -769,6 +770,7 @@ export function StorePage({ slug }: { slug: string }) {
         {wa && !s.closedReason && <a className="btn btn-whatsapp btn-block" style={{ marginTop: 14 }} href={wa} target="_blank" rel="noopener"><IcWhatsApp width={18} height={18} />Chat with {s.storeName} on WhatsApp</a>}
         <div className="row" style={{ justifyContent: 'center', marginTop: 16 }}><Link to="/track" className="link small">Track an order</Link></div>
       </div>
+      {!s.closedReason && <div className="store-mq"><Marquee lead={`Welcome to ${s.storeName}`} /></div>}
     </SiteLayout>
   );
 }

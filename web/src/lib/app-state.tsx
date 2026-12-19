@@ -16,6 +16,7 @@ export interface PublicConfig {
   brand?: { primary: string; accent: string; shortName: string; logoUrl: string | null };
   homepage?: { kicker: string; headline: string; lead: string; banner: { title: string; text: string; ctaLabel: string; ctaUrl: string; imageUrl: string | null } | null } | null;
   customPages?: Record<string, boolean>;
+  marquee?: { enabled: boolean; liveFacts: boolean; items: string[] };
 }
 export interface Product {
   id: number; kind: 'data' | 'airtime'; network: string; name: string; category: string; dataMb: number | null; validity: string | null;

@@ -1,3 +1,4 @@
+import { Marquee } from '../components/Marquee';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { del, get, patch, post } from '../lib/api';
 import { rememberedOrders, useApp } from '../lib/app-state';
@@ -107,6 +108,7 @@ export function AccountHome() {
           <Link to="/data-bundles"><span className="wq-ic"><IcWifi /></span>Buy data</Link>
         </nav>
       </section>
+      <div className="dash-mq"><Marquee /></div>
 
       {failed && <div style={{ marginBottom: 16 }}><Alert kind="warn">We could not load your figures. Check your connection and refresh the page.</Alert></div>}
       {d && d.inProgress > 0 && (

@@ -8,6 +8,7 @@ import { Alert, Empty, Modal, NetworkBadge } from '../components/ui';
 import { IcArrow, IcBolt, IcGlobe, IcHeadset, IcList, IcPhone, IcSearch, IcShield, IcTag, IcWifi } from '../components/icons';
 import { DeliveryCard, NumberCheckLink, SizeText, validityChip } from '../components/delivery';
 import { useDelivery } from '../lib/delivery';
+import { Marquee } from '../components/Marquee';
 
 export function HomePage() {
   usePageTitle('AIG Data Solution — Cheap data bundles for MTN, AirtelTigo and Telecel');
@@ -35,6 +36,7 @@ export function HomePage() {
           <BuyWidget />
         </div>
       </section>
+      <Marquee />
 
       {hp?.banner && (
         <section className="home-sec home-sec-banner">

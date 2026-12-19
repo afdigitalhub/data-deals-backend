@@ -143,6 +143,13 @@ export const settingSchemas = {
     sms_unit_cost_minor: z.number().int().min(0).max(1000),
   }),
   security: z.object({ require_staff_2fa: z.boolean() }),
+  // Moving words strip (home page, dashboard, stores).
+  marquee: z.object({
+    enabled: z.boolean(),
+    live_facts: z.boolean(),
+    items: z.array(z.string().trim().min(2, 'Each line needs at least 2 characters').max(60, 'Keep each line to 60 characters or fewer'))
+      .min(1, 'Add at least one line').max(10, 'Use at most 10 lines'),
+  }),
   eta: z.object({
     enabled: z.boolean(),
     use_recent: z.boolean(),
