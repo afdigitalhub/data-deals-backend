@@ -6,15 +6,19 @@ let owner;
 before(async () => { await start(); owner = await makeOwner(); });
 after(async () => { await stop(); });
 
-test('health, config and an empty public catalogue (imported/seeded products are drafts)', async () => {
+test('health, config and the public catalogue (starter bundles live, airtime drafts hidden)', async () => {
   const c = new Client();
   assert.equal((await c.get('/api/health')).status, 200);
   const cfg = await c.get('/api/public/config');
-  assert.equal(cfg.data.business.name, 'Data Deals');
+  assert.equal(cfg.data.business.name, 'AIG Data Solution');
   assert.equal(cfg.data.networks.length, 3);
   assert.equal(cfg.data.payments.testMode, true);
+  assert.equal(cfg.data.wallet.enabled, true);
   const p = await c.get('/api/public/products');
-  assert.equal(p.data.products.length, 0, 'draft products must never be for sale');
+  const drafts = await sql(`SELECT count(*)::int AS n FROM products WHERE status <> 'live'`);
+  assert.ok(drafts[0].n >= 3, 'airtime products start as drafts');
+  assert.equal(p.data.products.length, (await sql(`SELECT count(*)::int AS n FROM products WHERE status = 'live'`))[0].n, 'only live products are for sale');
+  assert.ok(p.data.products.every((x) => x.kind === 'data'), 'draft airtime is never for sale');
 });
 
 test('CSRF protection rejects requests without the app header or from other sites', async () => {
@@ -67,13 +71,14 @@ test('products: validation, draft by default, go-live requires explicit price co
   const live = await owner.post(`/api/admin/products/${created.data.product.id}/status`, { status: 'live', confirm_pricing: true });
   assert.equal(live.status, 200);
   const pub = await new Client().get('/api/public/products?network=TELECEL');
-  assert.equal(pub.data.products.length, 1);
-  assert.equal(pub.data.products[0].priceMinor, 500);
-  assert.equal(pub.data.products[0].costMinor, undefined, 'supplier cost must not be public');
+  const mine = pub.data.products.find((x) => x.id === created.data.product.id);
+  assert.ok(mine, 'live product is for sale');
+  assert.equal(mine.priceMinor, 500);
+  assert.equal(mine.costMinor, undefined, 'supplier cost must not be public');
   const hist = await owner.get(`/api/admin/products/${created.data.product.id}/history`);
   assert.ok(hist.data.history.length >= 2);
   await owner.post(`/api/admin/products/${created.data.product.id}/status`, { status: 'paused' });
-  assert.equal((await new Client().get('/api/public/products?network=TELECEL')).data.products.length, 0);
+  assert.ok(!(await new Client().get('/api/public/products?network=TELECEL')).data.products.some((x) => x.id === created.data.product.id), 'paused products are hidden');
 });
 
 test('checkout: server-side price, phone validation, idempotent replays, no double orders', async () => {
@@ -203,7 +208,7 @@ test('automated supplier: success, definitive failure + retry, unknown outcome g
 });
 
 test('pending supplier result is confirmed by status checks', async () => {
-  const product = (await sql(`SELECT * FROM products WHERE name = '5GB' LIMIT 1`))[0];
+  const product = (await sql(`SELECT * FROM products WHERE name = '5GB' AND supplier_id IS NOT NULL LIMIT 1`))[0];
   const o = await checkout(new Client(), product, { recipient_phone: '0241234563' });
   await payOrder(o.data.reference);
   await mod.jobs.runOneJob(); // fulfil -> pending
@@ -359,7 +364,7 @@ test('web pages: per-page titles, canonical, noindex on private pages, 404 statu
   const c = new Client();
   const home = await c.get('/');
   if (typeof home.data !== 'string' || !home.data.includes('<div id="root">')) return; // web not built
-  assert.match(home.data, /<title>Data Deals — Airtime/);
+  assert.match(home.data, /<title>AIG Data Solution — Airtime/);
   assert.match(home.data, /application\/ld\+json/);
   assert.match(home.headers.get('content-security-policy'), /default-src 'self'/);
   const bundles = await c.get('/data-bundles');

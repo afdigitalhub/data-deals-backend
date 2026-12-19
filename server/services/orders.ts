@@ -12,6 +12,9 @@ import { scheduleDailyPush } from './push.js';
 import { scheduleOwnerReport } from './report.js';
 import { getSetting } from './settings.js';
 import { audit } from './audit.js';
+import { creditRefund, debitForOrder, reconcileDeposits } from './wallet.js';
+export { customerStatus, customerTimeline } from './status.js';
+export { clearEtaCache } from './eta.js';
 
 export type OrderStatus = 'pending_payment' | 'payment_failed' | 'expired' | 'paid' | 'queued' | 'processing' | 'successful' | 'failed' | 'needs_review' | 'refund_pending' | 'refunded';
 
@@ -72,13 +75,19 @@ export async function quote(productId: number, amountMinor: number | undefined, 
 }
 
 // ---------- Create order + start payment ----------
-export interface CreateOrderInput { idempotencyKey: string; productId: number; networkCode: string; recipientPhone: string; amountMinor?: number; email?: string; contactPhone?: string; referralCode?: string; paymentMethod?: 'mobile_money' | 'card' }
+export type PayMethod = 'mobile_money' | 'card' | 'wallet';
+export interface CreateOrderInput { idempotencyKey: string; productId: number; networkCode: string; recipientPhone: string; amountMinor?: number; email?: string; contactPhone?: string; referralCode?: string; paymentMethod?: PayMethod }
 
 export async function createOrder(ctx: Ctx, input: CreateOrderInput) {
   const maintenance = await getSetting('maintenance');
   if (maintenance?.enabled) throw new HttpError(503, maintenance.message || 'Purchases are paused for maintenance', 'maintenance');
-  const provider = paymentProvider();
-  if (!provider) throw new HttpError(503, 'Online payments are not switched on yet. Please check back soon.', 'payments_unavailable');
+  const fromWallet = input.paymentMethod === 'wallet';
+  if (fromWallet) {
+    if (!ctx.user) throw new HttpError(401, 'Log in to pay from your wallet', 'unauthenticated');
+    if (!(await getSetting('wallet'))?.enabled) throw new HttpError(503, 'Paying from the wallet is switched off right now. Please pay with Mobile Money.', 'wallet_disabled');
+  } else if (!paymentProvider()) {
+    throw new HttpError(503, 'Online payments are not switched on yet. Please check back soon.', 'payments_unavailable');
+  }
 
   // Idempotent replay: same key returns the same order (never a second charge).
   const existing = await one('SELECT * FROM orders WHERE idempotency_key = $1', [input.idempotencyKey]);
@@ -115,6 +124,13 @@ export async function createOrder(ctx: Ctx, input: CreateOrderInput) {
             qt.network, qt.productId, qt.kind, snapshot, qt.faceValueMinor, qt.priceMinor, qt.feeMinor, qt.totalMinor, qt.expectedCostMinor, qt.currency,
             agent?.id ?? null, commission, paymentsMode() !== 'live', ctx.ip], db);
         await addEvent(db, o.id, 'created', `Order created for ${qt.name} to ${input.recipientPhone}`, { type: ctx.user ? 'customer' : 'system', userId: ctx.user?.id }, { total_minor: qt.totalMinor });
+        if (fromWallet) {
+          // Same transaction: if the balance is too low the whole order is rolled back, so nothing is left half-paid.
+          const left = await debitForOrder(db, ctx.user!.id, o.id, qt.totalMinor, reference);
+          await transition(db, o, 'paid', { type: 'customer', userId: ctx.user!.id }, 'payment_confirmed', `Paid ${formatGhs(qt.totalMinor)} from the customer's wallet`, { source: 'wallet', balance_after_minor: left }, "paid_at = now(), payment_source = 'wallet'");
+          o.payment_source = 'wallet';
+          await enqueue('fulfil', { orderId: o.id }, { uniqueKey: `fulfil:${o.id}` }, db);
+        }
         return o;
       });
     } catch (e) {
@@ -125,7 +141,8 @@ export async function createOrder(ctx: Ctx, input: CreateOrderInput) {
       if (!isUniqueViolation(e, 'orders_reference_key')) throw e;
     }
   }
-  const payment = await startPayment(order, input.paymentMethod);
+  if (fromWallet) return presentCheckout(order, null);
+  const payment = await startPayment(order, input.paymentMethod as 'mobile_money' | 'card' | undefined);
   return presentCheckout(order, payment.authorization_url);
 }
 
@@ -133,16 +150,17 @@ async function replayExisting(ctx: Ctx, existing: any, input: CreateOrderInput) 
   const same = existing.product_id === input.productId && existing.recipient_phone === input.recipientPhone &&
     (existing.kind === 'data' || existing.face_value_minor === input.amountMinor) && (existing.user_id ?? null) === (ctx.user?.id ?? null);
   if (!same) throw conflict('This checkout was already used for a different purchase. Please refresh the page.', 'idempotency_mismatch');
-  if (existing.status === 'pending_payment') {
+  if (existing.status === 'pending_payment' && existing.payment_source !== 'wallet') {
     const pay = await one(`SELECT * FROM payments WHERE order_id = $1 AND status = 'initialized' ORDER BY id DESC LIMIT 1`, [existing.id]);
-    const url = pay?.authorization_url ?? (await startPayment(existing, input.paymentMethod)).authorization_url;
+    const method = input.paymentMethod === 'wallet' ? undefined : input.paymentMethod;
+    const url = pay?.authorization_url ?? (await startPayment(existing, method)).authorization_url;
     return presentCheckout(existing, url);
   }
   return presentCheckout(existing, null);
 }
 
 function presentCheckout(order: any, authorizationUrl: string | null) {
-  return { reference: order.reference, accessToken: accessToken('order', order.reference), status: order.status, totalMinor: order.total_minor, authorizationUrl, isTest: order.is_test };
+  return { reference: order.reference, accessToken: accessToken('order', order.reference), status: order.status, totalMinor: order.total_minor, authorizationUrl, isTest: order.is_test, paymentSource: order.payment_source ?? 'paystack' };
 }
 
 /** Initialises a payment attempt with the provider. The provider reference is unique per attempt. */
@@ -316,7 +334,7 @@ export async function applyDeliveryResult(attemptId: number, result: DeliveryRes
         return { lowBalance: true, orderId: Number(order.id), tryNo: Number(attempt.attempt_no), reference: order.reference as string, supplier: attempt.supplier_name as string };
       }
       await transition(db, order, 'failed', actor, 'delivery_failed', `Supplier says the top-up was not delivered: ${result.message || 'no reason given'}`);
-      await notify({ userId: order.user_id, email: order.contact_email, orderId: order.id, type: 'order_failed', title: `We couldn't deliver order ${order.reference}`, body: `Your ${order.product_snapshot?.name} to ${order.recipient_phone} could not be delivered. Our team will retry or refund you. Reference: ${order.reference}` }, db);
+      await notify({ userId: order.user_id, email: order.contact_email, orderId: order.id, type: 'order_failed', title: `Failed: order ${order.reference}`, body: `Your ${order.product_snapshot?.name} to ${order.recipient_phone} could not be delivered. Our team will retry or refund you. Reference: ${order.reference}` }, db);
       alertAdmins('Delivery failed', `Order ${order.reference} failed at supplier: ${result.message}`);
       return null;
     }
@@ -351,7 +369,7 @@ async function onDelivered(db: Queryable, order: any) {
     await db.query(`INSERT INTO agent_ledger (agent_id, order_id, type, amount_minor, note) VALUES ($1,$2,'commission',$3,$4) ON CONFLICT (order_id) WHERE type = 'commission' DO NOTHING`,
       [order.agent_id, order.id, order.agent_commission_minor, `Commission for ${order.reference}`]);
   }
-  await notify({ userId: order.user_id, email: order.contact_email, orderId: order.id, type: 'order_delivered', title: `Delivered: ${order.product_snapshot?.name}`, body: `Your ${order.product_snapshot?.name} to ${order.recipient_phone} was delivered. Reference: ${order.reference}` }, db);
+  await notify({ userId: order.user_id, email: order.contact_email, orderId: order.id, type: 'order_delivered', title: `Delivered: ${order.product_snapshot?.name} to ${order.recipient_phone}`, body: `Your ${order.product_snapshot?.name} to ${order.recipient_phone} was delivered. Reference: ${order.reference}` }, db);
 }
 
 export async function checkDelivery(attemptId: number, n: number) {
@@ -383,6 +401,8 @@ export async function periodicTasks() {
   // 1) Payments still "initialized" after 5 minutes: ask Paystack directly (covers missed or delayed webhooks).
   const stale = await q(`SELECT provider_reference FROM payments WHERE status = 'initialized' AND created_at < now() - interval '5 minutes' AND created_at > now() - interval '3 days' AND (verified_at IS NULL OR verified_at < now() - interval '4 minutes') ORDER BY id LIMIT 50`);
   for (const p of stale) { try { await confirmPayment(p.provider_reference, 'reconcile'); } catch (e) { log.warn('reconcile failed', { ref: p.provider_reference, err: e }); } }
+  // 1b) Wallet top-ups still open after 5 minutes: same check.
+  await reconcileDeposits().catch((e) => log.warn('deposit reconcile failed', { err: e }));
   // 2) Expire unpaid orders (only when no payment attempt is still open).
   const limits = await getSetting('limits');
   const expiring = await q(`SELECT o.* FROM orders o WHERE o.status IN ('pending_payment','payment_failed') AND o.created_at < now() - make_interval(mins => $1)
@@ -423,7 +443,7 @@ export async function finishRefund(refundId: number, outcome: 'processed' | 'fai
     if (order.status === 'refund_pending') {
       if (outcome === 'processed') {
         await transition(db, order, 'refunded', { type: 'payment_provider' }, 'refunded', `Refund of ${formatGhs(r.amount_minor)} completed by Paystack`, { source });
-        await notify({ userId: order.user_id, email: order.contact_email, orderId: order.id, type: 'order_refunded', title: `Refund completed for ${order.reference}`, body: `We refunded ${formatGhs(r.amount_minor)} for order ${order.reference}.` }, db);
+        await notify({ userId: order.user_id, email: order.contact_email, orderId: order.id, type: 'order_refunded', title: `Refunded: order ${order.reference}`, body: `This order failed and we refunded ${formatGhs(r.amount_minor)} to your Mobile Money or card. Reference: ${order.reference}` }, db);
       } else {
         await transition(db, order, 'failed', { type: 'payment_provider' }, 'refund_failed', 'Paystack could not complete the refund. An admin needs to follow up.', { source });
         alertAdmins('Refund failed', `Refund for ${order.reference} failed at Paystack.`);
@@ -475,7 +495,7 @@ export async function adminMarkFailed(ctx: Ctx, reference: string, input: { reas
     }
     await transition(db, o, 'failed', { type: 'admin', userId: ctx.user!.id }, 'marked_failed', `Admin marked delivery as failed: ${input.reason}`);
     await audit(ctx, 'order.mark_failed', 'order', o.reference, { status: last?.status }, input, db);
-    await notify({ userId: o.user_id, email: o.contact_email, orderId: o.id, type: 'order_failed', title: `We couldn't deliver order ${o.reference}`, body: `Your order could not be delivered. We'll retry or refund you. Reference: ${o.reference}` }, db);
+    await notify({ userId: o.user_id, email: o.contact_email, orderId: o.id, type: 'order_failed', title: `Failed: order ${o.reference}`, body: `Your order could not be delivered. We'll retry or refund you. Reference: ${o.reference}` }, db);
   });
 }
 
@@ -520,6 +540,8 @@ export async function adminReconcile(ctx: Ctx, reference: string) {
 
 /** Starts a refund with Paystack. Blocked whenever the top-up may have been delivered. */
 export async function adminRefund(ctx: Ctx, reference: string, input: { reason: string; refundId?: number }) {
+  const src = await one<{ payment_source: string }>('SELECT payment_source FROM orders WHERE reference = $1', [reference]);
+  if (src?.payment_source === 'wallet') return adminRefundToWallet(ctx, reference, input);
   const provider = paymentProvider();
   if (!provider) throw new HttpError(503, 'Payments are not configured', 'payments_unavailable');
   const prep = await tx(async (db) => {
@@ -562,6 +584,55 @@ export async function adminRefund(ctx: Ctx, reference: string, input: { reason: 
     if (o.status === 'refund_pending') await transition(db, o, 'failed', { type: 'payment_provider' }, 'refund_failed', `Paystack rejected the refund: ${r.message}`);
   });
   throw new HttpError(502, `Paystack did not accept the refund: ${r.message}`, 'refund_rejected');
+}
+
+/** Orders paid from the wallet are refunded straight back into the wallet, in one transaction, exactly once. */
+async function adminRefundToWallet(ctx: Ctx, reference: string, input: { reason: string; refundId?: number }) {
+  const admin: Actor = { type: 'admin', userId: ctx.user!.id };
+  await tx(async (db) => {
+    const o = await loadForUpdate(db, reference);
+    if (o.status !== 'failed') throw conflict(o.status === 'needs_review' ? 'Resolve the review first: confirm with the supplier whether it was delivered.' : `Refunds are only allowed for failed deliveries (order is "${STATUS_LABEL[o.status as OrderStatus]}")`);
+    const unresolved = await one(`SELECT 1 FROM delivery_attempts WHERE order_id = $1 AND status IN ('sending','pending','unknown')`, [o.id], db);
+    if (unresolved) throw conflict('A supplier request has no final result — it may have been delivered. Resolve it first.');
+    if (!o.user_id) throw conflict('This wallet order has no customer account to refund to');
+    let refund = input.refundId ? await one('SELECT * FROM refunds WHERE id = $1 AND order_id = $2 FOR UPDATE', [input.refundId, o.id], db) : null;
+    if (input.refundId && !refund) throw notFound('Refund request not found');
+    if (refund) {
+      if (!['requested', 'approved'].includes(refund.status)) throw conflict('This refund was already handled');
+      await db.query(`UPDATE refunds SET status = 'processed', reviewed_by_user_id = $2, reviewed_at = now(), processed_at = now(), notes = $3, updated_at = now() WHERE id = $1`, [refund.id, ctx.user!.id, `Refunded to wallet: ${input.reason}`]);
+    } else {
+      try {
+        refund = await one(`INSERT INTO refunds (order_id, amount_minor, reason, status, requested_by_type, requested_by_user_id, reviewed_by_user_id, reviewed_at, processed_at, notes)
+            VALUES ($1,$2,$3,'processed','admin',$4,$4,now(),now(),'Refunded to wallet') RETURNING *`, [o.id, o.total_minor, input.reason, ctx.user!.id], db);
+      } catch (e) {
+        if (isUniqueViolation(e)) throw conflict('There is already an open refund for this order');
+        throw e;
+      }
+    }
+    const credited = await creditRefund(db, Number(o.user_id), Number(o.id), Number(o.total_minor), o.reference, ctx.user!.id);
+    if (!credited) throw conflict('This order was already refunded to the wallet');
+    await transition(db, o, 'refund_pending', admin, 'refund_started', `Refund of ${formatGhs(o.total_minor)} to the customer's wallet: ${input.reason}`);
+    await transition(db, o, 'refunded', admin, 'refunded', `${formatGhs(o.total_minor)} returned to the customer's wallet`, { source: 'wallet' });
+    await audit(ctx, 'order.refund', 'order', o.reference, { status: 'failed' }, { refund_id: refund!.id, reason: input.reason, to: 'wallet' }, db);
+    await notify({ userId: o.user_id, email: o.contact_email, orderId: o.id, type: 'order_refunded', title: `Refunded: order ${o.reference}`, body: `This order failed and we returned ${formatGhs(o.total_minor)} to your AIG Data Solution wallet. You can use it for your next purchase.` }, db);
+  });
+  return { ok: true, message: 'Refunded to the customer\'s wallet' };
+}
+
+/**
+ * Admin moves a paid order to "Registering (unverified)": internally needs_review. Used when the network is
+ * registering a first-time or held number. The customer sees "Registering" straight away.
+ */
+export async function adminSetRegistering(ctx: Ctx, reference: string, note: string) {
+  await tx(async (db) => {
+    const o = await loadForUpdate(db, reference);
+    if (!['paid', 'queued', 'processing'].includes(o.status)) throw conflict(`Only orders that are being sent can be set to Registering (order is "${STATUS_LABEL[o.status as OrderStatus]}")`);
+    const before = { status: o.status };
+    await transition(db, o, 'needs_review', { type: 'admin', userId: ctx.user!.id }, 'marked_registering', `Admin set the order to Registering (number unverified): ${note}`, { unverified: true });
+    await audit(ctx, 'order.set_registering', 'order', o.reference, before, { status: 'needs_review', note }, db);
+    await notify({ userId: o.user_id, email: o.contact_email, orderId: o.id, type: 'order_registering', title: `Registering: order ${o.reference}`,
+      body: `The network is registering ${o.recipient_phone} before the bundle can land. A first delivery to a new number can take longer. Your payment is safe. Reference: ${o.reference}` }, db);
+  });
 }
 
 // ---------- Job registration ----------

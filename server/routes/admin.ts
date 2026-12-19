@@ -10,8 +10,10 @@ import { audit } from '../services/audit.js';
 import { emailConfigured } from '../services/notify.js';
 import { dailyReport, isoDay } from '../services/report.js';
 import {
-  STATUS_LABEL, adminEscalate, adminMarkFailed, adminReconcile, adminRecordDelivery, adminRefund, adminRetry, type OrderStatus,
+  STATUS_LABEL, adminEscalate, adminMarkFailed, adminReconcile, adminRecordDelivery, adminRefund, adminRetry, adminSetRegistering, type OrderStatus,
 } from '../services/orders.js';
+import { adminAdjustWallet, confirmDeposit, walletBalance } from '../services/wallet.js';
+import { clearEtaCache } from '../services/eta.js';
 import { getSettings, putSetting, settingSchemas, type SettingKey } from '../services/settings.js';
 
 const MONEY_IN = `('paid','queued','processing','successful','failed','needs_review','refund_pending','refunded')`;
@@ -52,7 +54,7 @@ function adminOrderRow(o: any, ctx: Ctx) {
     reference: o.reference, status: o.status, statusLabel: STATUS_LABEL[o.status as OrderStatus], kind: o.kind, network: o.network_code,
     product: o.product_snapshot?.name, recipientPhone: full ? o.recipient_phone : maskPhone(o.recipient_phone),
     customer: o.customer_name ? `${o.customer_name}` : 'Guest', customerEmail: full ? o.contact_email : maskEmail(o.contact_email),
-    totalMinor: o.total_minor, paymentStatus: o.payment_status || 'none', supplierReference: o.supplier_reference, fulfilmentMode: o.fulfilment_mode,
+    totalMinor: o.total_minor, paymentStatus: o.payment_source === 'wallet' ? 'wallet' : o.payment_status || 'none', supplierReference: o.supplier_reference, fulfilmentMode: o.fulfilment_mode,
     escalated: o.escalated, isTest: o.is_test, createdAt: o.created_at, updatedAt: o.updated_at,
   };
 }
@@ -197,8 +199,10 @@ export function registerAdminRoutes(r: Router) {
     const actions = {
       recordDelivery: full && (['queued', 'needs_review', 'failed'].includes(o.status)) && !(last && ['sending', 'pending'].includes(last.status)) && (product!.manual_fulfilment_allowed || last?.status === 'unknown'),
       markFailed: full && ['queued', 'needs_review'].includes(o.status) && !(last && ['sending', 'pending'].includes(last.status)),
+      setRegistering: full && ['paid', 'queued', 'processing'].includes(o.status),
       retry: full && o.status === 'failed' && (!last || last.status === 'failed') && !refunds.some((x: any) => ['requested', 'approved', 'processing', 'processed'].includes(x.status) && !x.reason.startsWith('Duplicate')),
-      refund: can(ctx.user, 'refunds.manage') && o.status === 'failed' && !attempts.some((a: any) => ['sending', 'pending', 'unknown'].includes(a.status)),
+      refund: can(ctx.user, 'refunds.manage') && o.status === 'failed' && !attempts.some((a: any) => ['sending', 'pending', 'unknown'].includes(a.status)) && (o.payment_source !== 'wallet' || !!o.user_id),
+      refundToWallet: o.payment_source === 'wallet',
       reconcile: full,
       escalate: true,
       supplierCheckRequired: last?.status === 'unknown',
@@ -221,6 +225,11 @@ export function registerAdminRoutes(r: Router) {
   r.post('/api/admin/orders/:ref/mark-failed', requirePerm('orders.fulfil'), async (ctx) => {
     const b = z.object({ reason: note, supplier_checked: z.boolean().optional() }).parse(ctx.body);
     await adminMarkFailed(ctx, ctx.params.ref.toUpperCase(), { reason: b.reason, supplierChecked: b.supplier_checked });
+    return { ok: true };
+  });
+  r.post('/api/admin/orders/:ref/set-registering', requirePerm('orders.fulfil'), async (ctx) => {
+    const b = z.object({ note }).parse(ctx.body);
+    await adminSetRegistering(ctx, ctx.params.ref.toUpperCase(), b.note);
     return { ok: true };
   });
   r.post('/api/admin/orders/:ref/retry', requirePerm('orders.fulfil'), async (ctx) => { await adminRetry(ctx, ctx.params.ref.toUpperCase()); return { ok: true }; });
@@ -336,6 +345,7 @@ export function registerAdminRoutes(r: Router) {
     const rows = await q(`SELECT u.id, u.full_name, u.email, u.phone, u.status, u.created_at, u.last_login_at,
         (SELECT count(*)::int FROM orders o WHERE o.user_id = u.id AND o.status IN ${MONEY_IN}) AS paid_orders,
         (SELECT COALESCE(sum(total_minor),0)::bigint FROM orders o WHERE o.user_id = u.id AND o.status = 'successful') AS spent,
+        (SELECT COALESCE(sum(amount_minor),0)::bigint FROM wallet_ledger l WHERE l.user_id = u.id) AS wallet_minor,
         count(*) OVER()::int AS total
       FROM users u WHERE u.role = 'customer' AND ($1::text IS NULL OR u.full_name ILIKE '%' || $1 || '%' OR u.email ILIKE '%' || $1 || '%' OR u.phone LIKE '%' || $1 || '%')
       ORDER BY u.created_at DESC LIMIT $2 OFFSET $3`, [search, limit, offset]);
@@ -350,7 +360,38 @@ export function registerAdminRoutes(r: Router) {
     const tickets = await q(`SELECT reference, subject, status, created_at FROM support_tickets WHERE user_id = $1 ORDER BY id DESC LIMIT 50`, [id]);
     const actions = await q(`SELECT a.action, a.after_data, a.created_at, x.full_name AS actor FROM audit_logs a LEFT JOIN users x ON x.id = a.actor_user_id WHERE a.entity_type = 'user' AND a.entity_id = $1 ORDER BY a.id DESC LIMIT 50`, [String(id)]);
     const full = can(ctx.user, 'customers.restrict');
-    return { customer: { ...u, email: full ? u.email : maskEmail(u.email), phone: full ? u.phone : maskPhone(u.phone) }, orders: orders.map((o) => adminOrderRow(o, ctx)), tickets, actions };
+    const ledger = await q(`SELECT l.id, l.type, l.amount_minor, l.note, l.created_at, o.reference AS order_reference, d.reference AS deposit_reference, x.full_name AS created_by_name
+      FROM wallet_ledger l LEFT JOIN orders o ON o.id = l.order_id LEFT JOIN wallet_deposits d ON d.id = l.deposit_id LEFT JOIN users x ON x.id = l.created_by
+      WHERE l.user_id = $1 ORDER BY l.id DESC LIMIT 100`, [id]);
+    const deposits = await q(`SELECT reference, amount_minor, status, channel, created_at, paid_at FROM wallet_deposits WHERE user_id = $1 AND status <> 'success' ORDER BY id DESC LIMIT 20`, [id]);
+    return {
+      customer: { ...u, email: full ? u.email : maskEmail(u.email), phone: full ? u.phone : maskPhone(u.phone) }, orders: orders.map((o) => adminOrderRow(o, ctx)), tickets, actions,
+      wallet: { balanceMinor: await walletBalance(id), ledger, openDeposits: deposits, canAdjust: can(ctx.user, 'refunds.manage') },
+    };
+  });
+
+  // Manual wallet adjustment (e.g. a MoMo transfer received outside Paystack, or a correction). Reason required, audited.
+  r.post('/api/admin/customers/:id/wallet', requirePerm('refunds.manage'), async (ctx) => {
+    const id = zId.parse(ctx.params.id);
+    const b = z.object({ amount_minor: z.number().int().refine((v) => v !== 0, 'Enter an amount other than zero').refine((v) => Math.abs(v) <= 1_000_000, 'At most GHS 10,000.00 at a time'), reason: zText(300, 5) }).parse(ctx.body);
+    return adminAdjustWallet(ctx, id, b.amount_minor, b.reason);
+  });
+
+  r.get('/api/admin/wallet/deposits', requirePerm('payments.view'), async (ctx) => {
+    const { limit, offset, page: pg, pageSize } = page(ctx.query, 30);
+    const status = ctx.query.get('status') || null;
+    const rows = await q(`SELECT d.id, d.reference, d.amount_minor, d.status, d.channel, d.gateway_response, d.provider_fees_minor, d.is_test, d.created_at, d.paid_at, d.verified_at,
+        u.id AS user_id, u.full_name, count(*) OVER()::int AS total
+      FROM wallet_deposits d JOIN users u ON u.id = d.user_id WHERE ($1::text IS NULL OR d.status = $1) ORDER BY d.id DESC LIMIT $2 OFFSET $3`, [status, limit, offset]);
+    const summary = await one(`SELECT COALESCE(sum(amount_minor) FILTER (WHERE status = 'success' AND NOT is_test),0)::bigint AS live_received,
+        (SELECT COALESCE(sum(amount_minor),0)::bigint FROM wallet_ledger) AS total_balances, count(*) FILTER (WHERE status = 'needs_review')::int AS needs_review FROM wallet_deposits`);
+    return { deposits: rows, summary, page: pg, pageSize, total: rows[0]?.total ?? 0 };
+  });
+
+  r.post('/api/admin/wallet/deposits/:ref/check', requirePerm('payments.view'), async (ctx) => {
+    const result = await confirmDeposit(String(ctx.params.ref).toUpperCase(), 'admin');
+    await audit(ctx, 'wallet.deposit_check', 'wallet_deposit', ctx.params.ref, null, { result });
+    return { result };
   });
 
   r.post('/api/admin/customers/:id/restrict', requirePerm('customers.restrict'), async (ctx) => {
@@ -462,6 +503,7 @@ export function registerAdminRoutes(r: Router) {
     }
     const value = schema.parse(ctx.body) as any;
     const before = await putSetting(key, value, ctx.user!.id);
+    if (key === 'eta') clearEtaCache();
     await audit(ctx, 'settings.update', 'setting', key, before, value);
     return { ok: true, value };
   });

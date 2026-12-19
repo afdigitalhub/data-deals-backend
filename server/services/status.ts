@@ -1,0 +1,36 @@
+// What customers see. Once an order is paid, customers only ever see four delivery words:
+// Sending, Registering, Delivered, Failed. Admins keep the full internal statuses.
+
+export type CustomerStatus = 'pending_payment' | 'payment_failed' | 'expired' | 'sending' | 'registering' | 'delivered' | 'failed';
+
+export const CUSTOMER_STATUS_LABEL: Record<CustomerStatus, string> = {
+  pending_payment: 'Awaiting payment', payment_failed: 'Payment failed', expired: 'Expired (not paid)',
+  sending: 'Sending', registering: 'Registering', delivered: 'Delivered', failed: 'Failed',
+};
+
+const MAP: Record<string, CustomerStatus> = {
+  pending_payment: 'pending_payment', payment_failed: 'payment_failed', expired: 'expired',
+  paid: 'sending', queued: 'sending', processing: 'sending',
+  // Held, first-time or unverified numbers: the network may be registering the number before the bundle lands.
+  needs_review: 'registering',
+  successful: 'delivered',
+  failed: 'failed', refund_pending: 'failed', refunded: 'failed',
+};
+
+/** Maps an internal order status to the word a customer sees. Unknown statuses fall back to "sending" (never leak internals). */
+export function customerStatus(internal: string): { status: CustomerStatus; label: string; refundNote: string | null } {
+  const status = MAP[internal] ?? 'sending';
+  const refundNote = internal === 'refunded' ? 'Refunded' : internal === 'refund_pending' ? 'Refund on the way' : null;
+  return { status, label: CUSTOMER_STATUS_LABEL[status], refundNote };
+}
+
+/** Turns an order's internal status history into the customer's timeline: same words collapsed, internal hops hidden. */
+export function customerTimeline(events: { to_status: string; created_at: Date | string }[]) {
+  const out: { status: CustomerStatus; label: string; at: Date | string }[] = [];
+  for (const e of events) {
+    const c = customerStatus(e.to_status);
+    if (out.length && out[out.length - 1].status === c.status) continue;
+    out.push({ status: c.status, label: c.label, at: e.created_at });
+  }
+  return out;
+}

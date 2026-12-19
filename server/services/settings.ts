@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { one, q } from '../db/pool.js';
 
+const etaMinutes = z.number().int('Use whole minutes').min(1, 'At least 1 minute').max(1440, 'At most 1440 minutes (24 hours)');
 const optStr = (max: number) => z.string().trim().max(max).nullable().transform((v) => (v ? v : null));
 
 export const settingSchemas = {
@@ -31,6 +32,16 @@ export const settingSchemas = {
     custom_message: optStr(180),
   }),
   agents: z.object({ enabled: z.boolean(), default_commission_bps: z.number().int().min(0).max(5000), min_withdrawal_minor: z.number().int().min(100).max(10_000_000) }),
+  wallet: z.object({
+    enabled: z.boolean(),
+    min_deposit_minor: z.number().int().min(100, 'Minimum deposit cannot be below GHS 1.00').max(1_000_000),
+    max_deposit_minor: z.number().int().min(100).max(1_000_000, 'Maximum deposit cannot be above GHS 10,000.00'),
+  }).refine((v) => v.max_deposit_minor >= v.min_deposit_minor, { message: 'Maximum must be at least the minimum', path: ['max_deposit_minor'] }),
+  eta: z.object({
+    enabled: z.boolean(),
+    use_recent: z.boolean(),
+    minutes: z.object({ MTN: etaMinutes, AT: etaMinutes, TELECEL: etaMinutes }),
+  }),
 };
 export type SettingKey = keyof typeof settingSchemas;
 export type Settings = { [K in SettingKey]: z.infer<(typeof settingSchemas)[K]> };

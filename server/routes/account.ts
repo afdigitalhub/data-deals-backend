@@ -7,7 +7,14 @@ import { rateLimit } from '../http/security.js';
 import { requireUser, revokeAllSessions } from '../auth/sessions.js';
 import { getSetting } from '../services/settings.js';
 import { publicOrder } from './public.js';
-import { STATUS_LABEL, type OrderStatus } from '../services/orders.js';
+import { customerStatus } from '../services/status.js';
+import { confirmDeposit, startDeposit, walletBalance, walletTransactions } from '../services/wallet.js';
+import { paymentsMode } from '../config.js';
+
+const orderRow = (o: any) => {
+  const cs = customerStatus(o.status);
+  return { reference: o.reference, status: cs.status, statusLabel: cs.label, refundNote: cs.refundNote, kind: o.kind, network: o.network_code, product: o.product_snapshot, recipientPhone: o.recipient_phone, totalMinor: o.total_minor, faceValueMinor: o.face_value_minor, createdAt: o.created_at, isTest: o.is_test };
+};
 
 export function registerAccountRoutes(r: Router) {
   r.get('/api/account/profile', requireUser, async (ctx) => {
@@ -55,7 +62,7 @@ export function registerAccountRoutes(r: Router) {
     const rows = await q(`SELECT reference, status, kind, network_code, product_snapshot, recipient_phone, total_minor, face_value_minor, created_at, is_test,
         count(*) OVER()::int AS total FROM orders WHERE user_id = $1 ORDER BY created_at DESC LIMIT $2 OFFSET $3`, [ctx.user!.id, limit, offset]);
     return {
-      orders: rows.map((o) => ({ reference: o.reference, status: o.status, statusLabel: STATUS_LABEL[o.status as OrderStatus], kind: o.kind, network: o.network_code, product: o.product_snapshot, recipientPhone: o.recipient_phone, totalMinor: o.total_minor, faceValueMinor: o.face_value_minor, createdAt: o.created_at, isTest: o.is_test })),
+      orders: rows.map(orderRow),
       page: p, pageSize, total: rows[0]?.total ?? 0,
     };
   });
@@ -77,6 +84,55 @@ export function registerAccountRoutes(r: Router) {
       spentThisMonthMinor: Number(s.spent_month_minor), dataThisMonthMb: Number(s.data_month_mb),
       inProgress: s.in_progress, totalOrders: s.total_orders, savedNumbers: saved.n,
     } };
+  });
+
+  // Customer dashboard in one call: wallet balance, today's numbers (Ghana time = UTC) and the 5 latest orders.
+  r.get('/api/account/dashboard', requireUser, async (ctx) => {
+    const uid = ctx.user!.id;
+    // While the shop takes test payments every order is a test order, so show them; in live mode only real orders count.
+    const includeTest = paymentsMode() !== 'live';
+    const today = `date_trunc('day', now() AT TIME ZONE 'Africa/Accra') AT TIME ZONE 'Africa/Accra'`;
+    const [s, money, recent, balance] = await Promise.all([
+      one(`SELECT
+          count(*) FILTER (WHERE created_at >= ${today} AND status NOT IN ('pending_payment','payment_failed','expired'))::int AS orders_today,
+          COALESCE(sum((product_snapshot->>'data_mb')::bigint) FILTER (WHERE kind = 'data' AND status = 'successful' AND delivered_at >= ${today}), 0)::bigint AS data_today_mb,
+          COALESCE(sum(total_minor) FILTER (WHERE paid_at >= ${today} AND status IN ('paid','queued','processing','needs_review','successful','failed')), 0)::bigint AS spent_today_minor,
+          count(*) FILTER (WHERE status IN ('paid','queued','processing','needs_review'))::int AS in_progress,
+          count(*)::int AS total_orders
+        FROM orders WHERE user_id = $1 AND ($2 OR NOT is_test)`, [uid, includeTest]),
+      one(`SELECT COALESCE(sum(amount_minor) FILTER (WHERE type = 'deposit'), 0)::bigint AS deposits FROM wallet_ledger WHERE user_id = $1`, [uid]),
+      q(`SELECT * FROM orders WHERE user_id = $1 AND status NOT IN ('expired') ORDER BY created_at DESC LIMIT 5`, [uid]),
+      walletBalance(uid),
+    ]);
+    return { dashboard: {
+      balanceMinor: balance, ordersToday: s.orders_today, dataTodayMb: Number(s.data_today_mb), spentTodayMinor: Number(s.spent_today_minor),
+      totalDepositsMinor: Number(money.deposits), inProgress: s.in_progress, totalOrders: s.total_orders, recentOrders: recent.map(orderRow),
+    } };
+  });
+
+  // ---------- Wallet ----------
+  r.get('/api/account/wallet', requireUser, async (ctx) => {
+    const { limit, offset, page: p, pageSize } = page(ctx.query, 20);
+    const [balance, list] = await Promise.all([walletBalance(ctx.user!.id), walletTransactions(ctx.user!.id, limit, offset)]);
+    return { balanceMinor: balance, transactions: list.transactions, page: p, pageSize, total: list.total };
+  });
+
+  r.post('/api/account/wallet/deposits', requireUser, rateLimit('deposit', 10, 10 * 60_000), async (ctx) => {
+    const b = z.object({ amount_minor: z.number().int('Enter the amount in cedis and pesewas').positive('Enter an amount'), payment_method: z.enum(['mobile_money', 'card']).optional() }).parse(ctx.body);
+    return startDeposit(ctx, b.amount_minor, b.payment_method);
+  });
+
+  // The page Paystack sends the customer back to: checks the top-up with Paystack (throttled) and returns its status.
+  r.get('/api/account/wallet/deposits/:ref', requireUser, rateLimit('deposit-view', 60, 60_000), async (ctx) => {
+    const ref = String(ctx.params.ref).toUpperCase();
+    let d = await one('SELECT * FROM wallet_deposits WHERE reference = $1 AND user_id = $2', [ref, ctx.user!.id]);
+    if (!d) throw notFound('Top-up not found');
+    if (d.status === 'initialized' && (!d.verified_at || Date.now() - new Date(d.verified_at).getTime() > 5_000)) {
+      try { await confirmDeposit(ref, 'verify'); } catch { /* Paystack unreachable: try again on the next poll */ }
+      d = await one('SELECT * FROM wallet_deposits WHERE id = $1', [d.id]);
+    }
+    const status = d.status === 'success' ? 'credited' : d.status === 'initialized' || d.status === 'needs_review' ? 'pending' : 'failed';
+    return { deposit: { reference: d.reference, amountMinor: Number(d.amount_minor), status, createdAt: d.created_at, paidAt: d.paid_at, isTest: d.is_test }, balanceMinor: await walletBalance(ctx.user!.id) };
   });
 
   r.get('/api/account/orders/:ref', requireUser, async (ctx) => {

@@ -61,7 +61,7 @@ test('test message is encrypted, signed with VAPID and decrypts correctly on the
   const t = await owner.post('/api/admin/push/test');
   assert.equal(t.data.delivered, 1);
   const m = received.at(-1);
-  assert.equal(m.payload.title, 'Data Deals test ✅');
+  assert.equal(m.payload.title, 'AIG Data Solution test ✅');
   assert.equal(m.headers['content-encoding'], 'aes128gcm');
   // VAPID JWT is a valid ES256 signature by our public key
   const [, jwt, k] = m.headers.authorization.match(/^vapid t=([^,]+), k=(.+)$/);
@@ -115,7 +115,7 @@ test('smart reminder replaces the daily message when the last bundle is probably
   const cust = new Client();
   await cust.post('/api/auth/register', { full_name: 'Ama Owusu', email: 'ama@example.com', phone: '0241110000', password: 'Str0ngPassw0rd' });
   await cust.post('/api/push/subscribe', { subscription: sub('ama') });
-  const product = (await sql(`SELECT * FROM products WHERE name = '1GB'`))[0];
+  const product = (await sql(`SELECT * FROM products WHERE name = '1GB' AND supplier_id IS NOT NULL`))[0];
   const o = await checkout(cust, product, { recipient_phone: '0241110000' });
   await payOrder(o.data.reference);
   await mod.jobs.drainJobs();

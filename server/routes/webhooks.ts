@@ -4,6 +4,7 @@ import { log } from '../lib/log.js';
 import type { Router } from '../http/core.js';
 import { paymentProvider } from '../payments/provider.js';
 import { confirmPayment, finishRefund } from '../services/orders.js';
+import { confirmDeposit, isDepositReference } from '../services/wallet.js';
 
 function sanitize(event: any) {
   // Keep what's useful for reconciliation; drop card authorization codes and customer metadata.
@@ -50,7 +51,8 @@ export function registerWebhookRoutes(r: Router) {
     let result = 'ignored';
     try {
       if (s.event === 'charge.success' && s.reference) {
-        result = await confirmPayment(s.reference, 'webhook'); // re-verifies with Paystack's API before trusting it
+        // Both re-verify with Paystack's API before trusting anything. Wallet top-ups use their own "WD" references.
+        result = isDepositReference(s.reference) ? await confirmDeposit(s.reference, 'webhook') : await confirmPayment(s.reference, 'webhook');
       } else if (s.event === 'refund.processed' || s.event === 'refund.failed') {
         const refund = await one(`SELECT r.id FROM refunds r LEFT JOIN payments p ON p.id = r.payment_id
             WHERE r.status = 'processing' AND (($1::text IS NOT NULL AND r.provider_refund_id = $1) OR ($2::text IS NOT NULL AND p.provider_reference = $2))

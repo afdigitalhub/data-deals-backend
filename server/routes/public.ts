@@ -10,7 +10,10 @@ import { createSession, destroySession, permissionsFor, requireUser, revokeAllSe
 import { paymentProvider } from '../payments/provider.js';
 import { audit } from '../services/audit.js';
 import { emailConfigured, sendEmail } from '../services/notify.js';
-import { confirmPayment, createOrder, quote, retryPayment, STATUS_LABEL, type OrderStatus } from '../services/orders.js';
+import { confirmPayment, createOrder, quote, retryPayment } from '../services/orders.js';
+import { customerStatus, customerTimeline } from '../services/status.js';
+import { estimateAll, estimateDelivery } from '../services/eta.js';
+import { checkNumber } from '../services/numbers.js';
 import { getSetting, getSettings, foundersOf } from '../services/settings.js';
 import { config } from '../config.js';
 import { tx } from '../db/pool.js';
@@ -25,19 +28,25 @@ function publicProduct(p: any) {
   };
 }
 
-/** Customer-safe view of an order (no internal costs, no admin notes). */
+/**
+ * Customer-safe view of an order (no internal costs, no admin notes). The status is the customer word:
+ * once paid it is only ever sending, registering, delivered or failed.
+ */
 export async function publicOrder(o: any) {
   const events = await q(`SELECT event_type, to_status, created_at FROM order_events WHERE order_id = $1 AND to_status IS NOT NULL ORDER BY id`, [o.id]);
   const payment = await one(`SELECT channel, status, paid_at FROM payments WHERE order_id = $1 AND status = 'success' ORDER BY id LIMIT 1`, [o.id]);
-  const refund = await one(`SELECT status, amount_minor, created_at FROM refunds WHERE order_id = $1 ORDER BY id DESC LIMIT 1`, [o.id]);
+  const refund = await one(`SELECT status, amount_minor, created_at, notes FROM refunds WHERE order_id = $1 ORDER BY id DESC LIMIT 1`, [o.id]);
+  const cs = customerStatus(o.status);
+  const eta = cs.status === 'sending' ? await estimateDelivery(o.network_code) : null;
   return {
-    reference: o.reference, status: o.status, statusLabel: STATUS_LABEL[o.status as OrderStatus], kind: o.kind, network: o.network_code,
+    reference: o.reference, status: cs.status, statusLabel: cs.label, refundNote: cs.refundNote, kind: o.kind, network: o.network_code,
     product: o.product_snapshot, recipientPhone: o.recipient_phone, faceValueMinor: o.face_value_minor,
     priceMinor: o.price_minor, feeMinor: o.fee_minor, totalMinor: o.total_minor, currency: o.currency,
     isTest: o.is_test, createdAt: o.created_at, paidAt: o.paid_at, deliveredAt: o.delivered_at,
-    paymentChannel: payment?.channel ?? null, contactEmail: o.contact_email,
-    timeline: events.map((e) => ({ status: e.to_status, label: STATUS_LABEL[e.to_status as OrderStatus], at: e.created_at })),
-    refund: refund ? { status: refund.status, amountMinor: refund.amount_minor, requestedAt: refund.created_at } : null,
+    paymentChannel: o.payment_source === 'wallet' ? 'wallet' : payment?.channel ?? null, paymentSource: o.payment_source ?? 'paystack', contactEmail: o.contact_email,
+    timeline: customerTimeline(events),
+    refund: refund ? { status: refund.status, amountMinor: refund.amount_minor, requestedAt: refund.created_at, toWallet: o.payment_source === 'wallet' } : null,
+    eta: eta ? { minutes: eta.minutes, text: eta.text, source: eta.source } : null,
   };
 }
 
@@ -61,7 +70,7 @@ const checkoutSchema = z.object({
   email: zEmail.optional(),
   contact_phone: zPhone.optional(),
   referral_code: z.string().trim().max(20).optional(),
-  payment_method: z.enum(['mobile_money', 'card']).optional(),
+  payment_method: z.enum(['mobile_money', 'card', 'wallet']).optional(),
 });
 
 export function registerPublicRoutes(r: Router) {
@@ -81,6 +90,7 @@ export function registerPublicRoutes(r: Router) {
       networks,
       payments: { enabled: mode !== 'not_configured', testMode: mode !== 'live' },
       agentsEnabled: !!s.agents?.enabled,
+      wallet: { enabled: !!s.wallet?.enabled, minDepositMinor: s.wallet?.min_deposit_minor ?? 100, maxDepositMinor: s.wallet?.max_deposit_minor ?? 500000 },
       refundWindowDays: s.policies.refund_window_days,
     }, { 'Cache-Control': 'public, max-age=30' });
   });
@@ -101,11 +111,18 @@ export function registerPublicRoutes(r: Router) {
     return { quote: { productId: qt.productId, kind: qt.kind, network: qt.network, name: qt.name, faceValueMinor: qt.faceValueMinor, priceMinor: qt.priceMinor, feeMinor: qt.feeMinor, totalMinor: qt.totalMinor, currency: qt.currency } };
   });
 
-  // Tells the buyer when a number has never received a bundle from us (a first delivery can be held for a supplier check).
+  // Number check before payment: "verified" (we have delivered to it before) or "not verified" (first delivery
+  // can take longer while the network registers the number). Payment is allowed either way.
   r.post('/api/checkout/recipient-check', rateLimit('recipient-check', 40, 10 * 60_000), async (ctx) => {
-    const b = z.object({ phone: zPhone }).parse(ctx.body);
-    const seen = await one(`SELECT 1 FROM orders WHERE recipient_phone = $1 AND status = 'successful' LIMIT 1`, [b.phone]);
-    return { firstTime: !seen };
+    const b = z.object({ phone: zPhone, network: zNetwork.optional() }).parse(ctx.body);
+    const c = await checkNumber(b.phone, b.network ?? null);
+    return { phone: c.phone, status: c.status, verified: c.status === 'verified', firstTime: c.status !== 'verified' };
+  });
+
+  // Estimated delivery time per network (empty when the owner has switched it off).
+  r.get('/api/public/eta', rateLimit('eta', 120, 60_000), async (ctx) => {
+    const e = await estimateAll();
+    ctx.json(200, { enabled: e.enabled, networks: Object.fromEntries(Object.entries(e.networks).map(([k, v]) => [k, { minutes: v!.minutes, text: v!.text, source: v!.source }])) }, { 'Cache-Control': 'public, max-age=30' });
   });
 
   r.post('/api/checkout/orders', rateLimit('checkout', 20, 10 * 60_000), async (ctx) => {
@@ -258,7 +275,10 @@ export function registerPublicRoutes(r: Router) {
       }
       await db.query(`INSERT INTO support_messages (ticket_id, author_type, author_user_id, body) VALUES ($1,'customer',$2,$3)`, [t.id, ctx.user?.id ?? null, b.message]);
       // A refund request on a failed delivery is recorded for admin review (never auto-refunded).
-      if (b.category === 'refund' && order && order.status === 'failed') {
+      if (b.category === 'refund' && order && order.status === 'failed' && order.payment_source === 'wallet') {
+        await db.query(`INSERT INTO refunds (order_id, amount_minor, reason, status, requested_by_type, requested_by_user_id) VALUES ($1,$2,$3,'requested','customer',$4) ON CONFLICT DO NOTHING`,
+          [order.id, order.total_minor, `Customer request (ticket ${t.reference}): ${b.subject}`, ctx.user?.id ?? null]);
+      } else if (b.category === 'refund' && order && order.status === 'failed') {
         const pay = await one(`SELECT id, amount_minor FROM payments WHERE order_id = $1 AND status = 'success' ORDER BY id LIMIT 1`, [order.id], db);
         if (pay) await db.query(`INSERT INTO refunds (order_id, payment_id, amount_minor, reason, status, requested_by_type, requested_by_user_id) VALUES ($1,$2,$3,$4,'requested','customer',$5) ON CONFLICT DO NOTHING`,
           [order.id, pay.id, pay.amount_minor, `Customer request (ticket ${t.reference}): ${b.subject}`, ctx.user?.id ?? null]);
