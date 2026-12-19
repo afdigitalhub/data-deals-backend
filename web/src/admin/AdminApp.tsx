@@ -9,7 +9,8 @@ import { AreaChart, Panel, fillDays, isoDay, useLoad } from './common';
 import { OrdersPage, OrderDetailPage } from './orders';
 import { LiveChatPage, TeamChatPage } from './chat';
 import { ProductsPage, SuppliersPage } from './catalog';
-import { CustomersPage, CustomerDetailPage, TicketsPage, TicketDetailPage, TeamPage, AgentsPage } from './people';
+import { CustomersPage, CustomerDetailPage, TicketsPage, TicketDetailPage, TeamPage } from './people';
+import { AgentsPage, AgentDetailPage, AgentPricingPage } from './agents';
 import { PaymentsPage, SettingsPage, AuditPage } from './system';
 import { DailyReportCard } from './report';
 
@@ -18,6 +19,7 @@ const NAV: { to: string; label: string; icon: ReactNode; perm: string; group?: s
   { to: '/admin/orders', label: 'Orders', icon: <IcCart />, perm: 'orders.view' },
   { to: '/admin/queue', label: 'Manual delivery', icon: <IcClock />, perm: 'orders.view' },
   { to: '/admin/review', label: 'Needs review', icon: <IcAlert />, perm: 'orders.view' },
+  { to: '/admin/cancelled', label: 'Cancelled by agents', icon: <IcRefund />, perm: 'orders.view' },
   { to: '/admin/customers', label: 'Customers', icon: <IcUsers />, perm: 'customers.view' },
   { to: '/admin/products', label: 'Products', icon: <IcBox />, perm: 'orders.view', group: 'Catalogue' },
   { to: '/admin/suppliers', label: 'Suppliers & networks', icon: <IcPlug />, perm: 'orders.view' },
@@ -70,6 +72,9 @@ export default function AdminApp() {
   else if (m('/admin/support/:ref')) page = <TicketDetailPage reference={m('/admin/support/:ref')!.ref} />;
   else if (path === '/admin/team') page = <TeamPage />;
   else if (path === '/admin/agents') page = <AgentsPage />;
+  else if (path === '/admin/agents/pricing') page = <AgentPricingPage />;
+  else if (m('/admin/agents/:id')) page = <AgentDetailPage id={m('/admin/agents/:id')!.id} />;
+  else if (path === '/admin/cancelled') page = <OrdersPage queue="cancelled" />;
   else if (path === '/admin/audit') page = <AuditPage />;
   else if (path === '/admin/settings') page = <SettingsPage />;
 

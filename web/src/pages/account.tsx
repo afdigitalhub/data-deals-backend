@@ -21,11 +21,11 @@ const TABS = [
 
 function AccountShell({ children, title }: { children: ReactNode; title: string }) {
   usePageTitle(title);
-  const { user, userLoaded, config, logout } = useApp();
+  const { user, userLoaded, agent, logout } = useApp();
   const { path } = useLocation();
   useEffect(() => { if (userLoaded && !user) navigate(`/login?next=${encodeURIComponent(path)}`, { replace: true }); }, [user, userLoaded, path]);
   if (!user) return <SiteLayout><Loading /></SiteLayout>;
-  const tabs: { to: string; label: string; also?: string }[] = config?.agentsEnabled ? [...TABS.slice(0, 5), { to: '/account/agent', label: 'Agent earnings' }, TABS[5]] : TABS;
+  const tabs: { to: string; label: string; also?: string }[] = [...TABS.slice(0, 5), { to: '/agent', label: agent && agent.status !== 'rejected' ? 'My agent store' : 'Become an agent' }, TABS[5]];
   return (
     <SiteLayout>
       <div className="container account-layout">
@@ -445,50 +445,5 @@ function deviceName(ua: string | null) {
   const os = /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iPhone/iPad' : /Windows/.test(ua) ? 'Windows' : /Mac OS/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : 'Device';
   const br = /Edg\//.test(ua) ? 'Edge' : /Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : 'Browser';
   return `${br} on ${os}`;
-}
-
-export function AccountAgent() {
-  const [data, setData] = useState<any>(null);
-  const [amt, setAmt] = useState('');
-  const [momo, setMomo] = useState('');
-  const [err, setErr] = useState<unknown>(null);
-  const [msg, setMsg] = useState<string | null>(null);
-  const load = () => get('/api/account/agent').then(setData).catch(() => setData({ enabled: false, agent: null }));
-  useEffect(() => { load(); }, []);
-  const link = data?.agent ? `${location.origin}/?ref=${data.agent.referralCode}` : '';
-  return (
-    <AccountShell title="Agent earnings">
-      <h2>Agent programme</h2>
-      {!data ? <Loading /> : !data.enabled ? <div className="card-soft">The agent programme isn't open yet.</div> : !data.agent ? (
-        <div className="card"><p>Share your link. When people buy through it, you earn a commission on each delivered order.</p><button className="btn btn-dark" onClick={async () => { await post('/api/account/agent'); load(); }}>Become an agent</button></div>
-      ) : (
-        <>
-          <div className="grid-3" style={{ marginBottom: 16 }}>
-            <div className="card"><div className="small muted">Available balance</div><div style={{ fontSize: '1.6rem', fontWeight: 800 }}>{ghs(data.agent.balanceMinor)}</div></div>
-            <div className="card"><div className="small muted">Total earned</div><div style={{ fontSize: '1.6rem', fontWeight: 800 }}>{ghs(data.agent.earnedMinor)}</div></div>
-            <div className="card"><div className="small muted">Delivered sales</div><div style={{ fontSize: '1.6rem', fontWeight: 800 }}>{data.agent.sales}</div></div>
-          </div>
-          <div className="card" style={{ marginBottom: 16 }}>
-            <b>Your referral link</b><div className="row" style={{ marginTop: 8 }}><span className="mono" style={{ wordBreak: 'break-all' }}>{link}</span><CopyButton text={link} /></div>
-            <p className="tiny muted" style={{ margin: '8px 0 0' }}>Commission: {(data.agent.commissionBps / 100).toFixed(2)}% of the product price, credited when the order is delivered.</p>
-          </div>
-          <form className="card" noValidate onSubmit={async (e) => {
-            e.preventDefault(); setErr(null); setMsg(null);
-            try { await post('/api/account/agent/withdraw', { amount_minor: Math.round(Number(amt) * 100), momo_number: momo }); setMsg('Withdrawal requested. Our team will pay it to your Mobile Money.'); setAmt(''); load(); } catch (e2) { setErr(e2); }
-          }}>
-            <b>Withdraw to Mobile Money</b>
-            <div className="grid-2" style={{ marginTop: 10 }}>
-              <Field label="Amount (GHS)" hint={`Minimum ${ghs(data.agent.minWithdrawalMinor)}`}><Input inputMode="decimal" value={amt} onChange={(e) => setAmt(e.target.value)} /></Field>
-              <Field label="Mobile Money number" error={fieldErr(err, 'momo_number')}><Input inputMode="tel" value={momo} onChange={(e) => setMomo(e.target.value)} /></Field>
-            </div>
-            {msg && <div style={{ marginBottom: 12 }}><Alert kind="success">{msg}</Alert></div>}
-            {err && !fieldErr(err, 'momo_number') ? <div style={{ marginBottom: 12 }}><Alert>{errMsg(err)}</Alert></div> : null}
-            <button className="btn btn-dark">Request withdrawal</button>
-            {data.agent.withdrawals.length > 0 && <ul className="event-list" style={{ marginTop: 12 }}>{data.agent.withdrawals.map((w: any) => <li key={w.id} className="row between"><span>{ghs(w.amount_minor)} to {w.momo_number} · {dateOnly(w.created_at)}</span><StatusPill status={w.status} /></li>)}</ul>}
-          </form>
-        </>
-      )}
-    </AccountShell>
-  );
 }
 

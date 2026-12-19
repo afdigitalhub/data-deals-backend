@@ -1,0 +1,200 @@
+import { useState } from 'react';
+import { post, put } from '../lib/api';
+import { NETWORK_META, cedisToMinor, dataSize, dateTime, ghs, minorToCedis } from '../lib/format';
+import { Link, navigate, usePageTitle } from '../lib/router';
+import { Alert, Field, Input, Loading, Modal, NetworkBadge, Select, Spinner, StatusPill, errMsg } from '../components/ui';
+import { IcBack } from '../components/icons';
+import { Panel, useLoad } from './common';
+import { ReasonAction } from './orders';
+
+const STATUS_LABEL: Record<string, string> = { pending_payment: 'Not paid yet', pending: 'Waiting for approval', active: 'Active', paused: 'Paused', rejected: 'Rejected', suspended: 'Suspended' };
+const PLAN_LABEL: Record<string, string> = { free: 'Free', one_time: 'One-time', monthly: 'Monthly', sub: 'Sub-agent' };
+const pill = (s: string) => (s === 'pending_payment' || s === 'pending' ? 'pending' : s);
+
+export function AgentsPage() {
+  usePageTitle('Agents');
+  const [tab, setTab] = useState<'pending' | 'active' | 'all' | 'withdrawals' | 'leaderboard'>('pending');
+  const list = useLoad<any>(`/api/admin/agents${tab === 'pending' || tab === 'active' ? `?status=${tab}` : ''}`);
+  const lb = useLoad<any>(tab === 'leaderboard' ? '/api/admin/agents/leaderboard' : null);
+  const [pay, setPay] = useState<any | null>(null);
+  const [reject, setReject] = useState<any | null>(null);
+  const d = list.data;
+  const open = d?.withdrawals.filter((w: any) => w.status === 'requested') ?? [];
+  return (
+    <>
+      <div className="admin-head"><h1>Agents</h1><div className="row"><Link to="/admin/agents/pricing" className="btn btn-light btn-sm">Agent prices</Link><Link to="/admin/settings" className="btn btn-light btn-sm">Subscription settings</Link></div></div>
+      <div className="seg" style={{ marginBottom: 14 }}>
+        {([['pending', `Approvals${d?.counts?.pending ? ` (${d.counts.pending})` : ''}`], ['active', 'Active'], ['all', 'All agents'], ['withdrawals', `Withdrawals${d?.counts?.open_withdrawals ? ` (${d.counts.open_withdrawals})` : ''}`], ['leaderboard', 'Leaderboard']] as const).map(([v, l]) => <button key={v} className={tab === v ? 'active' : ''} onClick={() => setTab(v)}>{l}</button>)}
+      </div>
+      {list.error && <Alert>{list.error}</Alert>}
+      {tab === 'withdrawals' ? (
+        <Panel title="Withdrawal requests">
+          {!d ? <Loading /> : d.withdrawals.length === 0 ? <div className="small muted">None yet.</div> : d.withdrawals.map((w: any) => (
+            <div key={w.id} className="list-row" style={{ flexWrap: 'wrap' }}>
+              <div style={{ flex: 1, minWidth: 200 }}><b>{ghs(w.amount_minor)}</b> to {w.momo_network ? `${w.momo_network} ` : ''}{w.momo_number}{w.momo_name ? ` (${w.momo_name})` : ''}<div className="tiny muted">{w.store_name || w.agent_name} · {dateTime(w.created_at)}{w.payout_reference ? ` · paid, ref ${w.payout_reference}` : ''}</div></div>
+              {w.status === 'requested' ? <div className="row" style={{ gap: 8 }}><button className="btn btn-dark btn-sm" onClick={() => setPay(w)}>Mark paid</button><button className="btn btn-light btn-sm" onClick={() => setReject(w)}>Reject</button></div> : <StatusPill status={w.status} />}
+            </div>
+          ))}
+          {open.length > 0 && <p className="tiny muted" style={{ marginTop: 10 }}>Send the money by Mobile Money first, then mark it paid with the transaction ID. Rejecting returns the amount to the agent's earnings.</p>}
+        </Panel>
+      ) : tab === 'leaderboard' ? (
+        <Panel title="This week (Sunday to Saturday)">
+          {!lb.data ? <Loading /> : lb.data.top.length === 0 ? <div className="small muted">No delivered store sales this week yet.</div> : (
+            <div className="table-wrap" style={{ border: 0 }}><table className="table"><thead><tr><th>#</th><th>Store</th><th className="num">Orders</th><th className="num">Delivered sales</th></tr></thead>
+              <tbody>{lb.data.top.map((t: any) => <tr key={t.rank + t.storeName}><td>{t.rank}</td><td><b>{t.storeName}</b></td><td className="num">{t.orders}</td><td className="num">{ghs(t.salesMinor)}</td></tr>)}</tbody></table></div>
+          )}
+        </Panel>
+      ) : !d ? <Loading /> : d.agents.length === 0 ? <div className="panel empty">{tab === 'pending' ? 'No applications waiting.' : 'No agents yet.'}</div> : (
+        <div className="table-wrap"><table className="table">
+          <thead><tr><th>Store</th><th>Owner</th><th>Plan</th><th>Status</th><th className="num">Delivered sales</th><th className="num">Earnings</th><th className="num">Sub-agents</th><th>Joined</th></tr></thead>
+          <tbody>{d.agents.map((a: any) => (
+            <tr key={a.id} className="clickable" onClick={() => navigate(`/admin/agents/${a.id}`)}>
+              <td><b>{a.store_name || a.name}</b><div className="tiny muted mono">/store/{a.slug || '—'}</div>{a.parent_store && <div className="tiny muted">Under {a.parent_store}</div>}</td>
+              <td className="small">{a.name}<div className="tiny muted">{a.email}</div></td>
+              <td className="small">{PLAN_LABEL[a.plan] || a.plan}{a.plan !== 'free' && a.plan !== 'sub' ? ` · ${ghs(a.fee_minor)}` : ''}</td>
+              <td><StatusPill status={pill(a.status)} label={STATUS_LABEL[a.status]} /></td>
+              <td className="num">{ghs(a.sales_minor)}<div className="tiny muted">{a.sales} orders</div></td>
+              <td className="num">{ghs(a.balance_minor)}</td>
+              <td className="num">{a.subagents}</td>
+              <td className="small nowrap">{dateTime(a.created_at)}</td>
+            </tr>
+          ))}</tbody>
+        </table></div>
+      )}
+      {pay && <PayModal w={pay} onClose={() => setPay(null)} onDone={() => { setPay(null); list.reload(); }} />}
+      {reject && <ReasonAction title="Reject withdrawal" label="Reason (the agent sees it)" confirmLabel="Reject and return the money" onClose={() => setReject(null)} run={(note) => post(`/api/admin/withdrawals/${reject.id}`, { action: 'rejected', note })} onDone={() => { setReject(null); list.reload(); }} />}
+    </>
+  );
+}
+
+function PayModal({ w, onClose, onDone }: { w: any; onClose: () => void; onDone: () => void }) {
+  const [ref, setRef] = useState('');
+  const [err, setErr] = useState<string | null>(null);
+  return (
+    <Modal title="Record withdrawal payment" onClose={onClose}>
+      <p style={{ marginTop: 0 }}>Send <b>{ghs(w.amount_minor)}</b> to <b>{w.momo_network} {w.momo_number}</b>{w.momo_name ? ` (${w.momo_name})` : ''} by Mobile Money first, then enter the transaction ID here.</p>
+      <Field label="Mobile Money transaction ID"><Input value={ref} onChange={(e) => setRef(e.target.value)} /></Field>
+      {err && <div style={{ marginBottom: 12 }}><Alert>{err}</Alert></div>}
+      <button className="btn btn-dark btn-block" disabled={ref.trim().length < 3} onClick={async () => { try { await post(`/api/admin/withdrawals/${w.id}`, { action: 'paid', payout_reference: ref }); onDone(); } catch (e) { setErr(errMsg(e)); } }}>Mark as paid</button>
+    </Modal>
+  );
+}
+
+const LEDGER_LABEL: Record<string, string> = { sale_profit: 'Store profit', sub_profit: 'Profit from sub-agent', profit_reversal: 'Profit reversed (refund)', sub_fee: 'Sub-agent registration fee', withdrawal: 'Withdrawal', reversal: 'Withdrawal returned', commission: 'Referral commission', adjustment: 'Adjustment' };
+
+export function AgentDetailPage({ id }: { id: string }) {
+  usePageTitle('Agent');
+  const { data, error, reload } = useLoad<any>(`/api/admin/agents/${id}`);
+  const [act, setAct] = useState<null | 'approve' | 'reject' | 'pause' | 'restore' | 'plan'>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  if (error) return <Alert>{error}</Alert>;
+  if (!data) return <Loading />;
+  const a = data.agent;
+  const done = (m: string) => { setAct(null); setMsg(m); reload(); };
+  return (
+    <>
+      <button className="btn btn-ghost btn-sm" onClick={() => navigate('/admin/agents')} style={{ paddingLeft: 0 }}><IcBack width={18} height={18} />Agents</button>
+      <div className="admin-head">
+        <div><h1>{a.store_name || a.name}</h1><div className="row small" style={{ gap: 8, marginTop: 4 }}><StatusPill status={pill(a.status)} label={STATUS_LABEL[a.status]} /><span className="muted">{a.parent_agent_id ? `Sub-agent of ${data.parent?.store_name}` : `${PLAN_LABEL[a.plan]} plan`} · /store/{a.slug}</span></div></div>
+        <div className="row">
+          {a.status === 'pending' && <button className="btn btn-yellow btn-sm" onClick={() => setAct('approve')}>Approve</button>}
+          {['pending', 'pending_payment'].includes(a.status) && <button className="btn btn-light btn-sm" onClick={() => setAct('reject')}>Reject</button>}
+          {a.status === 'active' && <button className="btn btn-light btn-sm" onClick={() => setAct('pause')}>Pause store</button>}
+          {['paused', 'suspended'].includes(a.status) && <button className="btn btn-dark btn-sm" onClick={() => setAct('restore')}>Restore</button>}
+          {!a.parent_agent_id && <button className="btn btn-light btn-sm" onClick={() => setAct('plan')}>Change plan or fee</button>}
+          {a.slug && <a className="btn btn-ghost btn-sm" href={`/store/${a.slug}`} target="_blank" rel="noopener">Open store</a>}
+        </div>
+      </div>
+      {msg && <div style={{ marginBottom: 12 }}><Alert kind="success">{msg}</Alert></div>}
+      <div className="grid-2" style={{ gap: 16, alignItems: 'start' }}>
+        <Panel title="Details">
+          <dl className="kv">
+            <dt>Owner</dt><dd>{a.full_name} · {a.email}</dd>
+            <dt>Phone / WhatsApp</dt><dd>{a.user_phone || a.phone} · {a.whatsapp || '—'}</dd>
+            <dt>Plan</dt><dd>{PLAN_LABEL[a.plan]}{a.plan !== 'free' && a.plan !== 'sub' ? ` · ${ghs(a.fee_minor)}` : ''}{a.plan === 'monthly' ? ` · paid until ${a.paid_until ? dateTime(a.paid_until) : 'not paid'}` : ''}</dd>
+            <dt>Store</dt><dd>{a.store_open ? 'Open' : 'Closed by the agent'}</dd>
+            <dt>Earnings balance</dt><dd><b>{ghs(data.balanceMinor)}</b></dd>
+            {!a.parent_agent_id && <><dt>Recruiting</dt><dd>Fee {ghs(a.recruit_fee_minor)} · up to {a.max_subagents} · {a.auto_approve_subagents ? 'auto-approve' : 'approves each one'}</dd></>}
+            <dt>Joined</dt><dd>{dateTime(a.created_at)}</dd>
+          </dl>
+        </Panel>
+        <Panel title={a.parent_agent_id ? 'Team' : `Sub-agents (${data.subagents.length})`}>
+          {a.parent_agent_id ? <div className="small">Belongs to <Link to={`/admin/agents/${data.parent?.id}`} className="link">{data.parent?.store_name}</Link>. Sub-agents cannot recruit.</div>
+            : data.subagents.length === 0 ? <div className="small muted">No sub-agents.</div>
+              : <ul className="tree">{data.subagents.map((s: any) => <li key={s.id}><Link to={`/admin/agents/${s.id}`} className="link">{s.store_name}</Link> <span className="tiny muted">/store/{s.slug} · {ghs(s.sales_minor)} delivered</span> <StatusPill status={pill(s.status)} label={STATUS_LABEL[s.status]} /></li>)}</ul>}
+        </Panel>
+      </div>
+      <Panel title="Earnings ledger">
+        {data.ledger.length === 0 ? <div className="small muted">No earnings yet.</div> : data.ledger.map((l: any) => (
+          <div key={l.id} className="list-row"><div style={{ flex: 1, minWidth: 0 }}><b>{LEDGER_LABEL[l.type] || l.type}</b><div className="tiny muted">{dateTime(l.created_at)}{l.order_reference ? <> · <Link to={`/admin/orders/${l.order_reference}`} className="link mono">{l.order_reference}</Link></> : ''}{l.note && !l.order_reference ? ` · ${l.note}` : ''}</div></div><b style={{ color: l.amount_minor > 0 ? 'var(--success)' : undefined }}>{l.amount_minor > 0 ? '+' : '−'}{ghs(Math.abs(l.amount_minor))}</b></div>
+        ))}
+      </Panel>
+      <div className="grid-2" style={{ gap: 16, alignItems: 'start' }}>
+        <Panel title="Recent store orders">{data.orders.length === 0 ? <div className="small muted">None.</div> : data.orders.map((o: any) => <Link key={o.reference} to={`/admin/orders/${o.reference}`} className="list-row"><span className="mono small" style={{ flex: 1 }}>{o.reference}</span><span className="small">{ghs(o.total_minor)}</span><StatusPill status={o.status} /></Link>)}</Panel>
+        <Panel title="Fees paid">{data.fees.length === 0 ? <div className="small muted">None.</div> : data.fees.map((f: any) => <div key={f.reference} className="list-row"><span className="small" style={{ flex: 1 }}>{f.kind.replace('_', ' ')} · {f.method} · {dateTime(f.created_at)}</span><b className="small">{ghs(f.amount_minor)}</b><StatusPill status={f.status} /></div>)}</Panel>
+      </div>
+      <Panel title="History">{data.history.length === 0 ? <div className="small muted">No admin actions yet.</div> : <ul className="event-list">{data.history.map((h: any, i: number) => <li key={i}><b>{h.action}</b> by {h.actor || 'system'} <span className="tiny muted">· {dateTime(h.created_at)}</span>{h.after_data?.note && <div className="tiny muted">{h.after_data.note}</div>}</li>)}</ul>}</Panel>
+      {act && act !== 'plan' && <ReasonAction title={act === 'approve' ? 'Approve this agent' : act === 'reject' ? 'Reject this application' : act === 'pause' ? 'Pause this store' : 'Restore this store'} label="Note (recorded permanently; the agent sees it)" confirmLabel={act === 'approve' ? 'Approve' : act === 'reject' ? 'Reject' : act === 'pause' ? 'Pause store' : 'Restore'} onClose={() => setAct(null)} run={(note) => post(`/api/admin/agents/${id}/status`, { action: act, note })} onDone={() => done(act === 'approve' ? 'Agent approved. Their store is live.' : 'Saved.')} />}
+      {act === 'plan' && <PlanModal a={a} onClose={() => setAct(null)} onDone={() => done('Plan updated.')} />}
+    </>
+  );
+}
+
+function PlanModal({ a, onClose, onDone }: { a: any; onClose: () => void; onDone: () => void }) {
+  const [plan, setPlan] = useState(a.plan === 'sub' ? 'free' : a.plan);
+  const [fee, setFee] = useState(minorToCedis(a.fee_minor));
+  const [until, setUntil] = useState(a.paid_until ? String(a.paid_until).slice(0, 10) : '');
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  return (
+    <Modal title="Change plan or fee" onClose={onClose}>
+      <Field label="Plan"><Select value={plan} onChange={(e) => setPlan(e.target.value)}><option value="free">Free</option><option value="one_time">One-time payment</option><option value="monthly">Monthly payment</option></Select></Field>
+      {plan !== 'free' && <Field label={plan === 'monthly' ? 'Monthly fee (GHS)' : 'Fee (GHS)'}><Input inputMode="decimal" value={fee} onChange={(e) => setFee(e.target.value)} /></Field>}
+      {plan === 'monthly' && <Field label="Paid until" hint="Leave as it is unless you are giving free time or correcting a payment"><Input type="date" value={until} onChange={(e) => setUntil(e.target.value)} /></Field>}
+      {err && <div style={{ marginBottom: 12 }}><Alert>{err}</Alert></div>}
+      <button className="btn btn-dark btn-block" disabled={busy} onClick={async () => {
+        setBusy(true); setErr(null);
+        try { await post(`/api/admin/agents/${a.id}/plan`, { plan, fee_minor: plan === 'free' ? 0 : cedisToMinor(fee) || 0, ...(plan === 'monthly' ? { paid_until: until ? new Date(until + 'T23:59:59Z').toISOString() : null } : {}) }); onDone(); } catch (e) { setErr(errMsg(e)); setBusy(false); }
+      }}>{busy ? <Spinner /> : 'Save plan'}</button>
+    </Modal>
+  );
+}
+
+export function AgentPricingPage() {
+  usePageTitle('Agent prices');
+  const { data, error, reload } = useLoad<any>('/api/admin/agent-pricing');
+  const [edit, setEdit] = useState<Record<number, string>>({});
+  const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  if (error) return <Alert>{error}</Alert>;
+  if (!data) return <Loading />;
+  return (
+    <>
+      <button className="btn btn-ghost btn-sm" onClick={() => navigate('/admin/agents')} style={{ paddingLeft: 0 }}><IcBack width={18} height={18} />Agents</button>
+      <div className="admin-head"><h1>Agent prices</h1><button className="btn btn-dark btn-sm" disabled={!Object.keys(edit).length || busy} onClick={async () => {
+        setBusy(true); setErr(null); setMsg(null);
+        try { await put('/api/admin/agent-pricing', { items: Object.entries(edit).map(([pid, v]) => ({ product_id: Number(pid), price_minor: v.trim() === '' ? null : cedisToMinor(v) })) }); setEdit({}); setMsg('Agent prices saved.'); reload(); } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); }
+      }}>{busy ? <Spinner /> : 'Save changes'}</button></div>
+      <Alert kind="info">What agents pay per bundle. Leave a price empty to use the default: retail minus {(data.defaultDiscountBps / 100).toFixed(2)}% (change it in Settings). Keep agent prices above your supplier cost.</Alert>
+      {msg && <div style={{ marginTop: 10 }}><Alert kind="success">{msg}</Alert></div>}
+      {err && <div style={{ marginTop: 10 }}><Alert>{err}</Alert></div>}
+      <div className="table-wrap" style={{ marginTop: 12 }}><table className="table">
+        <thead><tr><th>Bundle</th><th className="num">Retail</th><th className="num">Your supplier cost</th><th>Agent price</th><th className="num">Agents pay now</th></tr></thead>
+        <tbody>{data.products.map((p: any) => {
+          const v = edit[p.id] ?? (p.agentCostMinor !== null ? minorToCedis(p.agentCostMinor) : '');
+          const below = p.supplierCostMinor !== null && v && cedisToMinor(v) < p.supplierCostMinor;
+          return (
+            <tr key={p.id}>
+              <td className="nowrap"><NetworkBadge code={p.network} size="sm" /> <b style={{ marginLeft: 6 }}>{p.dataMb ? dataSize(p.dataMb) : p.name}</b> <span className="tiny muted">{NETWORK_META[p.network]?.name}</span></td>
+              <td className="num">{ghs(p.retailMinor)}</td>
+              <td className="num">{p.supplierCostMinor !== null ? ghs(p.supplierCostMinor) : '—'}</td>
+              <td><input className="input" style={{ minHeight: 40, maxWidth: 120, borderColor: below ? 'var(--danger)' : undefined }} inputMode="decimal" placeholder="Default" value={v} onChange={(e) => setEdit({ ...edit, [p.id]: e.target.value.replace(/[^\d.]/g, '') })} aria-label={`Agent price for ${p.name}`} />{below && <div className="tiny" style={{ color: 'var(--danger)' }}>Below your cost</div>}</td>
+              <td className="num">{ghs(p.effectiveCostMinor)}</td>
+            </tr>
+          );
+        })}</tbody>
+      </table></div>
+    </>
+  );
+}

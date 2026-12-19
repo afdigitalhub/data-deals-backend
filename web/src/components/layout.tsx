@@ -4,36 +4,76 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Link, navigate, useLocation } from '../lib/router';
 import { useApp } from '../lib/app-state';
 import { Logo } from './ui';
-import { IcChat, IcHeadset, IcHome, IcList, IcMenu, IcTag, IcUser, IcX } from './icons';
+import { IcChat, IcGift, IcHeadset, IcHome, IcList, IcLogout, IcMenu, IcPhone, IcReceipt, IcSettings, IcStore, IcTruck, IcUser, IcWallet, IcWhatsApp, IcWifi, IcX } from './icons';
 
 const NAV = [
-  { to: '/', label: 'Home' },
+  { to: '/data-bundles', label: 'Buy data' },
   { to: '/airtime', label: 'Airtime' },
-  { to: '/data-bundles', label: 'Data Bundles' },
-  { to: '/rates', label: 'Rates' },
-  { to: '/how-it-works', label: 'How it Works' },
-  { to: '/track', label: 'Track Order' },
+  { to: '/rates', label: 'Prices' },
+  { to: '/track', label: 'Track order' },
+  { to: '/agent', label: 'Become an agent' },
   { to: '/support', label: 'Support' },
 ];
 
+type DrawerItem = { to: string; label: string; icon: ReactNode; external?: boolean; soon?: boolean };
+
+/** The app menu: one list, grouped, used by the phone drawer. */
+function useMenu(): { title: string; items: DrawerItem[] }[] {
+  const { user, agent, config } = useApp();
+  const wa = config?.business.whatsappNumber?.replace(/\D/g, '');
+  const isAgent = !!agent && agent.status !== 'rejected';
+  const groups: { title: string; items: DrawerItem[] }[] = [
+    { title: 'Main', items: [{ to: user ? '/account' : '/', label: user ? 'Dashboard' : 'Home', icon: <IcHome /> }] },
+    { title: 'Buy data', items: [
+      { to: '/data-bundles?network=MTN', label: 'MTN', icon: <NetDot code="MTN" /> },
+      { to: '/data-bundles?network=AT', label: 'AirtelTigo', icon: <NetDot code="AT" /> },
+      { to: '/data-bundles?network=TELECEL', label: 'Telecel', icon: <NetDot code="TELECEL" /> },
+      { to: '/airtime', label: 'Airtime', icon: <IcPhone /> },
+    ] },
+    { title: 'Money and orders', items: [
+      ...(user ? [{ to: '/account/transactions', label: 'Wallet & transactions', icon: <IcWallet /> }] : []),
+      { to: user ? '/account/orders' : '/track', label: 'Orders', icon: <IcList /> },
+      { to: '/track', label: 'Track an order', icon: <IcTruck /> },
+    ] },
+    { title: 'Earn', items: [
+      { to: '/agent', label: isAgent ? 'My agent store' : 'Become an agent', icon: <IcStore /> },
+      { to: '/refer', label: 'Refer & earn', icon: <IcGift />, soon: true },
+    ] },
+    { title: 'Help', items: [
+      { to: '/support', label: 'Support', icon: <IcHeadset /> },
+      ...(wa ? [{ to: `https://wa.me/${wa}`, label: 'WhatsApp us', icon: <IcWhatsApp />, external: true }] : []),
+    ] },
+  ];
+  if (user) groups.push({ title: 'Account', items: [{ to: '/account/profile', label: 'Settings', icon: <IcSettings /> }] });
+  return groups;
+}
+
+function NetDot({ code }: { code: string }) {
+  return <span className={`net-dot net-dot-${code.toLowerCase()}`} aria-hidden="true">{code === 'TELECEL' ? 'T' : code}</span>;
+}
+
 export function Header({ onYellow = false }: { onYellow?: boolean }) {
   const { path } = useLocation();
-  const { user, config } = useApp();
+  const { user, config, logout } = useApp();
   const [open, setOpen] = useState(false);
+  const menu = useMenu();
   useEffect(() => setOpen(false), [path]);
+  useEffect(() => {
+    if (!open) return;
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('keydown', k);
+    const prev = document.body.style.overflow; document.body.style.overflow = 'hidden';
+    return () => { document.removeEventListener('keydown', k); document.body.style.overflow = prev; };
+  }, [open]);
   const isStaff = user && user.role !== 'customer';
   return (
     <>
       {config?.maintenance.enabled && <div className="banner">{config.maintenance.message}</div>}
       {config?.notice?.enabled && !config.maintenance.enabled && <div className="banner notice" role="status">{config.notice.message}</div>}
-      {config?.payments.enabled && config.payments.testMode && <div className="banner test">Test mode — payments on this site are not real yet.</div>}
-      {CHANNEL_URL && <a className="channel-bar" href={CHANNEL_URL} target="_blank" rel="noopener">
-        <span className="channel-bar-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.600 15.100L2 22l5-1.300A10 10 0 1 0 12 2Zm5.300 14.100c-.200.600-1.300 1.200-1.800 1.200-.500.100-1 .200-3.300-.700-2.800-1.100-4.500-3.900-4.700-4.100-.100-.200-1.100-1.500-1.100-2.900s.700-2 1-2.300c.200-.300.500-.300.700-.300h.500c.200 0 .400 0 .600.500l.800 2c.100.200.100.400 0 .500l-.400.600-.300.300c-.100.200-.300.300-.100.600.100.300.700 1.100 1.400 1.800 1 .900 1.800 1.100 2 1.300.300.100.400.100.600-.100l.800-1c.200-.300.400-.200.600-.100l1.900.900c.300.100.500.200.500.300.100.100.100.600-.100 1.200Z" /></svg></span>
-        <span className="channel-bar-text"><b>Follow us on WhatsApp</b><span> for delivery updates and offers</span></span>
-        <span className="channel-bar-go">Follow</span>
-      </a>}
-      <header className={`site-header ${onYellow && !open ? 'on-yellow' : ''}`}>
+      {config?.payments.enabled && config.payments.testMode && <div className="banner test">Test mode: payments on this site are not real yet.</div>}
+      <header className="site-header app-header on-yellow" data-home={onYellow || undefined}>
         <div className="container inner">
+          <button className="icon-btn drawer-btn" aria-label="Open menu" aria-expanded={open} onClick={() => setOpen(true)}><IcMenu /></button>
           <Logo />
           <nav className="nav" aria-label="Main">
             {NAV.map((n) => <Link key={n.to} to={n.to} className={path === n.to ? 'active' : ''}>{n.label}</Link>)}
@@ -42,34 +82,52 @@ export function Header({ onYellow = false }: { onYellow?: boolean }) {
             {user ? (
               <>
                 {isStaff && <Link to="/admin" className="btn btn-outline btn-sm desktop-only">Admin</Link>}
-                <Link to="/account" className="btn btn-dark desktop-only">My account</Link>
+                <Link to="/account" className="btn btn-dark desktop-only">Dashboard</Link>
+                <Link to="/account" className="avatar-btn mobile-only" aria-label="My dashboard">{(user.fullName || '?').trim().charAt(0).toUpperCase()}</Link>
               </>
             ) : (
               <>
-                <Link to="/login" className="btn btn-outline desktop-only" style={{ minWidth: 100 }}>Login</Link>
-                <Link to="/register" className="btn btn-dark desktop-only" style={{ minWidth: 110 }}>Sign Up</Link>
+                <Link to="/login" className="btn btn-ghost hdr-login">Log in</Link>
+                <Link to="/register" className="btn btn-dark desktop-only">Sign up</Link>
               </>
             )}
-            <button className="icon-btn menu-toggle" aria-label={open ? 'Close menu' : 'Open menu'} aria-expanded={open} onClick={() => setOpen(!open)}>{open ? <IcX /> : <IcMenu />}</button>
           </div>
         </div>
       </header>
       {open && (
-        <div className="mobile-menu">
-          {NAV.map((n) => <Link key={n.to} to={n.to}>{n.label}</Link>)}
-          <div className="stack" style={{ marginTop: 20 }}>
+        <div className="drawer-wrap" role="dialog" aria-modal="true" aria-label="Menu">
+          <div className="drawer-backdrop" onClick={() => setOpen(false)} />
+          <nav className="drawer" aria-label="App menu">
+            <div className="drawer-head">
+              <Logo light />
+              <button className="icon-btn drawer-close" aria-label="Close menu" onClick={() => setOpen(false)}><IcX /></button>
+            </div>
             {user ? (
-              <>
-                <Link to="/account" className="btn btn-dark btn-block" style={{ borderBottom: 0 }}>My account</Link>
-                {isStaff && <Link to="/admin" className="btn btn-outline btn-block" style={{ borderBottom: 0 }}>Admin dashboard</Link>}
-              </>
+              <Link to="/account" className="drawer-user">
+                <span className="drawer-av" aria-hidden="true">{(user.fullName || '?').trim().charAt(0).toUpperCase()}</span>
+                <span className="drawer-user-text"><b>{user.fullName}</b><span>{user.email}</span></span>
+              </Link>
             ) : (
-              <>
-                <Link to="/login" className="btn btn-outline btn-block" style={{ borderBottom: 0 }}>Login</Link>
-                <Link to="/register" className="btn btn-dark btn-block" style={{ borderBottom: 0 }}>Create account</Link>
-              </>
+              <div className="drawer-auth">
+                <Link to="/register" className="btn btn-yellow">Create account</Link>
+                <Link to="/login" className="btn btn-on-dark">Log in</Link>
+              </div>
             )}
-          </div>
+            <div className="drawer-body">
+              {menu.map((g) => (
+                <div key={g.title} className="drawer-group">
+                  <div className="drawer-label">{g.title}</div>
+                  {g.items.map((i) => i.external
+                    ? <a key={i.label} href={i.to} target="_blank" rel="noopener" className="drawer-item">{i.icon}<span>{i.label}</span></a>
+                    : i.soon
+                      ? <span key={i.label} className="drawer-item is-soon" aria-disabled="true">{i.icon}<span>{i.label}</span><em>Soon</em></span>
+                      : <Link key={i.label} to={i.to} className={`drawer-item ${path === i.to && !i.to.includes('?') ? 'active' : ''}`}>{i.icon}<span>{i.label}</span></Link>)}
+                  {g.title === 'Account' && <button className="drawer-item" onClick={async () => { await logout(); setOpen(false); navigate('/'); }}><IcLogout /><span>Log out</span></button>}
+                </div>
+              ))}
+              {isStaff && <div className="drawer-group"><div className="drawer-label">Team</div><Link to="/admin" className="drawer-item"><IcSettings /><span>Admin dashboard</span></Link></div>}
+            </div>
+          </nav>
         </div>
       )}
     </>
@@ -85,7 +143,7 @@ export function Footer() {
         <div className="footer-cols">
           <div>
             <Logo light />
-            <p className="small" style={{ marginTop: 12, maxWidth: '34ch', color: '#B9BBC0' }}>Airtime and data bundles for MTN, Telecel and AT. Pay with Mobile Money or card.</p>
+            <p className="small" style={{ marginTop: 12, maxWidth: '34ch', color: '#B9BBC0' }}>Data bundles and airtime for MTN, AirtelTigo and Telecel. Pay with Mobile Money or card.</p>
             {(b?.supportEmail || b?.supportPhone || b?.whatsappNumber) && (
               <ul className="small" style={{ listStyle: 'none', padding: 0, display: 'grid', gap: 6 }}>
                 {b?.supportPhone && <li>Call: <a href={`tel:${b.supportPhone.replace(/\s/g, '')}`}>{b.supportPhone}</a></li>}
@@ -97,7 +155,7 @@ export function Footer() {
           </div>
           <div>
             <h4>Buy</h4>
-            <ul><li><Link to="/airtime">Airtime</Link></li><li><Link to="/data-bundles">Data bundles</Link></li><li><Link to="/rates">Rates</Link></li><li><Link to="/how-it-works">How it works</Link></li></ul>
+            <ul><li><Link to="/data-bundles">Data bundles</Link></li><li><Link to="/airtime">Airtime</Link></li><li><Link to="/rates">Prices</Link></li><li><Link to="/agent">Become an agent</Link></li></ul>
           </div>
           <div>
             <h4>Help</h4>
@@ -120,16 +178,15 @@ export function BottomNav() {
   const { path } = useLocation();
   const { user } = useApp();
   const items = [
-    { to: '/', label: 'Home', icon: <IcHome /> },
-    { to: '/data-bundles', label: 'Deals', icon: <IcTag /> },
-    { to: user ? '/account/orders' : '/track', label: 'Orders', icon: <IcList /> },
-    { to: '/support', label: 'Support', icon: <IcHeadset /> },
-    { to: '/account', label: 'Profile', icon: <IcUser /> },
+    { to: user ? '/account' : '/', label: 'Home', icon: <IcHome />, on: (p: string) => p === '/' || p === '/account' },
+    { to: '/data-bundles', label: 'Buy', icon: <IcWifi />, on: (p: string) => p.startsWith('/data-bundles') || p.startsWith('/airtime') || p.startsWith('/checkout') },
+    { to: user ? '/account/orders' : '/track', label: 'Orders', icon: <IcList />, on: (p: string) => p.startsWith('/account/orders') || p.startsWith('/track') || p.startsWith('/order/') },
+    { to: user ? '/account/transactions' : '/login?next=/account/transactions', label: 'Wallet', icon: <IcWallet />, on: (p: string) => p.startsWith('/account/transactions') || p.startsWith('/account/deposit') },
+    { to: user ? '/account/profile' : '/login', label: 'Account', icon: <IcUser />, on: (p: string) => p.startsWith('/account/profile') || p === '/login' || p === '/register' },
   ];
-  const active = (to: string) => (to === '/' ? path === '/' : to === '/account' ? path === '/account' || path.startsWith('/account/profile') : path.startsWith(to));
   return (
     <nav className="bottom-nav" aria-label="Quick navigation">
-      {items.map((i) => <Link key={i.to} to={i.to} className={active(i.to) ? 'active' : ''}><span className="dot">{i.icon}</span>{i.label}</Link>)}
+      {items.map((i) => <Link key={i.label} to={i.to} className={i.on(path) ? 'active' : ''} aria-current={i.on(path) ? 'page' : undefined}><span className="dot">{i.icon}</span>{i.label}</Link>)}
     </nav>
   );
 }

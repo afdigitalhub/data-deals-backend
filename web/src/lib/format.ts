@@ -52,7 +52,7 @@ export function randomKey() {
 export const NETWORK_META: Record<string, { name: string; color: string; ink: string; short: string }> = {
   MTN: { name: 'MTN', color: '#FFCB05', ink: '#101114', short: 'MTN' },
   TELECEL: { name: 'Telecel', color: '#E30613', ink: '#FFFFFF', short: 'T' },
-  AT: { name: 'AT', color: '#0B8A48', ink: '#FFFFFF', short: 'AT' },
+  AT: { name: 'AirtelTigo', color: '#0B8A48', ink: '#FFFFFF', short: 'AT' },
 };
 
 export const CATEGORY_LABEL: Record<string, string> = { daily: 'Daily', weekly: 'Weekly', monthly: 'Monthly', non_expiry: 'Non-expiry', other: 'Other', airtime: 'Airtime' };

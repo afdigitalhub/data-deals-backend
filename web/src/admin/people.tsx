@@ -159,44 +159,6 @@ export function TeamPage() {
   );
 }
 
-export function AgentsPage() {
-  usePageTitle('Agents');
-  const { data, error, reload } = useLoad<any>('/api/admin/agents');
-  const [pay, setPay] = useState<any | null>(null);
-  if (error) return <Alert>{error}</Alert>;
-  if (!data) return <Loading />;
-  return (
-    <>
-      <div className="admin-head"><h1>Agents</h1><Link to="/admin/settings" className="btn btn-light btn-sm">Programme settings</Link></div>
-      <Alert kind="info">Agents share a referral link and earn commission on delivered orders. Switch the programme on and set the default commission in Settings. Commission is credited only after delivery.{data.legacyAgents ? ` ${data.legacyAgents} agent(s) from the old site are kept in the archive.` : ''}</Alert>
-      <Panel title="Withdrawal requests">
-        {data.withdrawals.length === 0 ? <div className="small muted">None yet.</div> : <ul className="event-list">{data.withdrawals.map((w: any) => <li key={w.id} className="row between"><span><b>{ghs(w.amount_minor)}</b> to {w.momo_number} · {w.agent_name} ({w.referral_code}) · {dateTime(w.created_at)}{w.payout_reference ? ` · paid ref ${w.payout_reference}` : ''}</span>{w.status === 'requested' ? <span className="row"><button className="btn btn-dark btn-sm" onClick={() => setPay(w)}>Mark paid</button><button className="btn btn-light btn-sm" onClick={async () => { const note = prompt('Reason for rejecting?'); if (note === null) return; await post(`/api/admin/withdrawals/${w.id}`, { action: 'rejected', note }); reload(); }}>Reject</button></span> : <StatusPill status={w.status} />}</li>)}</ul>}
-      </Panel>
-      <Panel title="Agents">
-        {data.agents.length === 0 ? <div className="small muted">No agents yet.</div> : (
-          <div className="table-wrap" style={{ border: 0 }}><table className="table"><thead><tr><th>Name</th><th>Code</th><th>Contact</th><th className="num">Sales</th><th className="num">Balance</th><th>Commission</th><th>Status</th></tr></thead>
-            <tbody>{data.agents.map((a: any) => <tr key={a.id}><td><b>{a.name}</b></td><td className="mono">{a.referral_code}</td><td className="small">{a.email || ''} {a.phone}</td><td className="num">{a.sales}</td><td className="num">{ghs(a.balance_minor)}</td><td>{a.commission_bps === null ? 'Default' : `${(a.commission_bps / 100).toFixed(2)}%`}</td>
-              <td><button className="btn btn-light btn-sm" onClick={async () => { await post(`/api/admin/agents/${a.id}`, { status: a.status === 'active' ? 'suspended' : 'active', commission_bps: a.commission_bps }); reload(); }}>{a.status === 'active' ? 'Suspend' : 'Activate'}</button></td></tr>)}</tbody></table></div>
-        )}
-      </Panel>
-      {pay && <PayModal w={pay} onClose={() => setPay(null)} onDone={() => { setPay(null); reload(); }} />}
-    </>
-  );
-}
-
-function PayModal({ w, onClose, onDone }: { w: any; onClose: () => void; onDone: () => void }) {
-  const [ref, setRef] = useState('');
-  const [err, setErr] = useState<string | null>(null);
-  return (
-    <Modal title="Record withdrawal payment" onClose={onClose}>
-      <p>Send <b>{ghs(w.amount_minor)}</b> to <b>{w.momo_number}</b> by Mobile Money first, then enter the transaction ID here.</p>
-      <Field label="Mobile Money transaction ID"><Input value={ref} onChange={(e) => setRef(e.target.value)} /></Field>
-      {err && <div style={{ marginBottom: 12 }}><Alert>{err}</Alert></div>}
-      <button className="btn btn-dark btn-block" disabled={ref.trim().length < 3} onClick={async () => { try { await post(`/api/admin/withdrawals/${w.id}`, { action: 'paid', payout_reference: ref }); onDone(); } catch (e) { setErr(errMsg(e)); } }}>Mark as paid</button>
-    </Modal>
-  );
-}
-
 const LEDGER_LABEL: Record<string, string> = { deposit: 'Top-up (Paystack)', purchase: 'Bundle purchase', refund: 'Refund to wallet', adjustment: 'Manual adjustment' };
 
 function WalletPanel({ wallet, onAdjust }: { wallet: any; onAdjust: () => void }) {

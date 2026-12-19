@@ -1,5 +1,5 @@
 import './styles.css';
-import { Suspense, lazy, type ReactNode } from 'react';
+import { Suspense, lazy, useEffect, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AppProvider, useApp } from './lib/app-state';
 import { RouterProvider, match, useLocation } from './lib/router';
@@ -7,8 +7,10 @@ import { Loading } from './components/ui';
 import { AirtimePage, DataBundlesPage, HomePage, RatesPage } from './pages/shop';
 import { CheckoutPage, OrderPage } from './pages/checkout';
 import { ForgotPage, InviteAcceptPage, LoginPage, RegisterPage, ResetPage } from './pages/auth';
-import { AccountAgent, AccountDeposit, AccountHome, AccountOrders, AccountTransactions, AccountProfile, AccountRecipients, AccountTickets, GuestOrdersPage } from './pages/account';
+import { AccountDeposit, AccountHome, AccountOrders, AccountTransactions, AccountProfile, AccountRecipients, AccountTickets, GuestOrdersPage } from './pages/account';
 import { TrackPage, NotificationsPage } from './pages/track';
+import { AgentRoute, JoinPage, StorePage } from './pages/agent';
+import { navigate } from './lib/router';
 import { AboutPage, ContactPage, HowItWorksPage, NotFoundPage, PrivacyPage, RefundPolicyPage, SupportPage, TermsPage, TicketPage } from './pages/content';
 
 const AdminApp = lazy(() => import('./admin/AdminApp'));
@@ -42,9 +44,18 @@ const routes: R[] = [
   ['/account/recipients', () => <AccountRecipients />],
   ['/account/tickets', () => <AccountTickets />],
   ['/account/profile', () => <AccountProfile />],
-  ['/account/agent', () => <AccountAgent />],
+  ['/account/agent', () => <Redirect to="/agent" />],
+  ['/agent', () => <AgentRoute path="/agent" />],
+  ['/agent/:page', (p) => <AgentRoute path={`/agent/${p.page}`} />],
+  ['/store/:slug', (p) => <StorePage key={p.slug} slug={p.slug.toLowerCase()} />],
+  ['/join/:slug', (p) => <JoinPage key={p.slug} slug={p.slug.toLowerCase()} />],
   ['/admin/invite/:token', (p) => <InviteAcceptPage token={p.token} />],
 ];
+
+function Redirect({ to }: { to: string }) {
+  useEffect(() => { navigate(to, { replace: true }); }, [to]);
+  return <Loading />;
+}
 
 function AccountOrdersOrGuest() {
   const { user, userLoaded } = useApp();

@@ -5,93 +5,99 @@ import { Link, navigate, useLocation, usePageTitle } from '../lib/router';
 import { SiteLayout } from '../components/layout';
 import { BuyWidget, PhoneInput, checkoutUrl, productLabel } from '../components/BuyWidget';
 import { Alert, Empty, Modal, NetworkBadge } from '../components/ui';
-import { twiGreeting, dailyTwiLine } from '../lib/greeting';
-import { HeroStage, HowToBuyDemo, Ticker } from '../components/HowToBuyDemo';
-import { PromoCarousel } from '../components/PromoCarousel';
-import { IcArrow, IcBolt, IcGlobe, IcHeadset, IcSearch, IcShield, IcTag, IcWifi } from '../components/icons';
+import { IcBolt, IcGlobe, IcHeadset, IcPhone, IcSearch, IcShield, IcTag, IcWifi } from '../components/icons';
 
 export function HomePage() {
-  usePageTitle('AIG Data Solution — Airtime & Data Bundles for MTN, Telecel and AT');
-  const { user, products, loadProducts } = useApp();
+  usePageTitle('AIG Data Solution — Cheap data bundles for MTN, AirtelTigo and Telecel');
+  const { user, userLoaded, products, loadProducts } = useApp();
+  // Signed-in customers land on their dashboard, not the public home page.
+  useEffect(() => { if (userLoaded && user) navigate('/account', { replace: true }); }, [user, userLoaded]);
   useEffect(() => { loadProducts().catch(() => {}); }, [loadProducts]);
-  const featured = (products || []).filter((p) => p.kind === 'data').slice(0, 6);
-  const g = twiGreeting();
-  const line = dailyTwiLine();
+  const popular = useMemo(() => {
+    const data = (products || []).filter((p) => p.kind === 'data');
+    return ['MTN', 'AT', 'TELECEL'].flatMap((n) => data.filter((p) => p.network === n).slice(0, 2));
+  }, [products]);
   return (
     <SiteLayout onYellow>
-      <section className="hero">
-        <div className="container promo-wrap"><PromoCarousel /></div>
-        <div className="container hero-inner">
-          <div className="hero-copy">
-            {user ? (
-              <Link to="/account" className="greet-card">
-                <span className="greet-avatar" aria-hidden="true">{(user.fullName || '?').trim().charAt(0).toUpperCase()}</span>
-                <span className="greet-text">
-                  <span className="greet-hello">{g.twi}, <b>{user.fullName.split(' ')[0]}</b> 👋</span>
-                  <span className="greet-sub"><b>{line.twi}</b> {line.en}</span>
-                </span>
-                <span className="greet-go">Dashboard <IcArrow width={16} height={16} /></span>
-              </Link>
-            ) : (
-              <div className="hero-kicker hero-kicker-split"><span className="kick-hi">{g.twi}! Akwaaba 👋</span><span className="kick-rest">FAST <i /> SECURE <i /> RELIABLE</span></div>
-            )}
-            <h1>Fast data. <span className="accent">Fair prices.</span></h1>
-            <p className="lead">Buy airtime and data bundles for MTN, Telecel and AT. Fast, simple and reliable.</p>
-            <HeroStage />
-            <div className="features">
-              <div className="feature"><div className="ic"><IcBolt /></div>Quick<br />checkout</div>
-              <div className="feature"><div className="ic"><IcShield /></div>Secure<br />payments</div>
-              <div className="feature"><div className="ic"><IcTag /></div>Clear<br />prices</div>
-              <div className="feature"><div className="ic"><IcHeadset /></div>Real<br />support</div>
-            </div>
-            <div className="row">
-              <a href="#buy" className="btn btn-dark btn-lg" onClick={(e) => { e.preventDefault(); document.getElementById('buy')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>Buy Now <IcArrow width={18} height={18} /></a>
-              {!user && <Link to="/register" className="btn btn-outline btn-lg">Create Account</Link>}
-              {user && <Link to="/account" className="btn btn-outline btn-lg">My dashboard</Link>}
-            </div>
+      <section className="home-hero">
+        <div className="container home-hero-inner">
+          <div className="home-hero-copy">
+            <p className="home-kicker">MTN · AirtelTigo · Telecel</p>
+            <h1>Buy cheap data in seconds</h1>
+            <p className="home-lead">Pay with Mobile Money or card. Most bundles arrive in minutes, and you can follow every order live.</p>
+            <ul className="home-points" aria-label="Why people buy here">
+              <li><IcBolt />Fast delivery</li><li><IcShield />Secure payment</li><li><IcTag />Fair prices</li>
+            </ul>
           </div>
-          <img className="hero-lady" src="/images/hero-lady.webp" alt="" width="372" height="540" decoding="async" />
           <BuyWidget />
         </div>
       </section>
 
-      <Ticker />
-
-      <section className="container lady-banner-wrap">
-        <div className="lady-banner">
-          <div className="lady-banner-text">
-            <h2>Data and airtime in seconds</h2>
-            <p>MTN, Telecel and AT. Pay with Mobile Money.</p>
-            <a href="#buy" className="btn btn-dark btn-sm" onClick={(e) => { e.preventDefault(); document.getElementById('buy')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>Buy Now</a>
+      <section className="home-sec">
+        <div className="container">
+          <div className="home-sec-head"><h2>Choose your network</h2></div>
+          <div className="net-pick">
+            {[{ code: 'MTN', name: 'MTN', sub: 'Non-expiry bundles' }, { code: 'AT', name: 'AirtelTigo', sub: 'AT data bundles' }, { code: 'TELECEL', name: 'Telecel', sub: 'Data bundles' }].map((n) => (
+              <Link key={n.code} to={`/data-bundles?network=${n.code}`} className="net-pick-tile">
+                <NetworkBadge code={n.code} size="lg" /><span className="net-pick-name">{n.name}</span><span className="net-pick-sub">{n.sub}</span>
+              </Link>
+            ))}
           </div>
-          <img src="/images/hero-lady.webp" alt="" width="372" height="540" loading="lazy" decoding="async" />
         </div>
       </section>
 
-      <section className="section">
+      <section className="home-sec">
         <div className="container">
-          <div className="row between" style={{ alignItems: 'flex-end', marginBottom: 18 }}>
-            <div><div className="eyebrow">Popular right now</div><h2 style={{ margin: 0 }}>Data bundles</h2></div>
-            <Link to="/data-bundles" className="link">See all bundles</Link>
-          </div>
+          <div className="home-sec-head"><h2>Popular bundles</h2><Link to="/data-bundles" className="link small">See all prices</Link></div>
           {products === null ? <div className="bundle-list">{[0, 1, 2].map((i) => <div key={i} className="skeleton" style={{ height: 84 }} />)}</div>
-            : featured.length ? <div className="bundle-list">{featured.map((p) => <BundleCard key={p.id} p={p} />)}</div>
+            : popular.length ? <div className="bundle-list">{popular.map((p) => <BundleCard key={p.id} p={p} />)}</div>
             : <div className="card-soft"><Empty icon={<IcWifi />} title="Bundles are being set up">Prices will appear here as soon as they are approved for sale.</Empty></div>}
         </div>
       </section>
 
-      <section className="section demo-section">
+      <section className="home-sec">
         <div className="container">
-          <HowToBuyDemo />
+          <div className="home-sec-head"><h2>Why buy here</h2></div>
+          <div className="why-grid">
+            <div className="why"><span className="why-ic"><IcBolt /></span><b>Instant delivery</b><span>Bundles are sent as soon as your payment is confirmed.</span></div>
+            <div className="why"><span className="why-ic"><IcPhone /></span><b>Pay with MoMo</b><span>MTN MoMo, Telecel Cash, AT Money or card, through Paystack.</span></div>
+            <div className="why"><span className="why-ic"><IcShield /></span><b>Verified numbers</b><span>We check the number before you pay and tell you if it is new.</span></div>
+            <div className="why"><span className="why-ic"><IcHeadset /></span><b>Real support</b><span>Chat with us or WhatsApp us if anything goes wrong.</span></div>
+          </div>
         </div>
       </section>
 
-      <section className="section">
+      <section className="home-sec">
         <div className="container">
-          <div className="promo">
-            <div><h2 style={{ margin: 0 }}>Buying for someone else?</h2><p style={{ margin: '6px 0 0' }}>Enter their number at checkout. Save numbers you use often in your account.</p></div>
-            <Link to={user ? '/account/recipients' : '/register'} className="btn btn-dark">{user ? 'Saved numbers' : 'Create free account'}</Link>
+          <div className="home-sec-head"><h2>How it works</h2></div>
+          <ol className="how-steps home-how">
+            <li><span className="how-n">1</span><div><b>Pick your network</b><span>MTN, AirtelTigo or Telecel.</span></div></li>
+            <li><span className="how-n">2</span><div><b>Enter the number</b><span>We check it and show if it is verified.</span></div></li>
+            <li><span className="how-n">3</span><div><b>Choose a bundle and pay</b><span>Approve the MoMo prompt on your phone.</span></div></li>
+            <li><span className="how-n">4</span><div><b>Follow it live</b><span>Sending, then Delivered. Usually in minutes.</span></div></li>
+          </ol>
+        </div>
+      </section>
+
+      <section className="home-sec">
+        <div className="container">
+          <div className="agent-cta">
+            <div className="agent-cta-text">
+              <h2>Sell data and earn</h2>
+              <p>Open your own data store with your own link and your own prices. Your profit is paid to your Mobile Money.</p>
+            </div>
+            <div className="agent-cta-actions">
+              <Link to="/agent" className="btn btn-yellow">Open my store</Link>
+              <Link to="/agent#how" className="btn btn-on-dark">How it works</Link>
+            </div>
           </div>
+        </div>
+      </section>
+
+      <section className="home-sec home-sec-last">
+        <div className="container home-account">
+          <div><h2>Keep your numbers and receipts</h2><p className="muted" style={{ margin: 0 }}>An account is optional. With one you get a wallet, saved numbers and all your orders in one place.</p></div>
+          <div className="row"><Link to="/register" className="btn btn-dark">Create free account</Link><Link to="/track" className="btn btn-outline">Track an order</Link></div>
         </div>
       </section>
     </SiteLayout>
@@ -101,10 +107,10 @@ export function HomePage() {
 export function BundleCard({ p, onBuy }: { p: Product; onBuy?: () => void }) {
   return (
     <div className="bundle">
-      <div className="globe"><IcGlobe width={22} height={22} /></div>
+      <NetworkBadge code={p.network} />
       <div style={{ minWidth: 0 }}>
         <div className="size">{p.dataMb ? dataSize(p.dataMb) : p.name}</div>
-        <div className="val">{p.validity ? validityText(p.validity) : CATEGORY_LABEL[p.category]} · <NetworkName code={p.network} /></div>
+        <div className="val">{p.validity ? validityText(p.validity) : p.category && p.category !== 'other' ? CATEGORY_LABEL[p.category] : 'Data bundle'} · <NetworkName code={p.network} /></div>
       </div>
       <div className="right">
         <div className="price">{ghs((p.priceMinor || 0) + p.feeMinor)}</div>
@@ -113,7 +119,7 @@ export function BundleCard({ p, onBuy }: { p: Product; onBuy?: () => void }) {
     </div>
   );
 }
-const NetworkName = ({ code }: { code: string }) => <>{NETWORK_META[code]?.name || code}</>;
+const NetworkName = ({ code }: { code: string }) => <>{code === 'AT' ? 'AirtelTigo' : NETWORK_META[code]?.name || code}</>;
 
 export function AirtimePage() {
   usePageTitle('Buy Airtime Online — MTN, Telecel, AT');

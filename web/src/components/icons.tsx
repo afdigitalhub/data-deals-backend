@@ -56,3 +56,9 @@ export const IcArrowDown = (p: P) => <S {...p}><path d="M12 5v14" /><path d="m6 
 export const IcArrowUp = (p: P) => <S {...p}><path d="M12 19V5" /><path d="m6 11 6-6 6 6" /></S>;
 export const IcGauge = (p: P) => <S {...p}><path d="M4 18a8 8 0 1 1 16 0" /><path d="m12 18 4-6" /></S>;
 export const IcBadgeCheck = (p: P) => <S {...p}><path d="M12 2.5 14.6 4l3 .2.7 2.9 2.2 2-1.1 2.8 1.1 2.8-2.2 2-.7 2.9-3 .2L12 21.5 9.4 20l-3-.2-.7-2.9-2.2-2 1.1-2.8-1.1-2.8 2.2-2 .7-2.9 3-.2L12 2.5Z" /><path d="m8.5 12 2.3 2.3 4.7-4.6" /></S>;
+export const IcStore = (p: P) => <S {...p}><path d="M4 9.5 5.5 4h13L20 9.5" /><path d="M4 9.5a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0 2.7 2.7 0 0 0 5.3 0" /><path d="M5.5 12.5V20h13v-7.5" /><path d="M10 20v-4.5h4V20" /></S>;
+export const IcGift = (p: P) => <S {...p}><rect x="3.5" y="8" width="17" height="4" rx="1" /><path d="M5 12v8h14v-8M12 8v12" /><path d="M12 8c-1.5-3.5-5.5-3.5-5.5-1S9 8 12 8Zm0 0c1.5-3.5 5.5-3.5 5.5-1S15 8 12 8Z" /></S>;
+export const IcTrophy = (p: P) => <S {...p}><path d="M8 4h8v5a4 4 0 0 1-8 0V4Z" /><path d="M16 6h3v1.5A3.5 3.5 0 0 1 15.7 11M8 6H5v1.5A3.5 3.5 0 0 0 8.3 11" /><path d="M12 13v4M8.5 20h7M10 17h4v3h-4z" /></S>;
+export const IcWhatsApp = (p: P) => <S {...p}><path d="M20.5 11.6a8.5 8.5 0 0 1-12.6 7.5L3.5 20.5l1.4-4.2a8.5 8.5 0 1 1 15.6-4.7Z" /><path d="M9 8.5c0 3.4 3.1 6.5 6.5 6.5l1-1.6-2-1-1 .8c-.9-.4-2.3-1.8-2.7-2.7l.8-1-1-2L9 8.5Z" /></S>;
+export const IcChevron = (p: P) => <S {...p}><path d="m9 6 6 6-6 6" /></S>;
+export const IcTeam = (p: P) => <S {...p}><circle cx="12" cy="7.5" r="3" /><circle cx="5" cy="10" r="2.2" /><circle cx="19" cy="10" r="2.2" /><path d="M7 20a5 5 0 0 1 10 0M1.8 19a3.5 3.5 0 0 1 5-3.2M22.2 19a3.5 3.5 0 0 0-5-3.2" /></S>;

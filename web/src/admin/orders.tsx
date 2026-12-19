@@ -15,10 +15,10 @@ const CUSTOMER_WORD: Record<string, [string, string]> = {
 
 const STATUSES = ['pending_payment', 'paid', 'queued', 'processing', 'needs_review', 'successful', 'failed', 'refund_pending', 'refunded', 'payment_failed', 'expired'];
 
-export function OrdersPage({ queue }: { queue?: 'manual' | 'review' }) {
+export function OrdersPage({ queue }: { queue?: 'manual' | 'review' | 'cancelled' }) {
   const { search } = useLocation();
   const q2 = queue || (search.get('queue') as any) || '';
-  usePageTitle(q2 === 'manual' ? 'Manual delivery queue' : q2 === 'review' ? 'Needs review' : 'Orders');
+  usePageTitle(q2 === 'manual' ? 'Manual delivery queue' : q2 === 'review' ? 'Needs review' : q2 === 'cancelled' ? 'Cancelled by agents' : 'Orders');
   const [status, setStatus] = useState('');
   const [network, setNetwork] = useState('');
   const [q, setQ] = useState('');
@@ -35,10 +35,11 @@ export function OrdersPage({ queue }: { queue?: 'manual' | 'review' }) {
   return (
     <>
       <div className="admin-head">
-        <h1>{q2 === 'manual' ? 'Manual delivery queue' : q2 === 'review' ? 'Needs review' : q2 === 'escalated' ? 'Escalated orders' : 'Orders'}</h1>
+        <h1>{q2 === 'manual' ? 'Manual delivery queue' : q2 === 'review' ? 'Needs review' : q2 === 'escalated' ? 'Escalated orders' : q2 === 'cancelled' ? 'Cancelled by agents' : 'Orders'}</h1>
         <button className="btn btn-light btn-sm" onClick={reload}>{loading ? <Spinner /> : 'Refresh'}</button>
       </div>
       {q2 === 'manual' && <Alert kind="info">Paid orders waiting for an admin to deliver them. Oldest first. Only record a delivery after the recipient actually received it.</Alert>}
+      {q2 === 'cancelled' && <Alert kind="info">Held orders that an agent cancelled for a refund, newest first. Each shows who cancelled. Open the order to approve the refund request.</Alert>}
       {q2 === 'review' && <Alert kind="warn">These orders have an uncertain supplier result or a payment issue. Check with the supplier or Paystack before marking them delivered or failed. Never send them again blindly.</Alert>}
       <div className="toolbar" style={{ marginTop: 12 }}>
         <form style={{ display: 'contents' }} onSubmit={(e) => { e.preventDefault(); setTerm(q.trim()); setPage(1); }}>
@@ -52,14 +53,15 @@ export function OrdersPage({ queue }: { queue?: 'manual' | 'review' }) {
       {!data ? <Loading /> : data.orders.length === 0 ? <div className="panel empty">{q2 ? 'Nothing waiting here. 🎉' : 'No orders match.'}</div> : (
         <div className="table-wrap">
           <table className="table">
-            <thead><tr><th>Reference</th><th>Customer</th><th>Recipient</th><th>Network</th><th>Product</th><th className="num">Paid</th><th>Payment</th><th>Delivery</th><th>Supplier ref</th><th>Created</th><th>Updated</th></tr></thead>
+            <thead><tr><th>Reference</th><th>Customer</th><th>Recipient</th><th>Network</th><th>Product</th><th>Store</th><th className="num">Paid</th><th>Payment</th><th>Delivery</th><th>Supplier ref</th><th>Created</th><th>Updated</th></tr></thead>
             <tbody>{data.orders.map((o: any) => (
               <tr key={o.reference} className="clickable" onClick={() => navigate(`/admin/orders/${o.reference}`)}>
-                <td className="mono nowrap">{o.reference} {o.isTest && <span className="tag-test">TEST</span>} {o.escalated && <span className="pill pill-danger">Escalated</span>}</td>
+                <td className="mono nowrap">{o.reference} {o.isTest && <span className="tag-test">TEST</span>} {o.escalated && <span className="pill pill-danger">Escalated</span>}{o.cancelledBy && <div className="tiny muted" style={{ fontFamily: 'var(--font)' }}>Cancelled by {o.cancelledBy}</div>}</td>
                 <td>{o.customer}<div className="tiny muted">{o.customerEmail}</div></td>
                 <td className="nowrap">{o.recipientPhone}</td>
                 <td><NetworkBadge code={o.network} size="sm" /></td>
                 <td>{o.product}</td>
+                <td className="small">{o.store || <span className="muted">Main site</span>}</td>
                 <td className="num nowrap">{ghs(o.totalMinor)}</td>
                 <td><StatusPill status={o.paymentStatus === 'none' ? 'initialized' : o.paymentStatus} label={o.paymentStatus === 'none' ? 'None' : o.paymentStatus === 'wallet' ? 'Wallet' : undefined} /></td>
                 <td><StatusPill status={o.status} /></td>
@@ -119,7 +121,9 @@ export function OrderDetailPage({ reference }: { reference: string }) {
             <dt>Supplier cost</dt><dd>{o.actual_cost_minor !== null ? ghs(o.actual_cost_minor) : o.expected_cost_minor !== null ? `${ghs(o.expected_cost_minor)} (expected)` : <span className="muted">Not recorded</span>}</dd>
             <dt>Margin</dt><dd>{(o.actual_cost_minor ?? o.expected_cost_minor) !== null ? ghs(o.total_minor - (o.actual_cost_minor ?? o.expected_cost_minor)) : '—'}</dd>
             <dt>Fulfilment</dt><dd style={{ textTransform: 'capitalize' }}>{o.fulfilment_mode}{o.supplier_reference ? ` · ref ${o.supplier_reference}` : ''}</dd>
-            {o.agent_code && <><dt>Agent</dt><dd>{o.agent_code} · commission {ghs(o.agent_commission_minor)}</dd></>}
+            {o.via_store && <><dt>Store</dt><dd><Link to={`/admin/agents/${o.agent_id}`} className="link">{o.agent_store}</Link> · agent profit {ghs(o.agent_profit_minor)}{o.parent_store ? ` · ${o.parent_store} earns ${ghs(o.parent_profit_minor)}` : ''}</dd></>}
+            {o.agent_code && !o.via_store && <><dt>Agent</dt><dd>{o.agent_code} · commission {ghs(o.agent_commission_minor)}</dd></>}
+            {o.cancelled_at && <><dt>Cancelled</dt><dd>By {o.cancelled_by_name || 'agent'} · {dateTime(o.cancelled_at)}</dd></>}
             <dt>Paid at</dt><dd>{dateTime(o.paid_at)}</dd>
             <dt>Delivered at</dt><dd>{dateTime(o.delivered_at)}</dd>
             <dt>Client IP</dt><dd className="mono tiny">{o.client_ip || '—'}</dd>

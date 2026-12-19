@@ -12,7 +12,7 @@ import { EtaLine, NumberStatusNote } from '../components/delivery';
 
 type Method = 'wallet' | 'mobile_money' | 'card';
 
-interface Quote { productId: number; kind: 'data' | 'airtime'; network: string; name: string; faceValueMinor: number | null; priceMinor: number; feeMinor: number; totalMinor: number; currency: string }
+interface Quote { productId: number; kind: 'data' | 'airtime'; network: string; name: string; faceValueMinor: number | null; priceMinor: number; feeMinor: number; totalMinor: number; currency: string; discountMinor?: number }
 
 export function CheckoutPage() {
   usePageTitle('Checkout');
@@ -22,6 +22,13 @@ export function CheckoutPage() {
   const phone = normalizePhone(search.get('phone') || '');
   const network = search.get('network') || '';
   const amount = search.get('amount') ? Number(search.get('amount')) : undefined;
+  const storeSlug = search.get('store') || undefined;
+  const [storeName, setStoreName] = useState<string | null>(null);
+  const [promoInput, setPromoInput] = useState('');
+  const [promo, setPromo] = useState<string | null>(null);
+  const [promoErr, setPromoErr] = useState<string | null>(null);
+  const [promoBusy, setPromoBusy] = useState(false);
+  useEffect(() => { if (storeSlug) get(`/api/store/${encodeURIComponent(storeSlug)}`).then((r) => setStoreName(r.store.storeName)).catch(() => {}); }, [storeSlug]);
 
   const [quote, setQuote] = useState<Quote | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -46,7 +53,7 @@ export function CheckoutPage() {
   const choose = (m: Method) => { methodTouched.current = true; setMethod(m); };
 
   // One idempotency key per checkout: refreshing or double-tapping reuses it, so the customer can never create two orders.
-  const storageKey = `dd_ck:${productId}:${phone}:${amount || ''}:${user?.id || 'guest'}`;
+  const storageKey = `dd_ck:${productId}:${phone}:${amount || ''}:${user?.id || 'guest'}:${storeSlug || ''}`;
   const [idemKey] = useState(() => {
     try { const k = sessionStorage.getItem(storageKey); if (k) return k; const n = randomKey(); sessionStorage.setItem(storageKey, n); return n; } catch { return randomKey(); }
   });
@@ -54,9 +61,9 @@ export function CheckoutPage() {
   useEffect(() => { loadProducts().catch(() => {}); }, [loadProducts]);
   useEffect(() => {
     if (!productId || !phone) { setLoadError('Some purchase details are missing. Please start again.'); return; }
-    post<{ quote: Quote }>('/api/checkout/quote', { product_id: productId, amount_minor: amount })
+    post<{ quote: Quote }>('/api/checkout/quote', { product_id: productId, amount_minor: amount, store_slug: storeSlug, promo_code: promo || undefined })
       .then((r) => setQuote(r.quote)).catch((e) => setLoadError(errMsg(e)));
-  }, [productId, phone, amount]);
+  }, [productId, phone, amount, storeSlug, promo]);
 
   const product = products?.find((p) => p.id === productId);
   const pay = async () => {
@@ -73,7 +80,7 @@ export function CheckoutPage() {
     try {
       const r = await post<{ reference: string; accessToken: string; authorizationUrl: string | null; status: string }>('/api/checkout/orders', {
         idempotency_key: idemKey, product_id: productId, network_code: network, recipient_phone: phone, amount_minor: amount,
-        email: user ? undefined : email.trim() || undefined, payment_method: method, referral_code: safeStorage().get('dd_ref') || undefined,
+        email: user ? undefined : email.trim() || undefined, payment_method: method, referral_code: storeSlug ? undefined : safeStorage().get('dd_ref') || undefined, store_slug: storeSlug, promo_code: promo || undefined,
       });
       rememberOrder(r.reference, r.accessToken);
       if (r.authorizationUrl) { location.href = r.authorizationUrl; return; } // Paystack's secure checkout
@@ -99,6 +106,7 @@ export function CheckoutPage() {
                 <div style={{ fontWeight: 800, fontSize: '1.1rem' }}>{quote.kind === 'data' ? `${product?.dataMb ? dataSize(product.dataMb) : quote.name} Data Bundle` : `${ghs(quote.faceValueMinor)} Airtime`}</div>
                 <div className="muted small">{net?.name}{quote.kind === 'data' && product?.validity ? ` · ${validityText(product.validity)}` : ''}</div>
                 <div style={{ fontWeight: 800, marginTop: 2 }}>{ghs(quote.priceMinor)}</div>
+                {storeSlug && storeName && <div className="tiny muted" style={{ marginTop: 2 }}>Sold by {storeName}</div>}
               </div>
             </div>
 
@@ -139,9 +147,26 @@ export function CheckoutPage() {
             </div>
 
 
+            {storeSlug && (
+              <div className="card">
+                <label className="step-label" htmlFor="co-promo" style={{ display: 'block' }}>Promo code</label>
+                {promo ? <div className="row between"><span><span className="promo-code">{promo}</span> <span className="small" style={{ color: 'var(--success)', fontWeight: 700, marginLeft: 6 }}>Applied</span></span><button className="link small" onClick={() => { setPromo(null); setPromoInput(''); }}>Remove</button></div> : (
+                  <div className="search-row" style={{ marginBottom: 0 }}>
+                    <input id="co-promo" className="input" value={promoInput} onChange={(e) => setPromoInput(e.target.value.toUpperCase())} placeholder="Code from the store" maxLength={20} autoCapitalize="characters" />
+                    <button className="btn btn-dark" disabled={!promoInput.trim() || promoBusy} onClick={async () => {
+                      setPromoBusy(true); setPromoErr(null);
+                      try { const r = await post<{ code: string }>(`/api/store/${encodeURIComponent(storeSlug)}/promo`, { code: promoInput, product_id: productId }); setPromo(r.code); } catch (e) { setPromoErr(errMsg(e)); } finally { setPromoBusy(false); }
+                    }}>{promoBusy ? <Spinner /> : 'Apply'}</button>
+                  </div>
+                )}
+                {promoErr && <div className="small" style={{ color: 'var(--danger)', marginTop: 8, fontWeight: 600 }}>{promoErr}</div>}
+              </div>
+            )}
+
             <div className="card">
               <div className="price-line"><span>{quote.kind === 'airtime' ? 'Airtime value' : 'Bundle price'}</span><span>{ghs(quote.priceMinor)}</span></div>
               <div className="price-line"><span>Service fee</span><span>{quote.feeMinor ? ghs(quote.feeMinor) : 'None'}</span></div>
+              {!!quote.discountMinor && <div className="price-line"><span>Promo {promo}</span><span style={{ color: 'var(--success)', fontWeight: 700 }}>−{ghs(quote.discountMinor)}</span></div>}
               <div className="price-line total"><span>Total to pay</span><span>{ghs(quote.totalMinor)}</span></div>
             </div>
 
@@ -168,7 +193,7 @@ interface Order {
   reference: string; status: string; statusLabel: string; kind: string; network: string; product: any; recipientPhone: string; faceValueMinor: number | null;
   priceMinor: number; feeMinor: number; totalMinor: number; currency: string; isTest: boolean; createdAt: string; paidAt: string | null; deliveredAt: string | null;
   paymentChannel: string | null; contactEmail: string; timeline: { status: string; label: string; at: string }[]; refund: { status: string; amountMinor: number; toWallet?: boolean } | null;
-  refundNote: string | null; eta: { minutes: number; text: string } | null; paymentSource?: string;
+  refundNote: string | null; eta: { minutes: number; text: string } | null; paymentSource?: string; store?: { name: string; slug: string } | null; discountMinor?: number;
 }
 // Customer statuses: pending_payment, payment_failed, expired, then only sending, registering, delivered, failed.
 const LIVE = ['pending_payment', 'sending', 'registering'];
@@ -246,10 +271,12 @@ export function OrderPage({ reference }: { reference: string }) {
             <dt>Order reference</dt><dd className="mono">{order.reference}</dd>
             <dt>Date</dt><dd>{dateTime(order.createdAt)}</dd>
             <dt>Network</dt><dd>{NETWORK_META[order.network]?.name}</dd>
+            {order.store && <><dt>Sold by</dt><dd><Link to={`/store/${order.store.slug}`} className="link">{order.store.name}</Link></dd></>}
             <dt>Product</dt><dd>{order.kind === 'data' ? `${order.product?.data_mb ? dataSize(order.product.data_mb) : order.product?.name} data${order.product?.validity_label ? ` · ${order.product.validity_label}` : ''}` : `${ghs(order.faceValueMinor)} airtime`}</dd>
             <dt>Recipient</dt><dd>{order.recipientPhone}</dd>
             <dt>Price</dt><dd>{ghs(order.priceMinor)}</dd>
             <dt>Service fee</dt><dd>{order.feeMinor ? ghs(order.feeMinor) : 'None'}</dd>
+            {!!order.discountMinor && <><dt>Promo discount</dt><dd>−{ghs(order.discountMinor)}</dd></>}
             <dt><b>Total</b></dt><dd><b>{ghs(order.totalMinor)}</b></dd>
             {order.paidAt && <><dt>Paid</dt><dd>{dateTime(order.paidAt)}{order.paymentChannel ? ` · ${order.paymentChannel === 'mobile_money' ? 'Mobile Money' : order.paymentChannel === 'card' ? 'Card' : order.paymentChannel === 'wallet' ? 'Wallet' : order.paymentChannel}` : ''}</dd></>}
             <dt>Status</dt><dd><StatusPill status={s} label={order.statusLabel} /></dd>

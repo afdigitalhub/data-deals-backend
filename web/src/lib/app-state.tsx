@@ -18,8 +18,11 @@ export interface Product {
   priceMinor: number | null; feeMinor: number; currency: string; airtimeMinMinor: number | null; airtimeMaxMinor: number | null; airtimeFeeBps: number;
 }
 
+export interface MyAgent { id: number; status: string; storeName: string | null; slug: string | null; isSubAgent: boolean; closedReason: string | null; plan: string; feeMinor: number; paidUntil: string | null; storeOpen: boolean; whatsapp: string | null; logo: string | null; recruitFeeMinor: number; maxSubagents: number; autoApproveSubagents: boolean }
+
 interface State {
   user: User | null; userLoaded: boolean; config: PublicConfig | null;
+  agent: MyAgent | null; refreshAgent: () => Promise<void>;
   refreshUser: () => Promise<void>; logout: () => Promise<void>; setUser: (u: User | null) => void;
   products: Product[] | null; loadProducts: (force?: boolean) => Promise<Product[]>;
 }
@@ -32,6 +35,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [userLoaded, setUserLoaded] = useState(false);
   const [config, setConfig] = useState<PublicConfig | null>(null);
   const [products, setProducts] = useState<Product[] | null>(null);
+  const [agent, setAgent] = useState<MyAgent | null>(null);
+  const refreshAgent = useCallback(async () => {
+    try { const r = await get<{ agent: MyAgent | null }>('/api/agent/programme'); setAgent(r.agent); } catch { setAgent(null); }
+  }, []);
+  useEffect(() => { if (user) refreshAgent(); else setAgent(null); }, [user, refreshAgent]);
 
   const refreshUser = useCallback(async () => {
     try { const r = await get<{ user: User | null }>('/api/auth/me'); setUser(r.user); } catch { setUser(null); } finally { setUserLoaded(true); }
@@ -52,7 +60,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (ref && /^[A-Za-z0-9]{4,20}$/.test(ref)) safeStorage().set('dd_ref', ref.toUpperCase());
   }, [refreshUser]);
 
-  return <AppCtx.Provider value={{ user, userLoaded, config, refreshUser, logout, setUser, products, loadProducts }}>{children}</AppCtx.Provider>;
+  return <AppCtx.Provider value={{ user, userLoaded, config, refreshUser, logout, setUser, products, loadProducts, agent, refreshAgent }}>{children}</AppCtx.Provider>;
 }
 
 export const useApp = () => useContext(AppCtx);

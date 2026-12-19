@@ -265,13 +265,20 @@ export function SettingsPage() {
           <Field label="Custom message (optional)" hint="If set, everyone gets this instead of the rotating messages. Keep it short and honest; never promise prices that aren't on the site."><Textarea value={v.custom_message || ''} maxLength={180} onChange={(e) => set({ ...v, custom_message: e.target.value || null })} style={{ minHeight: 64 }} /></Field>
         </>
       )} />}
-      <SettingForm k="agents" title="Agent programme" value={s.agents} canEdit={canEdit} onSaved={reload} render={(v, set) => (
+      <SettingForm k="agents" title="Agents and subscriptions" value={s.agents} canEdit={canEdit} onSaved={reload} render={(v: any, set) => (
         <>
-          <label className="check" style={{ marginBottom: 12 }}><input type="checkbox" checked={v.enabled} onChange={(e) => set({ ...v, enabled: e.target.checked })} /><span>Agent programme is open</span></label>
-          <div className="grid-2">
-            <Field label="Default commission (% of product price)" hint="Make sure this is below your margin"><Input inputMode="decimal" value={String(v.default_commission_bps / 100)} onChange={(e) => set({ ...v, default_commission_bps: Math.round(Number(e.target.value) * 100) || 0 })} /></Field>
+          <Switch checked={v.enabled} onChange={(on) => set({ ...v, enabled: on })} label="Agent programme is open" />
+          <div className="grid-2" style={{ marginTop: 14 }}>
+            <Field label="Agent subscription">
+              <Select value={v.plan || 'free'} onChange={(e) => set({ ...v, plan: e.target.value })}><option value="free">Free</option><option value="one_time">One-time payment</option><option value="monthly">Monthly payment</option></Select>
+            </Field>
+            {v.plan && v.plan !== 'free' && <Field label={v.plan === 'monthly' ? 'Monthly fee (GHS)' : 'One-time fee (GHS)'}><Input inputMode="decimal" value={minorToCedis(v.fee_minor || 0)} onChange={(e) => set({ ...v, fee_minor: cedisToMinor(e.target.value) || 0 })} /></Field>}
+            <Field label="Agent price: default discount off retail (%)" hint="Used for bundles without their own agent price (Agents → Agent prices)"><Input inputMode="decimal" value={String((v.default_discount_bps ?? 0) / 100)} onChange={(e) => set({ ...v, default_discount_bps: Math.round(Number(e.target.value) * 100) || 0 })} /></Field>
             <Field label="Minimum withdrawal (GHS)"><Input inputMode="decimal" value={minorToCedis(v.min_withdrawal_minor)} onChange={(e) => set({ ...v, min_withdrawal_minor: cedisToMinor(e.target.value) || 0 })} /></Field>
           </div>
+          <label className="check" style={{ marginBottom: 10 }}><input type="checkbox" checked={v.leaderboard_enabled !== false} onChange={(e) => set({ ...v, leaderboard_enabled: e.target.checked })} /><span><b>Show the weekly leaderboard</b> to agents (ranked by delivered sales, store names only)</span></label>
+          <label className="check" style={{ marginBottom: 12 }}><input type="checkbox" checked={!!v.auto_approve} onChange={(e) => set({ ...v, auto_approve: e.target.checked })} /><span><b>Approve new agents automatically</b> (after any fee is paid). Untick to approve each one yourself in Agents.</span></label>
+          <p className="tiny muted" style={{ margin: 0 }}>Changes apply to new agents. To change one agent's plan or fee, open the agent in Agents.</p>
         </>
       )} />
     </>

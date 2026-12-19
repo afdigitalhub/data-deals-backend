@@ -53,6 +53,14 @@ The old address `data-deals-frontend.onrender.com` forwards customers to the new
 - **Registering (unverified)**: on an order that is being sent, use "Set to Registering (unverified)" with a note when the network is registering a first-time number. Then record delivery or mark failed as usual.
 - **Estimated delivery time**: Settings → Estimated delivery time. Switch on/off, set typical minutes per network, or use real recent times.
 
+## 4c. Agents and sub-agents
+- **Settings → Agents and subscriptions**: open/close the programme, choose Free, One-time or Monthly (and the fee), auto-approve or not, the default agent discount, minimum withdrawal, and the weekly leaderboard switch.
+- **Agents → Approvals**: approve or reject new agents. **Agents → Agent prices**: what agents pay per bundle (empty = retail minus the default discount). Keep these above your supplier cost.
+- Agents get a store at `/store/<link>`, set their own prices (never below their cost) and promo codes, and earn the difference when each order is **delivered**. Sub-agents join through `/join/<agent link>`; the agent earns the difference between the sub-agent's cost and their own.
+- **Withdrawals**: send the Mobile Money first, then Mark paid with the transaction ID. Rejecting returns the money to the agent's earnings.
+- **Cancelled by agents**: held orders an agent cancelled for a refund. Open each one and approve the refund request.
+- A monthly store that is not renewed shows customers a "store closed" page until the agent pays again.
+
 ## 5. Money and reports
 - **Dashboard / Reports**: sales, delivered sales, supplier cost, margin, Paystack fees, by network and product. Test orders are hidden unless you tick "Include test orders".
 - **Payments & refunds → Reconciliation**: daily money received — compare with your Paystack settlement report.

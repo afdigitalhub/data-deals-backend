@@ -1,0 +1,777 @@
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { get, patch, post, put } from '../lib/api';
+import { useApp, type MyAgent } from '../lib/app-state';
+import { NETWORK_META, dataSize, dateTime, ghs, normalizePhone } from '../lib/format';
+import { Link, navigate, useLocation, usePageTitle } from '../lib/router';
+import { SiteLayout } from '../components/layout';
+import { Alert, CopyButton, Empty, Field, Input, Loading, Modal, NetworkBadge, Select, Spinner, StatusPill, Textarea, errMsg, fieldErr } from '../components/ui';
+import { NetworkPicker, PhoneInput, checkoutUrl } from '../components/BuyWidget';
+import { EtaLine } from '../components/delivery';
+import { IcBox, IcCard, IcChart, IcCheckCircle, IcClock, IcList, IcPhone, IcShare, IcStore, IcTag, IcTeam, IcTrophy, IcUsers, IcWallet, IcWhatsApp, IcWifi } from '../components/icons';
+
+const NET_NAME = (c: string) => (c === 'AT' ? 'AirtelTigo' : NETWORK_META[c]?.name || c);
+const storeUrl = (slug: string | null) => `${location.origin}/store/${slug}`;
+const waShare = (text: string) => `https://wa.me/?text=${encodeURIComponent(text)}`;
+const num = (m: number) => (m / 100).toFixed(2);
+const cedis = (v: string) => Math.round(Number(v.replace(/,/g, '')) * 100);
+
+// ---------- Portal shell ----------
+const TABS = [
+  { to: '/agent', label: 'Dashboard' },
+  { to: '/agent/products', label: 'Products & prices' },
+  { to: '/agent/orders', label: 'Orders' },
+  { to: '/agent/customers', label: 'Customers' },
+  { to: '/agent/withdrawals', label: 'Withdrawals' },
+  { to: '/agent/promos', label: 'Promo codes' },
+  { to: '/agent/subagents', label: 'Sub-agents', topOnly: true },
+  { to: '/agent/leaderboard', label: 'Leaderboard' },
+  { to: '/agent/settings', label: 'Store settings' },
+];
+
+function AgentShell({ title, children }: { title: string; children: ReactNode }) {
+  usePageTitle(title);
+  const { user, userLoaded, agent } = useApp();
+  const { path } = useLocation();
+  useEffect(() => { if (userLoaded && !user) navigate(`/login?next=${encodeURIComponent(path)}`, { replace: true }); }, [user, userLoaded, path]);
+  if (!user) return <SiteLayout><Loading /></SiteLayout>;
+  if (!agent || ['pending', 'pending_payment', 'rejected'].includes(agent.status)) return <AgentHome />;
+  return (
+    <SiteLayout>
+      <div className="container account-layout agent-layout">
+        <aside>
+          <div className="agent-top">
+            <div className="agent-top-id">
+              <StoreAvatar name={agent.storeName || ''} logo={agent.logo} />
+              <div style={{ minWidth: 0 }}><div className="agent-top-name">{agent.storeName}</div><div className="tiny muted">{agent.isSubAgent ? 'Sub-agent' : 'Agent'} · /store/{agent.slug}</div></div>
+            </div>
+            <Link to={`/store/${agent.slug}`} className="btn btn-light btn-sm">View store</Link>
+          </div>
+          <nav className="side-nav agent-tabs" aria-label="Agent portal">
+            {TABS.filter((t) => !(t.topOnly && agent.isSubAgent)).map((t) => <Link key={t.to} to={t.to} className={path === t.to ? 'active' : ''}>{t.label}</Link>)}
+          </nav>
+        </aside>
+        <section style={{ minWidth: 0 }}>
+          {agent.closedReason && <StoreClosedNote agent={agent} />}
+          {children}
+        </section>
+      </div>
+    </SiteLayout>
+  );
+}
+
+function StoreAvatar({ name, logo, size = 44 }: { name: string; logo: string | null; size?: number }) {
+  return logo ? <img src={logo} alt="" className="store-av" style={{ width: size, height: size }} />
+    : <span className="store-av" style={{ width: size, height: size, fontSize: size * 0.4 }} aria-hidden="true">{name.trim().charAt(0).toUpperCase() || 'S'}</span>;
+}
+
+function StoreClosedNote({ agent }: { agent: MyAgent }) {
+  const { refreshAgent } = useApp();
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const msg = agent.closedReason === 'lapsed' ? 'Your monthly plan has ended, so customers see your store as closed. Renew to open it again.'
+    : agent.closedReason === 'closed' ? 'You closed your store. Customers see a "store closed" page until you open it in Store settings.'
+      : agent.closedReason === 'paused' ? 'Your store has been paused by AIG Data Solution. Please contact support.' : 'Your store is not open yet.';
+  return (
+    <div style={{ marginBottom: 14 }}>
+      <Alert kind="warn">
+        <div>{msg}</div>
+        {agent.closedReason === 'lapsed' && <div className="row" style={{ marginTop: 10 }}>
+          <button className="btn btn-dark btn-sm" disabled={busy} onClick={async () => { setBusy(true); setErr(null); try { const r = await post('/api/agent/pay', { pay_with: 'wallet' }); if (r.payment.authorizationUrl) location.href = r.payment.authorizationUrl; else await refreshAgent(); } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); } }}>Renew from wallet ({ghs(agent.feeMinor)})</button>
+          <button className="btn btn-light btn-sm" disabled={busy} onClick={async () => { setBusy(true); try { const r = await post('/api/agent/pay', { pay_with: 'mobile_money' }); if (r.payment.authorizationUrl) location.href = r.payment.authorizationUrl; } catch (e) { setErr(errMsg(e)); setBusy(false); } }}>Pay with MoMo</button>
+        </div>}
+        {err && <div style={{ marginTop: 8 }}>{err}</div>}
+      </Alert>
+    </div>
+  );
+}
+
+// ---------- Become an agent / application status ----------
+interface Programme { enabled: boolean; plan: 'free' | 'one_time' | 'monthly'; feeMinor: number; autoApprove: boolean; defaultDiscountBps: number }
+
+export function AgentHome() {
+  const { user, userLoaded, agent, refreshAgent } = useApp();
+  const { search } = useLocation();
+  const feeRef = search.get('fee');
+  const [prog, setProg] = useState<Programme | null>(null);
+  useEffect(() => { get('/api/agent/programme').then((r) => setProg(r.programme)).catch(() => {}); }, []);
+  // Coming back from Paystack: check the fee payment until it is confirmed.
+  const [feeState, setFeeState] = useState<string | null>(null);
+  useEffect(() => {
+    if (!feeRef || !user) return;
+    let off = false; let t: number | undefined; const t0 = Date.now();
+    const load = async () => { try { const r = await get(`/api/agent/fees/${feeRef}`); if (off) return; setFeeState(r.payment.status); if (r.payment.status === 'pending' && Date.now() - t0 < 10 * 60_000) t = window.setTimeout(load, 3000); else refreshAgent(); } catch { /* ignore */ } };
+    load(); return () => { off = true; clearTimeout(t); };
+  }, [feeRef, user, refreshAgent]);
+  const isAgent = !!(userLoaded && user && agent && ['active', 'paused', 'suspended'].includes(agent.status));
+  usePageTitle(isAgent ? 'Agent dashboard' : 'Become an agent');
+  if (isAgent) return <AgentDashboard />;
+  return (
+    <SiteLayout>
+      <section className="agent-hero">
+        <div className="container">
+          <p className="home-kicker">AIG Data agents</p>
+          <h1>Sell data and earn from every bundle</h1>
+          <p className="home-lead">Get your own store link, set your own prices and keep the difference. Your profit is paid to your Mobile Money.</p>
+        </div>
+      </section>
+      <div className="container agent-apply-wrap">
+        {feeState && <div style={{ marginBottom: 14 }}><Alert kind={feeState === 'paid' ? 'success' : feeState === 'failed' ? 'error' : 'info'}>{feeState === 'paid' ? 'Payment received. Thank you.' : feeState === 'failed' ? 'The payment did not go through. You can try again below.' : <><Spinner /> Confirming your payment with Paystack…</>}</Alert></div>}
+        {!userLoaded || !prog ? <Loading /> : !prog.enabled ? <div className="card-soft">The agent programme is not open yet. Please check back soon.</div>
+          : agent?.status === 'pending' ? <ApplicationStatus agent={agent} />
+            : agent?.status === 'rejected' ? <div className="card"><h2>Application not approved</h2><p className="muted">Please contact support if you think this is a mistake.</p></div>
+              : agent?.status === 'pending_payment' ? <PayFee agent={agent} prog={prog} />
+                : user ? <ApplyForm prog={prog} />
+                  : <div className="card apply-card"><h2>Open your store</h2><p className="muted">Create a free account or log in first. It takes a minute.</p><div className="row"><Link to="/register?next=/agent" className="btn btn-yellow">Create account</Link><Link to="/login?next=/agent" className="btn btn-outline">Log in</Link></div></div>}
+        <HowItWorks prog={prog} />
+      </div>
+    </SiteLayout>
+  );
+}
+
+function HowItWorks({ prog }: { prog: Programme | null }) {
+  return (
+    <section id="how" className="how-agent">
+      <h2>How it works</h2>
+      <ol className="how-steps">
+        <li><span className="how-n">1</span><div><b>Open your store</b><span>Choose a store name and your link, for example aigdata.com/store/kofi-data.</span></div></li>
+        <li><span className="how-n">2</span><div><b>Set your prices</b><span>You buy at an agent price{prog && prog.defaultDiscountBps ? ' below retail' : ''} and choose what your customers pay.</span></div></li>
+        <li><span className="how-n">3</span><div><b>Share your link</b><span>Customers buy on your store with MoMo or card. We deliver the bundle.</span></div></li>
+        <li><span className="how-n">4</span><div><b>Get paid</b><span>Your profit is added when each order is delivered. Withdraw to Mobile Money.</span></div></li>
+      </ol>
+      <p className="small muted">{prog ? prog.plan === 'free' ? `Joining is free${prog.autoApprove ? '.' : '. Our team approves new stores, usually the same day.'}` : prog.plan === 'one_time' ? `Joining costs a one-time ${ghs(prog.feeMinor)}.` : `Your store costs ${ghs(prog.feeMinor)} a month.` : ''} You can also recruit sub-agents and earn from their sales.</p>
+    </section>
+  );
+}
+
+function ApplicationStatus({ agent }: { agent: MyAgent }) {
+  return (
+    <div className="card apply-card">
+      <span className="status-icon wait" style={{ margin: '0 0 12px' }}><IcClock /></span>
+      <h2>Application received</h2>
+      <p className="muted">We are checking <b className="ink">{agent.storeName}</b>{agent.isSubAgent ? '. Your agent will approve you soon.' : '. Our team usually approves new stores the same day.'} We will notify you when your store link is ready.</p>
+      <div className="small muted">Your store link will be <span className="mono">/store/{agent.slug}</span></div>
+    </div>
+  );
+}
+
+function PayMethodPicker({ value, onChange, walletLabel }: { value: string; onChange: (v: 'wallet' | 'mobile_money' | 'card') => void; walletLabel?: string }) {
+  const opts = [['wallet', 'Wallet', walletLabel || 'Pay from your wallet balance', <IcWallet key="w" />], ['mobile_money', 'Mobile Money', 'MTN MoMo, Telecel Cash or AT Money', <IcPhone key="m" />], ['card', 'Card', 'Visa or Mastercard', <IcCard key="c" />]] as const;
+  return (
+    <div className="stack" role="radiogroup" aria-label="Pay with">
+      {opts.map(([v, t, sub, ic]) => (
+        <label key={v} className={`pay-opt ${value === v ? 'on' : ''}`}><span className="pay-opt-ic">{ic}</span><span className="pay-opt-text"><b>{t}</b><span className="small muted">{sub}</span></span><input type="radio" name="fee-method" checked={value === v} onChange={() => onChange(v)} /></label>
+      ))}
+    </div>
+  );
+}
+
+function PayFee({ agent, prog }: { agent: MyAgent; prog: Programme }) {
+  const { refreshAgent } = useApp();
+  const [method, setMethod] = useState<'wallet' | 'mobile_money' | 'card'>('mobile_money');
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="card apply-card">
+      <h2>Pay to open {agent.storeName}</h2>
+      <p className="muted">{agent.isSubAgent ? 'Your agent charges a registration fee of' : prog.plan === 'monthly' ? 'Your store plan costs' : 'The one-time joining fee is'} <b className="ink">{ghs(agent.feeMinor)}</b>{prog.plan === 'monthly' && !agent.isSubAgent ? ' a month' : ''}.</p>
+      <PayMethodPicker value={method} onChange={setMethod} />
+      {err && <div style={{ marginTop: 12 }}><Alert>{err}</Alert></div>}
+      <button className="btn btn-yellow btn-block btn-lg" style={{ marginTop: 14 }} disabled={busy} onClick={async () => {
+        setBusy(true); setErr(null);
+        try { const r = await post('/api/agent/pay', { pay_with: method }); if (r.payment.authorizationUrl) { location.href = r.payment.authorizationUrl; return; } await refreshAgent(); } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); }
+      }}>{busy ? <Spinner /> : `Pay ${ghs(agent.feeMinor)}`}</button>
+    </div>
+  );
+}
+
+export function ApplyForm({ prog, parentSlug, fee }: { prog: Programme | null; parentSlug?: string; fee?: number }) {
+  const { user, refreshAgent } = useApp();
+  const [f, setF] = useState({ store_name: user ? `${user.fullName.split(' ')[0]} Data` : '', whatsapp: user?.phone || '', slug: '' });
+  const [method, setMethod] = useState<'wallet' | 'mobile_money' | 'card'>('mobile_money');
+  const [slugMsg, setSlugMsg] = useState<{ ok: boolean; reason: string | null } | null>(null);
+  const [err, setErr] = useState<unknown>(null);
+  const [busy, setBusy] = useState(false);
+  const amount = parentSlug ? fee ?? 0 : prog && prog.plan !== 'free' ? prog.feeMinor : 0;
+  useEffect(() => {
+    if (f.slug.length < 3) { setSlugMsg(null); return; }
+    const t = setTimeout(() => get(`/api/agent/slug-check?slug=${encodeURIComponent(f.slug)}`).then(setSlugMsg).catch(() => {}), 350);
+    return () => clearTimeout(t);
+  }, [f.slug]);
+  const submit = async (e: FormEvent) => {
+    e.preventDefault(); setErr(null); setBusy(true);
+    try {
+      const r = await post('/api/agent/apply', { ...f, parent_slug: parentSlug, pay_with: amount > 0 ? method : undefined });
+      if (r.payment?.authorizationUrl) { location.href = r.payment.authorizationUrl; return; }
+      await refreshAgent(); navigate('/agent');
+    } catch (e2) { setErr(e2); setBusy(false); }
+  };
+  return (
+    <form className="card apply-card" onSubmit={submit} noValidate>
+      <h2>{parentSlug ? 'Join as a sub-agent' : 'Open your store'}</h2>
+      <Field label="Store name" error={fieldErr(err, 'store_name')} hint="Customers see this on your store"><Input value={f.store_name} onChange={(e) => setF({ ...f, store_name: e.target.value })} maxLength={40} /></Field>
+      <Field label="WhatsApp number" error={fieldErr(err, 'whatsapp')} hint="Shown on your store so customers can reach you"><Input inputMode="tel" value={f.whatsapp} onChange={(e) => setF({ ...f, whatsapp: e.target.value })} placeholder="e.g. 0241234567" /></Field>
+      <Field label="Store link" error={fieldErr(err, 'slug') || (slugMsg && !slugMsg.ok ? slugMsg.reason : null)} hint={slugMsg?.ok ? 'This link is free' : 'Letters, numbers and dashes'}>
+        <div className="prefix-input slug-input"><span>/store/</span><input value={f.slug} onChange={(e) => setF({ ...f, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '') })} placeholder="your-store-name" maxLength={30} autoCapitalize="none" autoComplete="off" /></div>
+      </Field>
+      {amount > 0 && <><div className="step-label">Pay {ghs(amount)} with</div><PayMethodPicker value={method} onChange={setMethod} /></>}
+      {err && !fieldErr(err, 'slug') && !fieldErr(err, 'store_name') && !fieldErr(err, 'whatsapp') ? <div style={{ marginTop: 12 }}><Alert>{errMsg(err)}</Alert></div> : null}
+      <button className="btn btn-yellow btn-block btn-lg" style={{ marginTop: 16 }} disabled={busy || (slugMsg !== null && !slugMsg.ok)}>{busy ? <Spinner /> : amount > 0 ? `Pay ${ghs(amount)} and apply` : 'Apply now'}</button>
+    </form>
+  );
+}
+
+// ---------- Dashboard ----------
+type Period = 'today' | 'week' | 'month' | 'all';
+const PERIOD_LABEL: Record<Period, string> = { today: 'Today', week: 'This week', month: 'This month', all: 'All time' };
+
+export function AgentDashboard() {
+  const { agent } = useApp();
+  const [d, setD] = useState<any>(null);
+  const [period, setPeriod] = useState<Period>('today');
+  useEffect(() => { get('/api/agent/dashboard').then(setD).catch(() => {}); }, []);
+  const st = d?.stats?.[period];
+  const link = storeUrl(agent?.slug ?? '');
+  return (
+    <AgentShell title="Agent dashboard">
+      <section className="wal-card agent-earn">
+        <p className="wal-label">Available earnings</p>
+        <p className="wal-amount">{d ? <><span className="wal-cur">GHS</span>{(d.money.availableMinor / 100).toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</> : <span className="skeleton wal-skel" />}</p>
+        <div className="earn-row">
+          <div><span>Pending</span><b>{d ? ghs(d.money.pendingMinor) : '—'}</b></div>
+          <div><span>Total earned</span><b>{d ? ghs(d.money.totalEarnedMinor) : '—'}</b></div>
+        </div>
+        <div className="wal-quick">
+          <Link to="/agent/withdrawals"><span className="wq-ic"><IcWallet /></span>Withdraw</Link>
+          <Link to="/agent/products"><span className="wq-ic"><IcBox /></span>Prices</Link>
+          <a href={waShare(`Buy cheap data from my store: ${link}`)} target="_blank" rel="noopener"><span className="wq-ic"><IcShare /></span>Share store</a>
+        </div>
+      </section>
+      <div className="store-link-bar"><span className="mono">{link.replace(/^https?:\/\//, '')}</span><CopyButton text={link} label="Copy link" /></div>
+
+      <section className="dash-section">
+        <div className="dash-sec-head"><h2>Sales</h2></div>
+        <div className="seg period-seg" role="tablist">{(Object.keys(PERIOD_LABEL) as Period[]).map((p) => <button key={p} role="tab" aria-selected={period === p} className={period === p ? 'active' : ''} onClick={() => setPeriod(p)}>{PERIOD_LABEL[p]}</button>)}</div>
+        <div className="stat-grid four">
+          <Stat label="Revenue" value={st ? ghs(st.revenueMinor) : null} icon={<IcChart />} />
+          <Stat label="Profit" value={st ? ghs(st.profitMinor) : null} icon={<IcWallet />} />
+          <Stat label="Orders" value={st ? st.orders : null} icon={<IcList />} />
+          <Stat label="Customers" value={st ? st.customers : null} icon={<IcUsers />} />
+        </div>
+      </section>
+
+      {d && !agent?.isSubAgent && (
+        <section className="dash-section">
+          <div className="dash-sec-head"><h2>Sub-agents</h2><Link to="/agent/subagents" className="link small">Manage</Link></div>
+          <div className="stat-grid four">
+            <Stat label="Active" value={d.subAgents.active} icon={<IcTeam />} />
+            <Stat label="Waiting" value={d.subAgents.pending} icon={<IcClock />} />
+            <Stat label="Their sales" value={ghs(d.subAgents.salesMinor)} icon={<IcChart />} />
+            <Stat label="Your profit from them" value={ghs(d.money.subProfitMinor)} icon={<IcWallet />} />
+          </div>
+        </section>
+      )}
+
+      {d?.rank && <Link to="/agent/leaderboard" className="dash-banner"><IcTrophy /> <span>{d.rank.rank ? <><b>You are number {d.rank.rank}</b> on this week's leaderboard.</> : <><b>Make a sale this week</b> to join the leaderboard.</>}</span></Link>}
+
+      <section className="dash-card">
+        <div className="dash-card-head"><h3>Recent store orders</h3><Link to="/agent/orders" className="link small">All orders</Link></div>
+        {!d ? <Loading /> : d.recentOrders.length === 0 ? <Empty icon={<IcStore />} title="No orders yet">Share your store link on WhatsApp to get your first customer.</Empty> : <AgentOrderList orders={d.recentOrders} />}
+      </section>
+    </AgentShell>
+  );
+}
+
+function Stat({ label, value, icon }: { label: string; value: string | number | null; icon: ReactNode }) {
+  return (
+    <div className="stat">
+      <div className="stat-top"><span className="stat-label">{label}</span><span className="stat-ic" aria-hidden="true">{icon}</span></div>
+      <div className="stat-value">{value === null ? <span className="skeleton" style={{ display: 'inline-block', width: 64, height: 22 }} /> : value}</div>
+    </div>
+  );
+}
+
+function AgentOrderList({ orders, onCancel }: { orders: any[]; onCancel?: (o: any) => void }) {
+  return (
+    <div>{orders.map((o) => (
+      <div key={o.reference} className="list-row aorder">
+        <NetworkBadge code={o.network} size="sm" />
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ fontWeight: 700 }}>{o.dataMb ? dataSize(o.dataMb) : o.product} to {o.recipientPhone}</div>
+          <div className="tiny muted">{o.reference} · {dateTime(o.createdAt)}{o.cancelled ? ' · cancelled by you' : ''}</div>
+          {onCancel && o.canCancel && <button className="btn btn-light btn-sm" style={{ marginTop: 8 }} onClick={() => onCancel(o)}>Cancel for refund</button>}
+        </div>
+        <div style={{ textAlign: 'right' }}>
+          <div style={{ fontWeight: 800 }}>{ghs(o.totalMinor)}</div>
+          <StatusPill status={o.status} label={o.statusLabel} />
+          {o.status === 'delivered' && o.profitMinor > 0 && <div className="tiny" style={{ color: 'var(--success)', fontWeight: 700, marginTop: 2 }}>+{ghs(o.profitMinor)} profit</div>}
+          {o.refundNote && <div className="tiny muted">{o.refundNote}</div>}
+        </div>
+      </div>
+    ))}</div>
+  );
+}
+
+// ---------- Products & pricing ----------
+export function AgentProducts() {
+  const { agent } = useApp();
+  const [rows, setRows] = useState<any[] | null>(null);
+  const [edit, setEdit] = useState<Record<number, string>>({});
+  const [target, setTarget] = useState<'sell' | 'sub'>('sell');
+  const [net, setNet] = useState('MTN');
+  const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<unknown>(null);
+  const [busy, setBusy] = useState(false);
+  const [markup, setMarkup] = useState<{ mode: 'fixed' | 'percent'; value: string } | null>(null);
+  const load = () => get('/api/agent/products').then((r) => { setRows(r.products); setEdit({}); }).catch(() => setRows([]));
+  useEffect(() => { load(); }, []);
+  const field = target === 'sell' ? 'sellMinor' : 'subPriceMinor';
+  const list = (rows || []).filter((r) => r.network === net);
+  const dirty = Object.keys(edit).length > 0;
+  const save = async () => {
+    setBusy(true); setErr(null); setMsg(null);
+    try {
+      const items = Object.entries(edit).map(([id, v]) => ({ product_id: Number(id), price_minor: v.trim() === '' ? null : cedis(v) }));
+      const r = await put(target === 'sell' ? '/api/agent/prices' : '/api/agent/sub-prices', { items });
+      setRows(r.products); setEdit({}); setMsg('Prices saved. Your store shows them now.');
+    } catch (e) { setErr(e); } finally { setBusy(false); }
+  };
+  return (
+    <AgentShell title="Products & prices">
+      <div className="page-title-row"><h2>Products & prices</h2><button className="btn btn-light btn-sm" onClick={() => setMarkup({ mode: 'fixed', value: '1' })}>Apply markup to all</button></div>
+      <p className="small muted" style={{ marginTop: -4 }}>Your cost is what you pay us. Your price is what customers pay on your store. Your profit is the difference, added when each order is delivered.</p>
+      {!agent?.isSubAgent && <div className="seg" style={{ marginBottom: 12 }}><button className={target === 'sell' ? 'active' : ''} onClick={() => { setTarget('sell'); setEdit({}); }}>My store prices</button><button className={target === 'sub' ? 'active' : ''} onClick={() => { setTarget('sub'); setEdit({}); }}>Sub-agent prices</button></div>}
+      {target === 'sub' && <div style={{ marginBottom: 12 }}><Alert kind="info">What your sub-agents pay per bundle. It must be at least your own cost. You earn the difference on every bundle they deliver.</Alert></div>}
+      <div className="net-tabs" role="tablist">{['MTN', 'AT', 'TELECEL'].map((n) => <button key={n} role="tab" aria-selected={net === n} className={`net-tab ${net === n ? 'active' : ''}`} onClick={() => setNet(n)}><NetworkBadge code={n} size="sm" />{NET_NAME(n)}</button>)}</div>
+      <div className="card price-table">
+        <div className="price-row price-head"><span>Bundle</span><span>Cost</span><span>{target === 'sell' ? 'Your price' : 'Sub-agent pays'}</span><span>Profit</span></div>
+        {rows === null ? <Loading /> : list.length === 0 ? <Empty icon={<IcWifi />} title="No bundles on sale for this network" /> : list.map((p) => {
+          const cur = edit[p.productId] ?? (p[field] / 100).toFixed(2);
+          const val = cedis(cur);
+          const bad = Number.isFinite(val) && val < p.costMinor;
+          const e = fieldErr(err, String(p.productId));
+          return (
+            <div key={p.productId} className="price-row">
+              <span className="price-name"><b>{p.dataMb ? dataSize(p.dataMb) : p.name}</b><span className="tiny muted">Retail {num(p.retailMinor)}</span></span>
+              <span className="price-cost">{num(p.costMinor)}</span>
+              <span><span className={`prefix-input price-input ${bad || e ? 'is-bad' : ''}`}><span>GHS</span><input inputMode="decimal" aria-label={`Price for ${p.name}`} value={cur} onChange={(ev) => setEdit({ ...edit, [p.productId]: ev.target.value.replace(/[^\d.]/g, '') })} /></span></span>
+              <span className={`price-profit ${bad ? 'is-bad' : ''}`}>{Number.isFinite(val) ? (bad ? 'Too low' : `+${num(val - p.costMinor)}`) : '—'}</span>
+            </div>
+          );
+        })}
+      </div>
+      {(dirty || msg || err) ? <div className="sticky-save">
+        {msg && !dirty && <Alert kind="success">{msg}</Alert>}
+        {err ? <Alert>{errMsg(err)}</Alert> : null}
+        {dirty && <button className="btn btn-yellow btn-block btn-lg" disabled={busy} onClick={save}>{busy ? <Spinner /> : 'Save prices'}</button>}
+      </div> : null}
+      <p className="tiny muted" style={{ marginTop: 10 }}>All amounts in GHS. Type a new price and press Save prices.</p>
+      {markup && (
+        <Modal title="Apply markup to all bundles" onClose={() => setMarkup(null)}>
+          <p className="small muted" style={{ marginTop: 0 }}>Sets {target === 'sell' ? 'your store price' : 'the sub-agent price'} for every bundle, on every network, to your cost plus this markup.</p>
+          <div className="seg" style={{ marginBottom: 12 }}><button className={markup.mode === 'fixed' ? 'active' : ''} onClick={() => setMarkup({ ...markup, mode: 'fixed' })}>Fixed GHS</button><button className={markup.mode === 'percent' ? 'active' : ''} onClick={() => setMarkup({ ...markup, mode: 'percent' })}>Percent</button></div>
+          <Field label={markup.mode === 'fixed' ? 'Add (GHS) to each bundle' : 'Add (%) to each bundle'}><div className="prefix-input"><span>{markup.mode === 'fixed' ? 'GHS' : '%'}</span><input inputMode="decimal" value={markup.value} onChange={(e) => setMarkup({ ...markup, value: e.target.value.replace(/[^\d.]/g, '') })} /></div></Field>
+          <button className="btn btn-dark btn-block" disabled={busy || !markup.value} onClick={async () => { setBusy(true); try { const r = await post('/api/agent/markup', { target, mode: markup.mode, value: Number(markup.value) }); setRows(r.products); setEdit({}); setMarkup(null); setMsg('Markup applied to all bundles.'); } catch (e) { setErr(e); setMarkup(null); } finally { setBusy(false); } }}>Apply to all bundles</button>
+        </Modal>
+      )}
+    </AgentShell>
+  );
+}
+
+// ---------- Orders ----------
+const ORDER_FILTERS = [['', 'All'], ['delivered', 'Delivered'], ['sending', 'Sending'], ['registering', 'Registering'], ['failed', 'Failed']] as const;
+export function AgentOrders() {
+  const [filter, setFilter] = useState('');
+  const [q, setQ] = useState('');
+  const [term, setTerm] = useState('');
+  const [data, setData] = useState<any>(null);
+  const [cancel, setCancel] = useState<any>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const load = () => get(`/api/agent/orders?status=${filter}${term ? `&q=${encodeURIComponent(term)}` : ''}`).then(setData).catch(() => setData({ orders: [] }));
+  useEffect(() => { setData(null); load(); }, [filter, term]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <AgentShell title="Store orders">
+      <h2 style={{ fontSize: '1.5rem' }}>Orders</h2>
+      <div className="chip-row" role="tablist">{ORDER_FILTERS.map(([v, l]) => <button key={v} role="tab" aria-selected={filter === v} className={`chip ${filter === v ? 'active' : ''}`} onClick={() => setFilter(v)}>{l}</button>)}</div>
+      <form className="search-row" onSubmit={(e) => { e.preventDefault(); setTerm(q.trim()); }}><input className="input" inputMode="tel" placeholder="Search by phone number" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search by phone number" /><button className="btn btn-dark">Search</button></form>
+      {msg && <div style={{ marginBottom: 12 }}><Alert kind="success">{msg}</Alert></div>}
+      <div className="card" style={{ paddingTop: 4, paddingBottom: 4 }}>{!data ? <Loading /> : data.orders.length === 0 ? <Empty icon={<IcList />} title="No orders here" /> : <AgentOrderList orders={data.orders} onCancel={setCancel} />}</div>
+      {cancel && <CancelModal order={cancel} onClose={() => setCancel(null)} onDone={() => { setCancel(null); setMsg('Order cancelled. A refund request was sent to AIG Data Solution.'); load(); }} />}
+    </AgentShell>
+  );
+}
+
+function CancelModal({ order, onClose, onDone }: { order: any; onClose: () => void; onDone: () => void }) {
+  const [reason, setReason] = useState('');
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  return (
+    <Modal title="Cancel this order for a refund" onClose={onClose}>
+      <p className="small" style={{ marginTop: 0 }}><b>{order.reference}</b>: {order.dataMb ? dataSize(order.dataMb) : order.product} to {order.recipientPhone}. It is held while the network registers the number. Cancelling stops the delivery and asks AIG Data Solution to refund the customer.</p>
+      <Field label="Reason" hint="At least 5 characters"><Textarea value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Customer cannot wait for the number to be registered" /></Field>
+      {err && <div style={{ marginBottom: 12 }}><Alert>{err}</Alert></div>}
+      <button className="btn btn-dark btn-block" disabled={busy || reason.trim().length < 5} onClick={async () => { setBusy(true); setErr(null); try { await post(`/api/agent/orders/${order.reference}/cancel`, { reason }); onDone(); } catch (e) { setErr(errMsg(e)); setBusy(false); } }}>{busy ? <Spinner /> : 'Cancel order and request refund'}</button>
+    </Modal>
+  );
+}
+
+// ---------- Customers ----------
+export function AgentCustomers() {
+  const [list, setList] = useState<any[] | null>(null);
+  useEffect(() => { get('/api/agent/customers').then((r) => setList(r.customers)).catch(() => setList([])); }, []);
+  return (
+    <AgentShell title="Store customers">
+      <h2 style={{ fontSize: '1.5rem' }}>Customers</h2>
+      <p className="small muted" style={{ marginTop: -6 }}>People who bought from your store.</p>
+      <div className="card" style={{ paddingTop: 4, paddingBottom: 4 }}>
+        {list === null ? <Loading /> : list.length === 0 ? <Empty icon={<IcUsers />} title="No customers yet">Share your store link to get started.</Empty> : list.map((c) => (
+          <div key={c.email} className="list-row">
+            <span className="store-av" style={{ width: 38, height: 38, fontSize: 15 }} aria-hidden="true">{(c.name || c.email).charAt(0).toUpperCase()}</span>
+            <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.name || c.email}</div><div className="tiny muted">{c.lastNumber} · last order {dateTime(c.lastOrderAt)}</div></div>
+            <div style={{ textAlign: 'right' }}><b>{ghs(c.spentMinor)}</b><div className="tiny muted">{c.orders} order{c.orders === 1 ? '' : 's'}</div></div>
+          </div>
+        ))}
+      </div>
+    </AgentShell>
+  );
+}
+
+// ---------- Withdrawals ----------
+export function AgentWithdrawals() {
+  const { user } = useApp();
+  const [d, setD] = useState<any>(null);
+  const [f, setF] = useState({ amount: '', network: 'MTN', number: user?.phone || '', name: user?.fullName || '' });
+  const [err, setErr] = useState<unknown>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const load = () => get('/api/agent/withdrawals').then(setD).catch(() => {});
+  useEffect(() => { load(); }, []);
+  useEffect(() => { if (user) setF((cur) => ({ ...cur, number: cur.number || user.phone || '', name: cur.name || user.fullName || '' })); }, [user]);
+  return (
+    <AgentShell title="Withdrawals">
+      <h2 style={{ fontSize: '1.5rem' }}>Withdrawals</h2>
+      <div className="bal-strip"><span className="small muted">Available to withdraw</span><b>{d ? ghs(d.availableMinor) : '—'}</b></div>
+      <form className="card" noValidate onSubmit={async (e) => {
+        e.preventDefault(); setErr(null); setMsg(null); setBusy(true);
+        try { await post('/api/agent/withdrawals', { amount_minor: cedis(f.amount), network: f.network, number: f.number, name: f.name }); setMsg('Request sent. We pay withdrawals to Mobile Money by hand, usually within 24 hours.'); setF({ ...f, amount: '' }); load(); } catch (e2) { setErr(e2); } finally { setBusy(false); }
+      }}>
+        <Field label="Amount" error={fieldErr(err, 'amount_minor')} hint={d ? `Minimum ${ghs(d.minWithdrawalMinor)}` : undefined}><div className="prefix-input"><span>GHS</span><input inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value.replace(/[^\d.]/g, '') })} placeholder="0.00" /></div></Field>
+        <div className="grid-2" style={{ gap: 0 }}>
+          <Field label="Mobile Money network"><Select value={f.network} onChange={(e) => setF({ ...f, network: e.target.value })}><option value="MTN">MTN MoMo</option><option value="TELECEL">Telecel Cash</option><option value="AT">AT Money</option></Select></Field>
+          <Field label="Mobile Money number" error={fieldErr(err, 'number')}><Input inputMode="tel" value={f.number} onChange={(e) => setF({ ...f, number: e.target.value })} /></Field>
+        </div>
+        <Field label="Name on the account" error={fieldErr(err, 'name')}><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
+        {msg && <div style={{ marginBottom: 12 }}><Alert kind="success">{msg}</Alert></div>}
+        {err && !fieldErr(err, 'number') && !fieldErr(err, 'name') ? <div style={{ marginBottom: 12 }}><Alert>{errMsg(err)}</Alert></div> : null}
+        <button className="btn btn-yellow btn-block btn-lg" disabled={busy || !f.amount}>{busy ? <Spinner /> : f.amount ? `Withdraw ${ghs(cedis(f.amount))}` : 'Withdraw'}</button>
+      </form>
+      <h3 style={{ marginTop: 20 }}>History</h3>
+      <div className="card" style={{ paddingTop: 4, paddingBottom: 4 }}>
+        {!d ? <Loading /> : d.withdrawals.length === 0 ? <Empty icon={<IcWallet />} title="No withdrawals yet" /> : d.withdrawals.map((w: any) => (
+          <div key={w.id} className="list-row">
+            <div style={{ flex: 1, minWidth: 0 }}><b>{ghs(w.amount_minor)}</b><div className="tiny muted">{w.momo_network ? `${w.momo_network} ` : ''}{w.momo_number}{w.momo_name ? ` · ${w.momo_name}` : ''} · {dateTime(w.created_at)}</div>{w.payout_reference && <div className="tiny muted">Paid, ref {w.payout_reference}</div>}{w.status === 'rejected' && w.note && <div className="tiny muted">{w.note}</div>}</div>
+            <StatusPill status={w.status === 'requested' ? 'pending' : w.status} label={w.status === 'requested' ? 'Waiting' : w.status === 'paid' ? 'Paid' : 'Rejected, returned'} />
+          </div>
+        ))}
+      </div>
+    </AgentShell>
+  );
+}
+
+// ---------- Sub-agents ----------
+export function AgentSubagents() {
+  const { agent } = useApp();
+  const [d, setD] = useState<any>(null);
+  const [cfg, setCfg] = useState<{ fee: string; max: string; auto: boolean } | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [add, setAdd] = useState(false);
+  const load = () => get('/api/agent/subagents').then((r) => { setD(r); setCfg({ fee: (r.settings.recruitFeeMinor / 100).toFixed(2), max: String(r.settings.maxSubagents), auto: r.settings.autoApprove }); }).catch((e) => setErr(errMsg(e)));
+  useEffect(() => { load(); }, []);
+  const link = `${location.origin}/join/${agent?.slug}`;
+  const act = async (id: number, action: string) => { setErr(null); try { await post(`/api/agent/subagents/${id}/${action}`); load(); } catch (e) { setErr(errMsg(e)); } };
+  const pending = d?.subagents.filter((s: any) => s.status === 'pending') ?? [];
+  const others = d?.subagents.filter((s: any) => s.status !== 'pending') ?? [];
+  return (
+    <AgentShell title="Sub-agents">
+      <div className="page-title-row"><h2>Sub-agents</h2><button className="btn btn-light btn-sm" onClick={() => setAdd(true)}>Add by email</button></div>
+      <div className="card recruit-card">
+        <b>Your recruitment link</b>
+        <div className="store-link-bar flat"><span className="mono">{link.replace(/^https?:\/\//, '')}</span><CopyButton text={link} label="Copy" /></div>
+        <a className="btn btn-whatsapp btn-block" href={waShare(`Join my data team and open your own store: ${link}`)} target="_blank" rel="noopener"><IcWhatsApp width={18} height={18} />Share on WhatsApp</a>
+      </div>
+      {cfg && <form className="card" style={{ marginTop: 12 }} onSubmit={async (e) => { e.preventDefault(); setMsg(null); setErr(null); try { await patch('/api/agent/recruitment', { recruit_fee_minor: cedis(cfg.fee || '0'), max_subagents: Number(cfg.max) || 0, auto_approve: cfg.auto }); setMsg('Saved'); } catch (e2) { setErr(errMsg(e2)); } }}>
+        <b>Recruitment settings</b>
+        <div className="grid-2" style={{ gap: 0, marginTop: 10 }}>
+          <Field label="Registration fee" hint="0 for free. Paid to your earnings"><div className="prefix-input"><span>GHS</span><input inputMode="decimal" value={cfg.fee} onChange={(e) => setCfg({ ...cfg, fee: e.target.value.replace(/[^\d.]/g, '') })} /></div></Field>
+          <Field label="Maximum sub-agents"><Input inputMode="numeric" value={cfg.max} onChange={(e) => setCfg({ ...cfg, max: e.target.value.replace(/\D/g, '') })} /></Field>
+        </div>
+        <label className="check" style={{ marginBottom: 12 }}><input type="checkbox" checked={cfg.auto} onChange={(e) => setCfg({ ...cfg, auto: e.target.checked })} /><span>Approve new sub-agents automatically</span></label>
+        <div className="row"><button className="btn btn-dark btn-sm">Save settings</button><Link to="/agent/products" className="link small">Set sub-agent prices</Link></div>
+      </form>}
+      {msg && <div style={{ marginTop: 12 }}><Alert kind="success">{msg}</Alert></div>}
+      {err && <div style={{ marginTop: 12 }}><Alert>{err}</Alert></div>}
+      {pending.length > 0 && <><h3 style={{ marginTop: 20 }}>Waiting for your approval</h3><div className="card" style={{ paddingTop: 4, paddingBottom: 4 }}>{pending.map((s: any) => (
+        <div key={s.id} className="list-row" style={{ flexWrap: 'wrap' }}>
+          <div style={{ flex: 1, minWidth: 160 }}><b>{s.storeName}</b><div className="tiny muted">{s.name} · {s.phone} · applied {dateTime(s.createdAt)}</div></div>
+          <div className="row" style={{ gap: 8 }}><button className="btn btn-dark btn-sm" onClick={() => act(s.id, 'approve')}>Approve</button><button className="btn btn-light btn-sm" onClick={() => act(s.id, 'reject')}>Reject</button></div>
+        </div>))}</div></>}
+      <h3 style={{ marginTop: 20 }}>Your team</h3>
+      <div className="card" style={{ paddingTop: 4, paddingBottom: 4 }}>
+        {!d ? <Loading /> : others.length === 0 ? <Empty icon={<IcTeam />} title="No sub-agents yet">Share your recruitment link. You earn on every bundle your sub-agents sell.</Empty> : others.map((s: any) => (
+          <div key={s.id} className="list-row" style={{ flexWrap: 'wrap' }}>
+            <div style={{ flex: 1, minWidth: 160 }}><b>{s.storeName}</b><div className="tiny muted">/store/{s.slug} · {s.delivered} delivered · sales {ghs(s.salesMinor)}</div><div className="tiny" style={{ color: 'var(--success)', fontWeight: 700 }}>You earned {ghs(s.myProfitMinor)}</div></div>
+            <div className="row" style={{ gap: 8 }}><StatusPill status={s.status === 'pending_payment' ? 'pending' : s.status} label={s.status === 'pending_payment' ? 'Not paid yet' : undefined} />{s.status === 'active' && <button className="btn btn-light btn-sm" onClick={() => act(s.id, 'pause')}>Pause</button>}{s.status === 'paused' && <button className="btn btn-light btn-sm" onClick={() => act(s.id, 'restore')}>Restore</button>}</div>
+          </div>
+        ))}
+      </div>
+      {add && <AddSubModal onClose={() => setAdd(false)} onDone={() => { setAdd(false); setMsg('Sub-agent added and active.'); load(); }} />}
+    </AgentShell>
+  );
+}
+
+function AddSubModal({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  const [f, setF] = useState({ email: '', store_name: '', slug: '' });
+  const [err, setErr] = useState<unknown>(null);
+  const [busy, setBusy] = useState(false);
+  return (
+    <Modal title="Add a sub-agent" onClose={onClose}>
+      <p className="small muted" style={{ marginTop: 0 }}>They need an AIG Data Solution account first. They are added straight away, with no fee.</p>
+      <Field label="Their account email" error={fieldErr(err, 'email')}><Input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
+      <Field label="Store name" error={fieldErr(err, 'store_name')}><Input value={f.store_name} onChange={(e) => setF({ ...f, store_name: e.target.value })} /></Field>
+      <Field label="Store link" error={fieldErr(err, 'slug')}><div className="prefix-input slug-input"><span>/store/</span><input value={f.slug} onChange={(e) => setF({ ...f, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '') })} /></div></Field>
+      {err && !fieldErr(err, 'email') && !fieldErr(err, 'slug') ? <div style={{ marginBottom: 12 }}><Alert>{errMsg(err)}</Alert></div> : null}
+      <button className="btn btn-dark btn-block" disabled={busy} onClick={async () => { setBusy(true); setErr(null); try { await post('/api/agent/subagents', f); onDone(); } catch (e) { setErr(e); setBusy(false); } }}>{busy ? <Spinner /> : 'Add sub-agent'}</button>
+    </Modal>
+  );
+}
+
+// ---------- Leaderboard ----------
+export function AgentLeaderboard() {
+  const [d, setD] = useState<any>(null);
+  useEffect(() => { get('/api/agent/leaderboard').then(setD).catch(() => {}); }, []);
+  const ends = d ? new Date(new Date(d.weekStart).getTime() + 6 * 86400000) : null;
+  return (
+    <AgentShell title="Leaderboard">
+      <h2 style={{ fontSize: '1.5rem' }}>This week's top agents</h2>
+      <p className="small muted" style={{ marginTop: -6 }}>Ranked by delivered sales, Sunday to Saturday.{ends ? ` Ends ${ends.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}.` : ''}</p>
+      {d && d.enabled === false && <div className="card-soft">The leaderboard is switched off at the moment.</div>}
+      {d?.you && <div className="your-rank"><IcTrophy /><span>{d.you.rank ? <>You are <b>number {d.you.rank}</b> with {ghs(d.you.salesMinor)} in sales</> : <>No delivered sales yet this week</>}</span></div>}
+      {d?.enabled !== false && <div className="card lb" style={{ paddingTop: 4, paddingBottom: 4 }}>
+        {!d ? <Loading /> : d.enabled === false ? null : d.top.length === 0 ? <Empty icon={<IcTrophy />} title="No sales yet this week">The first delivered sale takes the top spot.</Empty> : d.top.map((t: any) => (
+          <div key={`${t.rank}-${t.storeName}`} className={`lb-row ${t.isYou ? 'is-you' : ''}`}>
+            <span className={`lb-rank r${t.rank}`}>{t.rank}</span>
+            <span className="lb-name">{t.storeName}{t.isYou && <em>You</em>}</span>
+            <span className="lb-val"><b>{ghs(t.salesMinor)}</b><span className="tiny muted">{t.orders} order{t.orders === 1 ? '' : 's'}</span></span>
+          </div>
+        ))}
+      </div>}
+    </AgentShell>
+  );
+}
+
+// ---------- Promo codes ----------
+export function AgentPromos() {
+  const [list, setList] = useState<any[] | null>(null);
+  const [f, setF] = useState({ code: '', kind: 'percent' as 'percent' | 'fixed', value: '', max_uses: '', expires: '' });
+  const [err, setErr] = useState<unknown>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const load = () => get('/api/agent/promos').then((r) => setList(r.promos)).catch(() => setList([]));
+  useEffect(() => { load(); }, []);
+  return (
+    <AgentShell title="Promo codes">
+      <h2 style={{ fontSize: '1.5rem' }}>Promo codes</h2>
+      <p className="small muted" style={{ marginTop: -6 }}>Give your customers a discount on your store. It comes out of your profit, so your price never goes below your cost.</p>
+      <form className="card" noValidate onSubmit={async (e) => {
+        e.preventDefault(); setErr(null); setMsg(null); setBusy(true);
+        try {
+          await post('/api/agent/promos', { code: f.code, kind: f.kind, value: Number(f.value), max_uses: f.max_uses ? Number(f.max_uses) : null, expires_at: f.expires ? new Date(f.expires + 'T23:59:59Z').toISOString() : null });
+          setMsg(`Code ${f.code.toUpperCase()} is ready to share.`); setF({ code: '', kind: f.kind, value: '', max_uses: '', expires: '' }); load();
+        } catch (e2) { setErr(e2); } finally { setBusy(false); }
+      }}>
+        <b>New promo code</b>
+        <div className="grid-2" style={{ gap: 0, marginTop: 10 }}>
+          <Field label="Code" error={fieldErr(err, 'code')} hint="Letters and numbers, e.g. KOFI10"><Input value={f.code} onChange={(e) => setF({ ...f, code: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') })} maxLength={20} autoCapitalize="characters" /></Field>
+          <Field label="Discount" error={fieldErr(err, 'value')}>
+            <div className="row" style={{ gap: 8, flexWrap: 'nowrap' }}>
+              <div className="seg" style={{ flexShrink: 0 }}><button type="button" className={f.kind === 'percent' ? 'active' : ''} onClick={() => setF({ ...f, kind: 'percent' })}>%</button><button type="button" className={f.kind === 'fixed' ? 'active' : ''} onClick={() => setF({ ...f, kind: 'fixed' })}>GHS</button></div>
+              <Input inputMode="decimal" value={f.value} onChange={(e) => setF({ ...f, value: e.target.value.replace(/[^\d.]/g, '') })} placeholder={f.kind === 'percent' ? 'e.g. 5' : 'e.g. 1.00'} />
+            </div>
+          </Field>
+          <Field label="Usage limit (optional)" hint="How many orders can use it"><Input inputMode="numeric" value={f.max_uses} onChange={(e) => setF({ ...f, max_uses: e.target.value.replace(/\D/g, '') })} placeholder="No limit" /></Field>
+          <Field label="Expires (optional)"><Input type="date" value={f.expires} onChange={(e) => setF({ ...f, expires: e.target.value })} /></Field>
+        </div>
+        {msg && <div style={{ marginBottom: 12 }}><Alert kind="success">{msg}</Alert></div>}
+        {err && !fieldErr(err, 'code') && !fieldErr(err, 'value') ? <div style={{ marginBottom: 12 }}><Alert>{errMsg(err)}</Alert></div> : null}
+        <button className="btn btn-dark" disabled={busy || !f.code || !f.value}>{busy ? <Spinner /> : 'Create code'}</button>
+      </form>
+      <h3 style={{ marginTop: 20 }}>Your codes</h3>
+      <div className="card" style={{ paddingTop: 4, paddingBottom: 4 }}>
+        {list === null ? <Loading /> : list.length === 0 ? <Empty icon={<IcTag />} title="No promo codes yet" /> : list.map((p) => (
+          <div key={p.id} className="list-row" style={{ flexWrap: 'wrap' }}>
+            <div style={{ flex: 1, minWidth: 160 }}><span className="promo-code">{p.code}</span><div className="tiny muted" style={{ marginTop: 4 }}>{p.kind === 'percent' ? `${p.value}% off` : `${ghs(Math.round(p.value * 100))} off`} · used {p.uses}{p.maxUses ? ` of ${p.maxUses}` : ''} times{p.expiresAt ? ` · ends ${new Date(p.expiresAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : ''}</div></div>
+            <div className="row" style={{ gap: 8 }}><StatusPill status={p.active ? 'active' : 'paused'} label={p.active ? 'On' : 'Off'} /><button className="btn btn-light btn-sm" onClick={async () => { await patch(`/api/agent/promos/${p.id}`, { active: !p.active }); load(); }}>{p.active ? 'Turn off' : 'Turn on'}</button></div>
+          </div>
+        ))}
+      </div>
+    </AgentShell>
+  );
+}
+
+// ---------- Store settings ----------
+export function AgentSettings() {
+  const { agent, refreshAgent } = useApp();
+  const [f, setF] = useState<{ store_name: string; whatsapp: string; store_open: boolean; logo: string | null } | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<unknown>(null);
+  useEffect(() => { if (agent && !f) setF({ store_name: agent.storeName || '', whatsapp: agent.whatsapp || '', store_open: agent.storeOpen, logo: agent.logo }); }, [agent, f]);
+  const link = storeUrl(agent?.slug ?? '');
+  const pickLogo = (file: File | undefined) => {
+    if (!file) return;
+    if (file.size > 100_000) { setErr(new Error('Use a picture under 100 KB')); return; }
+    const r = new FileReader(); r.onload = () => setF((cur) => (cur ? { ...cur, logo: String(r.result) } : cur)); r.readAsDataURL(file);
+  };
+  return (
+    <AgentShell title="Store settings">
+      <h2 style={{ fontSize: '1.5rem' }}>Store settings</h2>
+      <div className="card recruit-card" style={{ marginBottom: 12 }}>
+        <b>Your store link</b>
+        <div className="store-link-bar flat"><span className="mono">{link.replace(/^https?:\/\//, '')}</span><CopyButton text={link} label="Copy" /></div>
+        <a className="btn btn-whatsapp btn-block" href={waShare(`Buy cheap data from my store: ${link}`)} target="_blank" rel="noopener"><IcWhatsApp width={18} height={18} />Share on WhatsApp</a>
+      </div>
+      {f && <form className="card" noValidate onSubmit={async (e) => { e.preventDefault(); setErr(null); setMsg(null); try { await patch('/api/agent/store', { ...f, logo: f.logo }); await refreshAgent(); setMsg('Saved'); } catch (e2) { setErr(e2); } }}>
+        <label className="switch-row" style={{ marginBottom: 14 }}>
+          <span className="switch-label">Store is open</span>
+          <span className={`switch ${f.store_open ? 'on' : ''}`}><input type="checkbox" role="switch" checked={f.store_open} onChange={(e) => setF({ ...f, store_open: e.target.checked })} /><span className="switch-track" aria-hidden="true"><span className="switch-knob" /></span><span className="switch-state" aria-hidden="true">{f.store_open ? 'On' : 'Off'}</span></span>
+        </label>
+        <Field label="Store name" error={fieldErr(err, 'store_name')}><Input value={f.store_name} onChange={(e) => setF({ ...f, store_name: e.target.value })} maxLength={40} /></Field>
+        <Field label="WhatsApp number" error={fieldErr(err, 'whatsapp')}><Input inputMode="tel" value={f.whatsapp} onChange={(e) => setF({ ...f, whatsapp: e.target.value })} /></Field>
+        <div className="field"><span className="label">Logo (optional)</span>
+          <div className="row"><StoreAvatar name={f.store_name} logo={f.logo} size={56} /><label className="btn btn-light btn-sm">Choose picture<input type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => pickLogo(e.target.files?.[0])} /></label>{f.logo && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setF({ ...f, logo: null })}>Remove</button>}</div>
+          <span className="hint">Square PNG or JPG, under 100 KB</span>
+        </div>
+        {msg && <div style={{ marginBottom: 12 }}><Alert kind="success">{msg}</Alert></div>}
+        {err && !fieldErr(err, 'store_name') && !fieldErr(err, 'whatsapp') ? <div style={{ marginBottom: 12 }}><Alert>{errMsg(err)}</Alert></div> : null}
+        <button className="btn btn-dark">Save store settings</button>
+      </form>}
+      <p className="tiny muted" style={{ marginTop: 14 }}>Your store link cannot be changed, so links you already shared keep working.{agent?.plan === 'monthly' && agent.paidUntil ? ` Your plan is paid until ${dateTime(agent.paidUntil)}.` : ''}</p>
+    </AgentShell>
+  );
+}
+
+// ---------- Public store ----------
+interface StoreProduct { id: number; network: string; name: string; dataMb: number | null; validity: string | null; priceMinor: number }
+
+export function StorePage({ slug }: { slug: string }) {
+  const [d, setD] = useState<any>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [net, setNet] = useState<string | null>('MTN');
+  const [phone, setPhone] = useState('');
+  const [pick, setPick] = useState<number | null>(null);
+  const [formErr, setFormErr] = useState<string | null>(null);
+  useEffect(() => { get(`/api/store/${encodeURIComponent(slug)}`).then(setD).catch((e) => setErr(errMsg(e))); }, [slug]);
+  usePageTitle(d?.store?.storeName || 'Store');
+  const list: StoreProduct[] = useMemo(() => (d?.products || []).filter((p: StoreProduct) => p.network === net), [d, net]);
+  useEffect(() => setPick(null), [net]);
+  if (err) return <SiteLayout><div className="container section"><Empty icon={<IcStore />} title="Store not found">{err}</Empty><div className="row" style={{ justifyContent: 'center' }}><Link to="/" className="btn btn-dark">Go to AIG Data Solution</Link></div></div></SiteLayout>;
+  if (!d) return <SiteLayout><Loading /></SiteLayout>;
+  const s = d.store;
+  const wa = s.whatsapp ? `https://wa.me/233${String(s.whatsapp).replace(/\D/g, '').replace(/^0/, '')}` : null;
+  const go = () => {
+    setFormErr(null);
+    const n = normalizePhone(phone);
+    if (!net) return setFormErr('Choose the network');
+    if (!n) return setFormErr('Enter a valid Ghana mobile number, e.g. 0241234567');
+    if (!pick) return setFormErr('Choose a bundle');
+    navigate(checkoutUrl({ productId: pick, network: net, phone: n }) + `&store=${encodeURIComponent(s.slug)}`);
+  };
+  return (
+    <SiteLayout>
+      <section className="store-hero">
+        <div className="container store-hero-inner">
+          <StoreAvatar name={s.storeName} logo={s.logo} size={56} />
+          <div style={{ minWidth: 0 }}><h1>{s.storeName}</h1><p>Data bundles for MTN, AirtelTigo and Telecel</p></div>
+        </div>
+      </section>
+      <div className="container store-body">
+        {s.closedReason ? (
+          <div className="card-elev status-hero">
+            <div className="status-icon wait"><IcStore /></div>
+            <h2>This store is closed for now</h2>
+            <p className="muted" style={{ maxWidth: '38ch', margin: '0 auto 16px' }}>{s.storeName} is not taking orders at the moment. You can still buy data on the main AIG Data Solution website.</p>
+            <div className="row" style={{ justifyContent: 'center' }}><Link to="/data-bundles" className="btn btn-yellow">Buy on AIG Data</Link>{wa && <a href={wa} className="btn btn-light" target="_blank" rel="noopener"><IcWhatsApp width={18} height={18} />Message the store</a>}</div>
+          </div>
+        ) : (
+          <div className="card-elev buy store-buy">
+            {s.ownStore && <div style={{ marginBottom: 12 }}><Alert kind="info">This is your store. You see your cost prices, so you can buy for yourself at cost from your wallet.</Alert></div>}
+            <p className="step-label">1. Choose network</p>
+            <NetworkPicker value={net} onChange={setNet} />
+            <label className="step-label" htmlFor="store-phone" style={{ display: 'block' }}>2. Number to receive the data</label>
+            <div style={{ marginBottom: 16 }}><PhoneInput id="store-phone" value={phone} onChange={setPhone} network={net} /></div>
+            <p className="step-label">3. Choose a bundle</p>
+            {list.length === 0 ? <div className="card-soft small">No {NET_NAME(net || '')} bundles in this store yet.</div> : (
+              <div className="bundle-pick" role="radiogroup" aria-label="Bundles">
+                {list.map((p) => (
+                  <button key={p.id} type="button" role="radio" aria-checked={pick === p.id} className={`bp ${pick === p.id ? 'on' : ''}`} onClick={() => setPick(p.id)}>
+                    <span className="bp-size">{p.dataMb ? dataSize(p.dataMb) : p.name}</span>
+                    <span className="bp-price">{ghs(p.priceMinor)}</span>
+                    {p.validity && <span className="bp-val">{p.validity}</span>}
+                  </button>
+                ))}
+              </div>
+            )}
+            {d.eta?.enabled && net && d.eta.networks[net] && <div style={{ marginTop: 14 }}><EtaLine eta={d.eta.networks[net]} /></div>}
+            {formErr && <div style={{ marginTop: 12 }}><Alert>{formErr}</Alert></div>}
+            <button className="btn btn-yellow btn-block btn-lg" style={{ marginTop: 16 }} onClick={go}>{pick ? `Buy for ${ghs(list.find((p) => p.id === pick)?.priceMinor)}` : 'Buy data'}</button>
+            <p className="tiny muted" style={{ textAlign: 'center', margin: '10px 0 0' }}>Pay with Mobile Money or card. Delivered by AIG Data Solution.</p>
+          </div>
+        )}
+        {wa && !s.closedReason && <a className="btn btn-whatsapp btn-block" style={{ marginTop: 14 }} href={wa} target="_blank" rel="noopener"><IcWhatsApp width={18} height={18} />Chat with {s.storeName} on WhatsApp</a>}
+        <div className="row" style={{ justifyContent: 'center', marginTop: 16 }}><Link to="/track" className="link small">Track an order</Link></div>
+      </div>
+    </SiteLayout>
+  );
+}
+
+// ---------- Recruitment page ----------
+export function JoinPage({ slug }: { slug: string }) {
+  const { user, agent } = useApp();
+  const [d, setD] = useState<any>(null);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => { get(`/api/join/${encodeURIComponent(slug)}`).then((r) => setD(r.team)).catch((e) => setErr(errMsg(e))); }, [slug]);
+  usePageTitle(d ? `Join ${d.storeName}` : 'Join a team');
+  return (
+    <SiteLayout>
+      <section className="agent-hero">
+        <div className="container">
+          <p className="home-kicker">Sub-agent invitation</p>
+          <h1>{d ? `Join ${d.storeName} and sell data` : 'Join a data team'}</h1>
+          <p className="home-lead">Get your own store link, set your own prices and earn on every bundle you sell.</p>
+        </div>
+      </section>
+      <div className="container agent-apply-wrap">
+        {err ? <Empty icon={<IcTeam />} title="This link is not active">{err}</Empty> : !d ? <Loading /> : d.full ? <div className="card-soft">This team is full right now. Ask {d.storeName} to make room.</div>
+          : agent ? <div className="card apply-card"><h2>You already have a store</h2><p className="muted">You are already an agent on AIG Data Solution.</p><Link to="/agent" className="btn btn-dark">Go to my store</Link></div>
+            : !user ? <div className="card apply-card"><h2>Create your account first</h2><p className="muted">It takes a minute. Then come back to this page to join.</p><div className="row"><Link to={`/register?next=/join/${slug}`} className="btn btn-yellow">Create account</Link><Link to={`/login?next=/join/${slug}`} className="btn btn-outline">Log in</Link></div></div>
+              : <ApplyForm prog={null} parentSlug={slug} fee={d.feeMinor} />}
+        {d && <div className="join-facts">
+          <div><IcCheckCircle /><span>{d.feeMinor ? `Registration fee ${ghs(d.feeMinor)}, paid once` : 'Free to join'}</span></div>
+          <div><IcCheckCircle /><span>{d.autoApprove ? 'You can start selling straight away' : `${d.storeName} approves new members`}</span></div>
+          <div><IcCheckCircle /><span>Withdraw your profit to Mobile Money</span></div>
+        </div>}
+      </div>
+    </SiteLayout>
+  );
+}
+
+export function AgentRoute({ path }: { path: string }) {
+  if (path === '/agent/products') return <AgentProducts />;
+  if (path === '/agent/orders') return <AgentOrders />;
+  if (path === '/agent/customers') return <AgentCustomers />;
+  if (path === '/agent/withdrawals') return <AgentWithdrawals />;
+  if (path === '/agent/subagents') return <AgentSubagents />;
+  if (path === '/agent/leaderboard') return <AgentLeaderboard />;
+  if (path === '/agent/settings') return <AgentSettings />;
+  if (path === '/agent/promos') return <AgentPromos />;
+  return <AgentHome />;
+}
