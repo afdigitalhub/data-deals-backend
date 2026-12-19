@@ -2,7 +2,7 @@ import type { SVGProps } from 'react';
 
 type P = SVGProps<SVGSVGElement>;
 const S = ({ children, ...p }: P) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...p}>{children}</svg>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...p}>{children}</svg>
 );
 
 /** AIG Data Solution mark: green shield, gold rim and rising signal bars. */
