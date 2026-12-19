@@ -85,8 +85,34 @@ export async function storePrices(agent: AgentRow, db?: Queryable): Promise<Stor
   });
 }
 
+// ---------- Store promo codes ----------
+export const normalizeCode = (c: string) => c.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+/** Orders that count as a use of a promo: everything except unpaid orders that expired or failed payment. */
+export async function promoUses(promoId: number, db?: Queryable) {
+  const r = await one<{ n: number }>(`SELECT count(*)::int AS n FROM orders WHERE promo_id = $1 AND status NOT IN ('expired','payment_failed')`, [promoId], db);
+  return r!.n;
+}
+
+/**
+ * Checks a store promo code and works out the discount for one bundle. The discount comes out of the agent's
+ * profit only: it is capped so the store never sells below the agent's cost.
+ */
+export async function promoFor(agent: AgentRow, price: StorePrice, code: string, db?: Queryable) {
+  const c = normalizeCode(code);
+  const promo = await one(`SELECT * FROM store_promos WHERE agent_id = $1 AND code = $2`, [agent.id, c], db);
+  const bad = (m: string) => new HttpError(400, m, 'promo_invalid', { promo_code: m });
+  if (!promo || !promo.active) throw bad('This promo code is not valid for this store');
+  if (promo.expires_at && new Date(promo.expires_at).getTime() < Date.now()) throw bad('This promo code has expired');
+  if (promo.max_uses !== null && (await promoUses(Number(promo.id), db)) >= promo.max_uses) throw bad('This promo code has been used up');
+  const raw = promo.kind === 'percent' ? bpsOf(price.sellMinor, Number(promo.value)) : Number(promo.value);
+  const discount = Math.min(raw, price.sellMinor - price.costMinor);
+  if (discount <= 0) throw bad('This promo code cannot be used on this bundle');
+  return { promo, discountMinor: discount };
+}
+
 /** Price, cost and profit split for one store sale. The store owner buying for themself pays their cost. */
-export async function storeQuote(slug: string, productId: number, buyerUserId: number | null, db?: Queryable) {
+export async function storeQuote(slug: string, productId: number, buyerUserId: number | null, db?: Queryable, promoCode?: string) {
   const agent = await agentBySlug(slug, db);
   if (!agent) throw notFound('This store does not exist');
   const closed = storeClosedReason(agent);
@@ -94,9 +120,10 @@ export async function storeQuote(slug: string, productId: number, buyerUserId: n
   const price = (await storePrices(agent, db)).find((p) => p.productId === productId);
   if (!price) throw new HttpError(404, 'This bundle is not sold in this store', 'product_unavailable');
   const ownPurchase = buyerUserId !== null && Number(agent.user_id) === buyerUserId;
-  const total = ownPurchase ? price.costMinor : price.sellMinor;
+  const promo = promoCode && !ownPurchase ? await promoFor(agent, price, promoCode, db) : null;
+  const total = ownPurchase ? price.costMinor : price.sellMinor - (promo?.discountMinor ?? 0);
   return {
-    agent, price, totalMinor: total, ownPurchase,
+    agent, price, totalMinor: total, ownPurchase, promoId: promo ? Number(promo.promo.id) : null, promoMaxUses: promo?.promo.max_uses ?? null, discountMinor: promo?.discountMinor ?? 0,
     agentCostMinor: price.costMinor, agentProfitMinor: total - price.costMinor,
     parentAgentId: agent.parent_agent_id, parentCostMinor: price.parentCostMinor,
     parentProfitMinor: agent.parent_agent_id && price.parentCostMinor !== null ? price.costMinor - price.parentCostMinor : 0,

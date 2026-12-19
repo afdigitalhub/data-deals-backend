@@ -58,6 +58,7 @@ function adminOrderRow(o: any, ctx: Ctx) {
     totalMinor: o.total_minor, paymentStatus: o.payment_source === 'wallet' ? 'wallet' : o.payment_status || 'none', supplierReference: o.supplier_reference, fulfilmentMode: o.fulfilment_mode,
     escalated: o.escalated, isTest: o.is_test, createdAt: o.created_at, updatedAt: o.updated_at,
     cancelledBy: o.cancelled_at ? o.cancelled_by_name || 'Agent' : null, cancelledAt: o.cancelled_at ?? null,
+    store: o.via_store ? o.store_name ?? 'Agent store' : null, discountMinor: Number(o.discount_minor ?? 0),
   };
 }
 
@@ -172,10 +173,10 @@ export function registerAdminRoutes(r: Router) {
     const queue = ctx.query.get('queue');
     const includeTest = ctx.query.get('test') !== '0';
     const { from, to } = dateRange(ctx.query, 3650);
-    const rows = await q(`SELECT o.*, u.full_name AS customer_name, cu.full_name AS cancelled_by_name,
+    const rows = await q(`SELECT o.*, u.full_name AS customer_name, cu.full_name AS cancelled_by_name, st.store_name AS store_name,
         (SELECT status FROM payments py WHERE py.order_id = o.id ORDER BY (py.status='success') DESC, py.id DESC LIMIT 1) AS payment_status,
         count(*) OVER()::int AS total
-      FROM orders o LEFT JOIN users u ON u.id = o.user_id LEFT JOIN users cu ON cu.id = o.cancelled_by_user_id
+      FROM orders o LEFT JOIN users u ON u.id = o.user_id LEFT JOIN users cu ON cu.id = o.cancelled_by_user_id LEFT JOIN agents st ON st.id = o.agent_id AND o.via_store
       WHERE ($1::text IS NULL OR o.status = $1) AND ($2::text IS NULL OR o.network_code = $2)
         AND ($3::text IS NULL OR o.reference ILIKE '%' || $3 || '%' OR o.recipient_phone LIKE '%' || $3 || '%' OR o.contact_email ILIKE '%' || $3 || '%' OR o.supplier_reference ILIKE '%' || $3 || '%')
         AND ($4::text IS NULL OR ($4 = 'manual' AND o.status = 'queued' AND o.fulfilment_mode = 'manual') OR ($4 = 'review' AND o.status = 'needs_review') OR ($4 = 'escalated' AND o.escalated AND o.status NOT IN ('successful','refunded')) OR ($4 = 'cancelled' AND o.cancelled_at IS NOT NULL))
@@ -568,7 +569,7 @@ export function registerAdminRoutes(r: Router) {
       withdrawals: await q(`SELECT w.*, a.name AS agent_name, a.store_name, a.referral_code FROM agent_withdrawals w JOIN agents a ON a.id = w.agent_id ORDER BY (w.status = 'requested') DESC, w.id DESC LIMIT 200`),
       counts: await one(`SELECT count(*) FILTER (WHERE status = 'pending')::int AS pending, count(*) FILTER (WHERE status = 'active')::int AS active,
           (SELECT count(*)::int FROM agent_withdrawals WHERE status = 'requested') AS open_withdrawals FROM agents`),
-      legacyAgents: (await one(`SELECT CASE WHEN to_regclass('legacy_agents') IS NULL THEN 0 ELSE (SELECT count(*)::int FROM legacy_agents) END AS n`))!.n,
+      legacyAgents: (await one(`SELECT to_regclass('legacy_agents') IS NOT NULL AS has`))!.has ? (await one<{ n: number }>('SELECT count(*)::int AS n FROM legacy_agents'))!.n : 0,
     };
   });
 

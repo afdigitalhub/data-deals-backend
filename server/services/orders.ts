@@ -13,7 +13,7 @@ import { scheduleOwnerReport } from './report.js';
 import { getSetting } from './settings.js';
 import { audit } from './audit.js';
 import { creditRefund, debitForOrder, reconcileDeposits } from './wallet.js';
-import { agentByUser, creditStoreProfit, reconcileFeePayments, reverseStoreProfit, storeQuote } from './agents.js';
+import { agentByUser, creditStoreProfit, promoUses, reconcileFeePayments, reverseStoreProfit, storeQuote } from './agents.js';
 export { customerStatus, customerTimeline } from './status.js';
 export { clearEtaCache } from './eta.js';
 
@@ -77,7 +77,7 @@ export async function quote(productId: number, amountMinor: number | undefined, 
 
 // ---------- Create order + start payment ----------
 export type PayMethod = 'mobile_money' | 'card' | 'wallet';
-export interface CreateOrderInput { idempotencyKey: string; productId: number; networkCode: string; recipientPhone: string; amountMinor?: number; email?: string; contactPhone?: string; referralCode?: string; paymentMethod?: PayMethod; storeSlug?: string }
+export interface CreateOrderInput { idempotencyKey: string; productId: number; networkCode: string; recipientPhone: string; amountMinor?: number; email?: string; contactPhone?: string; referralCode?: string; paymentMethod?: PayMethod; storeSlug?: string; promoCode?: string }
 
 export async function createOrder(ctx: Ctx, input: CreateOrderInput) {
   const maintenance = await getSetting('maintenance');
@@ -100,7 +100,7 @@ export async function createOrder(ctx: Ctx, input: CreateOrderInput) {
   const { quote: qt, product } = await quote(input.productId, input.amountMinor);
   if (qt.network !== input.networkCode) throw new HttpError(400, 'The selected product is for a different network', 'network_mismatch');
   // Agent store sale: the agent's selling price replaces the retail price, and the profit split is fixed now.
-  const store = input.storeSlug ? await storeQuote(input.storeSlug, input.productId, ctx.user?.id ?? null) : null;
+  const store = input.storeSlug ? await storeQuote(input.storeSlug, input.productId, ctx.user?.id ?? null, undefined, input.promoCode) : null;
   if (store) { qt.priceMinor = store.totalMinor; qt.feeMinor = 0; qt.totalMinor = store.totalMinor; }
 
   const limits = await getSetting('limits');
@@ -129,8 +129,13 @@ export async function createOrder(ctx: Ctx, input: CreateOrderInput) {
             agent?.id ?? null, commission, paymentsMode() !== 'live', ctx.ip], db);
         await addEvent(db, o.id, 'created', `Order created for ${qt.name} to ${input.recipientPhone}`, { type: ctx.user ? 'customer' : 'system', userId: ctx.user?.id }, { total_minor: qt.totalMinor });
         if (store) {
-          await db.query(`UPDATE orders SET via_store = true, agent_id = $2, agent_cost_minor = $3, agent_profit_minor = $4, parent_agent_id = $5, parent_cost_minor = $6, parent_profit_minor = $7 WHERE id = $1`,
-            [o.id, store.agent.id, store.agentCostMinor, store.agentProfitMinor, store.parentAgentId, store.parentCostMinor, store.parentProfitMinor]);
+          if (store.promoId) {
+            // Lock the promo so two buyers cannot both take its last use.
+            await db.query('SELECT id FROM store_promos WHERE id = $1 FOR UPDATE', [store.promoId]);
+            if (store.promoMaxUses !== null && (await promoUses(store.promoId, db)) >= store.promoMaxUses) throw new HttpError(409, 'This promo code has just been used up', 'promo_used_up');
+          }
+          await db.query(`UPDATE orders SET via_store = true, agent_id = $2, agent_cost_minor = $3, agent_profit_minor = $4, parent_agent_id = $5, parent_cost_minor = $6, parent_profit_minor = $7, promo_id = $8, discount_minor = $9 WHERE id = $1`,
+            [o.id, store.agent.id, store.agentCostMinor, store.agentProfitMinor, store.parentAgentId, store.parentCostMinor, store.parentProfitMinor, store.promoId, store.discountMinor]);
           Object.assign(o, { via_store: true, agent_id: store.agent.id, agent_profit_minor: store.agentProfitMinor, parent_agent_id: store.parentAgentId, parent_profit_minor: store.parentProfitMinor });
           await addEvent(db, o.id, 'store_sale', `Sold through ${store.agent.store_name} (/store/${store.agent.slug})${store.ownPurchase ? ' at the agent\'s cost price' : ''}`, { type: 'system' },
             { agent_profit_minor: store.agentProfitMinor, parent_profit_minor: store.parentProfitMinor });
@@ -661,15 +666,17 @@ export async function agentCancelOrder(ctx: Ctx, reference: string, reason: stri
   await tx(async (db) => {
     const o = await one('SELECT * FROM orders WHERE reference = $1 FOR UPDATE', [reference], db);
     if (!o || Number(o.agent_id) !== Number(agent.id) || !o.via_store) throw notFound('Order not found in your store');
-    if (o.status !== 'needs_review') throw conflict('Only orders that are held (Registering) can be cancelled');
-    const unresolved = await one(`SELECT 1 FROM delivery_attempts WHERE order_id = $1 AND status IN ('sending','pending','unknown')`, [o.id], db);
+    // Held = Registering (needs review) or waiting in the queue before anything was sent to a supplier.
+    if (!['needs_review', 'queued'].includes(o.status)) throw conflict('Only orders that are held (Registering or waiting to be sent) can be cancelled');
+    const unresolved = await one(`SELECT 1 FROM delivery_attempts WHERE order_id = $1 AND status IN ('sending','pending','unknown','success')`, [o.id], db);
     if (unresolved) throw conflict('The supplier may still deliver this order, so it cannot be cancelled now. Ask AIG Data support to check it.');
+    const heldStatus = o.status;
     await transition(db, o, 'failed', { type: 'customer', userId: ctx.user!.id }, 'cancelled_by_agent', `Cancelled by agent ${agent.store_name} (${ctx.user!.full_name}) for a refund: ${reason}`, null,
       'cancelled_by_user_id = $4, cancelled_at = now()', [ctx.user!.id]);
     const pay = o.payment_source === 'wallet' ? null : await one(`SELECT id FROM payments WHERE order_id = $1 AND status = 'success' ORDER BY id LIMIT 1`, [o.id], db);
     await db.query(`INSERT INTO refunds (order_id, payment_id, amount_minor, reason, status, requested_by_type, requested_by_user_id) VALUES ($1,$2,$3,$4,'requested','customer',$5) ON CONFLICT DO NOTHING`,
       [o.id, pay?.id ?? null, o.total_minor, `Cancelled by agent ${agent.store_name}: ${reason}`, ctx.user!.id]);
-    await audit(ctx, 'order.agent_cancel', 'order', o.reference, { status: 'needs_review' }, { status: 'failed', reason, agent_id: agent.id }, db);
+    await audit(ctx, 'order.agent_cancel', 'order', o.reference, { status: heldStatus }, { status: 'failed', reason, agent_id: agent.id }, db);
     await notify({ userId: o.user_id, email: o.contact_email, orderId: o.id, type: 'order_failed', title: `Failed: order ${o.reference}`, body: `This order was cancelled while it was held, so a refund has been requested. Reference: ${o.reference}` }, db);
   });
   alertAdmins('Order cancelled by agent', `${agent.store_name} cancelled held order ${reference} and asked for a refund.`);

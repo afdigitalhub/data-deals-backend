@@ -43,7 +43,7 @@ export async function publicOrder(o: any) {
   return {
     reference: o.reference, status: cs.status, statusLabel: cs.label, refundNote: cs.refundNote, kind: o.kind, network: o.network_code,
     product: o.product_snapshot, recipientPhone: o.recipient_phone, faceValueMinor: o.face_value_minor,
-    priceMinor: o.price_minor, feeMinor: o.fee_minor, totalMinor: o.total_minor, currency: o.currency,
+    priceMinor: Number(o.price_minor) + Number(o.discount_minor ?? 0), feeMinor: o.fee_minor, totalMinor: o.total_minor, currency: o.currency, discountMinor: Number(o.discount_minor ?? 0),
     isTest: o.is_test, createdAt: o.created_at, paidAt: o.paid_at, deliveredAt: o.delivered_at,
     paymentChannel: o.payment_source === 'wallet' ? 'wallet' : payment?.channel ?? null, paymentSource: o.payment_source ?? 'paystack', contactEmail: o.contact_email,
     timeline: customerTimeline(events),
@@ -75,6 +75,7 @@ const checkoutSchema = z.object({
   referral_code: z.string().trim().max(20).optional(),
   payment_method: z.enum(['mobile_money', 'card', 'wallet']).optional(),
   store_slug: z.string().trim().toLowerCase().max(30).optional(),
+  promo_code: z.string().trim().max(20).optional(),
 });
 
 export function registerPublicRoutes(r: Router) {
@@ -110,13 +111,14 @@ export function registerPublicRoutes(r: Router) {
 
   // ---------- Checkout ----------
   r.post('/api/checkout/quote', rateLimit('quote', 120, 60_000), async (ctx) => {
-    const b = z.object({ product_id: zId, amount_minor: z.number().int().positive().optional(), store_slug: z.string().trim().toLowerCase().max(30).optional() }).parse(ctx.body);
+    const b = z.object({ product_id: zId, amount_minor: z.number().int().positive().optional(), store_slug: z.string().trim().toLowerCase().max(30).optional(), promo_code: z.string().trim().max(20).optional() }).parse(ctx.body);
     const { quote: qt } = await quote(b.product_id, b.amount_minor);
+    let discountMinor = 0;
     if (b.store_slug) {
-      const st = await storeQuote(b.store_slug, b.product_id, ctx.user?.id ?? null);
-      qt.priceMinor = st.totalMinor; qt.feeMinor = 0; qt.totalMinor = st.totalMinor;
+      const st = await storeQuote(b.store_slug, b.product_id, ctx.user?.id ?? null, undefined, b.promo_code || undefined);
+      qt.priceMinor = st.totalMinor + st.discountMinor; qt.feeMinor = 0; qt.totalMinor = st.totalMinor; discountMinor = st.discountMinor;
     }
-    return { quote: { productId: qt.productId, kind: qt.kind, network: qt.network, name: qt.name, faceValueMinor: qt.faceValueMinor, priceMinor: qt.priceMinor, feeMinor: qt.feeMinor, totalMinor: qt.totalMinor, currency: qt.currency } };
+    return { quote: { productId: qt.productId, kind: qt.kind, network: qt.network, name: qt.name, faceValueMinor: qt.faceValueMinor, priceMinor: qt.priceMinor, feeMinor: qt.feeMinor, totalMinor: qt.totalMinor, currency: qt.currency, discountMinor } };
   });
 
   // Number check before payment: "verified" (we have delivered to it before) or "not verified" (first delivery
@@ -138,7 +140,7 @@ export function registerPublicRoutes(r: Router) {
     if (ctx.user && ctx.user.status !== 'active') throw new HttpError(403, 'Your account is restricted. Please contact support.', 'restricted');
     return createOrder(ctx, {
       idempotencyKey: b.idempotency_key, productId: b.product_id, networkCode: b.network_code, recipientPhone: b.recipient_phone,
-      amountMinor: b.amount_minor, email: b.email, contactPhone: b.contact_phone, referralCode: b.referral_code, paymentMethod: b.payment_method, storeSlug: b.store_slug || undefined,
+      amountMinor: b.amount_minor, email: b.email, contactPhone: b.contact_phone, referralCode: b.referral_code, paymentMethod: b.payment_method, storeSlug: b.store_slug || undefined, promoCode: b.promo_code || undefined,
     });
   });
 

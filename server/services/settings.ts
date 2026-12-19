@@ -41,6 +41,7 @@ export const settingSchemas = {
     auto_approve: z.boolean().default(false),
     // Agent cost price when no per-bundle agent price is set: retail minus this % (basis points).
     default_discount_bps: z.number().int().min(0).max(9000).default(500),
+    leaderboard_enabled: z.boolean().default(true),
   }).refine((v) => v.plan === 'free' || v.fee_minor >= 100, { message: 'Set a fee of at least GHS 1.00 for a paid plan', path: ['fee_minor'] }),
   wallet: z.object({
     enabled: z.boolean(),

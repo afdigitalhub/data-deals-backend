@@ -213,7 +213,6 @@ test('an agent can cancel a held (Registering) order for a refund; the admin see
   const o = await storeBuy(new Client(), 'cancel-shop', { recipient_phone: '0241234569' });
   await payOrder(o.data.reference);
   await mod.jobs.drainJobs();
-  assert.equal((await a.post(`/api/agent/orders/${o.data.reference}/cancel`, { reason: 'Customer asked' })).status, 409, 'only held orders');
   await owner.post(`/api/admin/orders/${o.data.reference}/set-registering`, { note: 'New number, being registered' });
   const list = (await a.get('/api/agent/orders?status=registering')).data.orders;
   assert.equal(list[0].reference, o.data.reference);
@@ -259,4 +258,59 @@ test('weekly leaderboard ranks by delivered sales and shows store names only', a
   const day = new Date(lb.data.weekStart);
   assert.equal(day.getUTCDay(), 0, 'weeks start on Sunday (Ghana time is UTC)');
   assert.equal(day.getUTCHours(), 0);
+});
+
+test('store promo codes: percent or fixed, usage limit, expiry, and never below the agent cost', async () => {
+  const a = await activeAgent('promo-shop', 'Promo');
+  await a.put('/api/agent/prices', { items: [{ product_id: product.id, price_minor: 1100 }] }); // cost 8.00, profit 3.00
+  assert.equal((await a.post('/api/agent/promos', { code: 'x', kind: 'percent', value: 10 })).status, 400);
+  assert.equal((await a.post('/api/agent/promos', { code: 'save10', kind: 'percent', value: 10, max_uses: 1 })).status, 201);
+  assert.equal((await a.post('/api/agent/promos', { code: 'SAVE10', kind: 'fixed', value: 1 })).status, 409, 'codes are unique per store');
+  assert.equal((await a.post('/api/agent/promos', { code: 'BIGCUT', kind: 'fixed', value: 9 })).status, 201);
+  assert.equal((await a.post('/api/agent/promos', { code: 'OLD', kind: 'fixed', value: 1, expires_at: new Date(Date.now() - 86400000).toISOString() })).status, 201);
+  const g = new Client();
+  const check = await g.post('/api/store/promo-shop/promo', { code: 'save10', product_id: product.id });
+  assert.equal(check.data.discountMinor, 110);
+  assert.equal(check.data.totalMinor, 990);
+  assert.equal((await g.post('/api/store/promo-shop/promo', { code: 'OLD', product_id: product.id })).status, 400, 'expired');
+  assert.equal((await g.post('/api/store/other-shop/promo', { code: 'SAVE10', product_id: product.id })).status, 400, 'codes belong to one store');
+  const big = await g.post('/api/store/promo-shop/promo', { code: 'BIGCUT', product_id: product.id });
+  assert.equal(big.data.totalMinor, 800, 'capped at the agent cost: the discount only comes out of the agent profit');
+
+  const o = await storeBuy(g, 'promo-shop', { promo_code: 'SAVE10', recipient_phone: '0241234590' });
+  assert.equal(o.status, 200, JSON.stringify(o.data));
+  assert.equal(o.data.totalMinor, 990);
+  const [row] = await sql('SELECT agent_profit_minor::int AS p, discount_minor::int AS d FROM orders WHERE reference = $1', [o.data.reference]);
+  assert.equal(row.p, 190); assert.equal(row.d, 110);
+  const again = await storeBuy(new Client(), 'promo-shop', { promo_code: 'SAVE10', recipient_phone: '0241234591' });
+  assert.equal(again.status, 400, 'single-use code is used up');
+  const list = (await a.get('/api/agent/promos')).data.promos.find((p) => p.code === 'SAVE10');
+  assert.equal(list.uses, 1);
+  await payOrder(o.data.reference); await deliver(o.data.reference);
+  assert.deepEqual(await ledger(a.agentId), [{ type: 'sale_profit', amt: 190 }]);
+});
+
+test('an agent can also cancel a store order still waiting in the queue; leaderboard can be switched off; admin lists agents with stores', async () => {
+  const a = await activeAgent('queue-shop', 'Queue');
+  const o = await storeBuy(new Client(), 'queue-shop', { recipient_phone: '0241234592' });
+  await payOrder(o.data.reference);
+  await mod.jobs.drainJobs();
+  assert.equal(await orderStatus(o.data.reference), 'queued');
+  assert.equal((await a.post(`/api/agent/orders/${o.data.reference}/cancel`, { reason: 'Customer changed their mind' })).status, 200);
+  assert.equal(await orderStatus(o.data.reference), 'failed');
+  const all = (await owner.get('/api/admin/orders')).data.orders.find((x) => x.reference === o.data.reference);
+  assert.equal(all.store, 'Queue Data');
+  assert.equal(all.cancelledBy, 'Queue');
+  const agents = await owner.get('/api/admin/agents');
+  assert.equal(agents.status, 200, JSON.stringify(agents.data));
+  assert.ok(agents.data.agents.some((x) => x.slug === 'team-lead' && x.subagents >= 1));
+  const detail = await owner.get(`/api/admin/agents/${a.agentId}`);
+  assert.equal(detail.status, 200);
+
+  await setAgents({ leaderboard_enabled: false });
+  const off = await a.get('/api/agent/leaderboard');
+  assert.equal(off.data.enabled, false);
+  assert.equal(off.data.top.length, 0);
+  await setAgents({ leaderboard_enabled: true });
+  assert.equal((await a.get('/api/agent/leaderboard')).data.enabled, true);
 });

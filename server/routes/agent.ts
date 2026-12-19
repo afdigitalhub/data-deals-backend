@@ -13,7 +13,7 @@ import { customerStatus } from '../services/status.js';
 import { estimateAll } from '../services/eta.js';
 import { agentCancelOrder } from '../services/orders.js';
 import {
-  agentBalance, agentBySlug, agentByUser, applyAgent, confirmFeePayment, leaderboard, payAgentFee, requestWithdrawal, slugOk, storeClosedReason, storePrices, type AgentRow,
+  agentBalance, agentBySlug, agentByUser, applyAgent, normalizeCode, promoUses, storeQuote, confirmFeePayment, leaderboard, payAgentFee, requestWithdrawal, slugOk, storeClosedReason, storePrices, type AgentRow,
 } from '../services/agents.js';
 
 const zSlug = z.string().trim().toLowerCase().min(3, 'Use at least 3 characters').max(30, 'Use at most 30 characters').refine(slugOk, 'Use letters, numbers and single dashes only');
@@ -303,10 +303,53 @@ export function registerAgentRoutes(r: Router) {
     ctx.json(201, { id: Number(created.id) });
   });
 
-  // ---------- Leaderboard ----------
+  // ---------- Leaderboard (the admin can switch it off) ----------
   r.get('/api/agent/leaderboard', requireUser, async (ctx) => {
     const a = await requireAgent(ctx);
-    return leaderboard(Number(a.id));
+    const s = await getSetting('agents');
+    if (s?.leaderboard_enabled === false) return { enabled: false, top: [], you: null, weekStart: null, total: 0 };
+    return { enabled: true, ...(await leaderboard(Number(a.id))) };
+  });
+
+  // ---------- Store promo codes ----------
+  const promoBody = z.object({
+    code: z.string().trim().transform(normalizeCode).refine((c) => /^[A-Z0-9]{3,20}$/.test(c), 'Use 3 to 20 letters or numbers'),
+    kind: z.enum(['percent', 'fixed']),
+    value: z.number().positive('Enter the discount').max(100_000),
+    max_uses: z.number().int().positive().max(100_000).nullable().optional(),
+    expires_at: z.string().datetime().nullable().optional(),
+    active: z.boolean().default(true),
+  }).superRefine((v, c) => { if (v.kind === 'percent' && v.value > 100) c.addIssue({ code: 'custom', path: ['value'], message: 'At most 100%' }); });
+  const promoRow = async (p: any) => ({ id: Number(p.id), code: p.code, kind: p.kind, value: p.kind === 'percent' ? Number(p.value) / 100 : Number(p.value) / 100, maxUses: p.max_uses, uses: await promoUses(Number(p.id)), expiresAt: p.expires_at, active: p.active, createdAt: p.created_at });
+  r.get('/api/agent/promos', requireUser, async (ctx) => {
+    const a = await requireAgent(ctx);
+    const rows = await q('SELECT * FROM store_promos WHERE agent_id = $1 ORDER BY active DESC, id DESC', [a.id]);
+    return { promos: await Promise.all(rows.map(promoRow)) };
+  });
+  r.post('/api/agent/promos', requireUser, async (ctx) => {
+    const a = await requireAgent(ctx);
+    const b = promoBody.parse(ctx.body);
+    const value = Math.round(b.value * 100); // percent -> basis points; GHS -> pesewas
+    try {
+      const row = await one(`INSERT INTO store_promos (agent_id, code, kind, value, max_uses, expires_at, active) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`, [a.id, b.code, b.kind, value, b.max_uses ?? null, b.expires_at ?? null, b.active]);
+      ctx.json(201, { promo: await promoRow(row) });
+    } catch (e: any) {
+      if (e?.code === '23505') throw new HttpError(409, 'You already have a promo code with that name', 'code_taken', { code: 'Already used in your store' });
+      throw e;
+    }
+  });
+  r.patch('/api/agent/promos/:id', requireUser, async (ctx) => {
+    const a = await requireAgent(ctx);
+    const b = z.object({ active: z.boolean() }).parse(ctx.body);
+    const row = await one('UPDATE store_promos SET active = $3, updated_at = now() WHERE id = $1 AND agent_id = $2 RETURNING *', [Number(ctx.params.id) || 0, a.id, b.active]);
+    if (!row) throw notFound('Promo code not found');
+    return { promo: await promoRow(row) };
+  });
+  // Customers check a store promo code before paying.
+  r.post('/api/store/:slug/promo', rateLimit('promo-check', 30, 10 * 60_000), async (ctx) => {
+    const b = z.object({ code: z.string().trim().min(1).max(20), product_id: z.number().int().positive() }).parse(ctx.body);
+    const st = await storeQuote(String(ctx.params.slug), b.product_id, ctx.user?.id ?? null, undefined, b.code);
+    return { code: normalizeCode(b.code), discountMinor: st.discountMinor, totalMinor: st.totalMinor };
   });
 }
 
