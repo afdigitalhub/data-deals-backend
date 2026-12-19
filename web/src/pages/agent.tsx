@@ -6,7 +6,8 @@ import { Link, navigate, useLocation, usePageTitle } from '../lib/router';
 import { SiteLayout } from '../components/layout';
 import { Alert, CopyButton, Empty, Field, Input, Loading, Modal, NetworkBadge, Select, Spinner, StatusPill, Textarea, errMsg, fieldErr } from '../components/ui';
 import { NetworkPicker, PhoneInput, checkoutUrl } from '../components/BuyWidget';
-import { EtaLine } from '../components/delivery';
+import { DeliveryCard, NumberCheckLink, SizeText, validityChip } from '../components/delivery';
+import { useDelivery } from '../lib/delivery';
 import { RewardsRow } from './account';
 import { IcBox, IcCard, IcChart, IcCheckCircle, IcClock, IcList, IcPhone, IcShare, IcStore, IcTag, IcTeam, IcTrophy, IcUsers, IcWallet, IcWhatsApp, IcWifi } from '../components/icons';
 
@@ -692,12 +693,13 @@ export function AgentSettings() {
 }
 
 // ---------- Public store ----------
-interface StoreProduct { id: number; network: string; name: string; dataMb: number | null; validity: string | null; priceMinor: number }
+interface StoreProduct { id: number; network: string; name: string; dataMb: number | null; validity: string | null; category?: string | null; priceMinor: number }
 
 export function StorePage({ slug }: { slug: string }) {
   const [d, setD] = useState<any>(null);
   const [err, setErr] = useState<string | null>(null);
   const [net, setNet] = useState<string | null>('MTN');
+  const delivery = useDelivery();
   const [phone, setPhone] = useState('');
   const [pick, setPick] = useState<number | null>(null);
   const [formErr, setFormErr] = useState<string | null>(null);
@@ -735,24 +737,25 @@ export function StorePage({ slug }: { slug: string }) {
           </div>
         ) : (
           <div className="card-elev buy store-buy">
-            {s.ownStore && <div style={{ marginBottom: 12 }}><Alert kind="info">This is your store. You see your cost prices, so you can buy for yourself at cost from your wallet.</Alert></div>}
+            {s.ownStore && <div style={{ marginBottom: 12 }}><Alert kind="info">This is your store. You see your cost prices, so you can buy for yourself at cost from your wallet. Buying for many numbers? Use <Link to="/bulk" className="link">bulk orders</Link>.</Alert></div>}
             <p className="step-label">1. Choose network</p>
             <NetworkPicker value={net} onChange={setNet} />
+            <DeliveryCard network={net} info={delivery} />
             <label className="step-label" htmlFor="store-phone" style={{ display: 'block' }}>2. Number to receive the data</label>
             <div style={{ marginBottom: 16 }}><PhoneInput id="store-phone" value={phone} onChange={setPhone} network={net} /></div>
-            <p className="step-label">3. Choose a bundle</p>
+            <div className="row between" style={{ marginBottom: 8, gap: 8 }}><p className="step-label" style={{ margin: 0 }}>3. Choose a bundle</p>{s.ownStore && <span className="agent-chip">Agent prices applied</span>}</div>
+            <div style={{ marginBottom: 10 }}><NumberCheckLink network={net} /></div>
             {list.length === 0 ? <div className="card-soft small">No {NET_NAME(net || '')} bundles in this store yet.</div> : (
               <div className="bundle-pick" role="radiogroup" aria-label="Bundles">
                 {list.map((p) => (
                   <button key={p.id} type="button" role="radio" aria-checked={pick === p.id} className={`bp ${pick === p.id ? 'on' : ''}`} onClick={() => setPick(p.id)}>
-                    <span className="bp-size">{p.dataMb ? dataSize(p.dataMb) : p.name}</span>
+                    <SizeText mb={p.dataMb} name={p.name} />
                     <span className="bp-price">{ghs(p.priceMinor)}</span>
-                    {p.validity && <span className="bp-val">{p.validity}</span>}
+                    {validityChip(p.validity, p.category) && <span className="bcard-chip">{validityChip(p.validity, p.category)}</span>}
                   </button>
                 ))}
               </div>
             )}
-            {d.eta?.enabled && net && d.eta.networks[net] && <div style={{ marginTop: 14 }}><EtaLine eta={d.eta.networks[net]} /></div>}
             {formErr && <div style={{ marginTop: 12 }}><Alert>{formErr}</Alert></div>}
             <button className="btn btn-yellow btn-block btn-lg" style={{ marginTop: 16 }} onClick={go}>{pick ? `Buy for ${ghs(list.find((p) => p.id === pick)?.priceMinor)}` : 'Buy data'}</button>
             <p className="tiny muted" style={{ textAlign: 'center', margin: '10px 0 0' }}>Pay with Mobile Money or card. Delivered by AIG Data Solution.</p>

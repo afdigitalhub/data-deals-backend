@@ -16,6 +16,7 @@ import { customerStatus, customerTimeline } from '../services/status.js';
 import { estimateAll, estimateDelivery } from '../services/eta.js';
 import { checkNumber } from '../services/numbers.js';
 import { verifySecondFactor } from '../services/totp.js';
+import { assertNotLocked, clearFailedLogins, recordFailedLogin, recordStaffDevice } from '../services/security.js';
 import { storeQuote } from '../services/agents.js';
 import { getSetting, getSettings, foundersOf } from '../services/settings.js';
 import { config } from '../config.js';
@@ -131,6 +132,8 @@ export function registerPublicRoutes(r: Router) {
       promo_code: z.string().trim().max(24).optional(), promo_codes: z.array(z.string().trim().max(24)).max(2).optional(),
       recipient_phone: zPhone.optional(), contact_phone: zPhone.optional(), email: zEmail.optional(), invite_token: z.string().trim().max(16).optional(),
     }).parse(ctx.body);
+    // Promo code guessing: at most 30 tries with a code per 10 minutes from one address.
+    if ((b.promo_code || b.promo_codes?.length) && !(config.isTest && process.env.RATE_LIMITS !== 'on')) hit(`promo-try:${ctx.ip}`, 30, 10 * 60_000);
     const pr = await priceOrder(ctx, { productId: b.product_id, amountMinor: b.amount_minor, storeSlug: b.store_slug || undefined, promoCodes: [...(b.promo_codes || []), ...(b.promo_code ? [b.promo_code] : [])],
       recipientPhone: b.recipient_phone ?? null, contactPhone: b.contact_phone ?? null, email: b.email ?? null, inviteToken: b.invite_token });
     const qt = pr.qt;
@@ -214,13 +217,16 @@ export function registerPublicRoutes(r: Router) {
   r.post('/api/auth/login', rateLimit('login-ip', 20, 15 * 60_000), async (ctx) => {
     const b = z.object({ email: zEmail, password: z.string().min(1).max(200) }).parse(ctx.body);
     if (!(config.isTest && process.env.RATE_LIMITS !== 'on')) hit(`login-email:${b.email}`, 8, 15 * 60_000);
-    const row = await one(`SELECT id, email, full_name, phone, role, status, password_hash, totp_enabled_at FROM users WHERE lower(email) = $1`, [b.email]);
+    const row = await one(`SELECT id, email, full_name, phone, role, status, password_hash, totp_enabled_at, locked_until FROM users WHERE lower(email) = $1`, [b.email]);
+    assertNotLocked(row);
     // Staff logins get a tighter limit per address (they unlock the dashboard).
     if (row && row.role !== 'customer' && !(config.isTest && process.env.RATE_LIMITS !== 'on')) { hit(`staff-login:${ctx.ip}`, 10, 15 * 60_000); hit(`staff-login-email:${b.email}`, 5, 15 * 60_000); }
     const ok = row ? await verifyPassword(b.password, row.password_hash) : (await verifyPassword(b.password, await getDummyHash()), false);
+    if (row && !ok) await recordFailedLogin(Number(row.id));
     if (!row || !ok) throw new HttpError(401, 'Email or password is incorrect', 'bad_credentials');
     if (row.status !== 'active') throw new HttpError(403, 'Your account is restricted. Please contact support.', 'restricted');
-    const { password_hash, totp_enabled_at, ...user } = row;
+    await clearFailedLogins(Number(row.id));
+    const { password_hash, totp_enabled_at, locked_until, ...user } = row;
     if (totp_enabled_at) {
       // Password is right; the session is only created after the authenticator (or backup) code.
       const challenge = randomToken(32);
@@ -229,6 +235,7 @@ export function registerPublicRoutes(r: Router) {
     }
     await createSession(ctx, { ...user, totp: false });
     await q('UPDATE users SET last_login_at = now() WHERE id = $1', [user.id]);
+    await recordStaffDevice(ctx, user);
     if (user.role !== 'customer') await audit({ ...ctx, user } as Ctx, 'admin.login', 'user', user.id, null, { ip: ctx.ip });
     return { user: publicUser(user) };
   });
@@ -246,6 +253,7 @@ export function registerPublicRoutes(r: Router) {
     if (!user || user.status !== 'active') throw new HttpError(403, 'Your account is restricted. Please contact support.', 'restricted');
     await createSession(ctx, { ...user, totp: true });
     await q('UPDATE users SET last_login_at = now() WHERE id = $1', [user.id]);
+    await recordStaffDevice(ctx, user);
     if (user.role !== 'customer') await audit({ ...ctx, user } as Ctx, 'admin.login', 'user', user.id, null, { ip: ctx.ip, second_step: used });
     return { user: publicUser(user) };
   });
@@ -273,7 +281,7 @@ export function registerPublicRoutes(r: Router) {
       const t = await one(`SELECT * FROM password_reset_tokens WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now() FOR UPDATE`, [sha256(b.token)], db);
       if (!t) throw new HttpError(400, 'This reset link is invalid or has expired. Please request a new one.', 'bad_token');
       await db.query('UPDATE password_reset_tokens SET used_at = now() WHERE id = $1', [t.id]);
-      await db.query('UPDATE users SET password_hash = $2, password_changed_at = now(), updated_at = now() WHERE id = $1', [t.user_id, hash]);
+      await db.query('UPDATE users SET password_hash = $2, password_changed_at = now(), updated_at = now(), failed_logins = 0, locked_until = NULL WHERE id = $1', [t.user_id, hash]);
       await revokeAllSessions(t.user_id, null, db);
     });
     return { ok: true };

@@ -11,7 +11,7 @@ const RECENT_WINDOW = 20;
 const CACHE_MS = 60_000;
 const cache = new Map<string, { at: number; value: Eta }>();
 
-export function clearEtaCache() { cache.clear(); }
+export function clearEtaCache() { cache.clear(); liveCache.clear(); }
 
 /** "under a minute", "about 5 minutes", "about 1 hour", "about 2 hours 30 minutes" */
 export function durationText(seconds: number): string {
@@ -66,4 +66,64 @@ export async function estimateAll(): Promise<{ enabled: boolean; networks: Parti
     if (e) networks[n] = e;
   }
   return { enabled: true, networks };
+}
+
+// ---------- Live delivery card ----------
+/** Headline buckets: "Arriving in under N minutes". Real times are rounded UP to the next bucket. */
+const BUCKETS = [5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240, 360, 480, 720, 1440];
+export const bucketUp = (minutes: number) => BUCKETS.find((b) => b >= minutes) ?? Math.ceil(minutes / 60) * 60;
+
+export interface LiveDelivery {
+  network: EtaNetwork;
+  state: 'normal' | 'slow';
+  /** Headline: arriving in under this many minutes (normal), or about this many (slow). */
+  minutes: number;
+  source: 'recent' | 'typical';
+  lastOrder: { tookSeconds: number; deliveredAt: string } | null;
+  held: number;
+}
+const liveCache = new Map<string, { at: number; value: LiveDelivery }>();
+export function clearLiveCache() { liveCache.clear(); }
+
+/**
+ * What the delivery card shows for a network. Normal: the median time of recent deliveries (last 20 in the past
+ * 24 hours, at least 3), rounded up, or the owner's typed minutes. Slow: the last 2 hours run well above the typed
+ * time (more than double and 15+ minutes over), or 5+ paid orders are waiting on that network.
+ */
+export async function liveDelivery(network: string): Promise<LiveDelivery | null> {
+  const s = await getSetting('eta');
+  if (!s?.enabled) return null;
+  const net = network as EtaNetwork;
+  const typed = s.minutes?.[net];
+  if (!typed) return null;
+  const hit = liveCache.get(net);
+  if (hit && Date.now() - hit.at < 30_000) return hit.value;
+  const includeTest = paymentsMode() !== 'live';
+  const r = await one<{ n: number; median: number | null; n2: number; median2: number | null; last_secs: number | null; last_at: Date | null; held: number }>(`
+    WITH d AS (SELECT extract(epoch FROM delivered_at - paid_at) AS secs, delivered_at FROM orders
+               WHERE network_code = $1 AND status = 'successful' AND paid_at IS NOT NULL AND delivered_at >= paid_at AND ($2 OR NOT is_test)
+                 AND delivered_at > now() - interval '24 hours' ORDER BY delivered_at DESC LIMIT 20)
+    SELECT (SELECT count(*)::int FROM d) AS n,
+           (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY secs) FROM d) AS median,
+           (SELECT count(*)::int FROM d WHERE delivered_at > now() - interval '2 hours') AS n2,
+           (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY secs) FROM d WHERE delivered_at > now() - interval '2 hours') AS median2,
+           (SELECT secs FROM d ORDER BY delivered_at DESC LIMIT 1) AS last_secs,
+           (SELECT delivered_at FROM d ORDER BY delivered_at DESC LIMIT 1) AS last_at,
+           (SELECT count(*)::int FROM orders WHERE network_code = $1 AND status IN ('queued','needs_review') AND paid_at > now() - interval '6 hours' AND ($2 OR NOT is_test)) AS held`,
+    [net, includeTest]);
+  const useRecent = s.use_recent && r && r.n >= 3 && r.median !== null;
+  const medMin = useRecent ? Math.max(1, Math.ceil(Number(r!.median) / 60)) : typed;
+  const recentMin = r && r.n2 >= 3 && r.median2 !== null ? Math.ceil(Number(r.median2) / 60) : null;
+  const slowByTime = recentMin !== null && recentMin > typed * 2 && recentMin - typed >= 15;
+  const slowByQueue = (r?.held ?? 0) >= 5;
+  const slow = slowByTime || slowByQueue;
+  const slowMin = Math.max(recentMin ?? 0, slowByQueue ? Math.max(typed * 2, 30) : 0, typed);
+  const value: LiveDelivery = {
+    network: net, state: slow ? 'slow' : 'normal',
+    minutes: slow ? Math.ceil(slowMin / 5) * 5 : bucketUp(medMin), source: useRecent ? 'recent' : 'typical',
+    lastOrder: r?.last_at ? { tookSeconds: Math.max(0, Math.round(Number(r.last_secs))), deliveredAt: new Date(r.last_at).toISOString() } : null,
+    held: r?.held ?? 0,
+  };
+  liveCache.set(net, { at: Date.now(), value });
+  return value;
 }

@@ -2,13 +2,19 @@ import type { ServerResponse } from 'node:http';
 import { config } from '../config.js';
 import { HttpError, type Ctx } from './core.js';
 
-export function securityHeaders(res: ServerResponse, opts: { html?: boolean } = {}) {
+export function securityHeaders(res: ServerResponse, opts: { html?: boolean; worker?: boolean } = {}) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
-  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
-  if (config.secureCookies) res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=(), interest-cohort=()');
+  res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
+  if (config.secureCookies) res.setHeader('Strict-Transport-Security', 'max-age=63072000; includeSubDomains');
+  if (!opts.html && !opts.worker) {
+    // API answers and files: nothing in them may run or be framed.
+    res.setHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'; base-uri 'none'");
+    res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+  }
   if (opts.html) {
     res.setHeader('Content-Security-Policy', [
       "default-src 'self'",
@@ -21,7 +27,8 @@ export function securityHeaders(res: ServerResponse, opts: { html?: boolean } = 
       "worker-src 'self'",
       "frame-ancestors 'none'",
       "base-uri 'self'",
-      "form-action 'self'",
+      "form-action 'self' https://checkout.paystack.com",
+      "upgrade-insecure-requests",
       "object-src 'none'",
     ].join('; '));
   }

@@ -4,8 +4,8 @@ import { useApp, type Product } from '../lib/app-state';
 import { CATEGORY_LABEL, NETWORK_META, cedisToMinor, dataSize, ghs, guessNetwork, normalizePhone, type Network } from '../lib/format';
 import { navigate } from '../lib/router';
 import { Alert, NetworkBadge, Spinner } from './ui';
-import { useEta, useNumberCheck } from '../lib/delivery';
-import { EtaLine, NumberStatusNote } from './delivery';
+import { useDelivery, useEta, useNumberCheck } from '../lib/delivery';
+import { DeliveryCard, EtaLine, NumberStatusNote } from './delivery';
 import { IcContacts, IcPhone, IcWifi } from './icons';
 
 export type Mode = 'airtime' | 'data';
@@ -93,6 +93,7 @@ export function PhoneInput({ value, onChange, id = 'phone', network }: { value: 
 }
 
 export function BuyWidget({ initialMode = 'data' }: { initialMode?: Mode }) {
+  const delivery = useDelivery();
   const { config, products, loadProducts } = useApp();
   const eta = useEta();
   const [mode, setMode] = useState<Mode>(initialMode);
@@ -144,6 +145,7 @@ export function BuyWidget({ initialMode = 'data' }: { initialMode?: Mode }) {
       </div>
       <p className="step-label">1. Select network</p>
       <NetworkPicker value={network} onChange={(c) => { setNetwork(c); setManualNetwork(true); }} />
+      {mode === 'data' && <DeliveryCard network={network || 'MTN'} info={delivery} />}
       <label className="step-label" htmlFor="buy-phone" style={{ display: 'block' }}>2. Enter phone number</label>
       <div style={{ marginBottom: 16 }}><PhoneInput id="buy-phone" value={phone} onChange={setPhone} network={network} /></div>
 

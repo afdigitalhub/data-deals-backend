@@ -1,6 +1,8 @@
-import type { ReactNode } from 'react';
-import { NOT_VERIFIED_NOTE, type Eta, type NumberStatus } from '../lib/delivery';
-import { IcBadgeCheck, IcClock, IcAlert } from './icons';
+import { useState, type ReactNode } from 'react';
+import { NOT_VERIFIED_NOTE, ghTime, minutesText, tookText, type DeliveryInfo, type Eta, type NumberStatus } from '../lib/delivery';
+import { Link } from '../lib/router';
+import { Modal } from './ui';
+import { IcArrow, IcBadgeCheck, IcClock, IcAlert } from './icons';
 
 /** "Estimated delivery: about 5 minutes" with a clock. Renders nothing when estimates are off. */
 export function EtaLine({ eta, compact = false }: { eta: Eta | null | undefined; compact?: boolean }) {
@@ -35,4 +37,74 @@ export function NumberStatusNote({ status, phone, short = false, children }: { s
       <span className="num-check-text">{NOT_VERIFIED_NOTE}{children}</span>
     </div>
   );
+}
+
+const NET_LABEL: Record<string, string> = { MTN: 'MTN', AT: 'AirtelTigo', TELECEL: 'Telecel' };
+
+/**
+ * Live delivery card for one network: "MTN delivery · Live", "Arriving in under 10 minutes", and the last
+ * delivered order. Calm amber when the network is slower than usual. Hidden when the owner switched times off.
+ */
+export function DeliveryCard({ network, info }: { network: string | null; info: DeliveryInfo | null }) {
+  const [why, setWhy] = useState(false);
+  if (!network || !info?.enabled) return null;
+  const d = info.networks[network];
+  if (!d) return null;
+  const slow = d.state === 'slow';
+  return (
+    <div className={`dcard ${slow ? 'slow' : ''}`} role="status" aria-live="polite">
+      <div className="dcard-top">
+        <span className="dcard-title">{NET_LABEL[network] || network} delivery</span>
+        <span className="dcard-live"><i aria-hidden="true" />Live</span>
+      </div>
+      <div className="dcard-head">{slow ? <>Slower than usual right now: <b>about {minutesText(d.minutes)}</b></> : <>Arriving in under <b>{minutesText(d.minutes)}</b></>}</div>
+      <div className="dcard-foot">
+        <span>{d.lastOrder ? <>Last order: {tookText(d.lastOrder.tookSeconds)} · delivered {ghTime(d.lastOrder.deliveredAt)}</> : slow && d.held ? `${d.held} orders are waiting on ${NET_LABEL[network] || network}. Your payment stays safe.` : 'Usual delivery time for this network'}</span>
+        <button type="button" className="dcard-why" onClick={() => setWhy(true)}>Why does data sometimes take longer?</button>
+      </div>
+      {why && <DelayExplainer onClose={() => setWhy(false)} />}
+    </div>
+  );
+}
+
+export function DelayExplainer({ onClose }: { onClose: () => void }) {
+  return (
+    <Modal title="Why data sometimes takes longer" onClose={onClose}>
+      <div className="explain">
+        <div><b>A new number</b><p>The first bundle to a number the network has not served this way before can wait while the network registers it. You will see "Registering". Later bundles to that number are usually fast.</p></div>
+        <div><b>Network delays</b><p>MTN, AirtelTigo and Telecel sometimes slow down at busy times or during maintenance. Your order keeps its place and is sent as soon as the network accepts it.</p></div>
+        <div><b>If it fails, you get your money back</b><p>If a bundle cannot be delivered, the order shows "Failed" and we refund you: to your wallet straight away, or back to your Mobile Money or card.</p></div>
+        <p className="small muted" style={{ margin: 0 }}>You can follow every order live on its page, or check if your number has anything on hold.</p>
+        <div className="row"><Link to="/number-check" className="btn btn-dark btn-sm" onClick={onClose}>Check a number</Link><button className="btn btn-ghost btn-sm" onClick={onClose}>Close</button></div>
+      </div>
+    </Modal>
+  );
+}
+
+/** "Not sure about a number? Check it first" entry above the bundles. */
+export function NumberCheckLink({ network }: { network?: string | null }) {
+  return (
+    <Link to={`/number-check${network ? `?network=${network}` : ''}`} className="ncheck-link">
+      <IcBadgeCheck aria-hidden="true" /><span><b>Not sure about a number?</b> Check it first</span><IcArrow aria-hidden="true" width={16} height={16} />
+    </Link>
+  );
+}
+
+/** Big data size with a small unit: 5 GB, 500 MB. */
+export function SizeText({ mb, name }: { mb: number | null; name?: string }) {
+  if (!mb) return <span className="size-text"><b>{name}</b></span>;
+  const gb = mb >= 1024;
+  const v = gb ? +(mb / 1024).toFixed(mb % 1024 ? 1 : 0) : mb;
+  return <span className="size-text"><b>{v}</b><small>{gb ? 'GB' : 'MB'}</small></span>;
+}
+/** "No expiry", "30-day validity" from the product data. */
+export function validityChip(validity: string | null | undefined, category?: string | null): string | null {
+  const v = (validity || '').trim();
+  if (/no\s*expiry|non[-\s]?expiry|never/i.test(v) || (!v && category === 'non_expiry')) return 'No expiry';
+  const m = /^(\d+)\s*(day|days|d)$/i.exec(v);
+  if (m) return `${m[1]}-day validity`;
+  const w = /^(\d+)\s*(week|weeks)$/i.exec(v);
+  if (w) return `${w[1]}-week validity`;
+  if (v) return v;
+  return category === 'daily' ? '1-day validity' : category === 'weekly' ? '7-day validity' : category === 'monthly' ? '30-day validity' : null;
 }

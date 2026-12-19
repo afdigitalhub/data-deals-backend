@@ -1,3 +1,4 @@
+import { enqueue } from './jobs.js';
 import { config, paymentsMode } from '../config.js';
 import { one, q, tx, isUniqueViolation, type Queryable } from '../db/pool.js';
 import { humanCode } from '../lib/crypto.js';
@@ -59,7 +60,7 @@ export async function creditRefund(db: Queryable, userId: number, orderId: numbe
 }
 
 // ---------- Deposits (top-ups through Paystack) ----------
-export async function startDeposit(ctx: Ctx, amountMinor: number, method?: 'mobile_money' | 'card') {
+export async function startDeposit(ctx: Ctx, amountMinor: number, method?: 'mobile_money' | 'card', callbackUrl?: string) {
   const s = await getSetting('wallet');
   if (!s?.enabled) throw new HttpError(503, 'Wallet top-ups are switched off right now.', 'wallet_disabled');
   const maintenance = await getSetting('maintenance');
@@ -81,7 +82,7 @@ export async function startDeposit(ctx: Ctx, amountMinor: number, method?: 'mobi
   try {
     const init = await provider.initialize({
       reference: dep.reference, amountMinor, email: user.email,
-      callbackUrl: `${config.publicBaseUrl}/account/deposit?ref=${dep.reference}`,
+      callbackUrl: callbackUrl ? `${callbackUrl}&ref=${dep.reference}` : `${config.publicBaseUrl}/account/deposit?ref=${dep.reference}`,
       channels: method ? [method] : undefined,
       metadata: { purpose: 'wallet_deposit', deposit_reference: dep.reference, cancel_action: `${config.publicBaseUrl}/account/deposit?ref=${dep.reference}` },
     });
@@ -138,6 +139,8 @@ export async function confirmDeposit(reference: string, source: 'webhook' | 'ver
     await db.query('UPDATE wallet_deposits SET verified_at = now() WHERE id = $1', [d.id]);
     return 'still_pending';
   });
+  // A bulk order waiting for this top-up is placed from the wallet now.
+  if (outcome === 'credited') await enqueue('bulk_place', { depositReference: reference }, { uniqueKey: `bulk:${reference}` }).catch(() => {});
   if (outcome === 'amount_mismatch') alertAdmins('Wallet top-up amount mismatch', `Top-up ${reference}: Paystack amount differs from what was requested. It was NOT credited. Check it and adjust the wallet by hand if right.`);
   return outcome;
 }

@@ -13,7 +13,7 @@ after(async () => { await stop(); });
 
 async function customer(email, phone = '0241000001') {
   const c = new Client();
-  const r = await c.post('/api/auth/register', { full_name: 'Abena Ofori', email, phone, password: 'Passw0rd123' });
+  const r = await c.post('/api/auth/register', { full_name: 'Abena Ofori', email, phone, password: 'Kelewele24x' });
   assert.equal(r.status, 201);
   c.id = r.data.user.id;
   return c;

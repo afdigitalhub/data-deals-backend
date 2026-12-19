@@ -33,21 +33,21 @@ test('registration, login, logout and password rules', async () => {
   const c = new Client();
   const weak = await c.post('/api/auth/register', { full_name: 'Ama', email: 'ama@example.com', phone: '0241234567', password: 'short' });
   assert.equal(weak.status, 400);
-  const reg = await c.post('/api/auth/register', { full_name: 'Ama Mensah', email: 'Ama@Example.com', phone: '+233 24 123 4567', password: 'Passw0rd123' });
+  const reg = await c.post('/api/auth/register', { full_name: 'Ama Mensah', email: 'Ama@Example.com', phone: '+233 24 123 4567', password: 'Kelewele24x' });
   assert.equal(reg.status, 201);
   assert.equal(reg.data.user.email, 'ama@example.com');
   assert.equal(reg.data.user.phone, '0241234567');
   assert.equal((await c.get('/api/auth/me')).data.user.role, 'customer');
-  const dup = await new Client().post('/api/auth/register', { full_name: 'Ama 2', email: 'ama@example.com', phone: '0241234567', password: 'Passw0rd123' });
+  const dup = await new Client().post('/api/auth/register', { full_name: 'Ama 2', email: 'ama@example.com', phone: '0241234567', password: 'Kelewele24x' });
   assert.equal(dup.status, 409);
   const hash = (await sql(`SELECT password_hash FROM users WHERE email = 'ama@example.com'`))[0].password_hash;
   assert.match(hash, /^scrypt\$/);
-  assert.ok(!hash.includes('Passw0rd123'));
+  assert.ok(!hash.includes('Kelewele24x'));
   await c.post('/api/auth/logout');
   assert.equal((await c.get('/api/auth/me')).data.user, null);
   const bad = await c.post('/api/auth/login', { email: 'ama@example.com', password: 'wrong-password1' });
   assert.equal(bad.status, 401);
-  const good = await c.post('/api/auth/login', { email: 'AMA@example.com', password: 'Passw0rd123' });
+  const good = await c.post('/api/auth/login', { email: 'AMA@example.com', password: 'Kelewele24x' });
   assert.equal(good.status, 200);
 });
 
@@ -55,7 +55,7 @@ test('admin area is locked to staff; customers and guests are refused', async ()
   const guest = new Client();
   assert.equal((await guest.get('/api/admin/overview')).status, 401);
   const cust = new Client();
-  await cust.post('/api/auth/register', { full_name: 'Kofi', email: 'kofi@example.com', phone: '0551234567', password: 'Passw0rd123' });
+  await cust.post('/api/auth/register', { full_name: 'Kofi', email: 'kofi@example.com', phone: '0551234567', password: 'Kelewele24x' });
   assert.equal((await cust.get('/api/admin/orders')).status, 403);
   assert.equal((await owner.get('/api/admin/overview')).status, 200);
 });
@@ -333,10 +333,10 @@ test('team invites, roles and restrictions', async () => {
   assert.equal((await new Client().post(`/api/auth/invite/${token}`, { full_name: 'Xavier', email: 'x2@example.com', phone: '0209998886', password: 'An0therStrong1' })).status, 404, 'invite links are single-use');
   const [cust] = await sql(`SELECT id FROM users WHERE email = 'kofi@example.com'`);
   const kofi = new Client();
-  await kofi.post('/api/auth/login', { email: 'kofi@example.com', password: 'Passw0rd123' });
+  await kofi.post('/api/auth/login', { email: 'kofi@example.com', password: 'Kelewele24x' });
   assert.equal((await ben.post(`/api/admin/customers/${cust.id}/restrict`, { reason: 'Suspicious chargebacks' })).status, 200);
   assert.equal((await kofi.get('/api/account/orders')).status, 401, 'restricted user sessions are revoked');
-  assert.equal((await kofi.post('/api/auth/login', { email: 'kofi@example.com', password: 'Passw0rd123' })).status, 403);
+  assert.equal((await kofi.post('/api/auth/login', { email: 'kofi@example.com', password: 'Kelewele24x' })).status, 403);
   assert.equal((await ben.post(`/api/admin/customers/${cust.id}/restore`)).status, 200);
 });
 

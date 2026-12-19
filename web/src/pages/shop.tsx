@@ -5,7 +5,9 @@ import { Link, navigate, useLocation, usePageTitle } from '../lib/router';
 import { SiteLayout } from '../components/layout';
 import { BuyWidget, PhoneInput, checkoutUrl, productLabel } from '../components/BuyWidget';
 import { Alert, Empty, Modal, NetworkBadge } from '../components/ui';
-import { IcBolt, IcGlobe, IcHeadset, IcPhone, IcSearch, IcShield, IcTag, IcWifi } from '../components/icons';
+import { IcArrow, IcBolt, IcGlobe, IcHeadset, IcList, IcPhone, IcSearch, IcShield, IcTag, IcWifi } from '../components/icons';
+import { DeliveryCard, NumberCheckLink, SizeText, validityChip } from '../components/delivery';
+import { useDelivery } from '../lib/delivery';
 
 export function HomePage() {
   usePageTitle('AIG Data Solution — Cheap data bundles for MTN, AirtelTigo and Telecel');
@@ -62,8 +64,8 @@ export function HomePage() {
       <section className="home-sec">
         <div className="container">
           <div className="home-sec-head"><h2>Popular bundles</h2><Link to="/data-bundles" className="link small">See all prices</Link></div>
-          {products === null ? <div className="bundle-list">{[0, 1, 2].map((i) => <div key={i} className="skeleton" style={{ height: 84 }} />)}</div>
-            : popular.length ? <div className="bundle-list">{popular.map((p) => <BundleCard key={p.id} p={p} />)}</div>
+          {products === null ? <div className="bcard-grid">{[0, 1, 2].map((i) => <div key={i} className="skeleton" style={{ height: 84 }} />)}</div>
+            : popular.length ? <div className="bcard-grid">{popular.map((p) => <BundleCard key={p.id} p={p} />)}</div>
             : <div className="card-soft"><Empty icon={<IcWifi />} title="Bundles are being set up">Prices will appear here as soon as they are approved for sale.</Empty></div>}
         </div>
       </section>
@@ -118,16 +120,15 @@ export function HomePage() {
 }
 
 export function BundleCard({ p, onBuy }: { p: Product; onBuy?: () => void }) {
+  const chip = validityChip(p.validity, p.category);
   return (
-    <div className="bundle">
-      <NetworkBadge code={p.network} />
-      <div style={{ minWidth: 0 }}>
-        <div className="size">{p.dataMb ? dataSize(p.dataMb) : p.name}</div>
-        <div className="val">{p.validity ? validityText(p.validity) : p.category && p.category !== 'other' ? CATEGORY_LABEL[p.category] : 'Data bundle'} · <NetworkName code={p.network} /></div>
-      </div>
-      <div className="right">
-        <div className="price">{ghs((p.priceMinor || 0) + p.feeMinor)}</div>
-        <button className="btn btn-yellow btn-sm" onClick={onBuy || (() => navigate(`/data-bundles?network=${p.network}&buy=${p.id}`))}>Buy</button>
+    <div className="bcard">
+      <div className="bcard-top"><NetworkBadge code={p.network} size="sm" /><span className="bcard-net"><NetworkName code={p.network} /></span></div>
+      <SizeText mb={p.dataMb} name={p.name} />
+      {chip && <span className="bcard-chip">{chip}</span>}
+      <div className="bcard-bottom">
+        <b className="bcard-price">{ghs((p.priceMinor || 0) + p.feeMinor)}</b>
+        <button className="btn btn-yellow btn-sm" onClick={onBuy || (() => navigate(`/data-bundles?network=${p.network}&buy=${p.id}`))} aria-label={`Buy ${p.dataMb ? dataSize(p.dataMb) : p.name} for ${ghs((p.priceMinor || 0) + p.feeMinor)}`}>Buy</button>
       </div>
     </div>
   );
@@ -152,6 +153,7 @@ export function DataBundlesPage() {
   const { search } = useLocation();
   const [network, setNetwork] = useState<string>(search.get('network') || 'MTN');
   const [cat, setCat] = useState('all');
+  const delivery = useDelivery();
   const [q, setQ] = useState('');
   const [sort, setSort] = useState<'price' | 'size'>('price');
   const [buying, setBuying] = useState<Product | null>(null);
@@ -181,6 +183,13 @@ export function DataBundlesPage() {
             </button>
           ))}
         </div>
+        <div className="buy-aside">
+          <DeliveryCard network={network} info={delivery} />
+          <div className="buy-links">
+            <NumberCheckLink network={network} />
+            <Link to="/bulk" className="ncheck-link"><IcList aria-hidden="true" /><span><b>Buying for many numbers?</b> Bulk orders</span><IcArrow aria-hidden="true" width={16} height={16} /></Link>
+          </div>
+        </div>
         <div className="row" style={{ marginBottom: 16 }}>
           <div className="filters" style={{ flex: '1 1 260px' }}>
             {['all', ...['daily', 'weekly', 'monthly', 'non_expiry', 'other'].filter((c) => cats.includes(c))].map((c) => (
@@ -198,8 +207,8 @@ export function DataBundlesPage() {
           </div>
         </div>
         {err && <Alert>We couldn't load bundles. Check your connection and refresh.</Alert>}
-        {products === null && !err ? <div className="bundle-list">{[0, 1, 2, 3].map((i) => <div key={i} className="skeleton" style={{ height: 84 }} />)}</div>
-          : list.length ? <div className="bundle-list">{list.map((p) => <BundleCard key={p.id} p={p} onBuy={() => setBuying(p)} />)}</div>
+        {products === null && !err ? <div className="bcard-grid">{[0, 1, 2, 3].map((i) => <div key={i} className="skeleton" style={{ height: 84 }} />)}</div>
+          : list.length ? <div className="bcard-grid">{list.map((p) => <BundleCard key={p.id} p={p} onBuy={() => setBuying(p)} />)}</div>
           : <div className="card-soft"><Empty icon={<IcWifi />} title={`No ${NETWORK_META[network]?.name} bundles on sale yet`}>Bundles appear here once their prices are approved. Try another network or check back soon.</Empty></div>}
       </div>
       {buying && <QuickBuy product={buying} onClose={() => { setBuying(null); if (search.get('buy')) navigate(`/data-bundles?network=${network}`, { replace: true }); }} />}

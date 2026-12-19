@@ -15,7 +15,7 @@ after(async () => { await stop(); });
 async function customer(name = 'Kwame Asante') {
   n++;
   const c = new Client();
-  const r = await c.post('/api/auth/register', { full_name: name, email: `agent${n}@example.com`, phone: `02400000${String(n).padStart(2, '0')}`, password: 'Passw0rd123' });
+  const r = await c.post('/api/auth/register', { full_name: name, email: `agent${n}@example.com`, phone: `02400000${String(n).padStart(2, '0')}`, password: 'Kelewele24x' });
   assert.equal(r.status, 201, JSON.stringify(r.data));
   c.id = r.data.user.id;
   return c;

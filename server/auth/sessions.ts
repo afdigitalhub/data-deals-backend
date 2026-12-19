@@ -11,6 +11,8 @@ const CUSTOMER_TTL_S = 30 * 24 * 3600;
 const STAFF_TTL_S = 12 * 3600;
 
 export async function createSession(ctx: Ctx, user: SessionUser, db?: Queryable) {
+  // Session rotation: a sign-in always gets a brand-new token and the session it replaces is closed.
+  if (ctx.sessionId) await q('UPDATE sessions SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL', [ctx.sessionId], db);
   const token = randomToken(32);
   const ttl = user.role === 'customer' ? CUSTOMER_TTL_S : STAFF_TTL_S;
   await q(`INSERT INTO sessions (user_id, token_hash, ip, user_agent, expires_at) VALUES ($1, $2, $3, $4, now() + make_interval(secs => $5))`,

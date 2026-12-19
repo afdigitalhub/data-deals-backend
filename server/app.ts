@@ -12,9 +12,12 @@ import { registerChatRoutes } from './routes/chat.js';
 import { registerAgentRoutes } from './routes/agent.js';
 import { registerRewardRoutes } from './routes/rewards.js';
 import { enforceStaffTwoStep, registerControlRoutes } from './routes/control.js';
+import { registerShopRoutes } from './routes/shop2.js';
+import { enforceAdminIp } from './services/security.js';
 import { isAdminPath, serveWeb } from './web.js';
 import { fakeLedger } from './payments/provider.js';
 import { log } from './lib/log.js';
+import { audit } from './services/audit.js';
 
 export function buildRouter() {
   const r = new Router();
@@ -27,6 +30,7 @@ export function buildRouter() {
   registerAgentRoutes(r);
   registerRewardRoutes(r);
   registerControlRoutes(r);
+  registerShopRoutes(r);
   return r;
 }
 
@@ -47,6 +51,7 @@ export function createApp() {
           apiLimiter(ctx);
           csrfGuard(ctx);
           await loadSession(ctx);
+          enforceAdminIp(ctx);
           await enforceStaffTwoStep(ctx);
         }
         const m = router.match(ctx.method, ctx.path);
@@ -54,6 +59,10 @@ export function createApp() {
         if (m === 'method') { ctx.json(405, { error: { message: 'Method not allowed', code: 'method' } }); return; }
         ctx.params = m.params;
         await router.run(ctx, m.route);
+        // Safety net: every successful admin change is recorded (method and path only, never the body).
+        if (ctx.path.startsWith('/api/admin/') && ctx.method !== 'GET' && ctx.user && ctx.user.role !== 'customer' && res.statusCode < 400) {
+          await audit(ctx, 'admin.request', 'http', null, null, { method: ctx.method, path: ctx.path }).catch(() => {});
+        }
         return;
       }
       if (config.fakePayments && ctx.path === '/__fake-pay') return fakePayPage(ctx);

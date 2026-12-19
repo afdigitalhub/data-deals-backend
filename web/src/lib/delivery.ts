@@ -40,3 +40,27 @@ export function useNumberCheck(phone: string | null, network?: string | null, de
 }
 
 export const NOT_VERIFIED_NOTE = 'This number has not received a bundle from us before. The first delivery to a new number can take longer, because the network may need to register it first. You can still pay now and follow the delivery live on your order page.';
+
+export interface LiveDelivery { network: string; state: 'normal' | 'slow'; minutes: number; source: 'recent' | 'typical'; lastOrder: { tookSeconds: number; deliveredAt: string } | null; held: number }
+export interface DeliveryInfo { enabled: boolean; networks: Record<string, LiveDelivery> }
+let liveP: Promise<DeliveryInfo> | null = null;
+let liveAt = 0;
+/** The live delivery card data for every network, refreshed every minute while the page is open. */
+export function useDelivery(): DeliveryInfo | null {
+  const [d, setD] = useState<DeliveryInfo | null>(null);
+  useEffect(() => {
+    let off = false;
+    const load = () => {
+      if (!liveP || Date.now() - liveAt > 55_000) { liveAt = Date.now(); liveP = get<DeliveryInfo>('/api/public/delivery').catch(() => ({ enabled: false, networks: {} })); }
+      liveP.then((x) => { if (!off) setD(x); });
+    };
+    load();
+    const t = setInterval(() => { if (document.visibilityState === 'visible') load(); }, 60_000);
+    return () => { off = true; clearInterval(t); };
+  }, []);
+  return d;
+}
+const ghanaTime = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Africa/Accra' });
+export const ghTime = (iso: string) => ghanaTime.format(new Date(iso));
+export const tookText = (secs: number) => (secs < 60 ? 'under a minute' : secs < 3600 ? `${Math.round(secs / 60)} min` : `${Math.floor(secs / 3600)} h ${Math.round((secs % 3600) / 60)} min`);
+export const minutesText = (m: number) => (m < 60 ? `${m} minutes` : m % 60 === 0 ? `${m / 60} hour${m === 60 ? '' : 's'}` : `${Math.floor(m / 60)} h ${m % 60} min`);

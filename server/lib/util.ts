@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isCommonPassword } from './passwords.js';
 
 // ---------- Money (always integer pesewas) ----------
 export const formatGhs = (minor: number) => `GHS ${(minor / 100).toFixed(2)}`;
@@ -33,7 +34,8 @@ export const zPhone = z.string().trim().transform((v, c) => {
 });
 export const zEmail = z.string().trim().toLowerCase().max(254).email('Enter a valid email address');
 export const zPassword = z.string().min(8, 'Use at least 8 characters').max(200)
-  .refine((v) => /[a-zA-Z]/.test(v) && /\d/.test(v), 'Use letters and at least one number');
+  .refine((v) => /[a-zA-Z]/.test(v) && /\d/.test(v), 'Use letters and at least one number')
+  .refine((v) => !isCommonPassword(v), 'This password is too common and easy to guess. Choose another one.');
 export const zName = z.string().trim().min(2, 'Enter your name').max(100);
 export const zText = (max: number, min = 1) => z.string().trim().min(min, 'This field is required').max(max);
 export const zId = z.coerce.number().int().positive();

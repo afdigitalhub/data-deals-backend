@@ -9,6 +9,7 @@ import { CheckoutPage, OrderPage } from './pages/checkout';
 import { ForgotPage, InviteAcceptPage, LoginPage, RegisterPage, ResetPage } from './pages/auth';
 import { AccountDeposit, AccountHome, AccountOrders, AccountTransactions, AccountProfile, AccountRecipients, AccountTickets, AccountInbox, GuestOrdersPage } from './pages/account';
 import { HoldListPage, TrackPage, NotificationsPage } from './pages/track';
+import { BulkPage, NumberCheckPage } from './pages/tools';
 import { AgentRoute, JoinPage, StorePage } from './pages/agent';
 import { CustomerLeaderboardPage, InviteLanding, PromosPage, ReferPage, SpinPage } from './pages/rewards';
 import { adminBase, navigate } from './lib/router';
@@ -25,6 +26,8 @@ const routes: R[] = [
   ['/how-it-works', () => <HowItWorksPage />],
   ['/track', () => <TrackPage />],
   ['/hold-list', () => <HoldListPage />],
+  ['/number-check', () => <NumberCheckPage />],
+  ['/bulk', () => <BulkPage />],
   ['/account/inbox', () => <AccountInbox />],
   ['/notifications', () => <NotificationsPage />],
   ['/support', () => <SupportPage />],

@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { config } from './config.js';
 import type { Ctx } from './http/core.js';
 import { securityHeaders } from './http/security.js';
+import { adminAllowList, ipAllowed } from './services/security.js';
 import { foundersOf, getSetting } from './services/settings.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -27,6 +28,8 @@ const PAGES: Record<string, PageMeta> = {
   '/notifications': { title: 'Notification settings | AIG Data Solution', description: 'Manage AIG Data Solution notifications on this device.', index: false },
   '/track': { title: 'Track Your Order | AIG Data Solution', description: 'Enter your order number and phone number to see if your airtime or data bundle has been delivered.', index: true },
   '/hold-list': { title: 'Hold list: is my number on hold? | AIG Data Solution', description: 'Check if a data bundle to your number is waiting or registering with the network.', index: true },
+  '/number-check': { title: 'Check a number before you buy | AIG Data Solution', description: 'See which network a Ghana number is on, whether it has received bundles before, and if anything is on hold.', index: true },
+  '/bulk': { title: 'Bulk data orders | AIG Data Solution', description: 'Send data bundles to many numbers at once and pay once.', index: false },
   '/support': { title: 'Support & FAQs | AIG Data Solution', description: 'Answers to common questions and a direct way to reach the AIG Data Solution team about any order.', index: true },
   '/about': { title: 'About AIG Data Solution', description: 'AIG Data Solution is a Ghanaian platform for buying airtime and data bundles online.', index: true },
   '/contact': { title: 'Contact AIG Data Solution', description: 'Get in touch with the AIG Data Solution support team.', index: true },
@@ -121,7 +124,8 @@ function sendFile(ctx: Ctx, file: string, cache: string) {
   const body = readFileSync(path);
   const headers: Record<string, string> = { 'Content-Type': type, 'Cache-Control': cache, 'Content-Length': String(body.length), Vary: 'Accept-Encoding' };
   if (encoding) headers['Content-Encoding'] = encoding;
-  securityHeaders(ctx.res);
+  securityHeaders(ctx.res, { worker: file.endsWith('sw.js') });
+  if (file.endsWith('sw.js')) ctx.res.setHeader('Content-Security-Policy', "default-src 'self'; frame-ancestors 'none'");
   ctx.res.writeHead(200, headers);
   ctx.res.end(ctx.method === 'HEAD' ? undefined : body);
 }
@@ -157,7 +161,11 @@ export async function serveWeb(ctx: Ctx) {
     return;
   }
   const clean = path.length > 1 ? path.replace(/\/+$/, '') : path;
-  if (isAdminPath(clean)) return renderIndex(ctx, clean, { admin: true });
+  if (isAdminPath(clean)) {
+    const allow = adminAllowList();
+    if (allow.length && !ipAllowed(ctx.ip, allow)) return renderIndex(ctx, clean, { notFound: true });
+    return renderIndex(ctx, clean, { admin: true });
+  }
   if (isLegacyAdmin(clean)) {
     if (ctx.user && ctx.user.role !== 'customer') {
       const qs = ctx.query.toString();
