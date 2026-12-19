@@ -2,12 +2,14 @@ import { z } from 'zod';
 import { config } from '../config.js';
 import { one, q } from '../db/pool.js';
 import { zText, zNetwork, page } from '../lib/util.js';
-import { conflict, type Router } from '../http/core.js';
+import { conflict, notFound, type Router } from '../http/core.js';
 import { rateLimit } from '../http/security.js';
 import { requirePerm, requireUser } from '../auth/sessions.js';
 import { audit } from '../services/audit.js';
 import { getSetting } from '../services/settings.js';
 import { loadOrderForViewer } from './public.js';
+import { safeEqual, sha256 } from '../lib/crypto.js';
+import { REASON_TEXT, orderSpinStatus, spinOrder } from '../services/orderspin.js';
 import {
   adminCreatePromo, adminFlagReferral, claimPromo, claimStatus, customerLeaderboard, freeStoreProgress, inviteTokenFor, myPromoCodes, referralSummary,
   setRewardChoice, spin, spinStatus,
@@ -90,9 +92,33 @@ export function registerRewardRoutes(r: Router) {
     return { ok: true };
   });
   r.get('/api/admin/rewards/spins', requirePerm('analytics.view'), async () => ({
-    spins: await q(`SELECT s.id, s.prize_label, s.prize_kind, s.cost_minor, s.capped, s.created_at, u.full_name, p.code FROM spins s JOIN users u ON u.id = s.user_id LEFT JOIN promo_codes p ON p.id = s.promo_code_id ORDER BY s.id DESC LIMIT 200`),
+    spins: await q(`SELECT s.id, s.prize_label, s.prize_kind, s.cost_minor, s.agent_covered_minor, s.capped, s.created_at, s.user_id IS NULL AS guest,
+        COALESCE(u.full_name, CASE WHEN s.phone IS NOT NULL THEN 'Guest ' || left(s.phone, 3) || '••••' || right(s.phone, 3) END) AS full_name,
+        p.code, o.reference, ag.store_name, pc.status AS credit_status
+      FROM spins s LEFT JOIN users u ON u.id = s.user_id LEFT JOIN promo_codes p ON p.id = s.promo_code_id OR p.spin_id = s.id
+        LEFT JOIN orders o ON o.id = s.order_id LEFT JOIN agents ag ON ag.id = o.agent_id AND o.via_store LEFT JOIN phone_credits pc ON pc.spin_id = s.id
+      ORDER BY s.id DESC LIMIT 200`),
     today: await one(`SELECT count(*)::int AS spins, COALESCE(sum(cost_minor), 0)::bigint AS spent FROM spins WHERE day = (now() AT TIME ZONE 'Africa/Accra')::date`),
   }));
+  // ---------- Spin after payment (guests and account holders, main site and stores) ----------
+  // Only whoever holds the order's receipt link (or the logged-in buyer) can spin. Staff cannot spin for anyone.
+  const orderForSpinner = async (ctx: any) => {
+    const o = await one('SELECT * FROM orders WHERE reference = $1', [String(ctx.params.ref).toUpperCase()]);
+    const token = ctx.query.get('t') || String(ctx.req.headers['x-order-token'] || '');
+    const owner = o && ctx.user && Number(o.user_id) === ctx.user.id;
+    if (!o || (!owner && !(token && safeEqual(sha256(token), o.access_token_hash)))) throw notFound('Order not found');
+    return o;
+  };
+  r.get('/api/orders/:ref/spin', rateLimit('order-spin-view', 60, 60_000), async (ctx) => {
+    const o = await orderForSpinner(ctx);
+    const st = await orderSpinStatus(o);
+    return { spin: { ...st, reasonText: st.state === 'unavailable' ? REASON_TEXT[st.reason!] : null, guest: !o.user_id } };
+  });
+  r.post('/api/orders/:ref/spin', rateLimit('order-spin', 10, 10 * 60_000), async (ctx) => {
+    const o = await orderForSpinner(ctx);
+    return spinOrder(Number(o.id));
+  });
+
   r.get('/api/admin/rewards/invites', requirePerm('analytics.view'), async () => ({
     invites: await q(`SELECT i.*, o.reference, a.store_name FROM invite_rewards i JOIN orders o ON o.id = i.order_id LEFT JOIN agents a ON a.id = i.agent_id ORDER BY i.id DESC LIMIT 200`),
   }));

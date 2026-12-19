@@ -87,7 +87,11 @@ function RewardSettings() {
           {sp.mode === 'per_order' && <Field label="Minimum order (GHS)"><Input inputMode="decimal" value={minorToCedis(sp.min_order_minor)} onChange={(e) => set('spin', { min_order_minor: cedisToMinor(e.target.value) || 0 })} /></Field>}
           <Field label="Most spins per day"><Input inputMode="numeric" value={String(sp.max_per_day)} onChange={(e) => set('spin', { max_per_day: int(e.target.value) })} /></Field>
           <Field label="Daily budget (GHS)" hint="After this, only Try again and percent-off prizes"><Input inputMode="decimal" value={minorToCedis(sp.daily_budget_minor)} onChange={(e) => set('spin', { daily_budget_minor: cedisToMinor(e.target.value) || 0 })} /></Field>
+          <Field label="Guest prizes last (days)" hint="Credits and codes won without an account"><Input inputMode="numeric" value={String(sp.guest_prize_days ?? 30)} onChange={(e) => set('spin', { guest_prize_days: int(e.target.value) })} /></Field>
         </div>
+        <p className="small muted" style={{ margin: '0 0 10px' }}>Every paid order of the minimum or more gets one spin on its order page, for guests too, on the main site and on every agent and sub-agent store. Guests get a credit or a code tied to their phone instead of wallet money.</p>
+        <Toggle on={!!sp.charge_store} set={(x) => set('spin', { charge_store: x })} label="Charge store spin prizes to the store owner" />
+        <p className="small muted" style={{ margin: '-4px 0 14px' }}>{sp.charge_store ? 'Cash prizes won on a store come out of that sale\'s profit for the store owner, never below zero. The platform pays the rest from the spin budget.' : 'Off: the platform pays every prize from the spin budget, also on stores.'}</p>
         <div className="prize-table">
           <div className="prize-row prize-head"><span>Prize</span><span>Type</span><span>Value</span><span>Odds</span><span /></div>
           {sp.prizes.map((p: any, i: number) => {
@@ -210,8 +214,8 @@ function Spins() {
         <div className="panel" style={{ margin: 0, flex: '1 1 160px' }}><div className="small muted">Spins today</div><div style={{ fontWeight: 800, fontSize: '1.3rem' }}>{data.today.spins}</div></div>
         <div className="panel" style={{ margin: 0, flex: '1 1 160px' }}><div className="small muted">Paid out today</div><div style={{ fontWeight: 800, fontSize: '1.3rem' }}>{ghs(data.today.spent)}</div></div>
       </div>
-      <div className="table-wrap"><table className="table"><thead><tr><th>When</th><th>Customer</th><th>Prize</th><th className="num">Cost</th><th /></tr></thead>
-        <tbody>{data.spins.map((s: any) => <tr key={s.id}><td className="small nowrap">{dateTime(s.created_at)}</td><td>{s.full_name}</td><td>{s.prize_label}{s.code ? <span className="tiny muted"> · {s.code}</span> : null}</td><td className="num">{ghs(s.cost_minor)}</td><td>{s.capped && <StatusPill status="needs_review" label="Budget cap" />}</td></tr>)}</tbody></table></div>
+      <div className="table-wrap"><table className="table"><thead><tr><th>When</th><th>Buyer</th><th>Order</th><th>Prize</th><th className="num">Platform</th><th className="num">Store owner</th><th /></tr></thead>
+        <tbody>{data.spins.map((s: any) => <tr key={s.id}><td className="small nowrap">{dateTime(s.created_at)}</td><td>{s.full_name || '—'}</td><td className="small"><span className="mono">{s.reference || '—'}</span>{s.store_name && <div className="tiny muted">{s.store_name}</div>}</td><td>{s.prize_label}{s.code ? <span className="tiny muted"> · {s.code}</span> : null}{s.credit_status ? <div className="tiny muted">Credit {s.credit_status}</div> : null}</td><td className="num">{ghs(s.cost_minor)}</td><td className="num">{Number(s.agent_covered_minor) ? ghs(s.agent_covered_minor) : '—'}</td><td>{s.capped && <StatusPill status="needs_review" label="Budget cap" />}</td></tr>)}</tbody></table></div>
     </>
   );
 }

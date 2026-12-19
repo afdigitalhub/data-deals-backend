@@ -28,7 +28,7 @@ function storeView(a: AgentRow) {
 
 function agentView(a: AgentRow, extra: Record<string, unknown> = {}) {
   return {
-    id: Number(a.id), status: a.status, storeName: a.store_name, slug: a.slug, whatsapp: a.whatsapp, logo: a.logo_data, storeOpen: a.store_open, isSubAgent: !!a.parent_agent_id,
+    id: Number(a.id), status: a.status, storeName: a.store_name, slug: a.slug, whatsapp: a.whatsapp, logo: a.logo_data, storeOpen: a.store_open, spinEnabled: a.spin_enabled !== false, isSubAgent: !!a.parent_agent_id,
     plan: a.plan, feeMinor: Number(a.fee_minor), paidUntil: a.paid_until, closedReason: storeClosedReason(a), recruitFeeMinor: Number(a.recruit_fee_minor),
     maxSubagents: a.max_subagents, autoApproveSubagents: a.auto_approve_subagents, referralCode: a.referral_code, createdAt: a.created_at, ...extra,
   };
@@ -236,15 +236,15 @@ export function registerAgentRoutes(r: Router) {
   // ---------- Portal: store settings ----------
   r.patch('/api/agent/store', requireUser, async (ctx) => {
     const a = await requireAgent(ctx);
-    const b = z.object({ store_name: zStoreName, whatsapp: zPhone, store_open: z.boolean(), logo: zLogo.optional() }).parse(ctx.body);
+    const b = z.object({ store_name: zStoreName, whatsapp: zPhone, store_open: z.boolean(), logo: zLogo.optional(), spin_enabled: z.boolean().optional() }).parse(ctx.body);
     if (b.logo) {
       // Check the real file type, not just what the data: URL claims (no SVG, no scripts).
       const bytes = Buffer.from(b.logo.split(',')[1] || '', 'base64');
       const real = bytes[0] === 0x89 && bytes[1] === 0x50 ? 'png' : bytes[0] === 0xff && bytes[1] === 0xd8 ? 'jpeg' : bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP' ? 'webp' : null;
       if (!real || !b.logo.startsWith(`data:image/${real};`)) throw new HttpError(400, 'That file is not a real PNG, JPG or WebP picture', 'bad_image');
     }
-    await q(`UPDATE agents SET store_name = $2, whatsapp = $3, store_open = $4, logo_data = CASE WHEN $5::boolean THEN $6 ELSE logo_data END, updated_at = now() WHERE id = $1`,
-      [a.id, b.store_name, b.whatsapp, b.store_open, b.logo !== undefined, b.logo ?? null]);
+    await q(`UPDATE agents SET store_name = $2, whatsapp = $3, store_open = $4, logo_data = CASE WHEN $5::boolean THEN $6 ELSE logo_data END, spin_enabled = COALESCE($7, spin_enabled), updated_at = now() WHERE id = $1`,
+      [a.id, b.store_name, b.whatsapp, b.store_open, b.logo !== undefined, b.logo ?? null, b.spin_enabled ?? null]);
     return { agent: agentView((await agentByUser(ctx.user!.id))!) };
   });
 

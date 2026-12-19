@@ -91,6 +91,10 @@ export const settingSchemas = {
       min_order_minor: z.number().int().min(0).max(1_000_000),
       max_per_day: z.number().int().min(1).max(50),
       daily_budget_minor: z.number().int().min(0).max(100_000_000),
+      // Store orders: charge cash prizes to the store owner's profit on that sale (never below zero; platform pays the rest).
+      charge_store: z.boolean().default(false),
+      // Guest credits and codes from spins expire after this many days.
+      guest_prize_days: z.number().int().min(1, 'At least 1 day').max(365).default(30),
       prizes: z.array(z.object({
         id: z.string().trim().regex(/^[a-z0-9_-]{1,20}$/, 'Use short ids like c100'),
         label: z.string().trim().min(2).max(40),

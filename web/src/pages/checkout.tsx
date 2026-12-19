@@ -9,7 +9,7 @@ import { Alert, Empty, Field, Input, Loading, NetworkBadge, Spinner, StatusPill,
 import { IcAlert, IcBack, IcCard, IcCheck, IcClock, IcLock, IcPhone, IcRefund, IcWallet } from '../components/icons';
 import { useEta, useNumberCheck } from '../lib/delivery';
 import { EtaLine, NumberStatusNote } from '../components/delivery';
-import { InviteCard } from './rewards';
+import { InviteCard, OrderSpinCard } from './rewards';
 
 type Method = 'wallet' | 'mobile_money' | 'card';
 
@@ -271,6 +271,7 @@ export function OrderPage({ reference }: { reference: string }) {
           )}
         </div>
         {error && <div style={{ marginTop: 12 }}><Alert kind="warn">{error}</Alert></div>}
+        {['sending', 'registering', 'delivered'].includes(s) && <div style={{ marginTop: 16 }}><OrderSpinCard reference={order.reference} token={token || undefined} /></div>}
         {['sending', 'registering', 'delivered'].includes(s) && <div style={{ marginTop: 16 }}><InviteCard reference={order.reference} token={token || undefined} /></div>}
         {IN_DELIVERY.includes(s) && <div style={{ marginTop: 16 }}><NotifyCard variant="order" orderReference={order.reference} orderToken={token || undefined} /></div>}
         {s === 'delivered' && <div style={{ marginTop: 16 }}><NotifyCard variant="dashboard" /></div>}

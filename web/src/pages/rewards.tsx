@@ -306,3 +306,69 @@ export function InviteCard({ reference, token }: { reference: string; token?: st
   );
 }
 
+
+/**
+ * "Spin and see your luck" on the order page after payment. Works for guests: the spin belongs to the order and
+ * needs the receipt link's token (or the logged-in buyer). One spin per order; the prize is decided on the server.
+ */
+export function OrderSpinCard({ reference, token }: { reference: string; token?: string }) {
+  const qs = token ? `?t=${encodeURIComponent(token)}` : '';
+  const [st, setSt] = useState<any>(null);
+  const [rotation, setRotation] = useState(0);
+  const [spinning, setSpinning] = useState(false);
+  const [result, setResult] = useState<any>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    get(`/api/orders/${encodeURIComponent(reference)}/spin${qs}`).then((r) => { setSt(r.spin); if (r.spin.state === 'spun') setResult(r.spin.result); }).catch(() => setSt(null));
+    return () => clearTimeout(timer.current);
+  }, [reference, qs]);
+  if (!st || (st.state === 'unavailable' && !result)) return null;
+  const reduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const land = (prizeId: string) => {
+    const i = Math.max(0, st.prizes.findIndex((p: any) => p.id === prizeId));
+    const step = 360 / st.prizes.length;
+    return 360 - (i * step + step / 2);
+  };
+  const go = async () => {
+    setErr(null); setSpinning(true);
+    try {
+      const r = await post(`/api/orders/${encodeURIComponent(reference)}/spin${qs}`);
+      setRotation((cur) => cur - (cur % 360) + 360 * (reduced ? 1 : 6) + land(r.result.prizeId));
+      timer.current = window.setTimeout(() => { setSpinning(false); setResult(r.result); }, reduced ? 50 : 4300);
+    } catch (e) { setErr(errMsg(e)); setSpinning(false); }
+  };
+  const until = (d: string | null) => (d ? dateOnly(d) : '');
+  const share = result?.code ? `I won ${result.label} on AIG Data Solution. My code: ${result.code}` : '';
+  return (
+    <div className="card ospin" id="spin">
+      <div className="ospin-head">
+        <span className="ospin-ic"><IcGift /></span>
+        <div><h2>Spin and see your luck</h2><p>{result ? 'Your spin for this order' : 'Your payment is confirmed. This order comes with one free spin.'}</p></div>
+      </div>
+      {!result && (
+        <>
+          <Wheel prizes={st.prizes} rotation={rotation} spinning={spinning && !reduced} />
+          <button className="btn btn-yellow btn-block btn-lg" disabled={spinning} onClick={go}>{spinning ? <><Spinner /> Spinning…</> : 'Spin the wheel'}</button>
+          <p className="tiny muted" style={{ textAlign: 'center', margin: '10px 0 0' }}>One spin per order. The prize is decided by our system, not by your phone.</p>
+        </>
+      )}
+      {err && <div style={{ marginTop: 12 }}><Alert>{err}</Alert></div>}
+      {result && (
+        <div className={`spin-result ospin-result ${result.kind === 'none' ? 'is-none' : ''}`} role="status">
+          <b>{result.kind === 'none' ? 'Not this time' : result.kind === 'wallet' && result.guest ? `You won ${ghs(result.creditMinor)} off your next bundle` : `You won: ${result.label}`}</b>
+          {result.kind === 'none' && <span>Better luck on your next order. Every qualifying order comes with a spin.</span>}
+          {result.kind === 'wallet' && (result.guest
+            ? <span>{ghs(result.creditMinor)} comes off your next bundle for {result.phone}, automatically, on AIG Data and every AIG Data store{result.creditExpiresAt ? `, until ${until(result.creditExpiresAt)}` : ''}.{result.creditStatus === 'used' ? ' Already used.' : result.creditStatus === 'void' ? ' This prize was cancelled because the order was refunded.' : ''}</span>
+            : <span>{ghs(result.creditMinor)} has been added to your wallet.</span>)}
+          {result.code && (
+            <>
+              <span>{result.kind === 'free_bundle' ? 'Use this code at checkout to get the bundle free' : 'Use this code at checkout'}{result.phone ? ` with ${result.phone}` : ''}{result.codeExpiresAt ? `, until ${until(result.codeExpiresAt)}` : ''}. It works once.</span>
+              <div className="ospin-code"><span className="mono">{result.code}</span><CopyButton text={result.code} label="Copy" /><a className="btn btn-whatsapp btn-sm" href={wa(share)} target="_blank" rel="noopener noreferrer"><IcWhatsApp width={16} height={16} />Share</a></div>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

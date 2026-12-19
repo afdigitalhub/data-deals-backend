@@ -14,6 +14,7 @@ import { getSetting } from './settings.js';
 import { audit } from './audit.js';
 import { creditRefund, debitForOrder, reconcileDeposits } from './wallet.js';
 import { agentBySlug, agentByUser, creditStoreProfit, normalizeCode, promoUses, reconcileFeePayments, reverseStoreProfit, storeQuote } from './agents.js';
+import { availablePhoneCredits, reservePhoneCredit, voidSpinFromOrder } from './orderspin.js';
 import { availableInviteCredits, platformPromo, releaseInviteCredit, rewardDiscountBps, rewardsOnDelivered, rewardsOnRefund } from './rewards.js';
 export { customerStatus, customerTimeline } from './status.js';
 export { clearEtaCache } from './eta.js';
@@ -51,6 +52,8 @@ export async function transition(db: Queryable, order: { id: number; status: Ord
   if (!res.rowCount) throw new HttpError(409, 'Order was updated by someone else. Refresh and try again.', 'stale');
   await addEvent(db, order.id, eventType, message, actor, data, order.status, to);
   order.status = to;
+  // Money is going back: any unused Spin & win prize this order won is voided.
+  if (to === 'refund_pending' || to === 'refunded') await voidSpinFromOrder(db, order);
 }
 
 export async function addEvent(db: Queryable, orderId: number, eventType: string, message: string, actor: Actor, data?: unknown, from?: string | null, to?: string | null) {
@@ -107,7 +110,7 @@ export async function priceOrder(ctx: Ctx, input: PriceInput, db?: Queryable, lo
   if (store?.discountMinor) lines.push({ label: `Store promo ${storeCode}`, minor: store.discountMinor });
   let platform: { promo: any; discountMinor: number } | null = null;
   if (platformCodes[0]) {
-    platform = await platformPromo(platformCodes[0], { userId: ctx.user?.id ?? null, email: ctx.user?.email ?? input.email ?? null, productId: input.productId, network: qt.network, totalMinor: total }, db, lock);
+    platform = await platformPromo(platformCodes[0], { userId: ctx.user?.id ?? null, email: ctx.user?.email ?? input.email ?? null, productId: input.productId, network: qt.network, totalMinor: total, phones: [input.recipientPhone, input.contactPhone, ctx.user?.phone].filter(Boolean) as string[] }, db, lock);
     if (!platform) throw new HttpError(400, 'This promo code is not valid', 'promo_invalid', { promo_code: 'This promo code is not valid' });
     total -= platform.discountMinor;
     lines.push({ label: `Promo ${platform.promo.code}`, minor: platform.discountMinor });
@@ -124,12 +127,21 @@ export async function priceOrder(ctx: Ctx, input: PriceInput, db?: Queryable, lo
     total -= credit.minor;
     lines.push({ label: 'Invite credit', minor: credit.minor });
   }
+  // Spin & win credit won by this phone (guests), used automatically on any store.
+  let phoneCredit: { id: number; minor: number } | null = null;
+  const pcs = await availablePhoneCredits(phones, db);
+  if (pcs[0] && total > 1) {
+    if (lock) await one('SELECT id FROM phone_credits WHERE id = $1 FOR UPDATE', [pcs[0].id], db);
+    phoneCredit = { id: Number(pcs[0].id), minor: Math.min(Number(pcs[0].amount_minor), total - 1) };
+    total -= phoneCredit.minor;
+    lines.push({ label: 'Spin & win credit', minor: phoneCredit.minor });
+  }
   let inviteTokenId: number | null = null;
   if (input.inviteToken) {
     const t = await one('SELECT id, phone FROM invite_tokens WHERE token = $1', [input.inviteToken.toUpperCase()], db);
     if (t && !phones.includes(t.phone)) inviteTokenId = Number(t.id);
   }
-  return { qt, product, store, platform, rewardDiscount, credit, inviteTokenId, totalMinor: total, lines };
+  return { qt, product, store, platform, rewardDiscount, credit, phoneCredit, inviteTokenId, totalMinor: total, lines };
 }
 
 export async function createOrder(ctx: Ctx, input: CreateOrderInput) {
@@ -192,6 +204,10 @@ export async function createOrder(ctx: Ctx, input: CreateOrderInput) {
             const r2 = await db.query(`UPDATE invite_rewards SET status = 'reserved', used_order_id = $2 WHERE id = $1 AND status = 'available'`, [pr.credit.id, o.id]);
             if (!r2.rowCount) throw new HttpError(409, 'Your invite credit was just used on another order. Please try again.', 'credit_used');
           }
+        }
+        if (pr.phoneCredit) {
+          await reservePhoneCredit(db, pr.phoneCredit.id, Number(o.id));
+          await db.query('UPDATE orders SET phone_credit_id = $2, phone_credit_minor = $3 WHERE id = $1', [o.id, pr.phoneCredit.id, pr.phoneCredit.minor]);
         }
         if (store) {
           if (store.promoId) {

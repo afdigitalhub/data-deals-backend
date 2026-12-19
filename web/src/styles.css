@@ -1538,3 +1538,19 @@ p, li { text-wrap: pretty; }
   :root:not([data-theme="light"]) .dcard.slow { background: #2A2009; border-color: #4A3812; }
   :root:not([data-theme="light"]) .agent-chip { background: #10241D; border-color: #1E3B30; }
 }
+
+/* ===================================================================
+   Stage 6: spin after payment (order page, main site and stores)
+   =================================================================== */
+.ospin { border-color: var(--yellow-line); }
+.ospin-head { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 6px; }
+.ospin-head h2 { font-size: var(--fs-h3); margin: 0 0 2px; }
+.ospin-head p { margin: 0; font-size: var(--fs-small); color: var(--muted); }
+.ospin-ic { width: 44px; height: 44px; border-radius: var(--r-sm); background: var(--yellow-soft); color: #7A5A10; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.ospin-ic svg { width: 22px; height: 22px; }
+.ospin .wheel-wrap { max-width: 300px; margin: 6px auto 14px; }
+.ospin-result { margin-top: 10px; display: grid; gap: 6px; text-align: left; }
+.ospin-result b { font-family: var(--font-display); font-size: var(--fs-h3); letter-spacing: -0.03em; }
+.ospin-code { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+.ospin-code .mono { font-size: 1.25rem; font-weight: 800; letter-spacing: .12em; padding: 8px 12px; border-radius: var(--r-xs); border: 1.5px dashed var(--yellow-deep); background: var(--surface); color: var(--ink); }
+.btn svg { flex-shrink: 0; }

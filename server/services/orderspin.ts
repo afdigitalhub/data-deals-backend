@@ -1,0 +1,180 @@
+// Spin & win after payment: one spin per qualifying paid order, for guests and account holders, on the main site
+// and on every agent and sub-agent store. The spin belongs to the ORDER (whoever holds its receipt link), not to a
+// login. The prize is decided on the server, exactly once (spins.order_id is unique), inside one transaction.
+import { one, q, tx, type Queryable } from '../db/pool.js';
+import { HttpError, conflict } from '../http/core.js';
+import { log } from '../lib/log.js';
+import { creditReward, newCode, pickPrize, reverseReward, rewardsSettings, type Prize } from './rewards.js';
+import { walletBalance } from './wallet.js';
+
+const PAID_OK = ['paid', 'queued', 'processing', 'needs_review', 'successful'];
+const SPIN_DAYS = 14;
+
+/** Why an order can or cannot be spun. */
+export async function orderSpinStatus(order: any, db?: Queryable) {
+  const s = (await rewardsSettings()).spin;
+  const prizes = s.prizes.map((p: Prize) => ({ id: p.id, label: p.label, kind: p.kind }));
+  const done = await one('SELECT * FROM spins WHERE order_id = $1', [order.id], db);
+  if (done) return { state: 'spun' as const, prizes, result: await presentSpin(done, db) };
+  let reason: string | null = null;
+  if (!s.enabled) reason = 'off';
+  else if (!PAID_OK.includes(order.status)) reason = ['failed', 'refund_pending', 'refunded'].includes(order.status) ? 'order_failed' : 'not_paid';
+  else if (Number(order.total_minor) < s.min_order_minor) reason = 'below_minimum';
+  else if (!order.paid_at || Date.now() - new Date(order.paid_at).getTime() > SPIN_DAYS * 86400_000) reason = 'too_old';
+  else if (order.bulk_batch_id) reason = 'bulk';
+  else if (order.via_store && order.agent_id) {
+    const a = await one('SELECT spin_enabled FROM agents WHERE id = $1', [order.agent_id], db);
+    if (a && !a.spin_enabled) reason = 'store_off';
+  }
+  if (!reason && order.user_id) {
+    const used = (await one<{ n: number }>(`SELECT count(*)::int AS n FROM spins WHERE user_id = $1 AND day = (now() AT TIME ZONE 'Africa/Accra')::date`, [order.user_id], db))!.n;
+    if (used >= s.max_per_day) reason = 'daily_limit';
+  }
+  return { state: reason ? ('unavailable' as const) : ('ready' as const), reason, prizes, minOrderMinor: s.min_order_minor };
+}
+
+async function presentSpin(sp: any, db?: Queryable) {
+  const code = await one('SELECT code, expires_at, active FROM promo_codes WHERE id = $1 OR spin_id = $2 ORDER BY id LIMIT 1', [sp.promo_code_id ?? 0, sp.id], db);
+  const credit = await one('SELECT amount_minor, status, expires_at FROM phone_credits WHERE spin_id = $1', [sp.id], db);
+  return {
+    prizeId: sp.prize_id, label: sp.prize_label, kind: sp.prize_kind, guest: !sp.user_id,
+    code: code?.code ?? null, codeExpiresAt: code?.expires_at ?? null, codeActive: code?.active ?? null,
+    creditMinor: credit ? Number(credit.amount_minor) : sp.user_id && sp.prize_kind === 'wallet' ? Number(sp.cost_minor) + Number(sp.agent_covered_minor) : 0,
+    creditStatus: credit?.status ?? null, creditExpiresAt: credit?.expires_at ?? null,
+    phone: sp.phone ? `${sp.phone.slice(0, 3)}••••${sp.phone.slice(-3)}` : null,
+  };
+}
+
+/**
+ * Spins for an order. Budget: only the part the platform pays counts towards the daily cap; once the cap is
+ * reached only free prizes (Try again, % off) can come up. On store orders with "charge store owners" on, cash
+ * prizes come out of that sale's agent profit (never below zero) and the platform pays the rest.
+ */
+export async function spinOrder(orderId: number) {
+  const s = (await rewardsSettings()).spin;
+  return tx(async (db) => {
+    const order = await one('SELECT * FROM orders WHERE id = $1 FOR UPDATE', [orderId], db);
+    if (!order) throw new HttpError(404, 'Order not found', 'not_found');
+    if (order.user_id) await db.query('SELECT id FROM users WHERE id = $1 FOR NO KEY UPDATE', [order.user_id]);
+    const st = await orderSpinStatus(order, db);
+    if (st.state === 'spun') throw conflict('This order has already been spun', 'already_spun');
+    if (st.state !== 'ready') throw conflict(REASON_TEXT[st.reason!] || 'This order cannot be spun', 'no_spin');
+
+    const spent = Number((await one(`SELECT COALESCE(sum(cost_minor), 0)::bigint AS c FROM spins WHERE day = (now() AT TIME ZONE 'Africa/Accra')::date`, [], db))!.c);
+    let prize = pickPrize(s.prizes);
+    let product: any = null;
+    let value = prize.kind === 'wallet' ? prize.value : 0;
+    if (prize.kind === 'free_bundle') {
+      product = await one(`SELECT id, price_minor, fee_minor, name FROM products WHERE status = 'live' AND kind = 'data' AND network_code = $1 AND data_mb = $2 ORDER BY price_minor LIMIT 1`, [prize.network ?? 'MTN', prize.data_mb ?? 1024], db);
+      value = product ? Number(product.price_minor) + Number(product.fee_minor) : Infinity;
+    }
+    // Who pays: the store owner (switch on, cash prize, store sale) up to that sale's profit; the platform the rest.
+    let agentShare = 0; let chargeMethod: 'profit' | 'ledger' | null = null;
+    if (s.charge_store && order.via_store && order.agent_id && prize.kind === 'wallet' && Number.isFinite(value)) {
+      const credited = await one<{ amt: number }>(`SELECT COALESCE(sum(amount_minor), 0)::bigint AS amt FROM agent_ledger WHERE order_id = $1 AND agent_id = $2 AND type = 'sale_profit'`, [order.id, order.agent_id], db);
+      if (Number(credited!.amt) > 0) {
+        const bal = Number((await one(`SELECT COALESCE(sum(amount_minor), 0)::bigint AS b FROM agent_ledger WHERE agent_id = $1`, [order.agent_id], db))!.b);
+        agentShare = Math.max(0, Math.min(value, Number(credited!.amt), bal)); chargeMethod = 'ledger';
+      } else {
+        agentShare = Math.max(0, Math.min(value, Number(order.agent_profit_minor))); chargeMethod = 'profit';
+      }
+    }
+    let platformCost = Number.isFinite(value) ? value - agentShare : Infinity;
+    let capped = false;
+    if (spent + platformCost > s.daily_budget_minor) {
+      capped = true;
+      const free = s.prizes.filter((p: Prize) => (p.kind === 'none' || p.kind === 'percent_off') && p.weight > 0);
+      prize = free.length ? pickPrize(free) : s.prizes.find((p: Prize) => p.kind === 'none')!;
+      value = 0; platformCost = 0; agentShare = 0; chargeMethod = null; product = null;
+    }
+    const guest = !order.user_id;
+    const phone = order.contact_phone || order.recipient_phone;
+    const days = s.guest_prize_days ?? 30;
+    const row = await one(`INSERT INTO spins (user_id, source, order_id, prize_id, prize_label, prize_kind, cost_minor, capped, phone, agent_id, agent_covered_minor, charge_method)
+        VALUES ($1,'order',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
+      [order.user_id ?? null, order.id, prize.id, prize.label, prize.kind, platformCost, capped, phone, agentShare ? order.agent_id : null, agentShare, chargeMethod], db);
+    const spinId = Number(row!.id);
+
+    if (prize.kind === 'percent_off' || (prize.kind === 'free_bundle' && product)) {
+      const code = `SPIN${newCode(6)}`;
+      await db.query(`INSERT INTO promo_codes (code, kind, value, max_uses, max_per_customer, expires_at, personal_user_id, personal_phone, source, product_ids, note, spin_id)
+          VALUES ($1,'percent',$2,1,1, now() + make_interval(days => $3), $4, $5, 'spin', $6, $7, $8)`,
+        [code, prize.kind === 'percent_off' ? Math.min(prize.value, 10000) : 10000, days, order.user_id ?? null, guest ? phone : null,
+          prize.kind === 'free_bundle' ? [product.id] : null, `Spin & win on ${order.reference}: ${prize.label}`, spinId]);
+    } else if (prize.kind === 'wallet') {
+      if (guest) {
+        await db.query(`INSERT INTO phone_credits (phone, amount_minor, spin_id, source_order_id, expires_at) VALUES ($1,$2,$3,$4, now() + make_interval(days => $5))`, [phone, value, spinId, order.id, days]);
+      } else {
+        await creditReward(db, Number(order.user_id), value, `spin:${spinId}`, `Spin & win on ${order.reference}: ${prize.label}`);
+      }
+      if (agentShare > 0) await chargeStore(db, order, spinId, agentShare, chargeMethod!);
+    }
+    const sp = (await one('SELECT * FROM spins WHERE id = $1', [spinId], db))!;
+    return { result: await presentSpin(sp, db), balanceMinor: order.user_id ? await walletBalance(Number(order.user_id), db) : null };
+  });
+}
+
+async function chargeStore(db: Queryable, order: any, spinId: number, share: number, method: 'profit' | 'ledger') {
+  if (method === 'profit') {
+    // Not delivered yet: the sale's profit is lowered, so the owner is credited less on delivery.
+    await db.query(`UPDATE orders SET agent_profit_minor = GREATEST(0, agent_profit_minor - $2) WHERE id = $1`, [order.id, share]);
+  } else {
+    await db.query(`INSERT INTO agent_ledger (agent_id, order_id, type, amount_minor, note, ref) VALUES ($1,$2,'spin_charge',$3,$4,$5) ON CONFLICT DO NOTHING`,
+      [order.agent_id, order.id, -share, `Spin prize won on your store (${order.reference})`, `spin:${spinId}`]);
+  }
+  log.info('spin prize charged to store', { orderId: order.id, spinId, share, method });
+}
+
+export const REASON_TEXT: Record<string, string> = {
+  off: 'Spin & win is switched off right now.', order_failed: 'This order failed, so it has no spin.', not_paid: 'Spin after your payment is confirmed.',
+  below_minimum: 'This order is below the minimum for a spin.', too_old: 'Spins are only for orders paid in the last 14 days.', bulk: 'Bulk orders do not include spins.',
+  store_off: 'This store does not run Spin & win.', daily_limit: 'You have used all your spins for today. Come back tomorrow.',
+};
+
+// ---------- Using and voiding guest prizes ----------
+/** A live spin credit for any of these phones (oldest first). */
+export async function availablePhoneCredits(phones: string[], db?: Queryable) {
+  if (!phones.length) return [];
+  return q(`SELECT * FROM phone_credits WHERE phone = ANY($1) AND status = 'available' AND expires_at > now() ORDER BY id`, [phones], db);
+}
+export async function reservePhoneCredit(db: Queryable, creditId: number, orderId: number) {
+  const r = await db.query(`UPDATE phone_credits SET status = 'reserved', used_order_id = $2 WHERE id = $1 AND status = 'available' AND expires_at > now()`, [creditId, orderId]);
+  if (!r.rowCount) throw new HttpError(409, 'Your spin credit was just used on another order. Please try again.', 'credit_used');
+}
+export async function phoneCreditDelivered(db: Queryable, orderId: number) {
+  await db.query(`UPDATE phone_credits SET status = 'used', used_at = COALESCE(used_at, now()) WHERE used_order_id = $1 AND status = 'reserved'`, [orderId]);
+}
+/** An order that used a credit expired unpaid, failed or was refunded: the credit is usable again (if not expired). */
+export async function releasePhoneCredit(db: Queryable, orderId: number) {
+  await db.query(`UPDATE phone_credits SET status = CASE WHEN expires_at > now() THEN 'available' ELSE 'expired' END, used_order_id = NULL, used_at = NULL WHERE used_order_id = $1 AND status IN ('reserved','used')`, [orderId]);
+}
+
+/**
+ * The order that WON the spin failed or was refunded: its unused prize is voided (credit, code, or the wallet credit
+ * taken back as far as the balance allows), and any charge to the store owner is given back.
+ */
+export async function voidSpinFromOrder(db: Queryable, order: any) {
+  const sp = await one('SELECT * FROM spins WHERE order_id = $1', [order.id], db);
+  if (!sp) return;
+  let voided = false;
+  const c = await db.query(`UPDATE phone_credits SET status = 'void' WHERE spin_id = $1 AND status = 'available' RETURNING id`, [sp.id]);
+  if (c.rowCount) voided = true;
+  const p = await db.query(`UPDATE promo_codes SET active = false WHERE spin_id = $1 AND active AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.platform_promo_id = promo_codes.id AND o.status IN ('paid','queued','processing','needs_review','successful')) RETURNING id`, [sp.id]);
+  if (p.rowCount) voided = true;
+  if (sp.user_id && sp.prize_kind === 'wallet') {
+    const amount = Number(sp.cost_minor) + Number(sp.agent_covered_minor);
+    if (amount > 0) { await reverseReward(db, Number(sp.user_id), amount, `spin-void:${sp.id}`, `Spin prize from ${order.reference} taken back: the order was refunded`); voided = true; }
+  }
+  if (voided && Number(sp.agent_covered_minor) > 0 && sp.charge_method === 'ledger') {
+    await db.query(`INSERT INTO agent_ledger (agent_id, order_id, type, amount_minor, note, ref) VALUES ($1,$2,'spin_charge',$3,$4,$5) ON CONFLICT DO NOTHING`,
+      [sp.agent_id, order.id, Number(sp.agent_covered_minor), `Spin prize charge returned: ${order.reference} was refunded`, `spin-back:${sp.id}`]);
+  }
+}
+
+export async function spinLogForAdmin(limit = 100) {
+  return q(`SELECT s.id, s.created_at, s.prize_label, s.prize_kind, s.cost_minor, s.agent_covered_minor, s.capped, s.user_id, s.phone, o.reference, u.full_name, ag.store_name,
+      pc.status AS credit_status, pr.code, pr.active AS code_active
+    FROM spins s LEFT JOIN orders o ON o.id = s.order_id LEFT JOIN users u ON u.id = s.user_id LEFT JOIN agents ag ON ag.id = s.agent_id
+      LEFT JOIN phone_credits pc ON pc.spin_id = s.id LEFT JOIN promo_codes pr ON pr.spin_id = s.id OR pr.id = s.promo_code_id
+    ORDER BY s.id DESC LIMIT $1`, [limit]);
+}

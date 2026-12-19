@@ -8,6 +8,7 @@ import { audit } from './audit.js';
 import { alertAdmins, notify } from './notify.js';
 import { getSetting } from './settings.js';
 import { lockWallet, walletBalance } from './wallet.js';
+import { phoneCreditDelivered, releasePhoneCredit, voidSpinFromOrder } from './orderspin.js';
 
 // Rewards: refer & earn, invite-a-friend credits, platform promo codes, claimable promos, spin & win, leaderboard.
 // Money rules match the wallet: every credit has a unique reward_ref so it happens exactly once, reversals never
@@ -17,7 +18,7 @@ const today = `date_trunc('day', now() AT TIME ZONE 'Africa/Accra') AT TIME ZONE
 const weekStart = `(date_trunc('week', (now() AT TIME ZONE 'Africa/Accra') + interval '1 day') - interval '1 day') AT TIME ZONE 'Africa/Accra'`;
 const PAID = `('paid','queued','processing','needs_review','successful','failed','refund_pending','refunded')`;
 
-async function rewardsSettings() { return (await getSetting('rewards'))!; }
+export async function rewardsSettings() { return (await getSetting('rewards'))!; }
 
 /** Credits a reward to a wallet exactly once (reward_ref is unique). Returns false if it was already credited. */
 export async function creditReward(db: Queryable, userId: number, amountMinor: number, ref: string, note: string) {
@@ -34,7 +35,7 @@ export async function creditReward(db: Queryable, userId: number, amountMinor: n
 }
 
 /** Takes a reward back, never below a zero balance. What cannot be recovered is reported to the team. */
-async function reverseReward(db: Queryable, userId: number, amountMinor: number, ref: string, note: string) {
+export async function reverseReward(db: Queryable, userId: number, amountMinor: number, ref: string, note: string) {
   const bal = await lockWallet(db, userId);
   const take = Math.min(amountMinor, Math.max(0, bal));
   if (take > 0) {
@@ -45,7 +46,7 @@ async function reverseReward(db: Queryable, userId: number, amountMinor: number,
 
 // ---------- Refer & earn ----------
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-function newCode(n = 6) { let s = ''; for (let i = 0; i < n; i++) s += CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]; return s; }
+export function newCode(n = 6) { let s = ''; for (let i = 0; i < n; i++) s += CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]; return s; }
 
 export async function ensureReferralCode(userId: number): Promise<string> {
   const u = await one<{ referral_code: string | null }>('SELECT referral_code FROM users WHERE id = $1', [userId]);
@@ -235,10 +236,11 @@ async function inviteOnRefund(db: Queryable, order: any) {
 /** An unpaid order that expired gives its reserved invite credit back. */
 export async function releaseInviteCredit(db: Queryable, orderId: number) {
   await db.query(`UPDATE invite_rewards SET status = 'available', used_order_id = NULL WHERE used_order_id = $1 AND status = 'reserved'`, [orderId]);
+  await db.query(`UPDATE phone_credits SET status = CASE WHEN expires_at > now() THEN 'available' ELSE 'expired' END, used_order_id = NULL WHERE used_order_id = $1 AND status = 'reserved'`, [orderId]);
 }
 
 // ---------- Platform promo codes ----------
-export interface PromoContext { userId: number | null; email: string | null; productId: number; network: string; totalMinor: number }
+export interface PromoContext { userId: number | null; email: string | null; productId: number; network: string; totalMinor: number; phones?: string[] }
 
 async function deliveredCount(c: PromoContext, db?: Queryable) {
   const r = await one<{ n: number }>(`SELECT count(*)::int AS n FROM orders WHERE status = 'successful' AND (($1::bigint IS NOT NULL AND user_id = $1) OR ($1::bigint IS NULL AND lower(contact_email) = lower($2)))`, [c.userId, c.email ?? ''], db);
@@ -252,6 +254,7 @@ export async function platformPromo(code: string, c: PromoContext, db?: Queryabl
   if (!p || !p.active) return null;
   if (p.expires_at && new Date(p.expires_at).getTime() < Date.now()) throw bad('This promo code has expired');
   if (p.personal_user_id && Number(p.personal_user_id) !== c.userId) throw bad('This promo code belongs to another account. Log in to use your own codes.');
+  if (p.personal_phone && !(c.phones || []).includes(p.personal_phone)) throw bad('This code belongs to another phone number. Use it with the number that won it.');
   if (c.totalMinor < Number(p.min_order_minor)) throw bad(`This code needs an order of at least ${formatGhs(Number(p.min_order_minor))}`);
   if (p.networks?.length && !p.networks.includes(c.network)) throw bad('This code does not work for this network');
   if (p.product_ids?.length && !p.product_ids.map(Number).includes(c.productId)) throw bad('This code does not work for this bundle');
@@ -325,7 +328,7 @@ export async function myPromoCodes(userId: number) {
 }
 
 // ---------- Spin & win ----------
-type Prize = { id: string; label: string; kind: 'wallet' | 'percent_off' | 'free_bundle' | 'none'; value: number; weight: number; network?: string; data_mb?: number };
+export type Prize = { id: string; label: string; kind: 'wallet' | 'percent_off' | 'free_bundle' | 'none'; value: number; weight: number; network?: string; data_mb?: number };
 
 /** Spins this user can take right now. per_order: one per delivered order of at least the minimum in the last 14 days. */
 export async function spinStatus(userId: number, db?: Queryable) {
@@ -344,7 +347,7 @@ export async function spinStatus(userId: number, db?: Queryable) {
     prizes: s.prizes.map((p: Prize) => ({ id: p.id, label: p.label, kind: p.kind })) };
 }
 
-function pickPrize(prizes: Prize[]): Prize {
+export function pickPrize(prizes: Prize[]): Prize {
   const total = prizes.reduce((a, p) => a + p.weight, 0);
   let r = randomInt(total);
   for (const p of prizes) { if (r < p.weight) return p; r -= p.weight; }
@@ -422,11 +425,15 @@ export async function rewardsOnDelivered(db: Queryable, order: any) {
   if (Number(order.invite_credit_minor) > 0) {
     await db.query(`UPDATE invite_rewards SET status = 'used', used_at = COALESCE(used_at, now()) WHERE used_order_id = $1`, [order.id]);
   }
+  await phoneCreditDelivered(db, order.id);
 }
 /** Runs when a paid order is refunded. */
 export async function rewardsOnRefund(db: Queryable, order: any) {
   await referralOnRefund(db, order);
   await inviteOnRefund(db, order);
+  // A refunded order gives back the spin credit it used, and loses any unused prize it won.
+  await releasePhoneCredit(db, order.id);
+  await voidSpinFromOrder(db, order);
 }
 
 export { today };

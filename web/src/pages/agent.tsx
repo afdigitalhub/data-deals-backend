@@ -654,10 +654,10 @@ export function AgentPromos() {
 // ---------- Store settings ----------
 export function AgentSettings() {
   const { agent, refreshAgent } = useApp();
-  const [f, setF] = useState<{ store_name: string; whatsapp: string; store_open: boolean; logo: string | null } | null>(null);
+  const [f, setF] = useState<{ store_name: string; whatsapp: string; store_open: boolean; logo: string | null; spin_enabled: boolean } | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<unknown>(null);
-  useEffect(() => { if (agent && !f) setF({ store_name: agent.storeName || '', whatsapp: agent.whatsapp || '', store_open: agent.storeOpen, logo: agent.logo }); }, [agent, f]);
+  useEffect(() => { if (agent && !f) setF({ store_name: agent.storeName || '', whatsapp: agent.whatsapp || '', store_open: agent.storeOpen, logo: agent.logo, spin_enabled: agent.spinEnabled !== false }); }, [agent, f]);
   const link = storeUrl(agent?.slug ?? '');
   const pickLogo = (file: File | undefined) => {
     if (!file) return;
@@ -677,6 +677,11 @@ export function AgentSettings() {
           <span className="switch-label">Store is open</span>
           <span className={`switch ${f.store_open ? 'on' : ''}`}><input type="checkbox" role="switch" checked={f.store_open} onChange={(e) => setF({ ...f, store_open: e.target.checked })} /><span className="switch-track" aria-hidden="true"><span className="switch-knob" /></span><span className="switch-state" aria-hidden="true">{f.store_open ? 'On' : 'Off'}</span></span>
         </label>
+        <label className="switch-row" style={{ marginBottom: 6 }}>
+          <span className="switch-label">Spin & win for my buyers</span>
+          <span className={`switch ${f.spin_enabled ? 'on' : ''}`}><input type="checkbox" role="switch" checked={f.spin_enabled} onChange={(e) => setF({ ...f, spin_enabled: e.target.checked })} /><span className="switch-track" aria-hidden="true"><span className="switch-knob" /></span><span className="switch-state" aria-hidden="true">{f.spin_enabled ? 'On' : 'Off'}</span></span>
+        </label>
+        <p className="tiny muted" style={{ margin: '0 0 14px' }}>After paying, buyers on your store get one free spin per order. Prizes are paid by AIG Data unless the platform charges store prizes to store owners.</p>
         <Field label="Store name" error={fieldErr(err, 'store_name')}><Input value={f.store_name} onChange={(e) => setF({ ...f, store_name: e.target.value })} maxLength={40} /></Field>
         <Field label="WhatsApp number" error={fieldErr(err, 'whatsapp')}><Input inputMode="tel" value={f.whatsapp} onChange={(e) => setF({ ...f, whatsapp: e.target.value })} /></Field>
         <div className="field"><span className="label">Logo (optional)</span>
