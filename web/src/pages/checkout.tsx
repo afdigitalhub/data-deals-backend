@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ApiError, get, post, safeStorage } from '../lib/api';
 import { rememberOrder, useApp } from '../lib/app-state';
 import { validityText, NETWORK_META, dataSize, dateTime, ghs, normalizePhone, randomKey } from '../lib/format';
@@ -9,10 +9,11 @@ import { Alert, Empty, Field, Input, Loading, NetworkBadge, Spinner, StatusPill,
 import { IcAlert, IcBack, IcCard, IcCheck, IcClock, IcLock, IcPhone, IcRefund, IcWallet } from '../components/icons';
 import { useEta, useNumberCheck } from '../lib/delivery';
 import { EtaLine, NumberStatusNote } from '../components/delivery';
+import { InviteCard } from './rewards';
 
 type Method = 'wallet' | 'mobile_money' | 'card';
 
-interface Quote { productId: number; kind: 'data' | 'airtime'; network: string; name: string; faceValueMinor: number | null; priceMinor: number; feeMinor: number; totalMinor: number; currency: string; discountMinor?: number }
+interface Quote { productId: number; kind: 'data' | 'airtime'; network: string; name: string; faceValueMinor: number | null; priceMinor: number; feeMinor: number; totalMinor: number; currency: string; discountMinor?: number; discounts?: { label: string; minor: number }[] }
 
 export function CheckoutPage() {
   usePageTitle('Checkout');
@@ -28,6 +29,8 @@ export function CheckoutPage() {
   const [promo, setPromo] = useState<string | null>(null);
   const [promoErr, setPromoErr] = useState<string | null>(null);
   const [promoBusy, setPromoBusy] = useState(false);
+  // Invite link from a friend (/i/TOKEN): remembered on this phone until the first purchase.
+  const [inviteToken] = useState(() => safeStorage().get('dd_invite') || undefined);
   useEffect(() => { if (storeSlug) get(`/api/store/${encodeURIComponent(storeSlug)}`).then((r) => setStoreName(r.store.storeName)).catch(() => {}); }, [storeSlug]);
 
   const [quote, setQuote] = useState<Quote | null>(null);
@@ -61,9 +64,15 @@ export function CheckoutPage() {
   useEffect(() => { loadProducts().catch(() => {}); }, [loadProducts]);
   useEffect(() => {
     if (!productId || !phone) { setLoadError('Some purchase details are missing. Please start again.'); return; }
-    post<{ quote: Quote }>('/api/checkout/quote', { product_id: productId, amount_minor: amount, store_slug: storeSlug, promo_code: promo || undefined })
-      .then((r) => setQuote(r.quote)).catch((e) => setLoadError(errMsg(e)));
-  }, [productId, phone, amount, storeSlug, promo]);
+    post<{ quote: Quote }>('/api/checkout/quote', { product_id: productId, amount_minor: amount, store_slug: storeSlug, promo_code: promo || undefined, recipient_phone: phone, invite_token: inviteToken })
+      .then((r) => { setQuote(r.quote); setPromoBusy(false); })
+      .catch((e) => {
+        setPromoBusy(false);
+        // A promo code that does not apply is not a reason to stop the checkout: drop it and say why.
+        if (promo && e instanceof ApiError && (e.code || '').startsWith('promo')) { setPromoErr(e.message); setPromo(null); return; }
+        setLoadError(errMsg(e));
+      });
+  }, [productId, phone, amount, storeSlug, promo, inviteToken]);
 
   const product = products?.find((p) => p.id === productId);
   const pay = async () => {
@@ -80,9 +89,10 @@ export function CheckoutPage() {
     try {
       const r = await post<{ reference: string; accessToken: string; authorizationUrl: string | null; status: string }>('/api/checkout/orders', {
         idempotency_key: idemKey, product_id: productId, network_code: network, recipient_phone: phone, amount_minor: amount,
-        email: user ? undefined : email.trim() || undefined, payment_method: method, referral_code: storeSlug ? undefined : safeStorage().get('dd_ref') || undefined, store_slug: storeSlug, promo_code: promo || undefined,
+        email: user ? undefined : email.trim() || undefined, payment_method: method, referral_code: storeSlug ? undefined : safeStorage().get('dd_ref') || undefined, store_slug: storeSlug, promo_code: promo || undefined, invite_token: inviteToken,
       });
       rememberOrder(r.reference, r.accessToken);
+      if (inviteToken) safeStorage().remove('dd_invite');
       if (r.authorizationUrl) { location.href = r.authorizationUrl; return; } // Paystack's secure checkout
       navigate(`/order/${r.reference}?t=${r.accessToken}${method === 'wallet' ? '&paid=1' : ''}`);
     } catch (e) {
@@ -147,15 +157,15 @@ export function CheckoutPage() {
             </div>
 
 
-            {storeSlug && (
+            {(
               <div className="card">
                 <label className="step-label" htmlFor="co-promo" style={{ display: 'block' }}>Promo code</label>
                 {promo ? <div className="row between"><span><span className="promo-code">{promo}</span> <span className="small" style={{ color: 'var(--success)', fontWeight: 700, marginLeft: 6 }}>Applied</span></span><button className="link small" onClick={() => { setPromo(null); setPromoInput(''); }}>Remove</button></div> : (
                   <div className="search-row" style={{ marginBottom: 0 }}>
-                    <input id="co-promo" className="input" value={promoInput} onChange={(e) => setPromoInput(e.target.value.toUpperCase())} placeholder="Code from the store" maxLength={20} autoCapitalize="characters" />
-                    <button className="btn btn-dark" disabled={!promoInput.trim() || promoBusy} onClick={async () => {
+                    <input id="co-promo" className="input" value={promoInput} onChange={(e) => setPromoInput(e.target.value.toUpperCase())} placeholder={storeSlug ? 'Store or AIG Data code' : 'Enter a promo code'} maxLength={24} autoCapitalize="characters" />
+                    <button className="btn btn-dark" disabled={!promoInput.trim() || promoBusy} onClick={() => {
                       setPromoBusy(true); setPromoErr(null);
-                      try { const r = await post<{ code: string }>(`/api/store/${encodeURIComponent(storeSlug)}/promo`, { code: promoInput, product_id: productId }); setPromo(r.code); } catch (e) { setPromoErr(errMsg(e)); } finally { setPromoBusy(false); }
+                      setPromo(promoInput.trim().toUpperCase().replace(/[^A-Z0-9]/g, ''));
                     }}>{promoBusy ? <Spinner /> : 'Apply'}</button>
                   </div>
                 )}
@@ -166,7 +176,7 @@ export function CheckoutPage() {
             <div className="card">
               <div className="price-line"><span>{quote.kind === 'airtime' ? 'Airtime value' : 'Bundle price'}</span><span>{ghs(quote.priceMinor)}</span></div>
               <div className="price-line"><span>Service fee</span><span>{quote.feeMinor ? ghs(quote.feeMinor) : 'None'}</span></div>
-              {!!quote.discountMinor && <div className="price-line"><span>Promo {promo}</span><span style={{ color: 'var(--success)', fontWeight: 700 }}>−{ghs(quote.discountMinor)}</span></div>}
+              {(quote.discounts || []).map((d) => <div key={d.label} className="price-line"><span>{d.label}</span><span style={{ color: 'var(--success)', fontWeight: 700 }}>−{ghs(d.minor)}</span></div>)}
               <div className="price-line total"><span>Total to pay</span><span>{ghs(quote.totalMinor)}</span></div>
             </div>
 
@@ -193,7 +203,7 @@ interface Order {
   reference: string; status: string; statusLabel: string; kind: string; network: string; product: any; recipientPhone: string; faceValueMinor: number | null;
   priceMinor: number; feeMinor: number; totalMinor: number; currency: string; isTest: boolean; createdAt: string; paidAt: string | null; deliveredAt: string | null;
   paymentChannel: string | null; contactEmail: string; timeline: { status: string; label: string; at: string }[]; refund: { status: string; amountMinor: number; toWallet?: boolean } | null;
-  refundNote: string | null; eta: { minutes: number; text: string } | null; paymentSource?: string; store?: { name: string; slug: string } | null; discountMinor?: number;
+  refundNote: string | null; eta: { minutes: number; text: string } | null; paymentSource?: string; store?: { name: string; slug: string } | null; discountMinor?: number; discounts?: { label: string; minor: number }[];
 }
 // Customer statuses: pending_payment, payment_failed, expired, then only sending, registering, delivered, failed.
 const LIVE = ['pending_payment', 'sending', 'registering'];
@@ -261,6 +271,7 @@ export function OrderPage({ reference }: { reference: string }) {
           )}
         </div>
         {error && <div style={{ marginTop: 12 }}><Alert kind="warn">{error}</Alert></div>}
+        {['sending', 'registering', 'delivered'].includes(s) && <div style={{ marginTop: 16 }}><InviteCard reference={order.reference} token={token || undefined} /></div>}
         {IN_DELIVERY.includes(s) && <div style={{ marginTop: 16 }}><NotifyCard variant="order" orderReference={order.reference} orderToken={token || undefined} /></div>}
         {s === 'delivered' && <div style={{ marginTop: 16 }}><NotifyCard variant="dashboard" /></div>}
         {s !== 'pending_payment' && <div style={{ marginTop: 16 }}><ChannelCard waiting={IN_DELIVERY.includes(s)} /></div>}
@@ -276,7 +287,7 @@ export function OrderPage({ reference }: { reference: string }) {
             <dt>Recipient</dt><dd>{order.recipientPhone}</dd>
             <dt>Price</dt><dd>{ghs(order.priceMinor)}</dd>
             <dt>Service fee</dt><dd>{order.feeMinor ? ghs(order.feeMinor) : 'None'}</dd>
-            {!!order.discountMinor && <><dt>Promo discount</dt><dd>−{ghs(order.discountMinor)}</dd></>}
+            {(order.discounts || []).map((d) => <Fragment key={d.label}><dt>{d.label}</dt><dd>−{ghs(d.minor)}</dd></Fragment>)}
             <dt><b>Total</b></dt><dd><b>{ghs(order.totalMinor)}</b></dd>
             {order.paidAt && <><dt>Paid</dt><dd>{dateTime(order.paidAt)}{order.paymentChannel ? ` · ${order.paymentChannel === 'mobile_money' ? 'Mobile Money' : order.paymentChannel === 'card' ? 'Card' : order.paymentChannel === 'wallet' ? 'Wallet' : order.paymentChannel}` : ''}</dd></>}
             <dt>Status</dt><dd><StatusPill status={s} label={order.statusLabel} /></dd>

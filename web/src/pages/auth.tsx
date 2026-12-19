@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { get, post } from '../lib/api';
+import { get, post, safeStorage } from '../lib/api';
 import { useApp, type User } from '../lib/app-state';
 import { Link, navigate, useLocation, usePageTitle } from '../lib/router';
 import { Header } from '../components/layout';
@@ -60,7 +60,8 @@ export function RegisterPage() {
   usePageTitle('Create an account');
   const { search } = useLocation();
   const { setUser } = useApp();
-  const [f, setF] = useState({ full_name: '', email: '', phone: '', password: '' });
+  const [f, setF] = useState({ full_name: '', email: '', phone: '', password: '', ref: (search.get('ref') || safeStorage().get('dd_refer') || '').toUpperCase().slice(0, 12) });
+  useEffect(() => { const r = search.get('ref'); if (r && /^[A-Za-z0-9]{4,12}$/.test(r)) safeStorage().set('dd_refer', r.toUpperCase()); }, [search]);
   const [agree, setAgree] = useState(false);
   const [err, setErr] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
@@ -70,7 +71,8 @@ export function RegisterPage() {
     if (!agree) { setErr(new Error('Please accept the Terms and Privacy Policy')); return; }
     setBusy(true);
     try {
-      const r = await post<{ user: User }>('/api/auth/register', f);
+      const r = await post<{ user: User }>('/api/auth/register', { ...f, ref: f.ref.trim() || undefined });
+      safeStorage().remove('dd_refer');
       setUser(r.user);
       navigate(safeNext(search.get('next'), '/account'), { replace: true });
     } catch (e2) { setErr(e2); } finally { setBusy(false); }
@@ -82,6 +84,7 @@ export function RegisterPage() {
         <Field label="Email" error={fieldErr(err, 'email')}><Input type="email" autoComplete="email" inputMode="email" value={f.email} onChange={set('email')} /></Field>
         <Field label="Phone number" error={fieldErr(err, 'phone')}><Input inputMode="tel" autoComplete="tel" placeholder="0241234567" value={f.phone} onChange={set('phone')} /></Field>
         <Field label="Password" error={fieldErr(err, 'password')} hint="At least 8 characters, with letters and a number"><Input type="password" autoComplete="new-password" value={f.password} onChange={set('password')} /></Field>
+        <Field label="Referral code (optional)" error={fieldErr(err, 'ref')} hint={f.ref ? 'Thanks for joining through a friend' : 'If a friend invited you, enter their code'}><Input value={f.ref} onChange={(e) => setF({ ...f, ref: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') })} maxLength={12} autoCapitalize="characters" /></Field>
         <label className="check" style={{ marginBottom: 14 }}><input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} /><span>I agree to the <Link to="/terms" className="link" target="_blank">Terms</Link> and <Link to="/privacy" className="link" target="_blank">Privacy Policy</Link>.</span></label>
         {err && !fieldErr(err, 'email') && !fieldErr(err, 'password') && !fieldErr(err, 'phone') && !fieldErr(err, 'full_name') ? <div style={{ marginBottom: 12 }}><Alert>{errMsg(err)}</Alert></div> : null}
         <button className="btn btn-dark btn-block btn-lg" disabled={busy}>{busy ? <Spinner /> : 'Create account'}</button>

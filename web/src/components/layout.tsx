@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Link, navigate, useLocation } from '../lib/router';
 import { useApp } from '../lib/app-state';
 import { Logo } from './ui';
-import { IcChat, IcGift, IcHeadset, IcHome, IcList, IcLogout, IcMenu, IcPhone, IcReceipt, IcSettings, IcStore, IcTruck, IcUser, IcWallet, IcWhatsApp, IcWifi, IcX } from './icons';
+import { IcChat, IcGift, IcHeadset, IcHome, IcList, IcLogout, IcMenu, IcPhone, IcReceipt, IcSpin, IcTag, IcTrophy, IcSettings, IcStore, IcTruck, IcUser, IcWallet, IcWhatsApp, IcWifi, IcX } from './icons';
 
 const NAV = [
   { to: '/data-bundles', label: 'Buy data' },
@@ -35,9 +35,14 @@ function useMenu(): { title: string; items: DrawerItem[] }[] {
       { to: user ? '/account/orders' : '/track', label: 'Orders', icon: <IcList /> },
       { to: '/track', label: 'Track an order', icon: <IcTruck /> },
     ] },
+    { title: 'Rewards', items: [
+      { to: '/rewards/refer', label: 'Refer & earn', icon: <IcGift /> },
+      { to: '/rewards/spin', label: 'Spin & win', icon: <IcSpin /> },
+      { to: '/rewards/promos', label: 'Promo codes', icon: <IcTag /> },
+      { to: '/rewards/leaderboard', label: 'Top buyers', icon: <IcTrophy /> },
+    ] },
     { title: 'Earn', items: [
       { to: '/agent', label: isAgent ? 'My agent store' : 'Become an agent', icon: <IcStore /> },
-      { to: '/refer', label: 'Refer & earn', icon: <IcGift />, soon: true },
     ] },
     { title: 'Help', items: [
       { to: '/support', label: 'Support', icon: <IcHeadset /> },

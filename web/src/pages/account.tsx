@@ -8,7 +8,7 @@ import { TrackForm } from './track';
 import { NotifyCard } from '../components/NotifyCard';
 import { twiGreeting } from '../lib/greeting';
 import { Alert, CopyButton, Empty, Field, Input, Loading, NetworkBadge, Select, Spinner, StatusPill, errMsg, fieldErr } from '../components/ui';
-import { IcAlert as IcAlert2, IcArrow, IcCart, IcArrowDown, IcArrowUp, IcBookmark, IcBox, IcCard, IcChat, IcClock, IcDeposit, IcList, IcPhone, IcPlus, IcReceipt, IcTrash, IcWallet, IcWifi } from '../components/icons';
+import { IcGift, IcSpin, IcTag, IcTrophy, IcAlert as IcAlert2, IcArrow, IcCart, IcArrowDown, IcArrowUp, IcBookmark, IcBox, IcCard, IcChat, IcClock, IcDeposit, IcList, IcPhone, IcPlus, IcReceipt, IcTrash, IcWallet, IcWifi } from '../components/icons';
 
 const TABS = [
   { to: '/account', label: 'Overview' },
@@ -124,6 +124,8 @@ export function AccountHome() {
           ))}
         </div>
       </section>
+
+      <RewardsRow />
 
       <section className="dash-section">
         <div className="dash-sec-head"><h2>Today</h2><span className="small muted">{new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</span></div>
@@ -276,6 +278,29 @@ export function AccountTransactions() {
         )}
       </div>
     </AccountShell>
+  );
+}
+
+/** Rewards shortcuts on the dashboard: refer & earn, spin & win, promo codes, top buyers. */
+export function RewardsRow() {
+  const [r, setR] = useState<any>(null);
+  useEffect(() => { get('/api/rewards/summary').then(setR).catch(() => {}); }, []);
+  return (
+    <section className="dash-section">
+      <div className="dash-sec-head"><h2>Rewards</h2></div>
+      <div className="rw-tiles">
+        <Link to="/rewards/refer" className="rw-tile"><span className="rw-tile-ic"><IcGift /></span><span>Refer & earn</span></Link>
+        <Link to="/rewards/spin" className="rw-tile"><span className="rw-tile-ic"><IcSpin /></span><span>Spin & win</span>{r?.spinsAvailable > 0 && <em>{r.spinsAvailable}</em>}</Link>
+        <Link to="/rewards/promos" className="rw-tile"><span className="rw-tile-ic"><IcTag /></span><span>Promo codes</span>{r?.claim?.unlocked && !r.claim.claimed && <em>1</em>}</Link>
+        <Link to="/rewards/leaderboard" className="rw-tile"><span className="rw-tile-ic"><IcTrophy /></span><span>Top buyers</span></Link>
+      </div>
+      {r?.claim?.enabled && !r.claim.claimed && (
+        <Link to="/rewards/promos" className="claim-strip">
+          <span><b>{r.claim.unlocked ? 'Your free promo is ready' : 'Free promo'}</b> · {r.claim.unlocked ? 'Tap to claim it' : `${r.claim.done} of ${r.claim.required} orders done`}</span>
+          <span className="claim-strip-bar" aria-hidden="true"><i style={{ width: `${Math.round((r.claim.done / r.claim.required) * 100)}%` }} /></span>
+        </Link>
+      )}
+    </section>
   );
 }
 

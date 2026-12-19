@@ -7,6 +7,7 @@ import { SiteLayout } from '../components/layout';
 import { Alert, CopyButton, Empty, Field, Input, Loading, Modal, NetworkBadge, Select, Spinner, StatusPill, Textarea, errMsg, fieldErr } from '../components/ui';
 import { NetworkPicker, PhoneInput, checkoutUrl } from '../components/BuyWidget';
 import { EtaLine } from '../components/delivery';
+import { RewardsRow } from './account';
 import { IcBox, IcCard, IcChart, IcCheckCircle, IcClock, IcList, IcPhone, IcShare, IcStore, IcTag, IcTeam, IcTrophy, IcUsers, IcWallet, IcWhatsApp, IcWifi } from '../components/icons';
 
 const NET_NAME = (c: string) => (c === 'AT' ? 'AirtelTigo' : NETWORK_META[c]?.name || c);
@@ -270,6 +271,8 @@ export function AgentDashboard() {
           </div>
         </section>
       )}
+
+      <RewardsRow />
 
       {d?.rank && <Link to="/agent/leaderboard" className="dash-banner"><IcTrophy /> <span>{d.rank.rank ? <><b>You are number {d.rank.rank}</b> on this week's leaderboard.</> : <><b>Make a sale this week</b> to join the leaderboard.</>}</span></Link>}
 

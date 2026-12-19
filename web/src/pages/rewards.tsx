@@ -1,0 +1,308 @@
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { get, post, safeStorage } from '../lib/api';
+import { useApp } from '../lib/app-state';
+import { dataSize, dateOnly, ghs } from '../lib/format';
+import { Link, navigate, useLocation, usePageTitle } from '../lib/router';
+import { SiteLayout } from '../components/layout';
+import { Alert, CopyButton, Empty, Loading, Spinner, StatusPill, errMsg } from '../components/ui';
+import { IcGift, IcLock, IcTag, IcTrophy, IcUsers, IcWallet, IcWhatsApp } from '../components/icons';
+
+const wa = (text: string) => `https://wa.me/?text=${encodeURIComponent(text)}`;
+
+function RewardsShell({ title, icon, lead, children }: { title: string; icon: ReactNode; lead: string; children: ReactNode }) {
+  usePageTitle(title);
+  const { user, userLoaded } = useApp();
+  const { path } = useLocation();
+  useEffect(() => { if (userLoaded && !user && path !== '/rewards/leaderboard') navigate(`/login?next=${encodeURIComponent(path)}`, { replace: true }); }, [user, userLoaded, path]);
+  return (
+    <SiteLayout>
+      <section className="rw-hero">
+        <div className="container rw-hero-inner">
+          <span className="rw-hero-ic" aria-hidden="true">{icon}</span>
+          <div><h1>{title}</h1><p>{lead}</p></div>
+        </div>
+      </section>
+      <div className="container rw-body">
+        <nav className="chip-row rw-tabs" aria-label="Rewards">
+          {[['/rewards/refer', 'Refer & earn'], ['/rewards/spin', 'Spin & win'], ['/rewards/promos', 'Promo codes'], ['/rewards/leaderboard', 'Leaderboard']].map(([to, l]) => <Link key={to} to={to} className={`chip ${path === to ? 'active' : ''}`}>{l}</Link>)}
+        </nav>
+        {user || path === '/rewards/leaderboard' ? children : <Loading />}
+      </div>
+    </SiteLayout>
+  );
+}
+
+function Progress({ label, value, max, text }: { label: string; value: number; max: number; text: string }) {
+  const pct = max > 0 ? Math.min(100, Math.round((value / max) * 100)) : 0;
+  return (
+    <div className="rw-prog">
+      <div className="rw-prog-top"><span>{label}</span><b>{text}</b></div>
+      <div className="rw-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label={label}><span style={{ width: `${pct}%` }} /></div>
+    </div>
+  );
+}
+
+// ---------- Refer & earn ----------
+export function ReferPage() {
+  const [d, setD] = useState<any>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { get('/api/rewards/referral').then(setD).catch((e) => setErr(errMsg(e))); }, []);
+  const r = d?.referral;
+  const link = r ? `${location.origin}/register?ref=${r.code}` : '';
+  const choose = async (choice: 'commission' | 'discount') => {
+    if (r?.choice === choice) return;
+    setBusy(true); try { const x = await post('/api/rewards/referral/choice', { choice }); setD({ ...d, referral: x.referral }); } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); }
+  };
+  return (
+    <RewardsShell title="Refer & earn" icon={<IcGift />} lead="Invite people and earn on what they buy.">
+      {err && <Alert>{err}</Alert>}
+      {!r ? <Loading /> : !r.enabled ? <div className="card-soft">Refer & earn is switched off at the moment.</div> : (
+        <>
+          <div className="card rw-code-card">
+            <span className="small muted">Your referral code</span>
+            <div className="rw-code">{r.code}</div>
+            <div className="store-link-bar flat"><span className="mono">{link.replace(/^https?:\/\//, '')}</span><CopyButton text={link} label="Copy link" /></div>
+            <a className="btn btn-whatsapp btn-block" href={wa(`Buy cheap data on AIG Data Solution. Sign up with my link: ${link}`)} target="_blank" rel="noopener"><IcWhatsApp width={18} height={18} />Share on WhatsApp</a>
+          </div>
+          <div className="rw-counters">
+            <div><b>{r.joined}</b><span>Joined</span></div>
+            <div><b>{r.verified}</b><span>Verified</span></div>
+            <div><b>{ghs(r.earnedMinor)}</b><span>Earned</span></div>
+          </div>
+          <p className="tiny muted" style={{ marginTop: -4 }}>A friend counts as verified after their first delivered order.</p>
+
+          <h2 className="rw-h2">Choose your reward</h2>
+          <p className="small muted" style={{ marginTop: -6 }}>Pick one. You can switch at any time.</p>
+          <div className="rw-choices" role="radiogroup" aria-label="Your reward">
+            <button type="button" role="radio" aria-checked={r.choice === 'commission'} disabled={busy} className={`rw-choice ${r.choice === 'commission' ? 'on' : ''}`} onClick={() => choose('commission')}>
+              <span className="rw-choice-ic"><IcWallet /></span>
+              <span className="rw-choice-t">Commission</span>
+              <span className="rw-choice-d">{r.rules.commissionPercent}% of everything your verified friends buy for {r.rules.commissionDays} days, paid to your wallet when each order is delivered.</span>
+            </button>
+            <button type="button" role="radio" aria-checked={r.choice === 'discount'} disabled={busy} className={`rw-choice ${r.choice === 'discount' ? 'on' : ''}`} onClick={() => choose('discount')}>
+              <span className="rw-choice-ic"><IcTag /></span>
+              <span className="rw-choice-t">Cheaper prices</span>
+              <span className="rw-choice-d">{r.rules.discountPercent}% off your own bundles once {r.rules.discountMinReferrals} friends are verified.{r.choice === 'discount' ? (r.discountActive ? ' Active now.' : ` ${r.verified} of ${r.rules.discountMinReferrals} so far.`) : ''}</span>
+            </button>
+          </div>
+          {r.choice === 'commission' && (
+            <div className="rw-money">
+              <div><span>Pending</span><b>{ghs(r.pendingMinor)}</b><em>Orders still being sent</em></div>
+              <div><span>On hold</span><b>{ghs(r.heldMinor)}</b><em>Waiting for a quick check</em></div>
+              <div><span>Paid to wallet</span><b>{ghs(r.earnedMinor)}</b><em>Ready to spend</em></div>
+            </div>
+          )}
+
+          <h2 className="rw-h2">Open a store for free</h2>
+          <div className="card">
+            <p className="small" style={{ marginTop: 0 }}>When your friends buy {ghs(r.freeStore.targetMinor)} in total, from at least {r.freeStore.targetBuyers} different people, you can open your own agent store without paying the joining fee.</p>
+            <Progress label="Friends' purchases" value={r.freeStore.totalMinor} max={r.freeStore.targetMinor} text={`${ghs(Math.min(r.freeStore.totalMinor, r.freeStore.targetMinor))} / ${(r.freeStore.targetMinor / 100).toFixed(2)}`} />
+            <Progress label="Different buyers" value={r.freeStore.buyers} max={r.freeStore.targetBuyers} text={`${Math.min(r.freeStore.buyers, r.freeStore.targetBuyers)} of ${r.freeStore.targetBuyers}`} />
+            {r.freeStore.used ? <Alert kind="success">You have used your free store activation.</Alert> : r.freeStore.eligible ? <Link to="/agent" className="btn btn-yellow btn-block">Open my store for free</Link> : null}
+          </div>
+
+          <h2 className="rw-h2">Your friends</h2>
+          <div className="card" style={{ paddingTop: 4, paddingBottom: 4 }}>
+            {r.referrals.length === 0 ? <Empty icon={<IcUsers />} title="No one yet">Share your link. Friends who sign up with it appear here.</Empty> : r.referrals.map((x: any, i: number) => (
+              <div key={i} className="list-row">
+                <span className="store-av" style={{ width: 36, height: 36, fontSize: 14 }} aria-hidden="true">{x.name.charAt(0)}</span>
+                <div style={{ flex: 1, minWidth: 0 }}><b>{x.name}</b><div className="tiny muted">Joined {dateOnly(x.joinedAt)}</div></div>
+                <div style={{ textAlign: 'right' }}><StatusPill status={x.status === 'verified' ? 'success' : x.status === 'blocked' ? 'rejected' : 'pending'} label={x.status === 'verified' ? 'Verified' : x.status === 'blocked' ? 'Not counted' : x.status === 'on_hold' ? 'On hold' : 'Joined'} />{x.earnedMinor > 0 && <div className="tiny" style={{ color: 'var(--success)', fontWeight: 700, marginTop: 2 }}>+{ghs(x.earnedMinor)}</div>}</div>
+              </div>
+            ))}
+          </div>
+          <p className="tiny muted" style={{ marginTop: 12 }}>Referring yourself, or sending a friend's first bundle to your own number, does not count. Some referrals are checked by our team before commission is paid.</p>
+        </>
+      )}
+    </RewardsShell>
+  );
+}
+
+// ---------- Spin & win ----------
+const SLICE_FILLS = ['#0A3D2C', '#E0B040', '#124D39', '#F3DE9E', '#0D4A36', '#EBC766'];
+const SLICE_INK = ['#FFFFFF', '#072A1F', '#FFFFFF', '#072A1F', '#FFFFFF', '#072A1F'];
+
+/** Short words that fit on a slice. */
+function shortLabel(p: { label: string; kind?: string }) {
+  if (p.kind === 'wallet') return p.label.replace(/\s*wallet credit$/i, '');
+  if (p.kind === 'percent_off') { const m = p.label.match(/\d+%/); return m ? `${m[0]} off` : p.label; }
+  if (p.kind === 'free_bundle') { const m = p.label.match(/\d+\s?GB/i); return m ? `Free ${m[0].replace(' ', '')}` : 'Free bundle'; }
+  return p.label.length > 12 ? p.label.slice(0, 12) : p.label;
+}
+
+function Wheel({ prizes, rotation, spinning }: { prizes: { id: string; label: string; kind?: string }[]; rotation: number; spinning: boolean }) {
+  const n = prizes.length; const R = 150; const C = 160; const step = 360 / n;
+  const pt = (deg: number, r = R) => { const a = ((deg - 90) * Math.PI) / 180; return [C + r * Math.cos(a), C + r * Math.sin(a)]; };
+  return (
+    <div className="wheel-wrap">
+      <svg className="wheel-pointer" viewBox="0 0 40 40" aria-hidden="true"><path d="M20 38 6 8a16 16 0 0 1 28 0Z" fill="#E0B040" stroke="#072A1F" strokeWidth="2.5" /></svg>
+      <svg viewBox="0 0 320 320" className={`wheel ${spinning ? 'is-spinning' : ''}`} style={{ transform: `rotate(${rotation}deg)` }} role="img" aria-label="Prize wheel">
+        <circle cx={C} cy={C} r={R + 8} fill="#072A1F" />
+        {prizes.map((p, i) => {
+          const [x1, y1] = pt(i * step); const [x2, y2] = pt((i + 1) * step);
+          const mid = i * step + step / 2; const [tx, ty] = pt(mid, R * 0.6);
+          // Text runs along the radius and is flipped on the left half so it never reads upside down.
+          const rot = mid <= 180 ? mid - 90 : mid + 90;
+          return (
+            <g key={p.id}>
+              <path d={`M${C},${C} L${x1},${y1} A${R},${R} 0 ${step > 180 ? 1 : 0} 1 ${x2},${y2} Z`} fill={SLICE_FILLS[i % SLICE_FILLS.length]} stroke="#072A1F" strokeWidth="1.5" />
+              <text x={tx} y={ty} fill={SLICE_INK[i % SLICE_INK.length]} fontSize={n > 8 ? 11 : 14} fontWeight={800} textAnchor="middle" dominantBaseline="middle" transform={`rotate(${rot} ${tx} ${ty})`}>{shortLabel(p)}</text>
+            </g>
+          );
+        })}
+        <circle cx={C} cy={C} r={28} fill="#072A1F" stroke="#E0B040" strokeWidth="4" />
+        <text x={C} y={C + 1} fill="#E0B040" fontSize="12" fontWeight={800} textAnchor="middle" dominantBaseline="middle" letterSpacing="1">SPIN</text>
+      </svg>
+    </div>
+  );
+}
+
+export function SpinPage() {
+  const [d, setD] = useState<any>(null);
+  const [rotation, setRotation] = useState(0);
+  const [spinning, setSpinning] = useState(false);
+  const [result, setResult] = useState<any>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const timer = useRef<number | undefined>(undefined);
+  const load = () => get('/api/rewards/spin').then(setD).catch((e) => setErr(errMsg(e)));
+  useEffect(() => { load(); return () => clearTimeout(timer.current); }, []);
+  const st = d?.spin;
+  const reduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const go = async () => {
+    setErr(null); setResult(null); setSpinning(true);
+    try {
+      const r = await post('/api/rewards/spin');
+      const i = st.prizes.findIndex((p: any) => p.id === r.spin.prizeId);
+      const step = 360 / st.prizes.length;
+      const target = 360 - (i * step + step / 2);
+      setRotation((cur) => cur - (cur % 360) + 360 * (reduced ? 1 : 6) + target);
+      timer.current = window.setTimeout(() => { setSpinning(false); setResult(r.spin); setD((x: any) => ({ ...x, spin: r.status })); load(); }, reduced ? 50 : 4300);
+    } catch (e) { setErr(errMsg(e)); setSpinning(false); }
+  };
+  return (
+    <RewardsShell title="Spin & win" icon={<IcGift />} lead="Every qualifying order gives you a free spin.">
+      {!st ? (err ? <Alert>{err}</Alert> : <Loading />) : !st.enabled ? <div className="card-soft">Spin & win is switched off at the moment.</div> : (
+        <>
+          <div className="card spin-card">
+            <Wheel prizes={st.prizes} rotation={rotation} spinning={spinning && !reduced} />
+            <div className="spin-meta"><b>{st.available}</b> spin{st.available === 1 ? '' : 's'} available</div>
+            <button className="btn btn-yellow btn-block btn-lg" disabled={spinning || st.available <= 0} onClick={go}>{spinning ? <><Spinner /> Spinning…</> : st.available > 0 ? 'Spin the wheel' : 'No spins right now'}</button>
+            <p className="tiny muted" style={{ textAlign: 'center', margin: '10px 0 0' }}>{st.mode === 'per_order' ? `One spin for every delivered order of ${ghs(st.minOrderMinor)} or more, up to ${st.maxPerDay} a day.` : `One free spin every day.`} Prizes are decided by our system, not by your phone.</p>
+          </div>
+          {err && <div style={{ marginTop: 12 }}><Alert>{err}</Alert></div>}
+          {result && (
+            <div className={`spin-result ${result.kind === 'none' ? 'is-none' : ''}`} role="status">
+              <b>{result.kind === 'none' ? 'Not this time' : 'You won'}</b>
+              <span>{result.kind === 'none' ? 'Better luck on your next spin.' : result.kind === 'wallet' ? `${ghs(result.walletMinor)} has been added to your wallet.` : `${result.label}. Use code ${result.code} at checkout within 30 days.`}</span>
+              {result.code && <CopyButton text={result.code} label="Copy code" />}
+            </div>
+          )}
+          {st.available <= 0 && st.mode === 'per_order' && <Link to="/data-bundles" className="btn btn-dark btn-block" style={{ marginTop: 12 }}>Buy a bundle to earn a spin</Link>}
+          <h2 className="rw-h2">Your recent spins</h2>
+          <div className="card" style={{ paddingTop: 4, paddingBottom: 4 }}>
+            {d.recent.length === 0 ? <Empty icon={<IcGift />} title="No spins yet" /> : d.recent.map((s: any, i: number) => (
+              <div key={i} className="list-row"><div style={{ flex: 1 }}><b>{s.prize_label}</b><div className="tiny muted">{dateOnly(s.created_at)}{s.code ? ` · code ${s.code}` : ''}</div></div>{s.prize_kind !== 'none' && <StatusPill status="success" label="Won" />}</div>
+            ))}
+          </div>
+        </>
+      )}
+    </RewardsShell>
+  );
+}
+
+// ---------- Promo codes & claim ----------
+export function ClaimCard({ compact = false }: { compact?: boolean }) {
+  const [c, setC] = useState<any>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { get('/api/rewards/promos').then((r) => setC(r.claim)).catch(() => {}); }, []);
+  if (!c || !c.enabled) return null;
+  const value = c.reward.kind === 'percent' ? `${c.reward.value}% off` : `${ghs(Math.round(c.reward.value * 100))} off`;
+  return (
+    <div className={`card claim-card ${compact ? 'compact' : ''}`}>
+      <div className="claim-top"><span className="claim-ic" aria-hidden="true">{c.unlocked ? <IcGift /> : <IcLock />}</span><div><b>Free promo: {value}</b><div className="small muted">{c.claimed ? 'Your code is ready.' : c.unlocked ? 'Unlocked. Claim your one-time code.' : `Complete ${c.required} delivered orders to unlock it.`}</div></div></div>
+      {!c.claimed && <Progress label="Delivered orders" value={c.done} max={c.required} text={`${c.done} of ${c.required} orders done`} />}
+      {c.claimed ? <div className="row between" style={{ marginTop: 6 }}><span className="promo-code">{c.claimed.code}</span>{c.claimed.used ? <StatusPill status="neutral" label="Used" /> : <CopyButton text={c.claimed.code} label="Copy code" />}</div>
+        : <button className="btn btn-yellow btn-block" style={{ marginTop: 6 }} disabled={!c.unlocked || busy} onClick={async () => { setBusy(true); setErr(null); try { setC((await post('/api/rewards/claim')).claim); } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); } }}>{busy ? <Spinner /> : c.unlocked ? 'Claim free promo' : 'Locked'}</button>}
+      {err && <div className="small" style={{ color: 'var(--danger)', marginTop: 8 }}>{err}</div>}
+    </div>
+  );
+}
+
+export function PromosPage() {
+  const [d, setD] = useState<any>(null);
+  useEffect(() => { get('/api/rewards/promos').then(setD).catch(() => setD({ codes: [] })); }, []);
+  return (
+    <RewardsShell title="Promo codes" icon={<IcTag />} lead="Claim free promos and keep your codes in one place.">
+      <ClaimCard />
+      <h2 className="rw-h2">Your codes</h2>
+      <div className="card" style={{ paddingTop: 4, paddingBottom: 4 }}>
+        {!d ? <Loading /> : d.codes.length === 0 ? <Empty icon={<IcTag />} title="No codes yet">Codes you claim or win on the wheel appear here. Enter them at checkout.</Empty> : d.codes.map((p: any) => (
+          <div key={p.code} className="list-row">
+            <div style={{ flex: 1, minWidth: 0 }}><span className="promo-code">{p.code}</span><div className="tiny muted" style={{ marginTop: 4 }}>{p.kind === 'percent' ? (p.value >= 10000 ? 'Free bundle' : `${p.value / 100}% off`) : `${ghs(p.value)} off`}{p.expires_at ? ` · ends ${dateOnly(p.expires_at)}` : ''} · {p.source === 'spin' ? 'won on the wheel' : p.source === 'claim' ? 'claimed' : 'for you'}</div></div>
+            {p.used >= (p.max_uses ?? Infinity) ? <StatusPill status="neutral" label="Used" /> : <CopyButton text={p.code} label="Copy" />}
+          </div>
+        ))}
+      </div>
+      <p className="tiny muted" style={{ marginTop: 12 }}>One promo code per order. Store codes from an agent and AIG Data codes cannot be combined.</p>
+    </RewardsShell>
+  );
+}
+
+// ---------- Customer leaderboard ----------
+export function CustomerLeaderboardPage() {
+  const [d, setD] = useState<any>(null);
+  useEffect(() => { get('/api/rewards/leaderboard').then(setD).catch(() => setD({ enabled: false })); }, []);
+  const ends = d?.weekStart ? new Date(new Date(d.weekStart).getTime() + 6 * 86400000) : null;
+  const val = (t: any) => (d.metric === 'gb' ? dataSize(t.dataMb) || '0GB' : ghs(t.amountMinor));
+  return (
+    <RewardsShell title="Top buyers" icon={<IcTrophy />} lead="This week's biggest buyers, Sunday to Saturday.">
+      {!d ? <Loading /> : !d.enabled ? <div className="card-soft">The leaderboard is switched off at the moment.</div> : (
+        <>
+          {d.rewardNote && <div className="your-rank"><IcGift /><span>{d.rewardNote}</span></div>}
+          {d.you && <div className="your-rank"><IcTrophy /><span>{d.you.rank ? <>You are <b>number {d.you.rank}</b> this week with {val(d.you)}</> : <>No delivered orders yet this week. Buy a bundle to join.</>}</span></div>}
+          <div className="card lb" style={{ paddingTop: 4, paddingBottom: 4 }}>
+            {d.top.length === 0 ? <Empty icon={<IcTrophy />} title="No buyers yet this week" /> : d.top.map((t: any) => (
+              <div key={`${t.rank}-${t.name}-${t.phone}`} className={`lb-row ${t.isYou ? 'is-you' : ''}`}>
+                <span className={`lb-rank r${t.rank}`}>{t.rank}</span>
+                <span className="lb-name">{t.name}<span className="tiny muted" style={{ marginLeft: 6, fontWeight: 600 }}>{t.phone}</span>{t.isYou && <em>You</em>}</span>
+                <span className="lb-val"><b>{val(t)}</b><span className="tiny muted">{t.orders} order{t.orders === 1 ? '' : 's'}</span></span>
+              </div>
+            ))}
+          </div>
+          {ends && <p className="tiny muted" style={{ marginTop: 12 }}>This week ends {ends.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}. Names and numbers are shortened for privacy.</p>}
+        </>
+      )}
+    </RewardsShell>
+  );
+}
+
+// ---------- Invite links (/i/TOKEN) ----------
+export function InviteLanding({ token }: { token: string }) {
+  const { search } = useLocation();
+  useEffect(() => {
+    safeStorage().set('dd_invite', token.toUpperCase());
+    const store = search.get('store');
+    navigate(store ? `/store/${encodeURIComponent(store)}` : '/data-bundles', { replace: true });
+  }, [token, search]);
+  return <SiteLayout><Loading text="Opening your friend's invite…" /></SiteLayout>;
+}
+
+/** After a paid order: share an invite link and earn a credit when a first-time buyer uses it. */
+export function InviteCard({ reference, token }: { reference: string; token?: string }) {
+  const [inv, setInv] = useState<{ link: string; amountMinor: number } | null>(null);
+  useEffect(() => { get(`/api/orders/${encodeURIComponent(reference)}/invite${token ? `?t=${encodeURIComponent(token)}` : ''}`).then((r) => setInv(r.invite)).catch(() => {}); }, [reference, token]);
+  const text = useMemo(() => (inv ? `I buy my data on AIG Data Solution. It's quick and cheap. Try it here: ${inv.link}` : ''), [inv]);
+  if (!inv) return null;
+  return (
+    <div className="card invite-card">
+      <div className="claim-top"><span className="claim-ic" aria-hidden="true"><IcGift /></span><div><b>Invite a friend, get {ghs(inv.amountMinor)} off</b><div className="small muted">When someone buys data for the first time with your link, your next order is {ghs(inv.amountMinor)} cheaper.</div></div></div>
+      <div className="row" style={{ marginTop: 12, flexWrap: 'nowrap' }}>
+        <a className="btn btn-whatsapp" style={{ flex: 1 }} href={wa(text)} target="_blank" rel="noopener"><IcWhatsApp width={18} height={18} />Share on WhatsApp</a>
+        <CopyButton text={inv.link} label="Copy link" />
+      </div>
+    </div>
+  );
+}
+

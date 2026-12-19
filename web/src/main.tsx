@@ -10,6 +10,7 @@ import { ForgotPage, InviteAcceptPage, LoginPage, RegisterPage, ResetPage } from
 import { AccountDeposit, AccountHome, AccountOrders, AccountTransactions, AccountProfile, AccountRecipients, AccountTickets, GuestOrdersPage } from './pages/account';
 import { TrackPage, NotificationsPage } from './pages/track';
 import { AgentRoute, JoinPage, StorePage } from './pages/agent';
+import { CustomerLeaderboardPage, InviteLanding, PromosPage, ReferPage, SpinPage } from './pages/rewards';
 import { navigate } from './lib/router';
 import { AboutPage, ContactPage, HowItWorksPage, NotFoundPage, PrivacyPage, RefundPolicyPage, SupportPage, TermsPage, TicketPage } from './pages/content';
 
@@ -48,6 +49,12 @@ const routes: R[] = [
   ['/agent', () => <AgentRoute path="/agent" />],
   ['/agent/:page', (p) => <AgentRoute path={`/agent/${p.page}`} />],
   ['/store/:slug', (p) => <StorePage key={p.slug} slug={p.slug.toLowerCase()} />],
+  ['/rewards/refer', () => <ReferPage />],
+  ['/rewards/spin', () => <SpinPage />],
+  ['/rewards/promos', () => <PromosPage />],
+  ['/rewards/leaderboard', () => <CustomerLeaderboardPage />],
+  ['/refer', () => <Redirect to="/rewards/refer" />],
+  ['/i/:token', (p) => <InviteLanding token={p.token} />],
   ['/join/:slug', (p) => <JoinPage key={p.slug} slug={p.slug.toLowerCase()} />],
   ['/admin/invite/:token', (p) => <InviteAcceptPage token={p.token} />],
 ];

@@ -4,13 +4,14 @@ import { get } from '../lib/api';
 import { NETWORK_META, dateTime, ghs } from '../lib/format';
 import { Link, match, navigate, useLocation, usePageTitle } from '../lib/router';
 import { Alert, Loading, NetworkBadge, StatusPill } from '../components/ui';
-import { Bolt, IcBox, IcCart, IcChart, IcCheckCircle, IcClock, IcFile, IcHome, IcLife, IcLogout, IcMenu, IcPlug, IcRefund, IcSettings, IcShare, IcUsers, IcAlert, IcChat , Shield } from '../components/icons';
+import { Bolt, IcBox, IcCart, IcChart, IcCheckCircle, IcClock, IcFile, IcHome, IcLife, IcLogout, IcMenu, IcPlug, IcRefund, IcSettings, IcShare, IcUsers, IcAlert, IcChat, IcGift, Shield } from '../components/icons';
 import { AreaChart, Panel, fillDays, isoDay, useLoad } from './common';
 import { OrdersPage, OrderDetailPage } from './orders';
 import { LiveChatPage, TeamChatPage } from './chat';
 import { ProductsPage, SuppliersPage } from './catalog';
 import { CustomersPage, CustomerDetailPage, TicketsPage, TicketDetailPage, TeamPage } from './people';
 import { AgentsPage, AgentDetailPage, AgentPricingPage } from './agents';
+import { RewardsAdminPage } from './rewards';
 import { PaymentsPage, SettingsPage, AuditPage } from './system';
 import { DailyReportCard } from './report';
 
@@ -26,6 +27,7 @@ const NAV: { to: string; label: string; icon: ReactNode; perm: string; group?: s
   { to: '/admin/payments', label: 'Payments & refunds', icon: <IcRefund />, perm: 'payments.view', group: 'Money' },
   { to: '/admin/reports', label: 'Reports', icon: <IcChart />, perm: 'analytics.view' },
   { to: '/admin/agents', label: 'Agents', icon: <IcShare />, perm: 'agents.manage' },
+  { to: '/admin/rewards', label: 'Rewards & promos', icon: <IcGift />, perm: 'analytics.view' },
   { to: '/admin/chat', label: 'Live chat', icon: <IcChat />, perm: 'support.reply', group: 'Operations' },
   { to: '/admin/team-chat', label: 'Team chat', icon: <IcUsers />, perm: 'orders.view' },
   { to: '/admin/support', label: 'Support tickets', icon: <IcLife />, perm: 'support.reply' },
@@ -72,6 +74,7 @@ export default function AdminApp() {
   else if (m('/admin/support/:ref')) page = <TicketDetailPage reference={m('/admin/support/:ref')!.ref} />;
   else if (path === '/admin/team') page = <TeamPage />;
   else if (path === '/admin/agents') page = <AgentsPage />;
+  else if (path === '/admin/rewards') page = <RewardsAdminPage />;
   else if (path === '/admin/agents/pricing') page = <AgentPricingPage />;
   else if (m('/admin/agents/:id')) page = <AgentDetailPage id={m('/admin/agents/:id')!.id} />;
   else if (path === '/admin/cancelled') page = <OrdersPage queue="cancelled" />;
