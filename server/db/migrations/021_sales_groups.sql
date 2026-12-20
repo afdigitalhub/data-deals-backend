@@ -1,0 +1,10 @@
+CREATE TABLE IF NOT EXISTS sales_groups (
+  id BIGSERIAL PRIMARY KEY,
+  name TEXT NOT NULL,
+  slug TEXT NOT NULL UNIQUE,
+  active BOOLEAN NOT NULL DEFAULT true,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS group_id BIGINT REFERENCES sales_groups(id);
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS group_id BIGINT REFERENCES sales_groups(id);
+CREATE INDEX IF NOT EXISTS orders_group_idx ON orders (group_id) WHERE group_id IS NOT NULL;

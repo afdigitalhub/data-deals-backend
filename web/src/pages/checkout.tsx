@@ -64,7 +64,7 @@ export function CheckoutPage() {
   useEffect(() => { loadProducts().catch(() => {}); }, [loadProducts]);
   useEffect(() => {
     if (!productId || !phone) { setLoadError('Some purchase details are missing. Please start again.'); return; }
-    post<{ quote: Quote }>('/api/checkout/quote', { product_id: productId, amount_minor: amount, store_slug: storeSlug, promo_code: promo || undefined, recipient_phone: phone, invite_token: inviteToken })
+    post<{ quote: Quote }>('/api/checkout/quote', { product_id: productId, amount_minor: amount, store_slug: storeSlug, group_slug: storeSlug ? undefined : safeStorage().get('dd_grp') || undefined, promo_code: promo || undefined, recipient_phone: phone, invite_token: inviteToken })
       .then((r) => { setQuote(r.quote); setPromoBusy(false); })
       .catch((e) => {
         setPromoBusy(false);

@@ -579,6 +579,58 @@ export function registerAdminRoutes(r: Router) {
     };
   });
 
+
+  // ---------- Group links and sales reconciliation ----------
+  r.get('/api/admin/groups', requirePerm('agents.manage'), async () => {
+    const live = paymentsMode() === 'live';
+    const rows = await q(`SELECT g.id, g.name, g.slug, g.active, g.created_at,
+        (SELECT count(*)::int FROM agents a WHERE a.group_id = g.id AND a.status = 'active') AS agents,
+        COALESCE(d.orders, 0) AS orders, COALESCE(d.sales, 0)::bigint AS sales, COALESCE(d.mb, 0)::numeric AS mb,
+        COALESCE(d.link_orders, 0) AS link_orders
+      FROM sales_groups g LEFT JOIN (
+        SELECT gid, count(*)::int AS orders, sum(total_minor) AS sales, sum(COALESCE((product_snapshot->>'data_mb')::numeric, 0)) AS mb, count(*) FILTER (WHERE direct)::int AS link_orders FROM (
+          SELECT o.group_id AS gid, o.total_minor, o.product_snapshot, true AS direct FROM orders o WHERE o.group_id IS NOT NULL AND o.status = 'successful' AND ($1 OR NOT o.is_test)
+          UNION ALL
+          SELECT a.group_id, o.total_minor, o.product_snapshot, false FROM orders o JOIN agents a ON a.id = o.agent_id WHERE a.group_id IS NOT NULL AND o.status = 'successful' AND ($1 OR NOT o.is_test)
+        ) x GROUP BY gid) d ON d.gid = g.id
+      ORDER BY COALESCE(d.sales, 0) DESC, g.id`, [!live]);
+    const t = await one(`SELECT
+        COALESCE(sum(total_minor), 0)::bigint AS total, count(*)::int AS orders,
+        COALESCE(sum(total_minor) FILTER (WHERE agent_id IS NULL AND group_id IS NULL), 0)::bigint AS main_sales, count(*) FILTER (WHERE agent_id IS NULL AND group_id IS NULL)::int AS main_orders,
+        COALESCE(sum(total_minor) FILTER (WHERE agent_id IS NOT NULL), 0)::bigint AS agent_sales, count(*) FILTER (WHERE agent_id IS NOT NULL)::int AS agent_orders,
+        COALESCE(sum(total_minor) FILTER (WHERE agent_id IS NULL AND group_id IS NOT NULL), 0)::bigint AS group_sales, count(*) FILTER (WHERE agent_id IS NULL AND group_id IS NOT NULL)::int AS group_orders
+      FROM orders WHERE status = 'successful' AND ($1 OR NOT is_test)`, [!live]);
+    const groups = rows.map((g, i) => ({ id: Number(g.id), name: g.name, slug: g.slug, active: g.active, agents: g.agents, orders: g.orders, salesMinor: Number(g.sales), dataGb: Math.round(Number(g.mb) / 1024 * 10) / 10, linkOrders: g.link_orders, rank: i + 1 }));
+    return { groups, best: groups.find((g) => g.orders > 0)?.name ?? null, totals: { totalMinor: Number(t!.total), orders: t!.orders, mainMinor: Number(t!.main_sales), mainOrders: t!.main_orders, agentMinor: Number(t!.agent_sales), agentOrders: t!.agent_orders, groupMinor: Number(t!.group_sales), groupOrders: t!.group_orders, adds: Number(t!.main_sales) + Number(t!.agent_sales) + Number(t!.group_sales) === Number(t!.total) } };
+  });
+  r.get('/api/admin/groups/:id', requirePerm('agents.manage'), async (ctx) => {
+    const id = Number(ctx.params.id) || 0;
+    const live = paymentsMode() === 'live';
+    const g = await one('SELECT id, name, slug FROM sales_groups WHERE id = $1', [id]);
+    if (!g) throw notFound('Group not found');
+    const members = await q(`SELECT a.id, a.store_name, a.slug, u.full_name,
+        (SELECT count(*)::int FROM orders o WHERE o.agent_id = a.id AND o.status = 'successful' AND ($2 OR NOT o.is_test)) AS orders,
+        (SELECT COALESCE(sum(o.total_minor), 0)::bigint FROM orders o WHERE o.agent_id = a.id AND o.status = 'successful' AND ($2 OR NOT o.is_test)) AS sales
+      FROM agents a JOIN users u ON u.id = a.user_id WHERE a.group_id = $1 AND a.status = 'active' ORDER BY 6 DESC`, [id, !live]);
+    return { group: g, members: members.map((m) => ({ id: Number(m.id), storeName: m.store_name, slug: m.slug, name: m.full_name, orders: m.orders, salesMinor: Number(m.sales) })) };
+  });
+  r.post('/api/admin/groups', requirePerm('agents.manage'), async (ctx) => {
+    const b = z.object({ name: zText(40, 3) }).parse(ctx.body);
+    const slug = b.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24) || 'group';
+    let row;
+    for (let i = 0; i < 5 && !row; i++) {
+      try { row = await one('INSERT INTO sales_groups (name, slug) VALUES ($1,$2) RETURNING id, name, slug', [b.name, i ? `${slug}-${i + 1}` : slug]); } catch (e: any) { if (e?.code !== '23505') throw e; }
+    }
+    if (!row) throw conflict('Could not make a unique link. Try another name.');
+    await audit(ctx, 'group.create', 'group', row.id, null, { name: b.name });
+    ctx.json(201, { group: row });
+  });
+  r.post('/api/admin/groups/:id/active', requirePerm('agents.manage'), async (ctx) => {
+    const b = z.object({ active: z.boolean() }).parse(ctx.body);
+    await q('UPDATE sales_groups SET active = $2 WHERE id = $1', [Number(ctx.params.id) || 0, b.active]);
+    return { ok: true };
+  });
+
   r.get('/api/admin/agents/leaderboard', requirePerm('agents.manage'), async () => leaderboard(null, 50));
 
   r.get('/api/admin/agents/:id', requirePerm('agents.manage'), async (ctx) => {

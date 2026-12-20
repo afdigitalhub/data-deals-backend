@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { CopyButton } from '../components/ui';
 import { post, put } from '../lib/api';
 import { NETWORK_META, cedisToMinor, dataSize, dateTime, ghs, minorToCedis } from '../lib/format';
 import { Link, navigate, useLocation, usePageTitle } from '../lib/router';
@@ -15,7 +16,7 @@ const pill = (s: string) => (s === 'pending_payment' || s === 'pending' ? 'pendi
 export function AgentsPage() {
   usePageTitle('Agents');
   const { search } = useLocation();
-  const [tab, setTab] = useState<'pending' | 'active' | 'all' | 'withdrawals' | 'leaderboard' | 'fees'>(() => (['withdrawals', 'fees', 'active', 'all', 'leaderboard'].includes(search.get('tab') || '') ? search.get('tab') as any : 'pending'));
+  const [tab, setTab] = useState<'pending' | 'active' | 'all' | 'withdrawals' | 'leaderboard' | 'fees' | 'groups'>(() => (['withdrawals', 'fees', 'groups', 'active', 'all', 'leaderboard'].includes(search.get('tab') || '') ? search.get('tab') as any : 'pending'));
   const list = useLoad<any>(`/api/admin/agents${tab === 'pending' || tab === 'active' ? `?status=${tab}` : ''}`);
   const lb = useLoad<any>(tab === 'leaderboard' ? '/api/admin/agents/leaderboard' : null);
   const fees = useLoad<any>(tab === 'fees' ? '/api/admin/sub-fees' : null);
@@ -27,10 +28,10 @@ export function AgentsPage() {
     <>
       <div className="admin-head"><h1>Agents</h1><div className="row"><Link to="/admin/agents/pricing" className="btn btn-light btn-sm">Agent prices</Link><Link to="/admin/settings" className="btn btn-light btn-sm">Subscription settings</Link></div></div>
       <div className="seg" style={{ marginBottom: 14 }}>
-        {([['pending', `Approvals${d?.counts?.pending ? ` (${d.counts.pending})` : ''}`], ['active', 'Active'], ['all', 'All agents'], ['withdrawals', `Withdrawals${d?.counts?.open_withdrawals ? ` (${d.counts.open_withdrawals})` : ''}`], ['leaderboard', 'Leaderboard'], ['fees', 'Sub-agent fees']] as const).map(([v, l]) => <button key={v} className={tab === v ? 'active' : ''} onClick={() => setTab(v)}>{l}</button>)}
+        {([['pending', `Approvals${d?.counts?.pending ? ` (${d.counts.pending})` : ''}`], ['active', 'Active'], ['all', 'All agents'], ['withdrawals', `Withdrawals${d?.counts?.open_withdrawals ? ` (${d.counts.open_withdrawals})` : ''}`], ['leaderboard', 'Leaderboard'], ['fees', 'Sub-agent fees'], ['groups', 'Groups']] as const).map(([v, l]) => <button key={v} className={tab === v ? 'active' : ''} onClick={() => setTab(v)}>{l}</button>)}
       </div>
       {list.error && <Alert>{list.error}</Alert>}
-      {tab === 'withdrawals' ? (
+      {tab === 'groups' ? <GroupsPanel /> : tab === 'withdrawals' ? (
         <Panel title="Withdrawal requests">
           {!d ? <Loading /> : d.withdrawals.length === 0 ? <div className="small muted">None yet.</div> : d.withdrawals.map((w: any) => (
             <div key={w.id} className="list-row" style={{ flexWrap: 'wrap' }}>
@@ -218,6 +219,48 @@ export function AgentPricingPage() {
           );
         })}</tbody>
       </table></div>
+    </>
+  );
+}
+
+function GroupsPanel() {
+  const { data, error, reload } = useLoad<any>('/api/admin/groups');
+  const [name, setName] = useState('');
+  const [err, setErr] = useState<string | null>(null);
+  const [open, setOpen] = useState<number | null>(null);
+  const det = useLoad<any>(open ? `/api/admin/groups/${open}` : null, [open]);
+  const origin = typeof location !== 'undefined' ? location.origin : '';
+  const add = async () => { setErr(null); try { await post('/api/admin/groups', { name }); setName(''); reload(); } catch (e) { setErr(errMsg(e)); } };
+  const t = data?.totals;
+  return (
+    <>
+      {error && <Alert>{error}</Alert>}
+      <Panel title="Where all sales come from">
+        {!t ? <Loading /> : (
+          <>
+            <div className="small" style={{ display: 'grid', gap: 6 }}>
+              <div className="row between"><span>Main link (direct)</span><b>{ghs(t.mainMinor)} · {t.mainOrders} orders</b></div>
+              <div className="row between"><span>All agent and sub-agent stores</span><b>{ghs(t.agentMinor)} · {t.agentOrders} orders</b></div>
+              <div className="row between"><span>Group links (direct)</span><b>{ghs(t.groupMinor)} · {t.groupOrders} orders</b></div>
+              <div className="row between" style={{ borderTop: '1px solid var(--line, #ddd)', paddingTop: 6 }}><span><b>Main sales total</b></span><b>{ghs(t.totalMinor)} · {t.orders} orders</b></div>
+            </div>
+            <p className="tiny muted" style={{ marginTop: 8 }}>{t.adds ? 'Every sale is counted once. Nothing is lost or hidden.' : 'The parts do not add up. Please contact support.'} Group totals below also include the sales of agents who joined through that group.</p>
+          </>
+        )}
+      </Panel>
+      <Panel title="Group links">
+        <div className="row" style={{ gap: 8, marginBottom: 12 }}><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Group name, e.g. Kumasi Group" maxLength={40} /><button className="btn btn-dark btn-sm" onClick={add} disabled={name.trim().length < 3}>Create link</button></div>
+        {err && <Alert>{err}</Alert>}
+        {data?.best && <p className="small" style={{ margin: '0 0 8px' }}>Best group: <b>{data.best}</b></p>}
+        {!data ? <Loading /> : data.groups.length === 0 ? <div className="small muted">No groups yet. Create one and share its link.</div> : data.groups.map((g: any) => (
+          <div key={g.id} className="list-row" style={{ flexWrap: 'wrap' }}>
+            <span className="store-av" style={{ width: 34, height: 34, fontSize: 14 }}>#{g.rank}</span>
+            <div style={{ flex: 1, minWidth: 180 }}><b>{g.name}</b>{!g.active && ' (off)'}<div className="tiny muted mono">{origin}/g/{g.slug}</div><div className="tiny muted">{g.agents} agent{g.agents === 1 ? '' : 's'} · {g.orders} orders · {g.dataGb} GB</div></div>
+            <div style={{ textAlign: 'right' }}><b>{ghs(g.salesMinor)}</b><div className="row" style={{ gap: 6, marginTop: 4 }}><CopyButton text={`${origin}/g/${g.slug}`} label="Copy" /><button className="btn btn-light btn-sm" onClick={() => setOpen(open === g.id ? null : g.id)}>Members</button><button className="btn btn-ghost btn-sm" onClick={async () => { await post(`/api/admin/groups/${g.id}/active`, { active: !g.active }); reload(); }}>{g.active ? 'Turn off' : 'Turn on'}</button></div></div>
+            {open === g.id && <div style={{ flexBasis: '100%', paddingTop: 8 }}>{!det.data ? <Loading /> : det.data.members.length === 0 ? <div className="tiny muted">No agents joined through this link yet.</div> : det.data.members.map((m: any) => <div key={m.id} className="row between tiny" style={{ padding: '3px 0' }}><span>{m.storeName} ({m.name})</span><b>{ghs(m.salesMinor)} · {m.orders} orders</b></div>)}</div>}
+          </div>
+        ))}
+      </Panel>
     </>
   );
 }

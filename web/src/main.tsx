@@ -3,7 +3,7 @@ import { Suspense, lazy, useEffect, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { usePresence } from './lib/presence';
 import { AppProvider, useApp } from './lib/app-state';
-import { RouterProvider, match, useLocation } from './lib/router';
+import { RouterProvider, match, navigate, useLocation } from './lib/router';
 import { Loading } from './components/ui';
 import { AirtimePage, DataBundlesPage, HomePage, RatesPage } from './pages/shop';
 import { CheckoutPage, OrderPage } from './pages/checkout';
@@ -64,6 +64,7 @@ const routes: R[] = [
   ['/rewards/leaderboard', () => <CustomerLeaderboardPage />],
   ['/refer', () => <Redirect to="/rewards/refer" />],
   ['/i/:token', (p) => <InviteLanding token={p.token} />],
+  ['/g/:slug', (p) => <GroupLanding key={p.slug} slug={p.slug.toLowerCase()} />],
   ['/join/:slug', (p) => <JoinPage key={p.slug} slug={p.slug.toLowerCase()} />],
   ['/admin/invite/:token', (p) => <InviteAcceptPage token={p.token} />],
 ];
@@ -100,4 +101,9 @@ createRoot(document.getElementById('root')!).render(
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); });
+}
+
+function GroupLanding({ slug }: { slug: string }) {
+  useEffect(() => { try { localStorage.setItem('dd_grp', slug); } catch { /* private mode */ } navigate('/'); }, [slug]);
+  return null;
 }

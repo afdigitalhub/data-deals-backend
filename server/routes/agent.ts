@@ -84,8 +84,9 @@ export function registerAgentRoutes(r: Router) {
   });
 
   r.post('/api/agent/apply', requireUser, rateLimit('agent-apply', 10, 60 * 60_000), async (ctx) => {
-    const b = z.object({ store_name: zStoreName, whatsapp: zPhone, slug: zSlug, parent_slug: z.string().trim().max(30).optional(), pay_with: z.enum(['wallet', 'mobile_money', 'card']).optional() }).parse(ctx.body);
+    const b = z.object({ store_name: zStoreName, whatsapp: zPhone, slug: zSlug, parent_slug: z.string().trim().max(30).optional(), pay_with: z.enum(['wallet', 'mobile_money', 'card']).optional(), group_slug: z.string().trim().toLowerCase().max(30).optional() }).parse(ctx.body);
     const r2 = await applyAgent(ctx, { storeName: b.store_name, whatsapp: b.whatsapp, slug: b.slug, parentSlug: b.parent_slug, payWith: b.pay_with });
+    if (b.group_slug) await q(`UPDATE agents SET group_id = (SELECT id FROM sales_groups WHERE slug = $2 AND active) WHERE id = $1 AND group_id IS NULL`, [r2.agent.id, b.group_slug]);
     ctx.json(201, { agent: agentView(r2.agent), payment: r2.payment });
   });
 
@@ -232,6 +233,26 @@ export function registerAgentRoutes(r: Router) {
     const list = rows.map((c) => ({ name: c.name, email: c.email, orders: c.orders, spentMinor: Number(c.spent), dataGb: Math.round(Number(c.mb) / 1024 * 10) / 10, lastOrderAt: c.last_order, lastNumber: c.last_number }));
     const ranked = [...list].sort((x, y) => y.dataGb - x.dataGb || y.spentMinor - x.spentMinor);
     return { customers: list.map((c) => ({ ...c, rank: ranked.indexOf(c) + 1 })) };
+  });
+
+
+  // ---------- Portal: messages to sub-agents and customers (in-app notification) ----------
+  r.post('/api/agent/message', requireUser, rateLimit('agent-msg', 20, 60 * 60_000), async (ctx) => {
+    const a = await requireAgent(ctx);
+    const b = z.object({ audience: z.enum(['subagents', 'subagent', 'customers', 'customer']), target: z.string().trim().max(120).optional(), title: zText(80, 2), body: zText(500, 2) }).parse(ctx.body);
+    let ids: number[] = [];
+    if (b.audience.startsWith('subagent')) {
+      if (a.parent_agent_id) throw forbidden('Sub-agents cannot message a team');
+      const rows = await q(`SELECT s.user_id FROM agents s WHERE s.parent_agent_id = $1 AND s.status = 'active' AND s.removed_at IS NULL AND ($2::bigint IS NULL OR s.id = $2)`, [a.id, b.audience === 'subagent' ? (Number(b.target) || 0) : null]);
+      ids = rows.map((x) => Number(x.user_id));
+    } else {
+      const rows = await q(`SELECT DISTINCT o.user_id FROM orders o WHERE o.agent_id = $1 AND o.via_store AND o.user_id IS NOT NULL AND o.user_id <> $2 AND ($3::text IS NULL OR lower(o.contact_email) = lower($3))`, [a.id, ctx.user!.id, b.audience === 'customer' ? (b.target || '') : null]);
+      ids = rows.map((x) => Number(x.user_id));
+    }
+    if (!ids.length) throw new HttpError(404, 'Nobody with an account to send this to. Use the WhatsApp link instead.', 'no_recipients');
+    const from = a.store_name || a.name;
+    await q(`INSERT INTO notifications (user_id, type, title, body, channel, status) SELECT unnest($1::bigint[]), 'agent_message', $2, $3, 'in_app', 'sent'`, [ids, `${b.title} (${from})`, b.body]);
+    return { sent: ids.length };
   });
 
   // ---------- Portal: withdrawals ----------

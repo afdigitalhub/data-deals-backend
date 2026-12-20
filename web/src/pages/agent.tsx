@@ -3,7 +3,7 @@ import { DashHero, OrderTiles } from '../components/DashHero';
 import { Marquee } from '../components/Marquee';
 import { ChannelFab } from '../components/ChannelFab';
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
-import { get, patch, post, put } from '../lib/api';
+import { get, patch, post, put, safeStorage } from '../lib/api';
 import { useApp, type MyAgent } from '../lib/app-state';
 import { NETWORK_META, dataSize, dateTime, ghs, normalizePhone } from '../lib/format';
 import { Link, navigate, useLocation, usePageTitle } from '../lib/router';
@@ -29,6 +29,7 @@ const TABS = [
   { to: '/agent/orders', label: 'Orders' },
   { to: '/agent/holds', label: 'Hold list' },
   { to: '/agent/customers', label: 'Customers' },
+  { to: '/agent/messages', label: 'Messages' },
   { to: '/agent/withdrawals', label: 'Withdrawals' },
   { to: '/agent/promos', label: 'Promo codes' },
   { to: '/agent/subagents', label: 'Sub-agents', topOnly: true },
@@ -209,7 +210,7 @@ export function ApplyForm({ prog, parentSlug, fee }: { prog: Programme | null; p
   const submit = async (e: FormEvent) => {
     e.preventDefault(); setErr(null); setBusy(true);
     try {
-      const r = await post('/api/agent/apply', { ...f, parent_slug: parentSlug, pay_with: amount > 0 ? method : undefined });
+      const r = await post('/api/agent/apply', { ...f, parent_slug: parentSlug, group_slug: safeStorage().get('dd_grp') || undefined, pay_with: amount > 0 ? method : undefined });
       if (r.payment?.authorizationUrl) { location.href = r.payment.authorizationUrl; return; }
       await refreshAgent(); navigate('/agent');
     } catch (e2) { setErr(e2); setBusy(false); }
@@ -982,6 +983,49 @@ export function AgentRoute({ path }: { path: string }) {
   if (path === '/agent/subagents') return <AgentSubagents />;
   if (path === '/agent/leaderboard') return <AgentLeaderboard />;
   if (path === '/agent/settings') return <AgentSettings />;
+  if (path === '/agent/messages') return <AgentMessages />;
   if (path === '/agent/promos') return <AgentPromos />;
   return <AgentHome />;
+}
+
+export function AgentMessages() {
+  const { agent } = useApp();
+  const [aud, setAud] = useState<'subagents' | 'subagent' | 'customers' | 'customer'>('customers');
+  const [target, setTarget] = useState('');
+  const [title, setTitle] = useState('');
+  const [body, setBody] = useState('');
+  const [subs, setSubs] = useState<any[]>([]);
+  const [custs, setCusts] = useState<any[]>([]);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<unknown>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    get('/api/agent/customers').then((r) => setCusts(r.customers)).catch(() => {});
+    if (agent && !agent.isSubAgent) get('/api/agent/subagents').then((r) => setSubs(r.subagents.filter((x: any) => x.status === 'active'))).catch(() => {});
+  }, [agent?.id]);
+  const canTeam = !!agent && !agent.isSubAgent;
+  const opts: [typeof aud, string][] = [['customers', 'All customers'], ['customer', 'One customer'], ...(canTeam ? [['subagents', 'All sub-agents'] as [typeof aud, string], ['subagent', 'One sub-agent'] as [typeof aud, string]] : [])];
+  const one = aud === 'customer' ? custs.find((c) => c.email === target) : aud === 'subagent' ? subs.find((x) => String(x.id) === target) : null;
+  const waNum = aud === 'customer' ? one?.lastNumber : aud === 'subagent' ? one?.phone : null;
+  const wa = waNum ? `https://wa.me/233${String(waNum).replace(/\D/g, '').replace(/^0/, '')}?text=${encodeURIComponent(body)}` : null;
+  const send = async (e: FormEvent) => {
+    e.preventDefault(); setErr(null); setMsg(null); setBusy(true);
+    try { const r = await post('/api/agent/message', { audience: aud, target: target || undefined, title, body }); setMsg(`Sent to ${r.sent} ${r.sent === 1 ? 'person' : 'people'}. They see it in their notifications.`); setBody(''); setTitle(''); } catch (e2) { setErr(e2); } finally { setBusy(false); }
+  };
+  return (
+    <AgentShell title="Messages">
+      <h2 style={{ fontSize: '1.5rem' }}>Messages</h2>
+      <p className="small muted" style={{ marginTop: -6 }}>Send a notice to your customers or your team. People with an account see it in their notifications. For anyone else, use the WhatsApp button.</p>
+      <form className="card" noValidate onSubmit={send}>
+        <Field label="Send to"><Select value={aud} onChange={(e) => { setAud(e.target.value as typeof aud); setTarget(''); }}>{opts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></Field>
+        {aud === 'customer' && <Field label="Customer"><Select value={target} onChange={(e) => setTarget(e.target.value)}><option value="">Choose a customer</option>{custs.map((c) => <option key={c.email} value={c.email}>{c.name || c.email} · {c.lastNumber}</option>)}</Select></Field>}
+        {aud === 'subagent' && <Field label="Sub-agent"><Select value={target} onChange={(e) => setTarget(e.target.value)}><option value="">Choose a sub-agent</option>{subs.map((x) => <option key={x.id} value={x.id}>{x.storeName}</option>)}</Select></Field>}
+        <Field label="Title" error={fieldErr(err, 'title')}><Input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} placeholder="e.g. New prices today" /></Field>
+        <Field label="Message" error={fieldErr(err, 'body')}><Textarea value={body} onChange={(e) => setBody(e.target.value)} maxLength={500} rows={4} /></Field>
+        {msg && <div style={{ marginBottom: 12 }}><Alert kind="success">{msg}</Alert></div>}
+        {err && !fieldErr(err, 'title') && !fieldErr(err, 'body') ? <div style={{ marginBottom: 12 }}><Alert>{errMsg(err)}</Alert></div> : null}
+        <div className="row"><button className="btn btn-dark" disabled={busy || ((aud === 'customer' || aud === 'subagent') && !target)}>{busy ? <Spinner /> : 'Send notification'}</button>{wa && body.trim() && <a className="btn btn-whatsapp" href={wa} target="_blank" rel="noopener"><IcWhatsApp width={18} height={18} />Send on WhatsApp</a>}</div>
+      </form>
+    </AgentShell>
+  );
 }
