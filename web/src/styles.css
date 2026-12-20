@@ -2328,3 +2328,13 @@ html body .home-hero .card-elev.buy { box-shadow: 0 18px 48px rgba(16,17,20,.22)
 html body .home-how2 li span { color: #101114; }
 html body .demo-phone { background: #101114; box-shadow: 0 34px 70px rgba(16,17,20,.32), 0 0 0 1.5px rgba(255,212,0,.7) inset; }
 html body .site-header .hdr-login, html body .site-header .btn-on-dark { color: #101114; background: transparent; border-color: rgba(16,17,20,.35); }
+/* Logo: bigger, bolder, clear on yellow and on black */
+html body .logo { gap: 10px; font-weight: 800; letter-spacing: -0.035em; }
+html body .logo svg { width: 38px; height: 43px; flex-shrink: 0; }
+html body .logo .logo-img { height: 40px; width: auto; }
+html body .logo .deals, html body .on-yellow .logo .deals, html body .hero .logo .deals { color: inherit; font-weight: 600; }
+html body .site-header .logo { font-size: 1.45rem; color: #101114; }
+html body .site-footer .logo, html body .admin-top .logo { color: #fff; }
+html body .site-footer .logo .deals, html body .admin-top .logo .deals { color: #FFD400; }
+@media (max-width: 420px) { html body .site-header .logo { font-size: 1.3rem; } html body .logo svg { width: 34px; height: 39px; } }
+html body .site-header.on-yellow .icon-btn, html body .site-header.on-yellow .icon-btn svg { color: #101114; }
