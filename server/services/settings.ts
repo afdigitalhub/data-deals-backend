@@ -6,7 +6,7 @@ const etaMinutes = z.number().int('Use whole minutes').min(1, 'At least 1 minute
 export const DEFAULT_WA_CHANNEL = 'https://whatsapp.com/channel/0029VbE5j3M1yT2BRWHoZE1c';
 const optStr = (max: number) => z.string().trim().max(max).nullable().transform((v) => (v ? v : null));
 const supplierRef = z.number().int().positive().nullable();
-const hex = z.string().trim().regex(/^#[0-9a-fA-F]{6}$/, 'Use a colour like #0A3D2C');
+const hex = z.string().trim().regex(/^#[0-9a-fA-F]{6}$/, 'Use a colour like #101114');
 const pageText = z.string().max(20_000).nullable().transform((v) => (v && v.trim() ? v : null));
 
 /** WCAG relative luminance contrast ratio between two #RRGGBB colours (1 to 21). */

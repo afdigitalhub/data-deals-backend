@@ -140,8 +140,8 @@ export function ReferPage() {
 
 // ---------- Spin & win ----------
 // Premium palette: deep green, warm gold, ink-green, ivory, in turn (labels chosen for contrast on each).
-const SLICE_FILLS = ['#0A3D2C', '#CBA04A', '#05211A', '#F7F1E3'];
-const SLICE_INK = ['#EED9A4', '#05211A', '#F7F1E3', '#0A3D2C'];
+const SLICE_FILLS = ['#101114', '#FFD400', '#0B0C0E', '#FFF6C7'];
+const SLICE_INK = ['#FFE14D', '#0B0C0E', '#FFF6C7', '#101114'];
 /** Slice colour index, never repeating the first colour on the last slice. */
 const sliceIdx = (i: number, n: number) => (i === n - 1 && n > 1 && i % 4 === 0 ? 1 : i % 4);
 
@@ -158,10 +158,10 @@ function Wheel({ prizes, rotation, spinning }: { prizes: { id: string; label: st
   const pt = (deg: number, r = R) => { const a = ((deg - 90) * Math.PI) / 180; return [C + r * Math.cos(a), C + r * Math.sin(a)]; };
   return (
     <div className="wheel-wrap">
-      <svg className="wheel-pointer" viewBox="0 0 40 40" aria-hidden="true"><path d="M20 38 6 8a16 16 0 0 1 28 0Z" fill="#CBA04A" stroke="#05211A" strokeWidth="2.5" /><circle cx="20" cy="13" r="3.2" fill="#05211A" /></svg>
+      <svg className="wheel-pointer" viewBox="0 0 40 40" aria-hidden="true"><path d="M20 38 6 8a16 16 0 0 1 28 0Z" fill="#FFD400" stroke="#0B0C0E" strokeWidth="2.5" /><circle cx="20" cy="13" r="3.2" fill="#0B0C0E" /></svg>
       <svg viewBox="0 0 320 320" className={`wheel ${spinning ? 'is-spinning' : ''}`} style={{ transform: `rotate(${rotation}deg)` }} role="img" aria-label="Prize wheel">
-        <circle cx={C} cy={C} r={R + 9} fill="#05211A" />
-        <circle cx={C} cy={C} r={R + 5} fill="none" stroke="#CBA04A" strokeWidth="2.5" />
+        <circle cx={C} cy={C} r={R + 9} fill="#0B0C0E" />
+        <circle cx={C} cy={C} r={R + 5} fill="none" stroke="#FFD400" strokeWidth="2.5" />
         {prizes.map((p, i) => {
           const [x1, y1] = pt(i * step); const [x2, y2] = pt((i + 1) * step);
           const mid = i * step + step / 2; const [tx, ty] = pt(mid, R * 0.6);
@@ -169,14 +169,14 @@ function Wheel({ prizes, rotation, spinning }: { prizes: { id: string; label: st
           const rot = mid <= 180 ? mid - 90 : mid + 90;
           return (
             <g key={p.id}>
-              <path d={`M${C},${C} L${x1},${y1} A${R},${R} 0 ${step > 180 ? 1 : 0} 1 ${x2},${y2} Z`} fill={SLICE_FILLS[sliceIdx(i, n)]} stroke="#05211A" strokeWidth="1.25" />
+              <path d={`M${C},${C} L${x1},${y1} A${R},${R} 0 ${step > 180 ? 1 : 0} 1 ${x2},${y2} Z`} fill={SLICE_FILLS[sliceIdx(i, n)]} stroke="#0B0C0E" strokeWidth="1.25" />
               <text x={tx} y={ty} fill={SLICE_INK[sliceIdx(i, n)]} fontSize={n > 8 ? 11 : 14} fontWeight={700} letterSpacing="0.2" fontFamily="'Plus Jakarta Sans', system-ui, sans-serif" textAnchor="middle" dominantBaseline="middle" transform={`rotate(${rot} ${tx} ${ty})`}>{shortLabel(p)}</text>
             </g>
           );
         })}
-        <circle cx={C} cy={C} r={29} fill="#05211A" stroke="#CBA04A" strokeWidth="2.5" />
+        <circle cx={C} cy={C} r={29} fill="#0B0C0E" stroke="#FFD400" strokeWidth="2.5" />
         <circle cx={C} cy={C} r={23} fill="none" stroke="rgba(203,160,74,.35)" strokeWidth="1" />
-        <text x={C} y={C + 1} fill="#EED9A4" fontSize="11" fontWeight={700} textAnchor="middle" dominantBaseline="middle" letterSpacing="1.6">SPIN</text>
+        <text x={C} y={C + 1} fill="#FFE14D" fontSize="11" fontWeight={700} textAnchor="middle" dominantBaseline="middle" letterSpacing="1.6">SPIN</text>
       </svg>
     </div>
   );
