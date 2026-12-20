@@ -212,26 +212,119 @@ function makeDatamart(prefix: string | null): SupplierAdapter {
 }
 
 /**
- * Data Sika: placeholder connection. We do not have Data Sika's API documentation yet, so this adapter
- * NEVER sends anything and can never be enabled. When the docs arrive, implement deliver(), checkStatus() and
- * testConnection() against their contract (same rules as DataMart: idempotency key = our attempt id, strict
- * outcomes, "unknown" on timeouts), read keys from DATASIKA_API_KEY / DATASIKA_API_BASE_URL, and remove the
- * documentation line from missingConfig().
+ * Data Sika (Developer API v2, data bundles). Auth: Bearer key. Buying needs a unique Idempotency-Key, which is our
+ * attempt id, so a retry can never charge twice. Products are matched from their catalog by network + GB (or a
+ * product_id typed as the supplier product code). Key and optional base URL come from environment variables only.
  */
+const DS_DEFAULT_BASE = 'https://nrsfvhztpzwkadwciizp.supabase.co/functions/v1';
+const DS_TIMEOUT_MS = 25_000;
+const dsEnv = (prefix: string | null) => {
+  const p = prefix || 'DATASIKA'; const e = process.env;
+  return { apiKey: e[`${p}_API_KEY`] || '', baseUrl: (e[`${p}_API_BASE_URL`] || DS_DEFAULT_BASE).replace(/\/+$/, ''), keyName: `${p}_API_KEY` };
+};
+async function dsCall(env: { apiKey: string; baseUrl: string }, method: 'GET' | 'POST', path: string, body?: unknown, idem?: string): Promise<{ http: number; json: any }> {
+  const headers: Record<string, string> = { Authorization: `Bearer ${env.apiKey}`, Accept: 'application/json' };
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (idem) { headers['Idempotency-Key'] = idem; headers['X-Correlation-Id'] = idem; }
+  const res = await fetch(env.baseUrl + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(DS_TIMEOUT_MS) });
+  const text = await res.text();
+  let json: any = null;
+  try { json = text ? JSON.parse(text) : null; } catch { json = null; }
+  return { http: res.status, json };
+}
+const DS_NET: Record<string, RegExp> = { MTN: /mtn|yello/i, TELECEL: /telecel|vodafone/i, AT: /airtel|^at$|tigo/i };
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const dsErr = (json: any) => (json && (typeof json.error === 'string' ? json.error : typeof json.code === 'string' ? json.code : '')) || '';
+const dsMsg = (json: any, http: number) => (json && (json.detail || json.message || json.error)) ? String(json.detail || json.message || json.error) : `HTTP ${http}`;
+
+export function interpretDatasikaBuy(http: number, json: any): DeliveryResult {
+  const code = dsErr(json); const msg = dsMsg(json, http);
+  const costMinor = toMinor(json?.amount_charged);
+  const ref = json?.order_id ? String(json.order_id) : null;
+  if (http === 200 || http === 202) {
+    if (ref) {
+      const st = String(json?.status || '').toLowerCase();
+      if (st === 'delivered') return { outcome: 'success', supplierReference: ref, costMinor, message: 'Data Sika: delivered' };
+      if (st === 'failed' || st === 'refunded') return { outcome: 'failed', supplierReference: ref, message: `Data Sika: order ${st}` };
+      return { outcome: 'pending', supplierReference: ref, costMinor, message: json?.held_for_review ? 'Data Sika is checking this number first (held for review). It moves on by itself.' : 'Data Sika accepted the order. Waiting for delivery.' };
+    }
+    return { outcome: 'unknown', message: `Data Sika gave an unexpected reply (${msg})` };
+  }
+  // Maybe in flight or unexpected server trouble: the bundle MAY go through. Never guess, never retry automatically.
+  if (code === 'request_in_progress' || code === 'duplicate_in_flight' || code === 'purchase_failed' || http === 408 || http === 409 || http === 500) return { outcome: 'unknown', message: `Data Sika: ${msg}${code ? ` [${code}]` : ''}` };
+  if (http === 502 || code === 'dispatch_failed') return { outcome: 'failed', message: `Data Sika could not dispatch it and refunded our wallet: ${msg}` };
+  if (http >= 400) {
+    const lowBalance = http === 402 || code === 'insufficient_balance' || code === 'spend_cap_exceeded';
+    return { outcome: 'failed', lowBalance, message: `Data Sika refused the order (nothing was charged): ${msg}${code ? ` [${code}]` : ''}` };
+  }
+  return { outcome: 'unknown', message: `Data Sika gave an unexpected reply (${msg})` };
+}
+
+export function interpretDatasikaStatus(http: number, json: any, ref: string | null): DeliveryResult {
+  if (http >= 500 || http === 0) return { outcome: 'unknown', supplierReference: ref, message: `Data Sika status check failed (HTTP ${http})` };
+  if (http >= 400 || !json) return { outcome: 'pending', supplierReference: ref, message: `Data Sika status unclear (${dsMsg(json, http)})` };
+  const st = String(json.status || '').toLowerCase();
+  const sref = String(json.order_id || ref || '') || null;
+  if (st === 'delivered') return { outcome: 'success', supplierReference: sref, costMinor: toMinor(json.amount_charged), message: 'Data Sika: delivered' };
+  if (st === 'failed' || st === 'refunded' || st === 'refund_processing') return { outcome: 'failed', supplierReference: sref, message: `Data Sika: order ${st}` };
+  return { outcome: 'pending', supplierReference: sref, message: `Data Sika: ${st || 'processing'}` };
+}
+
+const dsCatalog = new Map<string, { at: number; items: any[] }>();
+async function dsProductId(env: { apiKey: string; baseUrl: string }, req: DeliveryRequest): Promise<string | null> {
+  const code = (req.productCode || '').trim();
+  if (UUID.test(code)) return code;
+  const gb = datamartCapacity(req);
+  if (!gb) return null;
+  let hit = dsCatalog.get(env.baseUrl);
+  if (!hit || Date.now() - hit.at > 5 * 60_000) {
+    const { json } = await dsCall(env, 'GET', '/api-catalog');
+    hit = { at: Date.now(), items: json?.services?.data_bundles?.items ?? [] };
+    if (hit.items.length) dsCatalog.set(env.baseUrl, hit);
+  }
+  const m = hit.items.filter((i) => DS_NET[req.network]?.test(String(i.network)) && Number(i.bundle_gb) === Number(gb));
+  return m.length === 1 ? String(m[0].product_id) : m.length > 1 ? String([...m].sort((x, y) => Number(x.price) - Number(y.price))[0].product_id) : null;
+}
+
 function makeDatasika(prefix: string | null): SupplierAdapter {
-  const p = prefix || 'DATASIKA';
+  const env = () => dsEnv(prefix);
   return {
     code: prefix ? `datasika:${prefix}` : 'datasika',
     automated: true,
-    waiting: 'Waiting for API details',
-    missingConfig() {
-      const m: string[] = [];
-      if (!process.env[`${p}_API_KEY`]) m.push(`${p}_API_KEY`);
-      m.push('Data Sika API documentation (waiting for API details)');
-      return m;
+    missingConfig() { const e = env(); return e.apiKey ? [] : [e.keyName]; },
+    unsupported(req) {
+      if (req.kind !== 'data') return 'Data Sika is only connected for data bundles';
+      if (!DS_NET[req.network]) return `Data Sika does not support network ${req.network}`;
+      if (!UUID.test((req.productCode || '').trim()) && !datamartCapacity(req)) return 'Set the bundle size in GB (e.g. 1, 2, 5) as the supplier product code';
+      return null;
     },
-    async testConnection() { return { ok: false, message: 'Waiting for API details from Data Sika. Nothing has been sent.' }; },
-    async deliver() { return { outcome: 'failed', message: 'Data Sika is not connected yet. No request was sent.' }; },
+    async testConnection() {
+      const e = env();
+      if (!e.apiKey) return { ok: false, message: `${e.keyName} is not set in Render yet.` };
+      // Read-only wallet check. Places no order and spends nothing.
+      const { http, json } = await dsCall(e, 'GET', '/api-wallet');
+      const msg = dsMsg(json, http);
+      if (http === 401 || http === 403) return { ok: false, message: `Data Sika rejected the API key (${msg}). Check the key, and any IP allow-list set on it in Data Sika.` };
+      if (http >= 200 && http < 300 && json) {
+        const d = json.data ?? json;
+        const bal = toMinor(d.balance ?? d.wallet_balance ?? d.available_balance);
+        return { ok: true, message: bal == null ? 'Connected to Data Sika (key accepted).' : `Connected to Data Sika. Wallet balance: GHS ${(bal / 100).toFixed(2)}`, balanceMinor: bal };
+      }
+      return { ok: false, message: `Data Sika replied unexpectedly: ${msg}` };
+    },
+    async checkStatus(_req, supplierReference) {
+      if (!supplierReference) return { outcome: 'unknown', message: 'No Data Sika order id recorded for this attempt' };
+      const { http, json } = await dsCall(env(), 'GET', `/api-order-status?order_id=${encodeURIComponent(supplierReference)}`);
+      return interpretDatasikaStatus(http, json, supplierReference);
+    },
+    async deliver(req) {
+      const e = env();
+      if (this.unsupported!(req)) return { outcome: 'failed', message: 'Not sent: product is not set up for Data Sika' };
+      const productId = await dsProductId(e, req);
+      if (!productId) return { outcome: 'failed', message: 'Not sent: no matching Data Sika bundle for this network and size' };
+      const { http, json } = await dsCall(e, 'POST', '/api-buy-data', { product_id: productId, recipient: req.recipient }, `aig-${req.requestId}`);
+      return { ...interpretDatasikaBuy(http, json), raw: { http, order_id: json?.order_id ?? null, status: json?.status ?? null } };
+    },
   };
 }
 
@@ -239,7 +332,7 @@ function makeDatasika(prefix: string | null): SupplierAdapter {
 export const ADAPTER_TYPES = [
   { type: 'datamart', name: 'DataMart GH', envHint: 'DATAMART_API_KEY (first account) or <PREFIX>_API_KEY for another account' },
   { type: 'remadata', name: 'RemaData', envHint: 'REMADATA_API_KEY and REMADATA_API_BASE_URL, plus their API documentation' },
-  { type: 'datasika', name: 'Data Sika', envHint: 'Waiting for API details from Data Sika' },
+  { type: 'datasika', name: 'Data Sika', envHint: 'DATASIKA_API_KEY (first account) or <PREFIX>_API_KEY for another account' },
 ] as const;
 export const MAX_API_SUPPLIERS = 4;
 export const isApiAdapter = (key: string) => !['manual', 'sandbox'].includes(key.split(':')[0]);

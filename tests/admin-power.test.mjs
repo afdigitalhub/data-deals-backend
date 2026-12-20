@@ -66,10 +66,10 @@ test('supplier routing: bundle rule beats network rule beats default, and the or
   await owner.put('/api/admin/routing/products', { items: [{ product_id: mtn.id, supplier_id: null }] });
   assert.deepEqual(await routeOf(await paidGuestOrder(mtn, '0241000030')), { route_source: 'network', code: 'sbx-b' });
 
-  // Up to 4 supplier APIs; Data Sika waits for its API details and can never be switched on.
+  // Up to 4 supplier APIs; Data Sika can only be switched on once its key is set.
   const view = (await owner.get('/api/admin/routing')).data;
   const sika = view.suppliers.find((s) => s.code === 'datasika');
-  assert.equal(sika.status, 'waiting');
+  assert.equal(sika.status, 'not_connected');
   assert.equal((await owner.patch(`/api/admin/suppliers/${sika.id}`, { is_enabled: true, notes: null })).status, 409);
   const add = await owner.post('/api/admin/suppliers', { name: 'DataMart (second account)', type: 'datamart', env_prefix: 'DATAMART2' });
   assert.equal(add.status, 200, JSON.stringify(add.data));
