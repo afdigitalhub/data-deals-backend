@@ -27,6 +27,14 @@ export function buildMenu(v: MenuViewer): MenuGroup[] {
     { to: '/airtime', label: 'Buy airtime', icon: 'phone' },
   ] });
   g.push({ title: 'More services', items: COMING_SOON });
+  if (v.isAgent) g.push({ title: 'My business', items: [
+    { to: '/agent/products', label: 'Prices', icon: 'tag' },
+    ...(v.isSubAgent ? [] : [{ to: '/agent/subagents', label: 'Sub-agents', icon: 'team' as const }]),
+    { to: '/agent/customers', label: 'Customers', icon: 'user' },
+    { to: '/agent/messages', label: 'Messages', icon: 'phone' },
+    { to: '/agent/free', label: 'Free data codes', icon: 'gift' },
+    { to: '/agent/withdrawals', label: 'Withdrawals', icon: 'wallet' },
+  ] });
   g.push({ title: 'Rewards', items: [
     { to: '/rewards/refer', label: 'Refer & earn', icon: 'gift' },
     { to: '/rewards/leaderboard', label: 'Leaderboard', icon: 'trophy' },

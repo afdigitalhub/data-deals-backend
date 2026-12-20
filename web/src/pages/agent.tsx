@@ -644,7 +644,28 @@ export function AgentSubagents() {
   );
 }
 
+function SubActivity({ s, onClose }: { s: any; onClose: () => void }) {
+  const [d, setD] = useState<any>(null);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => { get(`/api/agent/subagents/${s.id}/activity`).then(setD).catch((e) => setErr(errMsg(e))); }, [s.id]);
+  return (
+    <Modal title={`${s.storeName}: activity`} onClose={onClose}>
+      {err && <Alert>{err}</Alert>}
+      {!d && !err ? <Loading /> : d && <>
+        <p className="small muted" style={{ marginTop: 0 }}>{d.sub.name} · {d.sub.phone} · {d.sub.email}<br />Joined {new Date(d.sub.joinedAt).toLocaleDateString('en-GH', { day: 'numeric', month: 'short', year: 'numeric' })} · /store/{d.sub.slug}</p>
+        <b className="small">Recent orders on their store</b>
+        {d.orders.length === 0 ? <p className="small muted">No orders yet.</p> : d.orders.map((o: any) => (
+          <div key={o.reference} className="list-row"><span className="small" style={{ flex: 1 }}>{o.dataMb ? dataSize(o.dataMb) : o.product} · {o.recipientPhone}<span className="tiny muted"> · {new Date(o.createdAt).toLocaleDateString('en-GH', { day: 'numeric', month: 'short' })}</span></span><span className="small">{ghs(o.totalMinor)}</span><StatusPill status={o.status} label={o.statusLabel} /></div>
+        ))}
+        <b className="small" style={{ display: 'block', marginTop: 12 }}>What you earned from them</b>
+        {d.earned.length === 0 ? <p className="small muted">Nothing yet.</p> : d.earned.map((e: any, i: number) => <div key={i} className="list-row"><span className="small" style={{ flex: 1 }}>{e.type === 'sub_fee' ? 'Joining fee' : 'Profit on a sale'}</span><b className="small" style={{ color: 'var(--success)' }}>+{ghs(e.amountMinor)}</b></div>)}
+      </>}
+    </Modal>
+  );
+}
+
 function SubCard({ s, rank, onAct, onConfirm }: { rank?: number; s: any; onAct: (s: any, action: string, done?: string) => void; onConfirm: (a: 'remove' | 'reset_password' | 'block_withdrawals') => void }) {
+  const [view, setView] = useState(false);
   const st = SUB_STATUS[s.status] || { pill: 'neutral', label: s.status };
   const removed = s.status === 'removed';
   return (
@@ -668,8 +689,10 @@ function SubCard({ s, rank, onAct, onConfirm }: { rank?: number; s: any; onAct: 
         <div><dt>Their balance</dt><dd>{ghs(s.balanceMinor)}</dd></div>
         <div className="is-earn"><dt>You earned</dt><dd>{ghs(s.myProfitMinor + s.myFeesMinor)}</dd>{s.myFeesMinor > 0 && <span className="sub-earn-split">{ghs(s.myProfitMinor)} sales · {ghs(s.myFeesMinor)} fees</span>}</div>
       </dl>
+      {view && <SubActivity s={s} onClose={() => setView(false)} />}
       {removed ? <p className="tiny muted sub-removed-note">Removed from your team. Their store is closed. Their order history stays and they can still withdraw what they earned.</p> : (
         <div className="sub-actions">
+          <button className="btn btn-dark btn-sm" onClick={() => setView(true)}>View activity</button>
           {s.status === 'active' && <button className="btn btn-light btn-sm" onClick={() => onAct(s, 'pause', `${s.storeName} is suspended. Their store is paused.`)}>Suspend</button>}
           {s.status === 'paused' && <button className="btn btn-dark btn-sm" onClick={() => onAct(s, 'restore', `${s.storeName} is active again.`)}>Restore</button>}
           {s.withdrawalsBlocked

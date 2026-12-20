@@ -107,6 +107,7 @@ export function AgentDetailPage({ id }: { id: string }) {
   const [act, setAct] = useState<null | 'approve' | 'reject' | 'pause' | 'restore' | 'plan'>(null);
   const [ctl, setCtl] = useState<null | 'block_withdrawals' | 'unblock_withdrawals' | 'reinstate'>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  const [link, setLink] = useState<string | null>(null);
   if (error) return <Alert>{error}</Alert>;
   if (!data) return <Loading />;
   const a = data.agent;
@@ -125,10 +126,12 @@ export function AgentDetailPage({ id }: { id: string }) {
           {a.removed_at ? <button className="btn btn-dark btn-sm" onClick={() => setCtl('reinstate')}>Bring back</button>
             : a.withdrawals_blocked ? <button className="btn btn-light btn-sm" onClick={() => setCtl('unblock_withdrawals')}>Allow withdrawals</button>
               : <button className="btn btn-light btn-sm" onClick={() => setCtl('block_withdrawals')}>Hold withdrawals</button>}
+          <button className="btn btn-light btn-sm" onClick={async () => { try { const r = await post(`/api/admin/customers/${a.user_id}/reset-link`); setLink(r.link); } catch (e) { setMsg(errMsg(e)); } }}>Password reset link</button>
           {a.slug && <a className="btn btn-ghost btn-sm" href={`/store/${a.slug}`} target="_blank" rel="noopener">Open store</a>}
         </div>
       </div>
       {msg && <div style={{ marginBottom: 12 }}><Alert kind="success">{msg}</Alert></div>}
+      {link && <div style={{ marginBottom: 12 }}><Alert kind="info"><b>One-time reset link (valid 24 hours).</b> Send it privately to the owner. They choose their own password.<div className="row" style={{ marginTop: 8 }}><span className="mono tiny" style={{ wordBreak: 'break-all' }}>{link}</span><CopyButton text={link} /></div></Alert></div>}
       {(a.removed_at || a.withdrawals_blocked) && <div style={{ marginBottom: 12 }}><Alert kind="warn">{a.removed_at ? `Removed from ${data.parent?.store_name || 'their agent'}'s team on ${dateTime(a.removed_at)}. Their store is closed; their history and earnings remain.` : 'Withdrawals are on hold for this account.'}{a.removed_at && a.withdrawals_blocked ? ' Withdrawals are also on hold.' : ''}</Alert></div>}
       <div className="grid-2" style={{ gap: 16, alignItems: 'start' }}>
         <Panel title="Details">

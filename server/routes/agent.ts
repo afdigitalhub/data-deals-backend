@@ -377,6 +377,18 @@ export function registerAgentRoutes(r: Router) {
     await audit(ctx, 'agent.recruitment', 'agent', a.id, { fee: a.recruit_fee_minor, plan: a.recruit_plan }, b);
     return { ok: true, split: splitSubFee(b.recruit_fee_minor, Number(st?.sub_fee_platform_bps ?? 3000)) };
   });
+  // What one of my sub-agents has been doing: their recent orders and what I earned from them.
+  r.get('/api/agent/subagents/:id/activity', requireUser, async (ctx) => {
+    const a = await requireRecruiter(ctx);
+    const id = Number(ctx.params.id) || 0;
+    const s = await one<any>('SELECT s.id, s.store_name, s.slug, s.status, s.created_at, u.full_name, u.phone, u.email FROM agents s JOIN users u ON u.id = s.user_id WHERE s.id = $1 AND s.parent_agent_id = $2', [id, a.id]);
+    if (!s) throw notFound('Sub-agent not found');
+    const [orders, earned] = await Promise.all([
+      q(`SELECT o.* FROM orders o WHERE o.agent_id = $1 AND o.via_store ORDER BY o.id DESC LIMIT 25`, [id]),
+      q(`SELECT l.type, l.amount_minor, l.created_at, l.note FROM agent_ledger l LEFT JOIN orders o ON o.id = l.order_id WHERE l.agent_id = $1 AND l.type IN ('sub_profit','sub_fee') AND (o.agent_id = $2 OR l.type = 'sub_fee') ORDER BY l.id DESC LIMIT 15`, [a.id, id]),
+    ]);
+    return { sub: { id: Number(s.id), storeName: s.store_name, slug: s.slug, status: s.status, name: s.full_name, phone: s.phone, email: s.email, joinedAt: s.created_at }, orders: orders.map(agentOrderRow), earned: earned.map((e: any) => ({ type: e.type, amountMinor: Number(e.amount_minor), createdAt: e.created_at, note: e.note })) };
+  });
   r.post('/api/agent/subagents/:id/:action', requireUser, rateLimit('subagent-action', 60, 10 * 60_000), async (ctx) => {
     const a = await requireRecruiter(ctx);
     const action = String(ctx.params.action);
