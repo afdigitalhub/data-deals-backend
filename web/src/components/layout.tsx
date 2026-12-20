@@ -15,7 +15,7 @@ const NAV = [
   { to: '/airtime', label: 'Airtime' },
   { to: '/rates', label: 'Prices' },
   { to: '/track', label: 'Track order' },
-  { to: '/agent', label: 'Become an agent' },
+  { to: '/agent', label: 'Become a reseller' },
   { to: '/support', label: 'Support' },
 ];
 
@@ -136,7 +136,7 @@ export function Footer() {
   const { config, agent } = useApp();
   const { path } = useLocation();
   const join = path.startsWith('/store/') ? getStoreJoin() : null;
-  const agentLink = join ? { to: `/join/${join}`, label: 'Become a reseller' } : { to: '/agent', label: agent && agent.status !== 'rejected' ? 'My agent dashboard' : 'Become an agent' };
+  const agentLink = join ? { to: `/join/${join}`, label: 'Become a reseller' } : { to: '/agent', label: agent && agent.status !== 'rejected' ? 'My agent dashboard' : 'Become a reseller' };
   const b = config?.business;
   return (
     <footer className="site-footer">
