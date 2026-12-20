@@ -16,7 +16,7 @@ test('an address that keeps hitting limits is shut out, others are not', async (
     let blockedAt = 0;
     for (let i = 0; i < 20; i++) {
       const r = await c.post('/api/auth/forgot', { email: `x${i}@example.com` }, bad);
-      if (r.data?.error?.code === 'blocked') { blockedAt = i; break; }
+      if (r.status === 429 && r.data === 'Blocked') { blockedAt = i; break; }
     }
     assert.ok(blockedAt > 0, 'the abusive address ends up blocked');
     assert.equal((await c.get('/api/products', bad)).status, 429, 'blocked from everything');

@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { config } from './config.js';
-import { Router, createCtx, readBody, sendError } from './http/core.js';
-import { blockedGuard, csrfGuard, rateLimit, securityHeaders } from './http/security.js';
+import { HttpError, Router, createCtx, readBody, sendError } from './http/core.js';
+import { blockedGuard, csrfGuard, probeGuard, rateLimit, securityHeaders } from './http/security.js';
 import { loadSession } from './auth/sessions.js';
 import { registerPublicRoutes } from './routes/public.js';
 import { registerAccountRoutes } from './routes/account.js';
@@ -46,13 +46,17 @@ export function createApp() {
     const ctx = createCtx(req, res);
     const started = Date.now();
     try {
+      // Blocked addresses get nothing, on every page. Obvious hacking probes are blocked on the first try.
+      if (!ctx.path.startsWith('/api/webhooks/')) {
+        try { blockedGuard(ctx); probeGuard(ctx); }
+        catch (e) { res.writeHead(e instanceof HttpError && e.status === 429 ? 429 : 403, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' }); res.end('Blocked'); return; }
+      }
       if (ctx.path.startsWith('/api/')) {
         securityHeaders(res);
         if (ctx.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
         const isWebhook = ctx.path.startsWith('/api/webhooks/');
         await readBody(ctx, isWebhook ? 1024 * 1024 : ctx.path === '/api/admin/assets' ? 1200 * 1024 : 100 * 1024);
         if (!isWebhook) {
-          blockedGuard(ctx);
           apiLimiter(ctx);
           csrfGuard(ctx);
           await loadSession(ctx);

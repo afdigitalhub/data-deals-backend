@@ -1,5 +1,6 @@
 import type { ServerResponse } from 'node:http';
 import { config } from '../config.js';
+import { log } from '../lib/log.js';
 import { HttpError, type Ctx } from './core.js';
 
 export function securityHeaders(res: ServerResponse, opts: { html?: boolean; worker?: boolean } = {}) {
@@ -83,33 +84,64 @@ export function hit(key: string, max: number, windowMs: number) {
   }
 }
 
-export function resetRateLimits() { buckets.clear(); strikes.clear(); banned.clear(); }
+export function resetRateLimits() { buckets.clear(); strikes.clear(); banned.clear(); guesses.clear(); }
 
 // ---------- Automatic blocking of abusive addresses ----------
 // Every time an address runs into a rate limit, or sends a request our CSRF guard rejects, it earns a strike.
 // Six strikes in ten minutes and the address is shut out of the API for 30 minutes. Owners are told once.
 const strikes = new Map<string, { n: number; reset: number }>();
 const banned = new Map<string, number>();
-const STRIKE_LIMIT = 6;
+const STRIKE_LIMIT = 4;
 const STRIKE_WINDOW_MS = 10 * 60_000;
 const BAN_MS = 30 * 60_000;
 const exempt = (ip: string) => !ip || ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1' || (config.isTest && process.env.RATE_LIMITS !== 'on');
 
 setInterval(() => {
   const now = Date.now();
+  for (const [k, v] of guesses) if (v.reset < now) guesses.delete(k);
   for (const [k, v] of strikes) if (v.reset < now) strikes.delete(k);
   for (const [k, until] of banned) if (until < now) banned.delete(k);
 }, 60_000).unref();
+
+/** Blocks an address straight away. Alerts the owners (at most one phone alert per ten minutes per kind). */
+export function banNow(ip: string, reason: string, ms = BAN_MS, subject = 'Blocked a suspicious visitor') {
+  if (exempt(ip) || banned.has(ip)) return;
+  banned.set(ip, Date.now() + ms);
+  strikes.delete(ip);
+  const hours = ms >= 3600_000 ? `${Math.round(ms / 3600_000)} hours` : `${Math.round(ms / 60_000)} minutes`;
+  log.warn('visitor blocked', { ip, reason, hours });
+  import('../services/notify.js').then((m) => m.alertAdmins(subject, `An address was blocked for ${hours} (${reason}). It lifts by itself.`)).catch(() => {});
+}
 
 export function strike(ip: string, reason: string) {
   if (exempt(ip) || banned.has(ip)) return;
   const now = Date.now();
   let s = strikes.get(ip);
   if (!s || s.reset < now) { s = { n: 0, reset: now + STRIKE_WINDOW_MS }; strikes.set(ip, s); }
-  if (++s.n >= STRIKE_LIMIT) {
-    banned.set(ip, now + BAN_MS);
-    strikes.delete(ip);
-    import('../services/notify.js').then((m) => m.alertAdmins('Blocked a suspicious visitor', `An address was blocked for 30 minutes after repeated abuse (${reason}). It resets by itself.`)).catch(() => {});
+  if (++s.n >= STRIKE_LIMIT) banNow(ip, `repeated abuse: ${reason}`);
+}
+
+// Password guessing across accounts: three different emails failing from one address, or twelve failures in all.
+const guesses = new Map<string, { emails: Set<string>; n: number; reset: number }>();
+export function loginFailure(ip: string, email: string) {
+  if (exempt(ip)) return;
+  const now = Date.now();
+  let g = guesses.get(ip);
+  if (!g || g.reset < now) { g = { emails: new Set(), n: 0, reset: now + STRIKE_WINDOW_MS }; guesses.set(ip, g); }
+  g.emails.add(email); g.n++;
+  if (g.emails.size >= 3 || g.n >= 12) { guesses.delete(ip); banNow(ip, 'password guessing', 60 * 60_000, 'Blocked a password-guessing attempt'); }
+}
+
+// Requests no real customer ever makes: scanners hunting for WordPress, .env files, database dumps, and injection or traversal payloads.
+const PROBE_PATH = /(\.env\b|\.git(\/|$)|\.svn|\.hg\/|wp-admin|wp-login|wp-content|wp-includes|xmlrpc|phpmyadmin|pma\/|phpunit|\.php\b|\.aspx?\b|\.jspx?\b|\.cgi\b|cgi-bin|\.bak\b|\.old\b|\.sql\b|\.swp|\.ini\b|etc\/passwd|etc\/shadow|proc\/self|actuator|boaform|hnap1|\.ds_store|id_rsa|\.aws\/|autodiscover|jenkins|manager\/html|\.well-known\/(?!acme|security))/i;
+const PROBE_PAYLOAD = /(\.\.[\/\\]|%00|<\s*script|javascript:|onerror\s*=|union(\s|\+|%20)+select|select(\s|\+|%20)+.+(\s|\+|%20)from(\s|\+|%20)|(\s|\+|%20)or(\s|\+|%20)+['"]?1['"]?\s*=\s*['"]?1|sleep\s*\(|benchmark\s*\(|\$\{jndi|;\s*--|\/\*!|base64_decode|\bexec\s*\(|\bwget\b|\bcurl\b\s)/i;
+export function probeGuard(ctx: Ctx) {
+  if (exempt(ctx.ip)) return;
+  let url = ctx.req.url || '';
+  for (let i = 0; i < 2; i++) { try { const d = decodeURIComponent(url); if (d === url) break; url = d; } catch { break; } }
+  if (PROBE_PATH.test(ctx.path) || PROBE_PAYLOAD.test(url)) {
+    banNow(ctx.ip, `hacking probe on ${ctx.path.slice(0, 60)}`, 24 * 3600_000, 'Blocked a hacking attempt');
+    throw new HttpError(403, 'Forbidden', 'blocked');
   }
 }
 

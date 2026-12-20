@@ -5,7 +5,7 @@ import { accessToken, getDummyHash, hashPassword, humanCode, randomToken, safeEq
 import { log } from '../lib/log.js';
 import { maskPhone, page, zEmail, zId, zName, zNetwork, zPassword, zPhone, zText } from '../lib/util.js';
 import { HttpError, conflict, notFound, type Ctx, type Router } from '../http/core.js';
-import { hit, rateLimit } from '../http/security.js';
+import { hit, loginFailure, rateLimit } from '../http/security.js';
 import { createSession, destroySession, permissionsFor, requireUser, revokeAllSessions, type SessionUser } from '../auth/sessions.js';
 import { paymentProvider } from '../payments/provider.js';
 import { audit } from '../services/audit.js';
@@ -225,6 +225,7 @@ export function registerPublicRoutes(r: Router) {
     // Staff logins get a tighter limit per address (they unlock the dashboard).
     if (row && row.role !== 'customer' && !(config.isTest && process.env.RATE_LIMITS !== 'on')) { hit(`staff-login:${ctx.ip}`, 10, 15 * 60_000); hit(`staff-login-email:${b.email}`, 5, 15 * 60_000); }
     const ok = row ? await verifyPassword(b.password, row.password_hash) : (await verifyPassword(b.password, await getDummyHash()), false);
+    if (!ok) loginFailure(ctx.ip, b.email);
     if (row && !ok) await recordFailedLogin(Number(row.id));
     if (!row || !ok) throw new HttpError(401, 'Email or password is incorrect', 'bad_credentials');
     if (row.status !== 'active') throw new HttpError(403, 'Your account is restricted. Please contact support.', 'restricted');

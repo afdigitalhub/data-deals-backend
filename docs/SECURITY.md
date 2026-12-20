@@ -52,6 +52,7 @@ Last reviewed: December 2026 (Stage 5).
   | Order tracking | 15 per 10 min |
   | All API calls | 600 per 5 min |
 
+- **Instant blocking of hackers:** requests no customer ever makes (hunting for WordPress, `.env` files, database dumps, `.php` pages, `../` traversal, SQL injection and script payloads) block the address for 24 hours on the first try. Three different accounts failing to sign in from one address block it for an hour. A blocked address gets nothing, on every page. Owners get a phone alert.
 - **Automatic blocking:** an address that runs into the limits above, or sends requests our CSRF guard rejects, earns a strike. Six strikes in ten minutes and it is shut out of the API for 30 minutes, and every owner gets an alert. It resets by itself.
 - **Account lockout with back-off** (`server/services/security.ts`):
   - After 5 wrong passwords in a row, the account is locked for 15 minutes, then 30, 60 and so on, up to 16 hours.
