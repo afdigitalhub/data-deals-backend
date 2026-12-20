@@ -801,12 +801,12 @@ function PriceListModal({ s, onClose }: { s: any; onClose: () => void }) {
         <>
           {!data.ok && <Alert kind="warn">{data.message}</Alert>}
           {data.items.length > 0 && <div className="table-wrap"><table className="table">
-            <thead><tr><th>Bundle</th><th className="num">They charge you</th><th className="num">Your retail</th><th className="num">Margin</th></tr></thead>
+            <thead><tr><th>Bundle</th><th className="num">Cost</th><th className="num">Retail</th><th className="num">Margin</th></tr></thead>
             <tbody>{data.items.map((i: any, k: number) => (
-              <tr key={k}><td className="nowrap">{net[i.network] || i.network} {i.label}</td><td className="num">{ghs(i.costMinor)}</td><td className="num">{i.retailMinor !== null ? ghs(i.retailMinor) : '—'}</td><td className="num" style={{ color: i.marginMinor !== null && i.marginMinor < 0 ? 'var(--danger)' : undefined }}>{i.marginMinor !== null ? ghs(i.marginMinor) : '—'}</td></tr>
+              <tr key={k}><td><b>{i.label}</b><div className="tiny muted">{net[i.network] || i.network}</div></td><td className="num">{ghs(i.costMinor)}</td><td className="num">{i.retailMinor !== null ? ghs(i.retailMinor) : '—'}</td><td className="num" style={{ color: i.marginMinor !== null && i.marginMinor < 0 ? 'var(--danger)' : undefined }}>{i.marginMinor !== null ? ghs(i.marginMinor) : '—'}</td></tr>
             ))}</tbody>
           </table></div>}
-          <p className="tiny muted" style={{ marginBottom: 0 }}>Read-only. Nothing is ordered or spent. A red margin means you would lose money on that bundle at the current retail price.</p>
+          <p className="tiny muted" style={{ marginBottom: 0 }}>Cost is what they charge you. To change a retail price, go to <Link to="/admin/products" className="link" onClick={onClose}>Products</Link>. Nothing here orders or spends anything. A red margin means you would lose money on that bundle at the current retail price.</p>
         </>
       )}
     </Modal>
