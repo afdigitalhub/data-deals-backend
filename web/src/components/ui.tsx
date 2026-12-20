@@ -35,6 +35,21 @@ export function Field({ label, hint, error, children }: { label: string; hint?: 
 }
 
 export function Input({ invalid, ...p }: InputHTMLAttributes<HTMLInputElement> & { invalid?: boolean }) {
+  const [show, setShow] = useState(false);
+  if (p.type === 'password') {
+    return (
+      <span className="pw-wrap">
+        <input className={`input ${invalid ? 'invalid' : ''}`} aria-invalid={invalid || undefined} {...p} type={show ? 'text' : 'password'} />
+        <button type="button" className="pw-eye" onClick={() => setShow((v) => !v)} aria-label={show ? 'Hide password' : 'Show password'} aria-pressed={show}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" />
+            <circle cx="12" cy="12" r="3" />
+            {show && <path d="M3 3l18 18" />}
+          </svg>
+        </button>
+      </span>
+    );
+  }
   return <input className={`input ${invalid ? 'invalid' : ''}`} aria-invalid={invalid || undefined} {...p} />;
 }
 export function Select(p: SelectHTMLAttributes<HTMLSelectElement>) { return <select className="select" {...p} />; }
