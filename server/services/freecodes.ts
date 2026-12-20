@@ -92,7 +92,7 @@ export async function freeAvailable(storeSlug?: string) {
     owner = Number(a.id);
   } else if (s?.free_claim_enabled === false) return { enabled: false };
   const r = await one<{ n: number }>(`SELECT count(*)::int AS n FROM free_codes c JOIN free_batches b ON b.id = c.batch_id WHERE c.claimed_at IS NULL AND b.expires_at > now() AND b.owner_agent_id IS NOT DISTINCT FROM $1`, [owner]);
-  return { enabled: (r?.n ?? 0) > 0, minOrders: s?.free_min_orders_customer ?? 0 };
+  return { enabled: true, hasCodes: (r?.n ?? 0) > 0, minOrders: s?.free_min_orders_customer ?? 0 };
 }
 
 export async function claimFree(ctx: any, input: { code: string; phone: string; storeSlug?: string }) {

@@ -18,7 +18,7 @@ import { DeliveryCard, NumberCheckLink, SizeText, validityChip } from '../compon
 import { useDelivery } from '../lib/delivery';
 import { RewardsRow } from './account';
 import { BundleCard } from './shop';
-import { IcBox, IcCard, IcChart, IcCheckCircle, IcClock, IcList, IcPhone, IcSearch, IcShare, IcStore, IcTag, IcTeam, IcTrophy, IcUsers, IcWallet, IcWhatsApp, IcWifi } from '../components/icons';
+import { IcGift, IcBox, IcCard, IcChart, IcCheckCircle, IcClock, IcList, IcPhone, IcSearch, IcShare, IcStore, IcTag, IcTeam, IcTrophy, IcUsers, IcWallet, IcWhatsApp, IcWifi } from '../components/icons';
 
 const NET_NAME = (c: string) => (c === 'AT' ? 'AirtelTigo' : NETWORK_META[c]?.name || c);
 const storeUrl = (slug: string | null) => `${location.origin}/store/${slug}`;
@@ -251,6 +251,18 @@ export function AgentDashboard() {
     <AgentShell title="Agent dashboard">
       <DashHero onAgentPortal />
       <OrderTiles store={agent?.slug} />
+      <section className="agent-tools" aria-label="Your tools">
+        {([
+          ['/agent/free', 'Free data codes', 'Make codes for your customers', IcGift],
+          ['/agent/spin', 'My spin wheel', 'Budget and your own prizes', IcTrophy],
+          ['/agent/messages', 'Messages', 'Notify customers and team', IcPhone],
+          ['/agent/customers', 'Customers', 'Ranked by data bought', IcUsers],
+          ...(agent?.isSubAgent ? [] : [['/agent/subagents', 'Sub-agents', 'Team, ranking and approvals', IcTeam]]),
+          ['/agent/promos', 'Promo codes', 'Discount codes for your store', IcTag],
+          ['/agent/settings', 'Store settings', 'ON/OFF, WhatsApp group, logo', IcStore],
+          ['/agent/withdrawals', 'Withdrawals', 'Take out your profit', IcWallet],
+        ] as [string, string, string, any][]).map(([to, t, sub, Ic]) => <Link key={to} to={to} className="agent-tool"><Ic width={22} height={22} /><b>{t}</b><span>{sub}</span></Link>)}
+      </section>
       <section className="wal-card agent-earn">
         <p className="wal-label">Available earnings</p>
         <p className="wal-amount">{d ? <><span className="wal-cur">GHS</span>{(d.money.availableMinor / 100).toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</> : <span className="skeleton wal-skel" />}</p>

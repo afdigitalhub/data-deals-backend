@@ -2439,3 +2439,12 @@ html body .agent-hero .home-kicker { color: var(--aig-gold); } html body .agent-
 /* Stage 18: FREE DATA button */
 .free-data-btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin:0 0 12px;padding:13px 16px;border:0;border-radius:14px;background:var(--aig-green);color:#fff;font:800 .95rem var(--font-display);letter-spacing:.04em;cursor:pointer;box-shadow:0 6px 16px rgba(13,79,56,.25)}
 .free-data-btn svg{color:var(--aig-gold)}
+
+/* Stage 19: agent tools grid, always visible on the dashboard */
+.agent-tools{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:14px 0}
+.agent-tool{display:flex;flex-direction:column;gap:4px;padding:14px;border-radius:16px;background:var(--surface,#fff);border:1px solid var(--line,rgba(0,0,0,.08));text-decoration:none;color:inherit;box-shadow:0 2px 8px rgba(0,0,0,.04)}
+.agent-tool svg{color:var(--aig-green)}
+.agent-tool b{font:700 .95rem var(--font-display)}
+.agent-tool span{font-size:.78rem;opacity:.7;line-height:1.3}
+.agent-tool:hover{border-color:var(--aig-gold)}
+@media(min-width:760px){.agent-tools{grid-template-columns:repeat(4,1fr)}}

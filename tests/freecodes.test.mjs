@@ -34,7 +34,7 @@ test('agent makes free codes from profit, a customer claims once, delivery is qu
   const [c1, c2] = r.data.codes;
   const pub = new Client();
   assert.equal((await pub.get('/api/free/available?store=freeshop')).data.available.enabled, true);
-  assert.equal((await pub.get('/api/free/available')).data.available.enabled, false, 'main site has no codes');
+  assert.equal((await pub.get('/api/free/available')).data.available.hasCodes, false, 'main site has no codes yet');
   assert.equal((await pub.post('/api/free/claim', { code: c1, phone: '0241234567' })).status, 404, 'agent codes do not work on the main site');
   const ok = await pub.post('/api/free/claim', { code: c1, phone: '0241234567', store_slug: 'freeshop' });
   assert.equal(ok.status, 200, JSON.stringify(ok.data));
