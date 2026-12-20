@@ -72,6 +72,10 @@ export const settingSchemas = {
     sub_fee_min_minor: z.number().int().min(0).max(1_000_000).default(1000),
     sub_fee_max_minor: z.number().int().min(0).max(1_000_000).default(8000),
     sub_fee_platform_bps: z.number().int().min(0).max(10_000).default(3000),
+    // Free data codes: the main-site Claim button, and how many delivered orders people need first.
+    free_claim_enabled: z.boolean().default(true),
+    free_min_orders_customer: z.number().int().min(0).max(1000).default(0),
+    free_min_orders_agent: z.number().int().min(0).max(1000).default(0),
   }).refine((v) => v.plan === 'free' || v.fee_minor >= 100, { message: 'Set a fee of at least GHS 1.00 for a paid plan', path: ['fee_minor'] })
     .refine((v) => v.sub_fee_max_minor >= v.sub_fee_min_minor, { message: 'The highest sub-agent fee must be at least the lowest', path: ['sub_fee_max_minor'] }),
   wallet: z.object({

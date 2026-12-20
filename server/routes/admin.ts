@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { EXPIRY_MINUTES, batchCodes, generateCodes, listBatches } from '../services/freecodes.js';
 import { config, paymentsMode } from '../config.js';
 import { one, q, tx } from '../db/pool.js';
 import { randomToken, sha256 } from '../lib/crypto.js';
@@ -15,7 +16,7 @@ import {
 import { adminAdjustWallet, confirmDeposit, walletBalance } from '../services/wallet.js';
 import { clearEtaCache } from '../services/eta.js';
 import { adminAgentPlan, adminAgentStatus, agentBalance, leaderboard, storePrices, type AgentRow } from '../services/agents.js';
-import { getSettings, putSetting, settingSchemas, type SettingKey } from '../services/settings.js';
+import { getSetting, getSettings, putSetting, settingSchemas, type SettingKey } from '../services/settings.js';
 import { smsStatus } from '../services/messaging.js';
 
 const MONEY_IN = `('paid','queued','processing','successful','failed','needs_review','refund_pending','refunded')`;
@@ -579,6 +580,26 @@ export function registerAdminRoutes(r: Router) {
     };
   });
 
+
+  // ---------- Free data codes (platform) ----------
+  r.get('/api/admin/free-codes', requirePerm('agents.manage'), async () => {
+    const s = await getSetting('agents');
+    const products = await q(`SELECT id, network_code, data_mb FROM products WHERE kind = 'data' AND status = 'live' AND data_mb IS NOT NULL AND data_mb <= 51200 ORDER BY network_code, data_mb`);
+    return { batches: await listBatches(null), products: products.map((p) => ({ id: Number(p.id), network: p.network_code, gb: p.data_mb / 1024 })), expiries: EXPIRY_MINUTES,
+      settings: { claimEnabled: s?.free_claim_enabled !== false, minOrdersCustomer: s?.free_min_orders_customer ?? 0, minOrdersAgent: s?.free_min_orders_agent ?? 0 } };
+  });
+  r.get('/api/admin/free-codes/:id', requirePerm('agents.manage'), async (ctx) => ({ codes: await batchCodes(Number(ctx.params.id) || 0, null) }));
+  r.post('/api/admin/free-codes', requirePerm('agents.manage'), async (ctx) => {
+    const b = z.object({ product_id: zId, qty: z.number().int().min(1).max(200), expires_minutes: z.number().int() }).parse(ctx.body);
+    ctx.json(201, await generateCodes({ ctx, owner: null, productId: b.product_id, qty: b.qty, expiresMinutes: b.expires_minutes, payFrom: 'wallet' }));
+  });
+  r.put('/api/admin/free-codes/settings', requirePerm('agents.manage'), async (ctx) => {
+    const b = z.object({ claim_enabled: z.boolean(), min_orders_customer: z.number().int().min(0).max(1000), min_orders_agent: z.number().int().min(0).max(1000) }).parse(ctx.body);
+    const cur = await getSetting('agents');
+    await putSetting('agents', { ...cur, free_claim_enabled: b.claim_enabled, free_min_orders_customer: b.min_orders_customer, free_min_orders_agent: b.min_orders_agent } as any, ctx.user!.id);
+    await audit(ctx, 'freecodes.settings', 'setting', 'agents', null, b);
+    return { ok: true };
+  });
 
   // ---------- Group links and sales reconciliation ----------
   r.get('/api/admin/groups', requirePerm('agents.manage'), async () => {

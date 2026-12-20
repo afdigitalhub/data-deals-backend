@@ -1,6 +1,8 @@
 import { ClaimNudge } from '../components/Claim';
 import { DashHero, OrderTiles } from '../components/DashHero';
 import { Marquee } from '../components/Marquee';
+import { FreeCodesManager } from '../components/FreeCodesManager';
+import { FreeDataButton } from '../components/FreeData';
 import { ChannelFab } from '../components/ChannelFab';
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { get, patch, post, put, safeStorage } from '../lib/api';
@@ -32,6 +34,7 @@ const TABS = [
   { to: '/agent/messages', label: 'Messages' },
   { to: '/agent/withdrawals', label: 'Withdrawals' },
   { to: '/agent/promos', label: 'Promo codes' },
+  { to: '/agent/free', label: 'Free data codes' },
   { to: '/agent/subagents', label: 'Sub-agents', topOnly: true },
   { to: '/agent/leaderboard', label: 'Leaderboard' },
   { to: '/agent/settings', label: 'Store settings' },
@@ -911,6 +914,7 @@ export function StorePage({ slug }: { slug: string }) {
         ) : (
           <div className="store-shop">
             {s.ownStore && <div style={{ marginBottom: 12 }}><Alert kind="info">This is your store. You see your cost prices here. Buying for many numbers? Use <Link to="/bulk" className="link">bulk orders</Link>.</Alert></div>}
+            <FreeDataButton storeSlug={s.slug} />
             <h2 className="store-shop-h">Buy data</h2>
             <p className="muted store-shop-sub">Choose a network, pick a bundle and enter the number to buy.</p>
             <NetworkPicker value={net} onChange={setNet} />
@@ -984,6 +988,7 @@ export function AgentRoute({ path }: { path: string }) {
   if (path === '/agent/leaderboard') return <AgentLeaderboard />;
   if (path === '/agent/settings') return <AgentSettings />;
   if (path === '/agent/messages') return <AgentMessages />;
+  if (path === '/agent/free') return <AgentShell title="Free data codes"><h2 style={{ fontSize: '1.5rem' }}>Free data codes</h2><FreeCodesManager /></AgentShell>;
   if (path === '/agent/promos') return <AgentPromos />;
   return <AgentHome />;
 }

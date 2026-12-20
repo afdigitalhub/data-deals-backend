@@ -1,0 +1,64 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { start, stop, sql, Client, makeOwner, liveDataProduct, mod } from './helpers.mjs';
+
+let owner; let product;
+before(async () => {
+  await start();
+  owner = await makeOwner();
+  product = await liveDataProduct(owner, { name: '2GB F', price_minor: 1000 });
+  await owner.put('/api/admin/agent-pricing', { items: [{ product_id: product.id, price_minor: 800 }] });
+});
+after(async () => { await stop(); });
+
+async function agent(slug) {
+  const c = new Client();
+  const r = await c.post('/api/auth/register', { full_name: 'Free Agent', email: `${slug}@example.com`, phone: '0240009999', password: 'Kelewele24x' });
+  c.id = r.data.user.id;
+  const a = await c.post('/api/agent/apply', { store_name: 'Free Data Shop', whatsapp: '0241112233', slug });
+  assert.equal(a.status, 201, JSON.stringify(a.data));
+  const ap = await owner.post(`/api/admin/agents/${a.data.agent.id}/status`, { action: 'approve', note: 'Checked her details' }); assert.equal(ap.status, 200);
+  c.agentId = a.data.agent.id;
+  return c;
+}
+
+test('agent makes free codes from profit, a customer claims once, delivery is queued, and rules apply', async () => {
+  const a = await agent('freeshop');
+  const gen = { product_id: product.id, qty: 2, expires_minutes: 60, pay_from: 'profit' };
+  assert.equal((await a.post('/api/agent/free-codes', gen)).status, 409, 'no profit yet');
+  await sql(`INSERT INTO agent_ledger (agent_id, type, amount_minor, note) VALUES ($1,'adjustment',5000,'test')`, [a.agentId]);
+  const r = await a.post('/api/agent/free-codes', gen);
+  assert.equal(r.status, 201, JSON.stringify(r.data));
+  assert.equal(r.data.totalMinor, 1600);
+  assert.equal((await sql(`SELECT COALESCE(sum(amount_minor),0)::int AS b FROM agent_ledger WHERE agent_id = $1`, [a.agentId]))[0].b, 3400);
+  const [c1, c2] = r.data.codes;
+  const pub = new Client();
+  assert.equal((await pub.get('/api/free/available?store=freeshop')).data.available.enabled, true);
+  assert.equal((await pub.get('/api/free/available')).data.available.enabled, false, 'main site has no codes');
+  assert.equal((await pub.post('/api/free/claim', { code: c1, phone: '0241234567' })).status, 404, 'agent codes do not work on the main site');
+  const ok = await pub.post('/api/free/claim', { code: c1, phone: '0241234567', store_slug: 'freeshop' });
+  assert.equal(ok.status, 200, JSON.stringify(ok.data));
+  assert.equal(ok.data.claim.gb, 2);
+  await mod.jobs.drainJobs();
+  assert.ok((await sql(`SELECT 1 FROM orders WHERE reference = $1 AND status IN ('queued','processing','successful','paid','needs_review')`, [ok.data.claim.reference])).length);
+  assert.equal((await pub.post('/api/free/claim', { code: c1, phone: '0241234568', store_slug: 'freeshop' })).status, 409, 'used');
+  // Minimum orders rule, then the OFF switch.
+  const cur = (await owner.get('/api/admin/settings')).data.settings.agents;
+  assert.equal((await owner.put('/api/admin/free-codes/settings', { claim_enabled: true, min_orders_customer: 1, min_orders_agent: 0 })).status, 200);
+  const blocked = await pub.post('/api/free/claim', { code: c2, phone: '0249999999', store_slug: 'freeshop' });
+  assert.equal(blocked.status, 403, JSON.stringify(blocked.data));
+  await owner.put('/api/admin/free-codes/settings', { claim_enabled: true, min_orders_customer: 0, min_orders_agent: 0 });
+  assert.equal((await a.post('/api/agent/free-claim', { enabled: false })).status, 200);
+  assert.equal((await pub.post('/api/free/claim', { code: c2, phone: '0249999999', store_slug: 'freeshop' })).status, 403, 'button off');
+  const list = await a.get('/api/agent/free-codes');
+  assert.equal(list.data.batches[0].claimed, 1);
+  assert.equal(list.data.batches[0].active, 1);
+  void cur;
+});
+
+test('admin codes work on the main site without charging anyone', async () => {
+  const r = await owner.post('/api/admin/free-codes', { product_id: product.id, qty: 1, expires_minutes: 30 });
+  assert.equal(r.status, 201, JSON.stringify(r.data));
+  const ok = await new Client().post('/api/free/claim', { code: r.data.codes[0], phone: '0201112222' });
+  assert.equal(ok.status, 200, JSON.stringify(ok.data));
+});

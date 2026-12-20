@@ -3,6 +3,7 @@ import { config } from '../config.js';
 import { one, q } from '../db/pool.js';
 import { zText, zNetwork, zPhone, page } from '../lib/util.js';
 import { adminClaims, claimAvailability, claimCode } from '../services/claims.js';
+import { claimFree, freeAvailable } from '../services/freecodes.js';
 import { conflict, notFound, type Router } from '../http/core.js';
 import { rateLimit } from '../http/security.js';
 import { requirePerm, requireUser } from '../auth/sessions.js';
@@ -100,6 +101,11 @@ export function registerRewardRoutes(r: Router) {
     const b = z.object({ code: z.string().trim().min(1, 'Type the code').max(30), phone: zPhone }).parse(ctx.body);
     return { claim: await claimCode(ctx, b) };
   });
+  r.post('/api/free/claim', rateLimit('free-claim', 15, 10 * 60_000), async (ctx) => {
+    const b = z.object({ code: z.string().trim().min(4).max(20), phone: zPhone, store_slug: z.string().trim().toLowerCase().max(30).optional() }).parse(ctx.body);
+    return { claim: await claimFree(ctx, { code: b.code, phone: b.phone, storeSlug: b.store_slug || undefined }) };
+  });
+  r.get('/api/free/available', rateLimit('free-available', 120, 60_000), async (ctx) => ({ available: await freeAvailable(String(ctx.query.get('store') || '').toLowerCase() || undefined) }));
   r.get('/api/claim/available', rateLimit('claim-available', 120, 60_000), async (ctx) => ({ available: await claimAvailability(ctx) }));
 
   r.post('/api/admin/promos/:id', requirePerm('settings.manage'), async (ctx) => {

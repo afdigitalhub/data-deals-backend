@@ -2435,3 +2435,7 @@ html body .agent-hero .home-kicker { color: var(--aig-gold); } html body .agent-
 .store-join{display:flex;align-items:center;gap:10px;justify-content:center;padding:10px 16px;background:var(--aig-gold);color:var(--aig-ink);font-size:.92rem;text-decoration:none}
 .store-join em{font-style:normal;font-weight:800;background:var(--aig-green);color:#fff;border-radius:999px;padding:4px 14px;font-size:.82rem}
 .store-join:hover{background:var(--aig-gold-2)}
+
+/* Stage 18: FREE DATA button */
+.free-data-btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin:0 0 12px;padding:13px 16px;border:0;border-radius:14px;background:var(--aig-green);color:#fff;font:800 .95rem var(--font-display);letter-spacing:.04em;cursor:pointer;box-shadow:0 6px 16px rgba(13,79,56,.25)}
+.free-data-btn svg{color:var(--aig-gold)}

@@ -1,9 +1,11 @@
 import { z } from 'zod';
+import { EXPIRY_MINUTES, batchCodes, freeAvailable, generateCodes, listBatches } from '../services/freecodes.js';
+import { walletBalance } from '../services/wallet.js';
 import { paymentsMode } from '../config.js';
 import { one, q, tx } from '../db/pool.js';
 import { formatGhs } from '../lib/util.js';
 import { humanCode } from '../lib/crypto.js';
-import { page, zPhone, zText, zNetwork } from '../lib/util.js';
+import { page, zId, zPhone, zText, zNetwork } from '../lib/util.js';
 import { HttpError, conflict, forbidden, notFound, type Ctx, type Router } from '../http/core.js';
 import { rateLimit } from '../http/security.js';
 import { requireUser } from '../auth/sessions.js';
@@ -25,12 +27,12 @@ const zLogo = z.string().max(150_000, 'The logo is too large. Use a picture unde
 
 /** Public-safe view of a store (no phone numbers except the WhatsApp the agent chose to show). */
 function storeView(a: AgentRow) {
-  return { storeName: a.store_name || a.name, slug: a.slug, whatsapp: a.whatsapp, logo: a.logo_data, closedReason: storeClosedReason(a), isSubAgent: !!a.parent_agent_id, whatsappGroup: a.whatsapp_group || null };
+  return { storeName: a.store_name || a.name, slug: a.slug, whatsapp: a.whatsapp, logo: a.logo_data, closedReason: storeClosedReason(a), isSubAgent: !!a.parent_agent_id, whatsappGroup: a.whatsapp_group || null, freeClaimEnabled: a.free_claim_enabled !== false };
 }
 
 function agentView(a: AgentRow, extra: Record<string, unknown> = {}) {
   return {
-    id: Number(a.id), status: a.status, storeName: a.store_name, slug: a.slug, whatsapp: a.whatsapp, whatsappGroup: a.whatsapp_group || null, logo: a.logo_data, storeOpen: a.store_open, spinEnabled: a.spin_enabled !== false, isSubAgent: !!a.parent_agent_id,
+    id: Number(a.id), status: a.status, storeName: a.store_name, slug: a.slug, whatsapp: a.whatsapp, whatsappGroup: a.whatsapp_group || null, freeClaimEnabled: a.free_claim_enabled !== false, logo: a.logo_data, storeOpen: a.store_open, spinEnabled: a.spin_enabled !== false, isSubAgent: !!a.parent_agent_id,
     plan: a.plan, feeMinor: Number(a.fee_minor), paidUntil: a.paid_until, closedReason: storeClosedReason(a), recruitFeeMinor: Number(a.recruit_fee_minor),
     maxSubagents: a.max_subagents, autoApproveSubagents: a.auto_approve_subagents, referralCode: a.referral_code, createdAt: a.created_at, ...extra,
   };
@@ -50,7 +52,7 @@ export function registerAgentRoutes(r: Router) {
     if (!a || ['pending', 'pending_payment', 'rejected'].includes(a.status)) throw notFound('This store does not exist');
     let joinSlug = a.slug;
     if (a.parent_agent_id) { const pr = await one<{ slug: string | null }>(`SELECT slug FROM agents WHERE id = $1 AND status = 'active'`, [a.parent_agent_id]); joinSlug = pr?.slug || null; }
-    const view = { ...storeView(a), joinSlug };
+    const view = { ...storeView(a), joinSlug, freeData: (await freeAvailable(a.slug || undefined)).enabled };
     if (view.closedReason) return { store: view, products: [], eta: { enabled: false, networks: {} } };
     const own = !!ctx.user && Number(a.user_id) === ctx.user.id;
     const prices = await storePrices(a);
@@ -253,6 +255,31 @@ export function registerAgentRoutes(r: Router) {
     const from = a.store_name || a.name;
     await q(`INSERT INTO notifications (user_id, type, title, body, channel, status) SELECT unnest($1::bigint[]), 'agent_message', $2, $3, 'in_app', 'sent'`, [ids, `${b.title} (${from})`, b.body]);
     return { sent: ids.length };
+  });
+
+
+  // ---------- Portal: free data codes ----------
+  r.get('/api/agent/free-codes', requireUser, async (ctx) => {
+    const a = await requireAgent(ctx);
+    const prices = await storePrices(a);
+    return { batches: await listBatches(Number(a.id)), claimEnabled: a.free_claim_enabled !== false, balances: { walletMinor: await walletBalance(ctx.user!.id), profitMinor: await agentBalance(Number(a.id)) },
+      products: prices.filter((p) => p.dataMb && p.dataMb <= 50 * 1024).map((p) => ({ id: p.productId, network: p.network, gb: p.dataMb! / 1024, costMinor: p.costMinor })), expiries: EXPIRY_MINUTES };
+  });
+  r.get('/api/agent/free-codes/:id', requireUser, async (ctx) => {
+    const a = await requireAgent(ctx);
+    return { codes: await batchCodes(Number(ctx.params.id) || 0, Number(a.id)) };
+  });
+  r.post('/api/agent/free-codes', requireUser, rateLimit('free-gen', 20, 60 * 60_000), async (ctx) => {
+    const a = await requireAgent(ctx);
+    if (a.status !== 'active') throw conflict('Your agent account is not active yet');
+    const b = z.object({ product_id: zId, qty: z.number().int().min(1).max(100), expires_minutes: z.number().int(), pay_from: z.enum(['wallet', 'profit']) }).parse(ctx.body);
+    ctx.json(201, await generateCodes({ ctx, owner: a, productId: b.product_id, qty: b.qty, expiresMinutes: b.expires_minutes, payFrom: b.pay_from }));
+  });
+  r.post('/api/agent/free-claim', requireUser, async (ctx) => {
+    const a = await requireAgent(ctx);
+    const b = z.object({ enabled: z.boolean() }).parse(ctx.body);
+    await q('UPDATE agents SET free_claim_enabled = $2 WHERE id = $1', [a.id, b.enabled]);
+    return { ok: true };
   });
 
   // ---------- Portal: withdrawals ----------

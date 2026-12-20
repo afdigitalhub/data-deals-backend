@@ -6,6 +6,7 @@ import { SiteLayout } from '../components/layout';
 import { BuyWidget, PhoneInput, checkoutUrl, productLabel } from '../components/BuyWidget';
 import { Alert, Empty, Modal, NetworkBadge } from '../components/ui';
 import { IcArrow, IcBolt, IcGlobe, IcHeadset, IcList, IcPhone, IcSearch, IcShield, IcTag, IcWifi } from '../components/icons';
+import { FreeDataButton } from '../components/FreeData';
 import { DeliveryCard, NumberCheckLink, SizeText, validityChip } from '../components/delivery';
 import { useDelivery } from '../lib/delivery';
 import { ChannelCard } from '../components/layout';
@@ -191,6 +192,7 @@ export function DataBundlesPage() {
           ))}
         </div>
         <div className="buy-aside">
+          <FreeDataButton />
           <DeliveryCard network={network} info={delivery} />
           <div className="buy-links">
             <NumberCheckLink network={network} />
