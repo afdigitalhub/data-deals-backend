@@ -320,6 +320,20 @@ export function registerAdminRoutes(r: Router) {
     };
   });
 
+  // What this supplier charges us per bundle, next to our retail price (read-only, places no order).
+  r.get('/api/admin/suppliers/:id/prices', requirePerm('suppliers.manage'), async (ctx) => {
+    const s = await one('SELECT * FROM suppliers WHERE id = $1', [zId.parse(ctx.params.id)]);
+    if (!s) throw notFound('Supplier not found');
+    const a = adapterFor(s.adapter);
+    if (!a?.priceList) return { ok: false, message: 'This supplier has no price list to show.', items: [] };
+    const res = await a.priceList().catch((e) => ({ ok: false, message: e instanceof Error ? e.message : 'failed', items: [] as any[] }));
+    const ours = await q(`SELECT p.network_code, p.data_mb, (p.price_minor + p.fee_minor)::bigint AS retail FROM products p WHERE p.kind = 'data' AND p.status = 'live'`);
+    const items = res.items.map((i: any) => {
+      const mine = ours.find((o: any) => o.network_code === i.network && i.gb && o.data_mb === Math.round(i.gb * 1024));
+      return { network: i.network, label: i.label, gb: i.gb, costMinor: i.priceMinor, retailMinor: mine ? Number(mine.retail) : null, marginMinor: mine ? Number(mine.retail) - i.priceMinor : null };
+    }).sort((x: any, y: any) => x.network.localeCompare(y.network) || (x.gb ?? 0) - (y.gb ?? 0));
+    return { ok: res.ok, message: res.message, items };
+  });
   r.post('/api/admin/suppliers/:id/test', requirePerm('suppliers.manage'), async (ctx) => {
     const s = await one('SELECT * FROM suppliers WHERE id = $1', [zId.parse(ctx.params.id)]);
     if (!s) throw notFound('Supplier not found');

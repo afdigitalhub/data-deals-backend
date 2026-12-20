@@ -16,6 +16,8 @@ export interface DeliveryResult { outcome: DeliveryOutcome; supplierReference?: 
   lowBalance?: boolean }
 export interface DeliveryRequest { requestId: string; kind: 'data' | 'airtime'; network: string; recipient: string; productCode: string | null; faceValueMinor: number | null; dataMb?: number | null }
 
+export interface SupplierPrice { network: string; gb: number | null; priceMinor: number; label: string }
+
 export interface SupplierAdapter {
   code: string;
   /** Automated adapters send requests to a supplier API. The manual adapter never does. */
@@ -26,6 +28,8 @@ export interface SupplierAdapter {
   checkStatus?(req: DeliveryRequest, supplierReference: string | null): Promise<DeliveryResult>;
   /** Returns a reason if this adapter cannot deliver this request, checked BEFORE anything is sent. */
   unsupported?(req: DeliveryRequest): string | null;
+  /** Read-only price list: what this supplier charges us per bundle. Places no order. */
+  priceList?(): Promise<{ ok: boolean; message: string; items: SupplierPrice[] }>;
   /** Set while a supplier is known but cannot be built yet (e.g. "Waiting for API details"). */
   waiting?: string;
 }
@@ -193,6 +197,23 @@ function makeDatamart(prefix: string | null): SupplierAdapter {
       }
       return { ok: false, message: `DataMart replied unexpectedly: ${msg}` };
     },
+    async priceList() {
+      const e = env();
+      if (!e.apiKey) return { ok: false, message: `${e.keyName} is not set yet.`, items: [] };
+      const items: SupplierPrice[] = [];
+      let lastMsg = '';
+      for (const [ours, theirs] of Object.entries(DM_NETWORK)) {
+        const { http, json } = await dmCall(e, 'GET', `/data-packages?network=${encodeURIComponent(theirs)}`);
+        const list = json?.data?.packages ?? json?.data ?? json?.packages;
+        if (http !== 200 || !Array.isArray(list)) { lastMsg = (json && json.message) || `HTTP ${http}`; continue; }
+        for (const p of list) {
+          const gb = Number(String(p.capacity ?? p.size ?? '').replace(/[^\d.]/g, '')) || null;
+          const price = toMinor(p.price ?? p.cost);
+          if (price !== null) items.push({ network: ours, gb, priceMinor: price, label: gb ? `${gb}GB` : String(p.name || '') });
+        }
+      }
+      return items.length ? { ok: true, message: 'Your DataMart prices', items } : { ok: false, message: `DataMart did not return a price list (${lastMsg || 'no data'}). Send the Price list section of the DataMart docs and I will fix this.`, items: [] };
+    },
     async checkStatus(req, supplierReference) {
       const e = env();
       const ref = supplierReference || `${e.refPrefix}${req.requestId}`;
@@ -311,6 +332,15 @@ function makeDatasika(prefix: string | null): SupplierAdapter {
         return { ok: true, message: bal == null ? 'Connected to Data Sika (key accepted).' : `Connected to Data Sika. Wallet balance: GHS ${(bal / 100).toFixed(2)}`, balanceMinor: bal };
       }
       return { ok: false, message: `Data Sika replied unexpectedly: ${msg}` };
+    },
+    async priceList() {
+      const e = env();
+      if (!e.apiKey) return { ok: false, message: `${e.keyName} is not set yet.`, items: [] };
+      const { http, json } = await dsCall(e, 'GET', '/api-catalog');
+      const items = json?.services?.data_bundles?.items;
+      if (http !== 200 || !Array.isArray(items)) return { ok: false, message: `Data Sika did not return a price list (${dsMsg(json, http)}).`, items: [] };
+      const net = (n: string) => Object.entries(DS_NET).find(([, re]) => re.test(String(n)))?.[0] ?? String(n);
+      return { ok: true, message: 'Your Data Sika prices', items: items.map((i: any) => ({ network: net(i.network), gb: Number(i.bundle_gb) || null, priceMinor: toMinor(i.price) ?? 0, label: `${i.bundle_gb}GB${i.validity ? ` · ${i.validity}` : ''}` })) };
     },
     async checkStatus(_req, supplierReference) {
       if (!supplierReference) return { outcome: 'unknown', message: 'No Data Sika order id recorded for this attempt' };

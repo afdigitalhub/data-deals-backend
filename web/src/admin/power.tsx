@@ -44,6 +44,7 @@ export function SuppliersRoutingPage() {
   const [busy, setBusy] = useState<string | null>(null);
   const [add, setAdd] = useState({ name: '', type: 'datamart', env_prefix: '' });
   const [hist, setHist] = useState<any>(null);
+  const [prices, setPrices] = useState<{ s: any } | null>(null);
   useEffect(() => { if (data) { setRoute(data.routing); setBundles(Object.fromEntries(data.products.map((p: any) => [p.id, p.supplierId]))); } }, [data]);
   if (error) return <Alert>{error}</Alert>;
   if (!data || !route) return <Loading />;
@@ -92,6 +93,7 @@ export function SuppliersRoutingPage() {
               <div className="row" style={{ marginTop: 'auto' }}>
                 {manage && s.api && s.status !== 'waiting' && <button className="btn btn-light btn-sm" disabled={busy === `t${s.id}`} onClick={() => run(`t${s.id}`, async () => { const r = await post(`/api/admin/suppliers/${s.id}/test`); return `${s.name}: ${r.result.message}`; })}>{busy === `t${s.id}` ? <Spinner /> : 'Check connection'}</button>}
                 {manage && s.api && (s.isEnabled || s.ready) && <button className="btn btn-light btn-sm" onClick={() => run(`e${s.id}`, async () => { await patch(`/api/admin/suppliers/${s.id}`, { is_enabled: !s.isEnabled, notes: s.notes }); return `${s.name} switched ${s.isEnabled ? 'off' : 'on'}.`; })}>{s.isEnabled ? 'Switch off' : 'Switch on'}</button>}
+                {manage && s.api && s.status !== 'waiting' && <button className="btn btn-light btn-sm" onClick={() => setPrices({ s, data: null })}>Price list</button>}
                 <button className="btn btn-ghost btn-sm" onClick={() => setHist(s)}>History</button>
               </div>
             </div>
@@ -126,6 +128,7 @@ export function SuppliersRoutingPage() {
         </table></div>
       </Panel>
       {hist && <HistoryModal s={hist} onClose={() => setHist(null)} />}
+      {prices && <PriceListModal s={prices.s} onClose={() => setPrices(null)} />}
     </>
   );
 }
@@ -785,5 +788,27 @@ export function SecurityPage() {
         <p className="small" style={{ margin: 0 }}>The dashboard is not linked from the public website. Bookmark this page's address. Visitors who try /admin see "page not found"; signed-in team members are sent here.</p>
       </Panel>
     </>
+  );
+}
+
+function PriceListModal({ s, onClose }: { s: any; onClose: () => void }) {
+  const { data, error } = useLoad<any>(`/api/admin/suppliers/${s.id}/prices`);
+  const net: Record<string, string> = { MTN: 'MTN', AT: 'AirtelTigo', TELECEL: 'Telecel' };
+  return (
+    <Modal title={`${s.name}: price list`} onClose={onClose}>
+      {error && <Alert>{error}</Alert>}
+      {!data && !error ? <Loading /> : data && (
+        <>
+          {!data.ok && <Alert kind="warn">{data.message}</Alert>}
+          {data.items.length > 0 && <div className="table-wrap"><table className="table">
+            <thead><tr><th>Bundle</th><th className="num">They charge you</th><th className="num">Your retail</th><th className="num">Margin</th></tr></thead>
+            <tbody>{data.items.map((i: any, k: number) => (
+              <tr key={k}><td className="nowrap">{net[i.network] || i.network} {i.label}</td><td className="num">{ghs(i.costMinor)}</td><td className="num">{i.retailMinor !== null ? ghs(i.retailMinor) : '—'}</td><td className="num" style={{ color: i.marginMinor !== null && i.marginMinor < 0 ? 'var(--danger)' : undefined }}>{i.marginMinor !== null ? ghs(i.marginMinor) : '—'}</td></tr>
+            ))}</tbody>
+          </table></div>}
+          <p className="tiny muted" style={{ marginBottom: 0 }}>Read-only. Nothing is ordered or spent. A red margin means you would lose money on that bundle at the current retail price.</p>
+        </>
+      )}
+    </Modal>
   );
 }
