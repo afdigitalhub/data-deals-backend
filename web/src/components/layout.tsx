@@ -1,5 +1,6 @@
 import { ChatWidget } from './ChatWidget';
 import { ClaimFab } from './Claim';
+import { ChannelFab } from './ChannelFab';
 import { InstallBanner } from './InstallBanner';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, navigate, useLocation } from '../lib/router';
@@ -188,6 +189,7 @@ export function SiteLayout({ children, onYellow = false }: { children: ReactNode
       <Footer />
       <InstallBanner />
       <ClaimFab />
+      <ChannelFab />
       <ChatWidget />
       <BottomNav />
     </div>

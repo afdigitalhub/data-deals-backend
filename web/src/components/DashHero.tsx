@@ -1,38 +1,61 @@
 // Dashboard hero for customers and agents: greeting, quick actions, trust row and help; then "Place new order" tiles.
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useApp } from '../lib/app-state';
 import { Link } from '../lib/router';
 import { twiGreeting } from '../lib/greeting';
 import { COMING_SOON, quickActions } from '../lib/menu';
 import { Modal } from './ui';
-import { IcBolt, IcBox, IcClock, IcDeposit, IcHeadset, IcList, IcPhone, IcReceipt, IcShield, IcStore } from './icons';
+import { IcArrow, IcBolt, IcBox, IcClock, IcDeposit, IcGift, IcHeadset, IcList, IcPhone, IcReceipt, IcShield, IcStore, IcTruck, IcUser } from './icons';
 
 const QA_ICON: Record<string, ReactNode> = { deposit: <IcDeposit />, list: <IcList />, receipt: <IcReceipt />, stack: <IcBox />, store: <IcStore /> };
+
+const isChristmas = (d = new Date()) => (d.getMonth() === 11 && d.getDate() >= 15) || (d.getMonth() === 0 && d.getDate() <= 2);
+const accraClock = () => { const p = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, timeZone: 'Africa/Accra' }).formatToParts(new Date()); const g = (t: string) => p.find((x) => x.type === t)?.value ?? '00'; return { hm: `${g('hour')}:${g('minute')}`, s: g('second') }; };
 
 export function DashHero({ onAgentPortal = false, tagline }: { onAgentPortal?: boolean; tagline?: string }) {
   const { user, agent, config } = useApp();
   const isAgent = !!agent && !['rejected', 'pending', 'pending_payment'].includes(agent.status);
   const g = twiGreeting();
   const first = (user?.fullName || '').split(' ')[0];
-  const wa = config?.business.whatsappNumber?.replace(/\D/g, '').replace(/^0/, '233');
-  const actions = quickActions({ isAgent, onAgentPortal, slug: agent?.slug });
+  const [clock, setClock] = useState(accraClock);
+  useEffect(() => { const t = setInterval(() => setClock(accraClock()), 1000); return () => clearInterval(t); }, []);
+  const online = !config?.maintenance?.enabled;
+  const role = user?.role === 'owner' ? 'Owner' : user?.role === 'admin' ? 'Admin' : user?.role === 'support' ? 'Team' : isAgent ? 'Agent' : 'Member';
+  const xmas = isChristmas();
+  const actions = [
+    ...quickActions({ isAgent, onAgentPortal, slug: agent?.slug }).map((a) => ({ ...a, icon: QA_ICON[a.icon] })),
+    { to: '/rewards/promos', label: 'Free data', icon: <IcGift /> },
+    { to: '/support', label: 'Support', icon: <IcHeadset /> },
+    { to: '/track', label: 'Track', icon: <IcTruck /> },
+  ];
   return (
     <section className="dh" aria-label="Welcome">
-      <div className="dh-top">
-        <div className="dh-hello">
+      <div className="dh-gold">
+        <span className="dh-avatar" aria-hidden="true"><IcUser /></span>
+        <div className="dh-gold-text">
           <p className="dh-greet">{g.en}, {first}</p>
-          <p className="dh-tag">{tagline || (isAgent ? 'Your store, your customers and your earnings in one place.' : 'Data and airtime for every network, delivered fast.')}</p>
+          <p className="dh-tag">{tagline || 'Fast data delivery platform'}</p>
         </div>
-        <a className="dh-help" href={wa ? `https://wa.me/${wa}` : '/support'} target={wa ? '_blank' : undefined} rel="noopener"><IcHeadset width={16} height={16} />Need help?</a>
+        <span className="dh-role"><IcShield width={15} height={15} />{role}</span>
       </div>
-      <nav className="dh-actions" aria-label="Quick actions">
-        {actions.map((a) => <Link key={a.label} to={a.to} className="dh-act"><span className="dh-act-ic" aria-hidden="true">{QA_ICON[a.icon]}</span><span>{a.label}</span></Link>)}
+      <div className="dh-promo">
+        <p className="dh-promo-kicker">{xmas ? 'Afehyia pa!' : g.twi}</p>
+        <h2>{xmas ? `Merry Christmas, ${first}!` : `Welcome back, ${first}`}</h2>
+        <p>{xmas ? 'From all of us at AIG Data. Sending data home for the holidays? It takes seconds.' : 'Top up in seconds and follow every order live.'}</p>
+        <Link to="/data-bundles" className="dh-promo-cta">{xmas ? 'Gift data' : 'Buy data'} <IcArrow width={18} height={18} /></Link>
+        <span className="dh-promo-dots" aria-hidden="true" />
+      </div>
+      <div className={`dh-status ${online ? 'on' : 'off'}`}>
+        <div className="dh-status-top">
+          <span className="dh-status-title"><i aria-hidden="true" />{online ? 'System online' : 'Under maintenance'}</span>
+          <span className="dh-status-time"><em>24/7</em><b>{clock.hm}</b> {clock.s}</span>
+        </div>
+        <p>{online ? 'Orders are processing normally.' : (config?.maintenance?.message || 'We will be back shortly.')}</p>
+        <div className="dh-status-chips"><span><IcBolt width={14} height={14} />Fast delivery</span><span><IcShield width={14} height={14} />Secure payments</span></div>
+      </div>
+      <nav className="dh-tiles" aria-label="Quick actions">
+        {actions.slice(0, 8).map((a) => <Link key={a.label} to={a.to} className="dh-tile"><span className="dh-tile-ic" aria-hidden="true">{a.icon}</span><span>{a.label}</span></Link>)}
       </nav>
-      <ul className="dh-trust" aria-label="Why AIG Data">
-        <li><IcBolt width={14} height={14} />Instant</li>
-        <li><IcShield width={14} height={14} />Secure</li>
-        <li><IcClock width={14} height={14} />24/7</li>
-      </ul>
     </section>
   );
 }
