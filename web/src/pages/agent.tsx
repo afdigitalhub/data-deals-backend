@@ -139,7 +139,7 @@ function HowItWorks({ prog }: { prog: Programme | null }) {
     <section id="how" className="how-agent">
       <h2>How it works</h2>
       <ol className="how-steps">
-        <li><span className="how-n">1</span><div><b>Open your store</b><span>Choose a store name and your link, for example aigdata.com/store/kofi-data.</span></div></li>
+        <li><span className="how-n">1</span><div><b>Open your store</b><span>Choose a store name and your link, for example aigdatasolution.com/store/kofi-data.</span></div></li>
         <li><span className="how-n">2</span><div><b>Set your prices</b><span>You buy at an agent price{prog && prog.defaultDiscountBps ? ' below retail' : ''} and choose what your customers pay.</span></div></li>
         <li><span className="how-n">3</span><div><b>Share your link</b><span>Customers buy on your store with MoMo or card. We deliver the bundle.</span></div></li>
         <li><span className="how-n">4</span><div><b>Get paid</b><span>Your profit is added when each order is delivered. Withdraw to Mobile Money.</span></div></li>

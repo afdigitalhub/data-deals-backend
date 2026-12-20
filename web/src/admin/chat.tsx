@@ -9,7 +9,7 @@ const time = (s: string) => new Date(s).toLocaleTimeString([], { hour: '2-digit'
 
 /** Turns order numbers (DDXXXXXXXX) in a message into links to the order. Everything else stays plain text. */
 function Linkify({ text }: { text: string }) {
-  const parts = text.split(/\b(DD[A-Z0-9]{8})\b/g);
+  const parts = text.split(/\b((?:AIG|DD)[A-Z0-9]{7,8})\b/g);
   return <>{parts.map((p, i) => (i % 2 ? <Link key={i} to={`/admin/orders/${p}`} className="chat-link">{p}</Link> : <span key={i}>{p}</span>))}</>;
 }
 

@@ -8,7 +8,7 @@ import { Alert, Empty, Field, Input, Loading, Select, Spinner, StatusPill, Texta
 import { IcAlert } from '../components/icons';
 import { RichText } from '../components/RichText';
 
-const UPDATED = '28 September 2026';
+const UPDATED = '20 December 2026';
 
 export function HowItWorksPage() {
   usePageTitle('How it works');
@@ -111,7 +111,7 @@ function SupportForm({ defaultOrder, orderToken, defaultType }: { defaultOrder: 
           <option value="general">General question</option><option value="order">An order</option><option value="failed_transaction">Paid but not delivered / failed</option><option value="refund">Refund request</option><option value="account">My account</option>
         </Select>
       </Field>
-      {needsOrder && <Field label="Order reference" error={fieldErr(err, 'order_reference')} hint="Starts with DD — it's on your receipt"><Input value={f.order_reference} onChange={set('order_reference')} placeholder="DDXXXXXXXX" style={{ textTransform: 'uppercase' }} /></Field>}
+      {needsOrder && <Field label="Order reference" error={fieldErr(err, 'order_reference')} hint="Starts with AIG. It is on your receipt"><Input value={f.order_reference} onChange={set('order_reference')} placeholder="AIG…" style={{ textTransform: 'uppercase' }} /></Field>}
       <Field label="Subject" error={fieldErr(err, 'subject')}><Input value={f.subject} onChange={set('subject')} maxLength={150} /></Field>
       <Field label="Message" error={fieldErr(err, 'message')}><Textarea value={f.message} onChange={set('message')} maxLength={4000} placeholder="Tell us what happened. Include the phone number and time if it's about a payment." /></Field>
       <Field label="Phone (optional)" error={fieldErr(err, 'phone')}><Input inputMode="tel" value={f.phone} onChange={set('phone')} /></Field>
@@ -169,10 +169,10 @@ function useCustomPage(key?: string) {
   return text;
 }
 
-function Legal({ title, children, pageKey }: { title: string; children: ReactNode; pageKey?: string }) {
+function Legal({ title, children, pageKey, hideDate }: { title: string; children: ReactNode; pageKey?: string; hideDate?: boolean }) {
   usePageTitle(title);
   const custom = useCustomPage(pageKey);
-  return <SiteLayout><div className="container page-head"><h1>{title}</h1>{!custom && <p className="muted small">Last updated {UPDATED}</p>}</div><div className="container prose" style={{ paddingBottom: 48 }}>{custom ? <RichText text={custom} /> : children}</div></SiteLayout>;
+  return <SiteLayout><div className="container page-head"><h1>{title}</h1>{!custom && !hideDate && <p className="muted small">Last updated {UPDATED}</p>}</div><div className="container prose" style={{ paddingBottom: 48 }}>{custom ? <RichText text={custom} /> : children}</div></SiteLayout>;
 }
 
 function ContactLine() {
@@ -186,8 +186,9 @@ export function AboutPage() {
   usePageTitle('About AIG Data Solution');
   const { config } = useApp();
   return (
-    <Legal title="About AIG Data Solution" pageKey="about">
-      <p>AIG Data Solution is a Ghanaian online platform for buying mobile airtime and data bundles for MTN, Telecel and AT. We focus on clear prices, secure payments and honest order tracking — you can see exactly what is happening with every purchase.</p>
+    <Legal title="About us" pageKey="about" hideDate>
+      <p className="lead">Allah Is Great Data Solution, known as AIG Data, sells data bundles and airtime for MTN, AirtelTigo and Telecel to people and businesses across Ghana.</p>
+      <p>We started with a simple idea: buying data should be quick, priced fairly and never leave you guessing. Every order shows its real status, from Sending to Delivered, and a person answers when something needs fixing.</p>
       {config?.business.showFounders && !!config.business.founders?.length && (
         <>
           <h2>Leadership</h2>
@@ -201,13 +202,16 @@ export function AboutPage() {
           </div>
         </>
       )}
-      <h2>How we work</h2>
+      <h2>What you can expect</h2>
       <ul>
-        <li>Payments are processed by Paystack. We verify every payment directly with Paystack before delivering.</li>
-        <li>Top-ups are delivered through our supplier arrangements or by our team, and each order shows its real status.</li>
-        <li>If we can't deliver, we retry or refund you.</li>
+        <li><b>Clear prices.</b> The price you see is the price you pay. Nothing is added at checkout.</li>
+        <li><b>Safe payments.</b> Payments go through Paystack, and we confirm each one with Paystack before we send your bundle.</li>
+        <li><b>Honest tracking.</b> Follow every order live. If we cannot deliver, we retry or refund you.</li>
+        <li><b>Real support.</b> Chat with us on the site or reach us on WhatsApp and by phone.</li>
       </ul>
-      <p>AIG Data Solution is an independent reseller. We are not owned by, or an official partner of, MTN, Telecel or AT unless stated otherwise.</p>
+      <h2>Sell with us</h2>
+      <p>Businesses and individuals can open their own data store on AIG Data, set their own prices and withdraw their profit to Mobile Money. <Link to="/agent" className="link">See how it works</Link>.</p>
+      <p className="small muted">AIG Data Solution is an independent reseller. We are not owned by, or an official partner of, MTN, AirtelTigo or Telecel unless stated otherwise.</p>
     </Legal>
   );
 }
@@ -218,7 +222,7 @@ export function ContactPage() {
   const b = config?.business;
   return (
     <Legal title="Contact us">
-      <p>The fastest way to reach us about an order is the <Link to="/support#contact" className="link">support form</Link>. Include your order reference (it starts with DD).</p>
+      <p>The fastest way to reach us about an order is the <Link to="/support#contact" className="link">support form</Link>. Include your order reference (it starts with AIG).</p>
       {b?.supportEmail && <p><b>Email:</b> <a href={`mailto:${b.supportEmail}`}>{b.supportEmail}</a></p>}
       {b?.supportPhone && <p><b>Phone:</b> <a href={`tel:${b.supportPhone.replace(/\s/g, '')}`}>{b.supportPhone}</a></p>}
       {b?.whatsappNumber && <p><b>WhatsApp:</b> <a href={`https://wa.me/${b.whatsappNumber.replace(/\D/g, '')}`} target="_blank" rel="noopener">Chat with us</a></p>}

@@ -20,7 +20,7 @@ export function TrackForm({ compact = false }: { compact?: boolean }) {
   const submit = async (e: FormEvent) => {
     e.preventDefault(); setErr(null);
     const ref = reference.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-    if (ref.length < 6) return setErr('Enter your order number. It starts with DD and is on your receipt.');
+    if (ref.length < 6) return setErr('Enter your order number. It starts with AIG and is on your receipt.');
     if (phone.replace(/\D/g, '').length < 9) return setErr('Enter the phone number used for the order.');
     setBusy(true);
     try {
@@ -32,8 +32,8 @@ export function TrackForm({ compact = false }: { compact?: boolean }) {
   return (
     <form className={compact ? '' : 'card-elev'} onSubmit={submit} noValidate>
       {!compact && <h2 style={{ fontSize: '1.3rem' }}>Find your order</h2>}
-      <Field label="Order number" hint="Starts with DD, e.g. DDK7M2Q9XA. It's on your receipt.">
-        <Input value={reference} onChange={(e) => setReference(e.target.value)} placeholder="DD…" autoCapitalize="characters" autoComplete="off" style={{ textTransform: 'uppercase' }} />
+      <Field label="Order number" hint="Starts with AIG, for example AIGK7M2Q9X. It is on your receipt.">
+        <Input value={reference} onChange={(e) => setReference(e.target.value)} placeholder="AIG…" autoCapitalize="characters" autoComplete="off" style={{ textTransform: 'uppercase' }} />
       </Field>
       <Field label="Phone number" hint="The number that received the bundle, or the one you gave at checkout">
         <Input inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="e.g. 0551234567" />

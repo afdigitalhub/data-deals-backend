@@ -113,7 +113,7 @@ async function placeFromWallet(ctx: Ctx, batch: any) {
       const { quote: qt, product } = await quote(p.productId, undefined, db);
       const recent = await one<{ n: number }>(`SELECT count(*)::int AS n FROM orders WHERE recipient_phone = $1 AND created_at > now() - interval '24 hours' AND status NOT IN ('pending_payment','expired','payment_failed')`, [l.phone], db);
       if ((recent?.n ?? 0) >= limits.max_orders_per_recipient_per_day) throw conflict(`Line ${l.line}: ${l.phone} has reached today's limit`, 'recipient_limit');
-      const reference = `DD${humanCode(8)}`;
+      const reference = `AIG${humanCode(7)}`;
       const snapshot = { name: product.name, kind: product.kind, network: product.network_code, data_mb: product.data_mb, validity_label: product.validity_label, category: product.category };
       const o = await one(`INSERT INTO orders (reference, idempotency_key, access_token_hash, user_id, contact_email, contact_phone, recipient_phone, network_code, product_id, kind,
           product_snapshot, price_minor, fee_minor, total_minor, expected_cost_minor, currency, is_test, client_ip, bulk_batch_id)

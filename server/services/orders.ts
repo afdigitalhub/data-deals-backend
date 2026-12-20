@@ -191,7 +191,7 @@ export async function createOrder(ctx: Ctx, input: CreateOrderInput) {
   const snapshot = { name: product.name, kind: product.kind, network: product.network_code, data_mb: product.data_mb, validity_label: product.validity_label, category: product.category };
   let order: any;
   for (let i = 0; i < 5 && !order; i++) {
-    const reference = `DD${humanCode(8)}`;
+    const reference = `AIG${humanCode(7)}`;
     try {
       order = await tx(async (db) => {
         const pr = await priceOrder(ctx, priceIn, db, true);
