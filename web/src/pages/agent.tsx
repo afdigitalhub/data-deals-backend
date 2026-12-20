@@ -117,7 +117,7 @@ export function AgentHome() {
     load(); return () => { off = true; clearTimeout(t); };
   }, [feeRef, user, refreshAgent]);
   const isAgent = !!(userLoaded && user && agent && ['active', 'paused', 'suspended'].includes(agent.status));
-  usePageTitle(isAgent ? 'Agent dashboard' : 'Become a reseller');
+  usePageTitle(isAgent ? 'Agent dashboard' : 'Become an agent');
   if (isAgent) return <AgentDashboard />;
   return (
     <SiteLayout>

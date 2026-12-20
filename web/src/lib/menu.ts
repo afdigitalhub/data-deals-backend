@@ -47,7 +47,7 @@ export function buildMenu(v: MenuViewer): MenuGroup[] {
     { to: '/track', label: 'Track an order', icon: 'truck' },
     { to: '/hold-list', label: 'Hold list', icon: 'clock' },
   ] });
-  if (!v.isAgent) g.push({ title: 'Earn', items: [{ to: '/agent', label: 'Become a reseller', icon: 'team' }] });
+  if (!v.isAgent) g.push({ title: 'Earn', items: [{ to: '/agent', label: 'Become an agent', icon: 'team' }] });
   if (v.signedIn) g.push({ title: 'Account', items: [
     { to: '/account/security', label: 'Security & two-step', icon: 'shield' },
     { to: '/account/profile', label: 'Profile', icon: 'user' },
@@ -68,6 +68,6 @@ export function quickActions(v: { isAgent: boolean; onAgentPortal?: boolean; slu
     { to: '/bulk', label: 'Bulk', icon: 'stack' },
     v.isAgent
       ? (v.onAgentPortal && v.slug ? { to: `/store/${v.slug}`, label: 'My store', icon: 'store' } : { to: '/agent', label: 'Agent store', icon: 'store' })
-      : { to: '/agent', label: 'Become a reseller', icon: 'store' },
+      : { to: '/agent', label: 'Become an agent', icon: 'store' },
   ] as { to: string; label: string; icon: 'deposit' | 'list' | 'receipt' | 'stack' | 'store' }[];
 }
