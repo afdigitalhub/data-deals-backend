@@ -7,11 +7,12 @@ import { Pager, Panel, useLoad } from './common';
 import { IcBack, IcChat } from '../components/icons';
 import { BulkBar, BulkResult, OrderActionModal, type BulkAction } from './power';
 import { useApp } from '../lib/app-state';
+import { ReportToSupplierModal } from './complaints';
 
 // What the customer sees for each internal status (the four delivery words once paid).
 const CUSTOMER_WORD: Record<string, [string, string]> = {
   pending_payment: ['pending_payment', 'Awaiting payment'], payment_failed: ['payment_failed', 'Payment failed'], expired: ['expired', 'Expired'],
-  paid: ['sending', 'Sending'], queued: ['sending', 'Sending'], processing: ['sending', 'Sending'], needs_review: ['registering', 'Registering'],
+  paid: ['sending', 'Sending'], queued: ['sending', 'Sending'], processing: ['sending', 'Sending'], needs_review: ['registering', 'Unverified'],
   successful: ['delivered', 'Delivered'], failed: ['failed', 'Failed'], refund_pending: ['failed', 'Failed · refund on the way'], refunded: ['failed', 'Failed · refunded'],
 };
 
@@ -99,6 +100,8 @@ export function OrderDetailPage({ reference }: { reference: string }) {
   const [flash, setFlash] = useState<string | null>(null);
   const [ctl, setCtl] = useState<BulkAction | null>(null);
   const sups = useLoad<any>('/api/admin/holds');
+  const [report, setReport] = useState(false);
+  const supList = useLoad<any>('/api/admin/supplier-complaints');
   if (error) return <Alert>{error}</Alert>;
   if (!data) return <Loading />;
   const o = data.order; const a = data.actions;
@@ -111,7 +114,8 @@ export function OrderDetailPage({ reference }: { reference: string }) {
         <div className="row">
           {a.recordDelivery && <button className="btn btn-yellow btn-sm" onClick={() => setAction('deliver')}>{a.supplierCheckRequired ? 'Confirm delivered' : 'Record delivery'}</button>}
           {a.markFailed && <button className="btn btn-light btn-sm" onClick={() => setAction('fail')}>Mark failed</button>}
-          {a.setRegistering && <button className="btn btn-light btn-sm" onClick={() => setAction('registering')}>Set to Registering (unverified)</button>}
+          <button className="btn btn-light btn-sm" onClick={() => setReport(true)}>Report to supplier</button>
+          {a.setRegistering && <button className="btn btn-light btn-sm" onClick={() => setAction('registering')}>Set to Unverified</button>}
           {a.sendAgain && <button className="btn btn-light btn-sm" onClick={() => setCtl('sending')}>Send again (Sending)</button>}
           {a.sendAgain && <button className="btn btn-light btn-sm" onClick={() => setCtl('send_to')}>Send to a supplier</button>}
           {a.cancel && <button className="btn btn-light btn-sm danger-text" onClick={() => setCtl('cancel')}>Cancel and refund</button>}
@@ -198,7 +202,8 @@ export function OrderDetailPage({ reference }: { reference: string }) {
       {action === 'refund' && (a.refundToWallet
         ? <ReasonAction title="Refund to the customer's wallet" label="Reason for refund" confirmLabel={`Refund ${ghs(o.total_minor)} to wallet`} onClose={() => setAction(null)} body={<Alert kind="warn">Only refund if you are sure the top-up was NOT delivered. This order was paid from the wallet, so the money goes straight back into the customer's wallet.</Alert>} run={(reason) => post(`/api/admin/orders/${o.reference}/refund`, { reason })} onDone={() => done('Refunded to the customer\'s wallet.')} />
         : <ReasonAction title="Refund this order" label="Reason for refund" confirmLabel={`Refund ${ghs(o.total_minor)} via Paystack`} onClose={() => setAction(null)} body={<Alert kind="warn">Only refund if you are sure the top-up was NOT delivered. This sends the money back to the customer through Paystack.</Alert>} run={(reason) => post(`/api/admin/orders/${o.reference}/refund`, { reason })} onDone={() => done('Refund submitted to Paystack. It will show as completed once Paystack confirms.')} />)}
-      {action === 'registering' && <ReasonAction title="Set to Registering (unverified)" label="Note (recorded in the history)" confirmLabel="Set to Registering" onClose={() => setAction(null)} body={<p className="small" style={{ margin: 0 }}>Use this when the network is registering a first-time or held number. The customer sees <b>Registering</b> straight away. Afterwards, record the delivery or mark it failed as usual.</p>} run={(note) => post(`/api/admin/orders/${o.reference}/set-registering`, { note })} onDone={() => done('Order set to Registering. The customer sees it now.')} />}
+      {report && supList.data && <ReportToSupplierModal suppliers={supList.data.suppliers} supplierId={[...(data.attempts || [])].reverse().find((x: any) => x.supplier_id)?.supplier_id ?? null} orderReference={o.reference} onClose={() => setReport(false)} onDone={() => { setReport(false); setFlash('Complaint saved. Open Report to supplier to send it.'); }} />}
+      {action === 'registering' && <ReasonAction title="Set to Unverified" label="Note (recorded in the history)" confirmLabel="Set to Unverified" onClose={() => setAction(null)} body={<p className="small" style={{ margin: 0 }}>Use this when the network is registering a first-time or held number. The customer sees <b>Unverified</b> straight away. Afterwards, record the delivery or mark it failed as usual.</p>} run={(note) => post(`/api/admin/orders/${o.reference}/set-registering`, { note })} onDone={() => done('Order set to Unverified. The customer sees it now.')} />}
       {action === 'escalate' && <ReasonAction title="Escalate order" label="What needs attention?" confirmLabel="Escalate" onClose={() => setAction(null)} run={(note) => post(`/api/admin/orders/${o.reference}/escalate`, { note })} onDone={() => done('Order escalated.')} />}
       {action === 'reconcile' && <SimpleAction title="Check with Paystack and supplier" onClose={() => setAction(null)} confirmLabel="Run checks" body={<p>We'll ask Paystack for the latest status of any open payment, and ask the supplier about any pending request. Nothing is charged or sent.</p>} run={() => post(`/api/admin/orders/${o.reference}/reconcile`)} onDone={() => done('Checks completed. See history for results.')} />}
     </>

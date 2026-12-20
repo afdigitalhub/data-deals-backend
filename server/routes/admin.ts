@@ -586,10 +586,17 @@ export function registerAdminRoutes(r: Router) {
           COALESCE((SELECT sum(amount_minor) FROM agent_ledger l WHERE l.agent_id = a.id),0)::bigint AS balance_minor,
           (SELECT count(*)::int FROM orders o WHERE o.agent_id = a.id AND o.via_store AND o.status = 'successful' AND ($2 OR NOT o.is_test)) AS sales,
           (SELECT COALESCE(sum(total_minor),0)::bigint FROM orders o WHERE o.agent_id = a.id AND o.via_store AND o.status = 'successful' AND ($2 OR NOT o.is_test)) AS sales_minor,
-          (SELECT count(*)::int FROM agents s WHERE s.parent_agent_id = a.id AND s.status <> 'rejected') AS subagents
+          (SELECT count(*)::int FROM agents s WHERE s.parent_agent_id = a.id AND s.status <> 'rejected') AS subagents,
+          COALESCE((SELECT sum(amount_minor) FROM agent_ledger l WHERE l.agent_id = a.id AND l.type IN ('sale_profit','profit_reversal')),0)::bigint AS own_profit_minor,
+          COALESCE((SELECT sum(amount_minor) FROM agent_ledger l WHERE l.agent_id = a.id AND l.type = 'sub_profit'),0)::bigint AS team_profit_minor
         FROM agents a LEFT JOIN users u ON u.id = a.user_id LEFT JOIN agents p ON p.id = a.parent_agent_id
         WHERE ($1::text IS NULL OR a.status = $1) ORDER BY (a.status = 'pending') DESC, a.id DESC`, [status, includeTest]),
       withdrawals: await q(`SELECT w.*, a.name AS agent_name, a.store_name, a.referral_code FROM agent_withdrawals w JOIN agents a ON a.id = w.agent_id ORDER BY (w.status = 'requested') DESC, w.id DESC LIMIT 200`),
+      profitTotals: await one(`SELECT COALESCE(sum(amount_minor) FILTER (WHERE l.type IN ('sale_profit','profit_reversal') AND a.parent_agent_id IS NULL),0)::bigint AS agents_minor,
+          COALESCE(sum(amount_minor) FILTER (WHERE l.type IN ('sale_profit','profit_reversal') AND a.parent_agent_id IS NOT NULL),0)::bigint AS subagents_minor,
+          COALESCE(sum(amount_minor) FILTER (WHERE l.type = 'sub_profit'),0)::bigint AS from_team_minor,
+          COALESCE(-sum(amount_minor) FILTER (WHERE l.type = 'withdrawal'),0)::bigint AS withdrawn_minor
+        FROM agent_ledger l JOIN agents a ON a.id = l.agent_id`),
       counts: await one(`SELECT count(*) FILTER (WHERE status = 'pending')::int AS pending, count(*) FILTER (WHERE status = 'active')::int AS active,
           (SELECT count(*)::int FROM agent_withdrawals WHERE status = 'requested') AS open_withdrawals FROM agents`),
       legacyAgents: (await one(`SELECT to_regclass('legacy_agents') IS NOT NULL AS has`))!.has ? (await one<{ n: number }>('SELECT count(*)::int AS n FROM legacy_agents'))!.n : 0,

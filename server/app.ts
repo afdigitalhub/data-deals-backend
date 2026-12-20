@@ -12,6 +12,7 @@ import { registerChatRoutes } from './routes/chat.js';
 import { registerAgentRoutes } from './routes/agent.js';
 import { registerRewardRoutes } from './routes/rewards.js';
 import { enforceStaffTwoStep, registerControlRoutes } from './routes/control.js';
+import { registerComplaintRoutes } from './routes/complaints.js';
 import { registerCommandRoutes } from './routes/command.js';
 import { registerMembershipRoutes } from './routes/membership.js';
 import { registerShopRoutes } from './routes/shop2.js';
@@ -32,6 +33,7 @@ export function buildRouter() {
   registerAgentRoutes(r);
   registerRewardRoutes(r);
   registerControlRoutes(r);
+  registerComplaintRoutes(r);
   registerCommandRoutes(r);
   registerMembershipRoutes(r);
   registerShopRoutes(r);

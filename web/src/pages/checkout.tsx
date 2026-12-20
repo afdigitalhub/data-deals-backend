@@ -335,9 +335,9 @@ export function OrderPage({ reference }: { reference: string }) {
   );
 }
 
-/** Paid → Sending (or Registering) → Delivered, with Failed shown on the last step. */
+/** Paid → Sending (or Unverified) → Delivered, with Failed shown on the last step. */
 function DeliverySteps({ status }: { status: string }) {
-  const middle = status === 'registering' ? 'Registering' : 'Sending';
+  const middle = status === 'registering' ? 'Unverified' : 'Sending';
   const steps = ['Paid', middle, status === 'failed' ? 'Failed' : 'Delivered'];
   const at = status === 'delivered' || status === 'failed' ? 2 : 1;
   return (
@@ -362,7 +362,7 @@ function statusView(o: Order, justPaid: boolean) {
     case 'payment_failed': return { ...bad, title: 'Payment not completed', body: 'No money was taken for this attempt. You can try again below.' };
     case 'expired': return { ...bad, title: 'Order expired', body: 'This order was not paid in time. Please start a new purchase.' };
     case 'sending': return { ...wait, title: 'Sending your bundle', body: `Payment received. We are sending it to ${o.recipientPhone} now. Check your phone: it can arrive before this page updates.` };
-    case 'registering': return { ...wait, title: 'Registering your number', body: 'The network is registering this number before the bundle can land. This happens the first time a number receives data and can take longer. Your payment is safe and you do not need to do anything.' };
+    case 'registering': return { ...wait, title: 'Unverified number', body: 'The network is registering this number before the bundle can land. This happens the first time a number receives data and can take longer. Your payment is safe and you do not need to do anything.' };
     case 'failed':
       if (o.refundNote === 'Refunded') return { ...bad, title: 'Delivery failed', body: `We could not deliver this order, so we refunded ${ghs(o.refund?.amountMinor ?? o.totalMinor)}${o.refund?.toWallet ? ' to your wallet' : ''}.` };
       if (o.refundNote) return { ...bad, title: 'Delivery failed', body: 'We could not deliver this order. Your refund is on the way. It can take a few working days to reach your Mobile Money or card.' };

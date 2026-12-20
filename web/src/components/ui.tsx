@@ -98,7 +98,7 @@ const PILL: Record<string, string> = {
 const LABEL: Record<string, string> = {
   pending_payment: 'Awaiting payment', payment_failed: 'Payment failed', needs_review: 'Needs review', refund_pending: 'Refund pending', awaiting_customer: 'Awaiting customer',
   successful: 'Delivered', not_connected: 'Not connected', check_failed: 'Check failed', initialized: 'Started', queued: 'Queued',
-  sending: 'Sending', registering: 'Registering', delivered: 'Delivered', wallet: 'Wallet', verified: 'Verified', not_verified: 'Not verified',
+  sending: 'Sending', registering: 'Unverified', delivered: 'Delivered', wallet: 'Wallet', verified: 'Verified', not_verified: 'Not verified',
 };
 export function StatusPill({ status, label }: { status: string; label?: string }) {
   return <span className={`pill pill-${PILL[status] || 'neutral'}`}>{label || LABEL[status] || status.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase())}</span>;

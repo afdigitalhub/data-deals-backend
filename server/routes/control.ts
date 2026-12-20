@@ -62,7 +62,7 @@ function holdReason(o: any): HoldReason {
   return 'waiting';
 }
 export const HOLD_LABEL: Record<HoldReason, string> = {
-  registering: 'Registering (unverified number)', supplier_check: 'Supplier result unknown', wallet_empty: 'Supplier wallet empty', waiting_manual: 'Waiting for manual delivery', waiting: 'Waiting to be sent',
+  registering: 'Unverified number', supplier_check: 'Supplier result unknown', wallet_empty: 'Supplier wallet empty', waiting_manual: 'Waiting for manual delivery', waiting: 'Waiting to be sent',
 };
 
 async function heldOrders(where: string, params: unknown[]) {
@@ -102,8 +102,8 @@ export function registerControlRoutes(r: Router) {
 
   r.put('/api/admin/routing', requirePerm('suppliers.manage'), async (ctx) => {
     const ref = z.number().int().positive().nullable();
-    const b = z.object({ default_supplier_id: ref, networks: z.object({ MTN: ref, AT: ref, TELECEL: ref }) }).parse(ctx.body);
-    const ids = [b.default_supplier_id, b.networks.MTN, b.networks.AT, b.networks.TELECEL].filter((x): x is number => !!x);
+    const b = z.object({ default_supplier_id: ref, networks: z.object({ MTN: ref, AT: ref, TELECEL: ref }), services: z.object({ AIRTIME: ref, EXPRESS: ref, AFA: ref, CHECKER: ref, BILLS: ref }).default({ AIRTIME: null, EXPRESS: null, AFA: null, CHECKER: null, BILLS: null }) }).parse(ctx.body);
+    const ids = [b.default_supplier_id, b.networks.MTN, b.networks.AT, b.networks.TELECEL, ...Object.values(b.services)].filter((x): x is number => !!x);
     if (ids.length) {
       const found = await q('SELECT id FROM suppliers WHERE id = ANY($1::int[])', [ids]);
       if (found.length !== new Set(ids).size) throw notFound('Supplier not found');

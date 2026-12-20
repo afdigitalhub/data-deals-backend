@@ -307,7 +307,7 @@ export function registerAgentRoutes(r: Router) {
     const a = await requireAgent(ctx);
     const s = await getSetting('agents');
     const list = await q(`SELECT id, amount_minor, momo_number, momo_network, momo_name, status, payout_reference, note, created_at, processed_at FROM agent_withdrawals WHERE agent_id = $1 ORDER BY id DESC LIMIT 50`, [a.id]);
-    return { availableMinor: await agentBalance(Number(a.id)), minWithdrawalMinor: s?.min_withdrawal_minor ?? 0, withdrawals: list };
+    return { availableMinor: await agentBalance(Number(a.id)), minWithdrawalMinor: s?.min_withdrawal_minor ?? 0, maxWithdrawalMinor: s?.max_withdrawal_minor ?? 0, withdrawals: list };
   });
   r.post('/api/agent/withdrawals', requireUser, rateLimit('agent-withdraw', 10, 60 * 60_000), async (ctx) => {
     const a = await requireAgent(ctx);

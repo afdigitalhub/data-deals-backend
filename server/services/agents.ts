@@ -401,6 +401,7 @@ export async function reconcileFeePayments() {
 export async function requestWithdrawal(agentId: number, input: { amountMinor: number; network: string; number: string; name: string }) {
   const s = await getSetting('agents');
   if (input.amountMinor < (s?.min_withdrawal_minor ?? 0)) throw new HttpError(400, `The smallest withdrawal is ${formatGhs(s.min_withdrawal_minor)}`, 'below_minimum');
+  if ((s?.max_withdrawal_minor ?? 0) > 0 && input.amountMinor > s.max_withdrawal_minor) throw new HttpError(400, `The most you can withdraw at once is ${formatGhs(s.max_withdrawal_minor)}`, 'above_maximum');
   return tx(async (db) => {
     const a = await lockAgent(db, agentId);
     if ((a as any).withdrawals_blocked) throw new HttpError(403, 'Withdrawals are on hold for this account. Please talk to your agent or AIG Data support.', 'withdrawals_blocked');

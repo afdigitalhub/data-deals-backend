@@ -33,6 +33,13 @@ export function AgentsPage() {
         {([['pending', `Approvals${d?.counts?.pending ? ` (${d.counts.pending})` : ''}`], ['active', 'Active'], ['all', 'All agents'], ['withdrawals', `Withdrawals${d?.counts?.open_withdrawals ? ` (${d.counts.open_withdrawals})` : ''}`], ['leaderboard', 'Leaderboard'], ['fees', 'Sub-agent fees'], ['groups', 'Groups'], ['free', 'Free data'], ['spin', 'Spin wheel']] as const).map(([v, l]) => <button key={v} className={tab === v ? 'active' : ''} onClick={() => setTab(v)}>{l}</button>)}
       </div>
       {list.error && <Alert>{list.error}</Alert>}
+      {d?.profitTotals && (tab === 'active' || tab === 'all' || tab === 'pending') && (
+        <div className="row" style={{ gap: 10, marginBottom: 12 }}>
+          {([['Agents\' own profit', d.profitTotals.agents_minor], ['Sub-agents\' own profit', d.profitTotals.subagents_minor], ['Agents\' profit from their sub-agents', d.profitTotals.from_team_minor], ['Paid out so far', d.profitTotals.withdrawn_minor]] as [string, number][]).map(([l, v]) => (
+            <div key={l} className="panel" style={{ margin: 0, flex: '1 1 150px' }}><div className="small muted">{l}</div><div style={{ fontWeight: 800, fontSize: '1.2rem' }}>{ghs(v)}</div></div>
+          ))}
+        </div>
+      )}
       {tab === 'spin' ? <SpinPromoManager admin /> : tab === 'free' ? <FreeCodesManager admin /> : tab === 'groups' ? <GroupsPanel /> : tab === 'withdrawals' ? (
         <Panel title="Withdrawal requests">
           {!d ? <Loading /> : d.withdrawals.length === 0 ? <div className="small muted">None yet.</div> : d.withdrawals.map((w: any) => (
@@ -65,7 +72,7 @@ export function AgentsPage() {
         </Panel>
       ) : !d ? <Loading /> : d.agents.length === 0 ? <div className="panel empty">{tab === 'pending' ? 'No applications waiting.' : 'No agents yet.'}</div> : (
         <div className="table-wrap"><table className="table">
-          <thead><tr><th>Store</th><th>Owner</th><th>Plan</th><th>Status</th><th className="num">Delivered sales</th><th className="num">Earnings</th><th className="num">Sub-agents</th><th>Joined</th></tr></thead>
+          <thead><tr><th>Store</th><th>Owner</th><th>Plan</th><th>Status</th><th className="num">Delivered sales</th><th className="num">Own profit</th><th className="num">From sub-agents</th><th className="num">Wallet</th><th className="num">Sub-agents</th><th>Joined</th></tr></thead>
           <tbody>{d.agents.map((a: any) => (
             <tr key={a.id} className="clickable" onClick={() => navigate(`/admin/agents/${a.id}`)}>
               <td><b>{a.store_name || a.name}</b><div className="tiny muted mono">/store/{a.slug || '—'}</div>{a.parent_store && <div className="tiny muted">Under {a.parent_store}</div>}</td>
@@ -73,6 +80,8 @@ export function AgentsPage() {
               <td className="small">{PLAN_LABEL[a.plan] || a.plan}{a.plan !== 'free' && a.plan !== 'sub' ? ` · ${ghs(a.fee_minor)}` : ''}</td>
               <td><StatusPill status={pill(a.status)} label={STATUS_LABEL[a.status]} /></td>
               <td className="num">{ghs(a.sales_minor)}<div className="tiny muted">{a.sales} orders</div></td>
+              <td className="num">{ghs(a.own_profit_minor)}</td>
+              <td className="num">{a.parent_agent_id ? <span className="muted">—</span> : ghs(a.team_profit_minor)}</td>
               <td className="num">{ghs(a.balance_minor)}</td>
               <td className="num">{a.subagents}</td>
               <td className="small nowrap">{dateTime(a.created_at)}</td>

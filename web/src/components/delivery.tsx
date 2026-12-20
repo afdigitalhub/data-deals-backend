@@ -78,7 +78,7 @@ export function DelayExplainer({ onClose }: { onClose: () => void }) {
   return (
     <Modal title="Why data sometimes takes longer" onClose={onClose}>
       <div className="explain">
-        <div><b>A new number</b><p>The first bundle to a number the network has not served this way before can wait while the network registers it. You will see "Registering". Later bundles to that number are usually fast.</p></div>
+        <div><b>A new number</b><p>The first bundle to a number the network has not served this way before can wait while the network registers it. You will see "Unverified". Later bundles to that number are usually fast.</p></div>
         <div><b>Network delays</b><p>MTN, AirtelTigo and Telecel sometimes slow down at busy times or during maintenance. Your order keeps its place and is sent as soon as the network accepts it.</p></div>
         <div><b>If it fails, you get your money back</b><p>If a bundle cannot be delivered, the order shows "Failed" and we refund you: to your wallet straight away, or back to your Mobile Money or card.</p></div>
         <p className="small muted" style={{ margin: 0 }}>You can follow every order live on its page, or check if your number has anything on hold.</p>

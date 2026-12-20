@@ -186,10 +186,10 @@ test('customer dashboard: one call with balance, today figures and recent orders
   assert.equal((await new Client().get('/api/account/dashboard')).status, 401);
 });
 
-test('customer-facing words: only Sending, Registering, Delivered, Failed once paid; admin keeps full statuses', async () => {
+test('customer-facing words: only Sending, Unverified, Delivered, Failed once paid; admin keeps full statuses', async () => {
   const map = (s) => mod.orders.customerStatus(s);
   for (const s of ['paid', 'queued', 'processing']) assert.equal(map(s).label, 'Sending');
-  assert.equal(map('needs_review').label, 'Registering');
+  assert.equal(map('needs_review').label, 'Unverified');
   assert.equal(map('successful').label, 'Delivered');
   for (const s of ['failed', 'refund_pending', 'refunded']) assert.equal(map(s).label, 'Failed');
   assert.equal(map('refunded').refundNote, 'Refunded');
@@ -207,15 +207,15 @@ test('customer-facing words: only Sending, Registering, Delivered, Failed once p
   assert.equal(v.status, 'sending');
   assert.equal(v.statusLabel, 'Sending');
 
-  // Admin: "Registering (unverified)" needs a note, is audited, and the customer sees it straight away.
+  // Admin: "Unverified (unverified)" needs a note, is audited, and the customer sees it straight away.
   assert.equal((await owner.post(`/api/admin/orders/${o.data.reference}/set-registering`, {})).status, 400);
   const set = await owner.post(`/api/admin/orders/${o.data.reference}/set-registering`, { note: 'First-time number, MTN registering it' });
   assert.equal(set.status, 200, JSON.stringify(set.data));
   assert.equal(await orderStatus(o.data.reference), 'needs_review');
   v = (await c.get(url)).data.order;
   assert.equal(v.status, 'registering');
-  assert.equal(v.statusLabel, 'Registering');
-  assert.deepEqual(v.timeline.map((t) => t.label), ['Sending', 'Registering']);
+  assert.equal(v.statusLabel, 'Unverified');
+  assert.deepEqual(v.timeline.map((t) => t.label), ['Sending', 'Unverified']);
   const admin = (await owner.get(`/api/admin/orders/${o.data.reference}`)).data;
   assert.equal(admin.order.status, 'needs_review', 'admins keep the internal status');
   assert.ok((await sql(`SELECT 1 FROM audit_logs WHERE action = 'order.set_registering' AND entity_id = $1`, [o.data.reference])).length);
@@ -225,7 +225,7 @@ test('customer-facing words: only Sending, Registering, Delivered, Failed once p
   v = (await c.get(url)).data.order;
   assert.equal(v.statusLabel, 'Delivered');
   const words = new Set(v.timeline.map((t) => t.label));
-  for (const w of words) assert.ok(['Awaiting payment', 'Sending', 'Registering', 'Delivered'].includes(w), w);
+  for (const w of words) assert.ok(['Awaiting payment', 'Sending', 'Unverified', 'Delivered'].includes(w), w);
   // Account order list uses the same words.
   const reg = await customer('words@example.com', '0241000009');
   await credit(reg, 1000);

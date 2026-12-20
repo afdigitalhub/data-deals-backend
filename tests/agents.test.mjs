@@ -207,7 +207,7 @@ test('refunds: undelivered store orders never pay profit; profit is reversed if 
   assert.deepEqual(await ledger(a.agentId), [{ type: 'sale_profit', amt: 400 }, { type: 'profit_reversal', amt: -400 }]);
 });
 
-test('an agent can cancel a held (Registering) order for a refund; the admin sees who cancelled', async () => {
+test('an agent can cancel a held (Unverified) order for a refund; the admin sees who cancelled', async () => {
   const a = await activeAgent('cancel-shop', 'Adjoa');
   const other = await activeAgent('other-shop', 'Mensah');
   const o = await storeBuy(new Client(), 'cancel-shop', { recipient_phone: '0241234569' });

@@ -61,6 +61,8 @@ export const settingSchemas = {
     enabled: z.boolean(),
     default_commission_bps: z.number().int().min(0).max(5000),
     min_withdrawal_minor: z.number().int().min(100).max(10_000_000),
+    // 0 = no upper limit on one withdrawal request.
+    max_withdrawal_minor: z.number().int().min(0).max(100_000_000).default(0),
     // Agent subscription: free (instant or admin-approved), a one-time fee, or a monthly fee.
     plan: z.enum(['free', 'one_time', 'monthly']).default('free'),
     fee_minor: z.number().int().min(0).max(10_000_000).default(0),
@@ -141,6 +143,8 @@ export const settingSchemas = {
   routing: z.object({
     default_supplier_id: supplierRef,
     networks: z.object({ MTN: supplierRef, AT: supplierRef, TELECEL: supplierRef }),
+    // One supplier per service (Airtime, Express, AFA registration, Results checkers, Bills). Empty = follow the network rule.
+    services: z.object({ AIRTIME: supplierRef, EXPRESS: supplierRef, AFA: supplierRef, CHECKER: supplierRef, BILLS: supplierRef }).default({ AIRTIME: null, EXPRESS: null, AFA: null, CHECKER: null, BILLS: null }),
   }),
   brand: z.object({
     primary: hex,

@@ -73,6 +73,13 @@ export function SuppliersRoutingPage() {
             <Field key={code} label={`${label} orders`}><Select disabled={!manage} value={route.networks[code] ?? ''} onChange={(e) => setRoute({ ...route, networks: { ...route.networks, [code]: e.target.value ? Number(e.target.value) : null } })}><option value="">Use the default</option>{routable.map(opt)}</Select></Field>
           ))}
         </div>
+        <h3 style={{ fontSize: '1rem', margin: '16px 0 6px' }}>Who delivers each service</h3>
+        <p className="tiny muted" style={{ margin: '0 0 8px' }}>Pick one supplier for a whole service, for example Airtime to DataSika and AFA to DataBoss. A bundle rule still wins over this.</p>
+        <div className="route-grid">
+          {([['AIRTIME', 'Airtime'], ['EXPRESS', 'MTN Express'], ['AFA', 'AFA registration'], ['CHECKER', 'Results checkers'], ['BILLS', 'Bills (ECG, water, TV)']] as const).map(([k, label]) => (
+            <Field key={k} label={label}><Select disabled={!manage} value={route.services?.[k] ?? ''} onChange={(e) => setRoute({ ...route, services: { AIRTIME: null, EXPRESS: null, AFA: null, CHECKER: null, BILLS: null, ...route.services, [k]: e.target.value ? Number(e.target.value) : null } })}><option value="">Use the network rule</option>{routable.map(opt)}</Select></Field>
+          ))}
+        </div>
         {manage && <button className="btn btn-dark" disabled={busy === 'route'} onClick={() => run('route', async () => { await put('/api/admin/routing', route); return 'Routing saved. New orders follow it now.'; })}>{busy === 'route' ? <Spinner /> : 'Save routing'}</button>}
       </Panel>
 
@@ -148,12 +155,12 @@ function HistoryModal({ s, onClose }: { s: any; onClose: () => void }) {
 // =====================================================================================
 export type BulkAction = 'send_to' | 'sending' | 'registering' | 'delivered' | 'failed' | 'cancel';
 export const ACTION_LABEL: Record<BulkAction, string> = {
-  send_to: 'Send to a supplier', sending: 'Sending (send again)', registering: 'Registering (unverified)', delivered: 'Delivered', failed: 'Failed', cancel: 'Cancel and refund',
+  send_to: 'Send to a supplier', sending: 'Sending (send again)', registering: 'Unverified', delivered: 'Delivered', failed: 'Failed', cancel: 'Cancel and refund',
 };
 const ACTION_HELP: Record<BulkAction, string> = {
   send_to: 'The orders go back on their way through the supplier you pick. Customers see "Sending".',
   sending: 'The orders go back on their way through their normal route. Customers see "Sending".',
-  registering: 'Use for new or unverified numbers. Customers see "Registering".',
+  registering: 'Use for new or unverified numbers. Customers see "Unverified".',
   delivered: 'Only if the number really received the bundle. Customers see "Delivered".',
   failed: 'The bundle was not delivered. Customers see "Failed" and can be refunded.',
   cancel: 'Held orders are cancelled. Wallet orders are refunded at once; card and MoMo refunds go to Refunds.',
@@ -212,7 +219,7 @@ export function BulkBar({ count, onAction, onClear, actions }: { count: number; 
 // =====================================================================================
 // Hold list
 // =====================================================================================
-const REASONS: [string, string][] = [['', 'All'], ['registering', 'Registering'], ['wallet_empty', 'Supplier wallet empty'], ['waiting_manual', 'Manual delivery'], ['supplier_check', 'Supplier result unknown'], ['waiting', 'Waiting to send']];
+const REASONS: [string, string][] = [['', 'All'], ['registering', 'Unverified'], ['wallet_empty', 'Supplier wallet empty'], ['waiting_manual', 'Manual delivery'], ['supplier_check', 'Supplier result unknown'], ['waiting', 'Waiting to send']];
 export function HoldsPage() {
   usePageTitle('Hold list');
   const can = useCan();
@@ -228,12 +235,12 @@ export function HoldsPage() {
   return (
     <>
       <div className="admin-head"><h1>Hold list</h1><button className="btn btn-light btn-sm" onClick={reload}>{loading ? <Spinner /> : 'Refresh'}</button></div>
-      <p className="muted small" style={{ marginTop: -6 }}>Every paid order that is not on its way yet, grouped by number. Customers, agents and sub-agents see these as Registering or Sending.</p>
+      <p className="muted small" style={{ marginTop: -6 }}>Every paid order that is not on its way yet, grouped by number. Customers, agents and sub-agents see these as Unverified or Sending.</p>
       {!data ? <Loading /> : (
         <>
           <div className="hold-stats">
             <div><span>On hold</span><b>{data.total}</b></div>
-            <div><span>Registering</span><b>{data.counts.registering ?? 0}</b></div>
+            <div><span>Unverified</span><b>{data.counts.registering ?? 0}</b></div>
             <div><span>Wallet empty</span><b>{data.counts.wallet_empty ?? 0}</b></div>
             <div><span>First-time numbers</span><b>{data.firstTime}</b></div>
           </div>
@@ -258,7 +265,7 @@ export function HoldsPage() {
                   <label key={o.reference} className="hold-row">
                     {can('orders.fulfil') && <input type="checkbox" checked={sel.has(o.reference)} onChange={(e) => toggle([o.reference], e.target.checked)} />}
                     <div className="hold-main">
-                      <div className="row" style={{ gap: 8 }}><b>{o.product}</b><StatusPill status={o.word === 'Registering' ? 'registering' : 'sending'} label={o.word} />{o.isTest && <span className="tag-test">TEST</span>}</div>
+                      <div className="row" style={{ gap: 8 }}><b>{o.product}</b><StatusPill status={o.word === 'Unverified' ? 'registering' : 'sending'} label={o.word} />{o.isTest && <span className="tag-test">TEST</span>}</div>
                       <div className="tiny muted">{o.reasonLabel} · paid {o.paidAt ? timeAgo(o.paidAt) : '—'} · {o.store ? `${o.store} store` : o.customer || 'Guest'}{o.routedTo ? ` · sent to ${o.routedTo}` : ''}</div>
                     </div>
                     <div className="hold-side"><b className="num">{ghs(o.totalMinor)}</b><Link to={`/admin/orders/${o.reference}`} className="mono tiny link" onClick={(e) => e.stopPropagation()}>{o.reference}</Link></div>

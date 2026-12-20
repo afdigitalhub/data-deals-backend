@@ -420,7 +420,7 @@ export function AgentProducts({ embed }: { embed?: 'sub' } = {}) {
 }
 
 // ---------- Orders ----------
-const ORDER_FILTERS = [['', 'All'], ['delivered', 'Delivered'], ['sending', 'Sending'], ['registering', 'Registering'], ['failed', 'Failed']] as const;
+const ORDER_FILTERS = [['', 'All'], ['delivered', 'Delivered'], ['sending', 'Sending'], ['registering', 'Unverified'], ['failed', 'Failed']] as const;
 export function AgentOrders() {
   const [filter, setFilter] = useState('');
   const [q, setQ] = useState('');
@@ -467,7 +467,7 @@ function AgentHolds() {
   return (
     <AgentShell title="Hold list">
       <div className="page-title-row"><h2>Hold list</h2><Link to="/hold-list" className="link small">Customer check page</Link></div>
-      <p className="small muted" style={{ marginTop: -4 }}>Orders from your store that are waiting or registering. Your customers see these as Registering or Sending. You can cancel a Registering order for a refund.</p>
+      <p className="small muted" style={{ marginTop: -4 }}>Orders from your store that are waiting or registering. Your customers see these as Unverified or Sending. You can cancel a Unverified order for a refund.</p>
       {msg && <div style={{ marginBottom: 12 }}><Alert kind="success">{msg}</Alert></div>}
       {err && <Alert>{err}</Alert>}
       <div className="card" style={{ paddingTop: 4, paddingBottom: 4 }}>
@@ -524,7 +524,7 @@ export function AgentWithdrawals() {
         e.preventDefault(); setErr(null); setMsg(null); setBusy(true);
         try { await post('/api/agent/withdrawals', { amount_minor: cedis(f.amount), network: f.network, number: f.number, name: f.name }); setMsg('Request sent. We pay withdrawals to Mobile Money by hand, usually within 24 hours.'); setF({ ...f, amount: '' }); load(); } catch (e2) { setErr(e2); } finally { setBusy(false); }
       }}>
-        <Field label="Amount" error={fieldErr(err, 'amount_minor')} hint={d ? `Minimum ${ghs(d.minWithdrawalMinor)}` : undefined}><div className="prefix-input"><span>GHS</span><input inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value.replace(/[^\d.]/g, '') })} placeholder="0.00" /></div></Field>
+        <Field label="Amount" error={fieldErr(err, 'amount_minor')} hint={d ? `Minimum ${ghs(d.minWithdrawalMinor)}${d.maxWithdrawalMinor ? `, maximum ${ghs(d.maxWithdrawalMinor)} at once` : ''}` : undefined}><div className="prefix-input"><span>GHS</span><input inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value.replace(/[^\d.]/g, '') })} placeholder="0.00" /></div></Field>
         <div className="grid-2" style={{ gap: 0 }}>
           <Field label="Mobile Money network"><Select value={f.network} onChange={(e) => setF({ ...f, network: e.target.value })}><option value="MTN">MTN MoMo</option><option value="TELECEL">Telecel Cash</option><option value="AT">AT Money</option></Select></Field>
           <Field label="Mobile Money number" error={fieldErr(err, 'number')}><Input inputMode="tel" value={f.number} onChange={(e) => setF({ ...f, number: e.target.value })} /></Field>

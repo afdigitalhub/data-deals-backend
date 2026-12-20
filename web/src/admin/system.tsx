@@ -275,7 +275,8 @@ export function SettingsPage() {
             </Field>
             {v.plan && v.plan !== 'free' && <Field label={v.plan === 'monthly' ? 'Monthly fee (GHS)' : 'One-time fee (GHS)'}><Input inputMode="decimal" value={minorToCedis(v.fee_minor || 0)} onChange={(e) => set({ ...v, fee_minor: cedisToMinor(e.target.value) || 0 })} /></Field>}
             <Field label="Agent price: default discount off retail (%)" hint="Used for bundles without their own agent price (Agents → Agent prices)"><Input inputMode="decimal" value={String((v.default_discount_bps ?? 0) / 100)} onChange={(e) => set({ ...v, default_discount_bps: Math.round(Number(e.target.value) * 100) || 0 })} /></Field>
-            <Field label="Minimum withdrawal (GHS)"><Input inputMode="decimal" value={minorToCedis(v.min_withdrawal_minor)} onChange={(e) => set({ ...v, min_withdrawal_minor: cedisToMinor(e.target.value) || 0 })} /></Field>
+            <Field label="Minimum withdrawal (GHS)" hint="Applies to agents and sub-agents"><Input inputMode="decimal" value={minorToCedis(v.min_withdrawal_minor)} onChange={(e) => set({ ...v, min_withdrawal_minor: cedisToMinor(e.target.value) || 0 })} /></Field>
+            <Field label="Maximum withdrawal (GHS)" hint="Most one request can be. 0 means no limit."><Input inputMode="decimal" value={minorToCedis(v.max_withdrawal_minor || 0)} onChange={(e) => set({ ...v, max_withdrawal_minor: cedisToMinor(e.target.value) || 0 })} /></Field>
           </div>
           <div className="sub-fee-admin">
             <b>Sub-agent joining fee</b>

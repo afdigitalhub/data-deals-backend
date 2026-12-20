@@ -378,9 +378,11 @@ export type RouteSource = 'admin' | 'bundle' | 'network' | 'default';
  * Pure function so the priority is easy to test and reason about.
  */
 export function pickSupplierId(o: { routeSupplierId: number | null; productSupplierId: number | null; network: string },
-  routing: { default_supplier_id: number | null; networks: Record<string, number | null> } | null | undefined): { supplierId: number | null; source: RouteSource | null } {
+  routing: { default_supplier_id: number | null; networks: Record<string, number | null>; services?: Record<string, number | null> } | null | undefined, service?: string): { supplierId: number | null; source: RouteSource | null } {
   if (o.routeSupplierId) return { supplierId: o.routeSupplierId, source: 'admin' };
   if (o.productSupplierId) return { supplierId: o.productSupplierId, source: 'bundle' };
+  const svc = service ? routing?.services?.[service] ?? null : null;
+  if (svc) return { supplierId: svc, source: 'network' };
   const net = routing?.networks?.[o.network] ?? null;
   if (net) return { supplierId: net, source: 'network' };
   if (routing?.default_supplier_id) return { supplierId: routing.default_supplier_id, source: 'default' };
@@ -389,7 +391,7 @@ export function pickSupplierId(o: { routeSupplierId: number | null; productSuppl
 
 export async function resolveSupplier(db: Queryable, order: any, product: any) {
   const routing = await getSetting('routing').catch(() => null);
-  const pick = pickSupplierId({ routeSupplierId: order.route_supplier_id ? Number(order.route_supplier_id) : null, productSupplierId: product.supplier_id ? Number(product.supplier_id) : null, network: order.network_code }, routing);
+  const pick = pickSupplierId({ routeSupplierId: order.route_supplier_id ? Number(order.route_supplier_id) : null, productSupplierId: product.supplier_id ? Number(product.supplier_id) : null, network: order.network_code }, routing, product.kind === 'airtime' ? 'AIRTIME' : undefined);
   const supplier = pick.supplierId ? await one('SELECT * FROM suppliers WHERE id = $1', [pick.supplierId], db) : null;
   return { supplier, source: supplier ? pick.source : null };
 }
@@ -787,23 +789,23 @@ async function adminRefundToWallet(ctx: Ctx, reference: string, input: { reason:
 }
 
 /**
- * Admin moves a paid order to "Registering (unverified)": internally needs_review. Used when the network is
- * registering a first-time or held number. The customer sees "Registering" straight away.
+ * Admin moves a paid order to "Unverified": internally needs_review. Used when the network is
+ * registering a first-time or held number. The customer sees "Unverified" straight away.
  */
 export async function adminSetRegistering(ctx: Ctx, reference: string, note: string) {
   await tx(async (db) => {
     const o = await loadForUpdate(db, reference);
-    if (!['paid', 'queued', 'processing'].includes(o.status)) throw conflict(`Only orders that are being sent can be set to Registering (order is "${STATUS_LABEL[o.status as OrderStatus]}")`);
+    if (!['paid', 'queued', 'processing'].includes(o.status)) throw conflict(`Only orders that are being sent can be set to Unverified (order is "${STATUS_LABEL[o.status as OrderStatus]}")`);
     const before = { status: o.status };
-    await transition(db, o, 'needs_review', { type: 'admin', userId: ctx.user!.id }, 'marked_registering', `Admin set the order to Registering (number unverified): ${note}`, { unverified: true });
+    await transition(db, o, 'needs_review', { type: 'admin', userId: ctx.user!.id }, 'marked_registering', `Admin set the order to Unverified (number unverified): ${note}`, { unverified: true });
     await audit(ctx, 'order.set_registering', 'order', o.reference, before, { status: 'needs_review', note }, db);
-    await notify({ userId: o.user_id, email: o.contact_email, orderId: o.id, type: 'order_registering', title: `Registering: order ${o.reference}`,
+    await notify({ userId: o.user_id, email: o.contact_email, orderId: o.id, type: 'order_registering', title: `Unverified: order ${o.reference}`,
       body: `The network is registering ${o.recipient_phone} before the bundle can land. A first delivery to a new number can take longer. Your payment is safe. Reference: ${o.reference}` }, db);
   });
 }
 
 /**
- * Cancels a held order (Registering / needs review, or waiting in the queue before anything was sent) so the
+ * Cancels a held order (Unverified / needs review, or waiting in the queue before anything was sent) so the
  * buyer can be refunded. Refused while a supplier request might still deliver it. The order fails, a refund
  * request is opened (wallet orders are refunded to the wallet at once), and who cancelled is recorded.
  */
@@ -812,7 +814,7 @@ async function cancelHeld(ctx: Ctx, reference: string, role: CancelRole, who: st
   const res = await tx(async (db) => {
     const o = await one('SELECT * FROM orders WHERE reference = $1 FOR UPDATE', [reference], db);
     if (!o || !guard(o)) throw notFound('Order not found');
-    if (!['needs_review', 'queued'].includes(o.status)) throw conflict('Only orders that are held (Registering or waiting to be sent) can be cancelled');
+    if (!['needs_review', 'queued'].includes(o.status)) throw conflict('Only orders that are held (Unverified or waiting to be sent) can be cancelled');
     const unresolved = await one(`SELECT 1 FROM delivery_attempts WHERE order_id = $1 AND status IN ('sending','pending','unknown','success')`, [o.id], db);
     if (unresolved) throw conflict('The supplier may still deliver this order, so it cannot be cancelled now. Ask AIG Data support to check it.');
     const heldStatus = o.status;

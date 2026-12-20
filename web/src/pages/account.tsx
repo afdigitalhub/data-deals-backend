@@ -470,7 +470,7 @@ function deviceName(ua: string | null) {
 }
 
 
-/** Held (Registering) orders the customer can cancel for a refund. */
+/** Held (Unverified) orders the customer can cancel for a refund. */
 function HeldOrders({ orders, onChange }: { orders: OrderRow[]; onChange: () => void }) {
   const [open, setOpen] = useState<string | null>(null);
   const [reason, setReason] = useState('');
