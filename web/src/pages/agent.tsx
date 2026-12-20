@@ -713,12 +713,12 @@ function RecruitSettings({ d, onSaved, onError }: { d: any; onSaved: (m: string)
       e.preventDefault(); onError(null); setBusy(true);
       try { await patch('/api/agent/recruitment', { recruit_fee_minor: fee, recruit_plan: f.plan, max_subagents: Number(f.max) || 0, auto_approve: f.auto }); onSaved('Joining fee and settings saved.'); } catch (x) { onError(errMsg(x)); } finally { setBusy(false); }
     }}>
-      <div className="fee-card-head"><b>Joining fee for sub-agents</b><span className="tiny muted">Between {ghs(st.feeMinMinor)} and {ghs(st.feeMaxMinor)}</span></div>
+      <div className="fee-card-head"><b>Joining fee for sub-agents</b><span className="tiny muted">{st.feeMinMinor === 0 ? `Free (GHS 0) up to ${ghs(st.feeMaxMinor)}` : `Between ${ghs(st.feeMinMinor)} and ${ghs(st.feeMaxMinor)}`}</span></div>
       <div className="seg" role="group" aria-label="How often" style={{ margin: '10px 0 12px' }}>
         <button type="button" className={f.plan === 'one_time' ? 'active' : ''} onClick={() => setF({ ...f, plan: 'one_time' })}>One-time</button>
         <button type="button" className={f.plan === 'monthly' ? 'active' : ''} onClick={() => setF({ ...f, plan: 'monthly' })}>Monthly</button>
       </div>
-      <Field label={f.plan === 'monthly' ? 'Fee each month' : 'Fee, paid once'} error={out ? `Set a fee from ${ghs(st.feeMinMinor)} to ${ghs(st.feeMaxMinor)}` : null}>
+      <Field label={f.plan === 'monthly' ? 'Fee each month' : 'Fee, paid once'} error={out ? `Set a fee from ${st.feeMinMinor === 0 ? 'GHS 0 (free)' : ghs(st.feeMinMinor)} to ${ghs(st.feeMaxMinor)}` : null}>
         <div className={`prefix-input ${out ? 'is-bad' : ''}`}><span>GHS</span><input inputMode="decimal" value={f.fee} onChange={(e) => setF({ ...f, fee: e.target.value.replace(/[^\d.]/g, '') })} aria-invalid={out || undefined} /></div>
       </Field>
       <div className="split-preview" aria-live="polite">
@@ -727,7 +727,7 @@ function RecruitSettings({ d, onSaved, onError }: { d: any; onSaved: (m: string)
           <div className="is-you"><i aria-hidden="true" /><span>You get</span><b>{out ? '—' : ghs(mine)}</b><em>{100 - st.platformBps / 100}%</em></div>
           <div><i aria-hidden="true" /><span>AIG Data</span><b>{out ? '—' : ghs(platform)}</b><em>{st.platformBps / 100}%</em></div>
         </div>
-        <p className="tiny muted">Every {f.plan === 'monthly' ? 'monthly ' : ''}fee a sub-agent pays is split like this and added to your earnings once it is paid.</p>
+        <p className="tiny muted">{fee === 0 ? 'Joining is free. Sub-agents join without paying and you approve them.' : <>Every {f.plan === 'monthly' ? 'monthly ' : ''}fee a sub-agent pays is split like this and added to your earnings once it is paid.</>}</p>
       </div>
       <div className="grid-2" style={{ gap: 0, marginTop: 6 }}>
         <Field label="Maximum sub-agents"><Input inputMode="numeric" value={f.max} onChange={(e) => setF({ ...f, max: e.target.value.replace(/\D/g, '') })} /></Field>
