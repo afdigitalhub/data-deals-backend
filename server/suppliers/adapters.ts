@@ -364,6 +364,27 @@ function makeDatasika(prefix: string | null): SupplierAdapter {
   };
 }
 
+/**
+ * Data Sika's own MTN number check (GET /api-eligibility). Read-only, spends nothing. Returns 'verified' when Data Sika
+ * says it can serve the number, 'not_verified' when it says it cannot or is still checking, and null when the reply is
+ * not understood (the caller then falls back to our own history). The first replies are logged (no key) so the exact
+ * shape can be confirmed.
+ */
+let dsEligLogged = 0;
+export async function datasikaNumberCheck(phone: string): Promise<'verified' | 'not_verified' | null> {
+  const e = dsEnv(null);
+  if (!e.apiKey) return null;
+  const { http, json } = await dsCall(e, 'GET', `/api-eligibility?recipient=${encodeURIComponent(phone)}&service=data_bundles`);
+  if (dsEligLogged < 5) { dsEligLogged++; console.log(JSON.stringify({ level: 'info', msg: 'datasika eligibility sample', http, body: JSON.stringify(json)?.slice(0, 400) })); }
+  if (http === 403 && ['number_not_eligible', 'number_not_verified'].includes(dsErr(json))) return 'not_verified';
+  if (http !== 200 || !json) return null;
+  if (typeof json.eligible === 'boolean') return json.eligible ? 'verified' : 'not_verified';
+  const st = String(json.status ?? json.check_state ?? json.state ?? '').toLowerCase();
+  if (['ready', 'eligible', 'verified', 'ok', 'served', 'known'].includes(st)) return 'verified';
+  if (['not_eligible', 'not_verified', 'still_checking', 'unknown', 'new', 'unverified', 'check_expired'].includes(st)) return 'not_verified';
+  return null;
+}
+
 /** The connection types an admin can add (up to MAX_API_SUPPLIERS API connections in total). */
 export const ADAPTER_TYPES = [
   { type: 'datamart', name: 'DataMart GH', envHint: 'DATAMART_API_KEY (first account) or <PREFIX>_API_KEY for another account' },

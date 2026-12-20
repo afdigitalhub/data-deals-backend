@@ -1,4 +1,5 @@
 import { one } from '../db/pool.js';
+import { datasikaNumberCheck } from '../suppliers/adapters.js';
 
 export type NumberStatus = 'verified' | 'not_verified';
 export interface NumberCheck { phone: string; status: NumberStatus; source: 'history' | 'supplier' }
@@ -17,13 +18,30 @@ export function setSupplierNumberCheck(fn: SupplierNumberCheck | null) { supplie
  * once before, so the network already knows it. A number we have never delivered to is "not verified": its first
  * delivery can take longer because the network may register it first. Payment is allowed either way.
  */
+const sikaCache = new Map<string, { at: number; status: NumberStatus }>();
+let sikaOn: { at: number; on: boolean } | null = null;
+async function dataSikaOn() {
+  if (sikaOn && Date.now() - sikaOn.at < 60_000) return sikaOn.on;
+  const r = await one(`SELECT 1 FROM suppliers WHERE adapter = 'datasika' AND is_enabled`).catch(() => null);
+  sikaOn = { at: Date.now(), on: !!r && !!process.env.DATASIKA_API_KEY };
+  return sikaOn.on;
+}
+
 export async function checkNumber(phone: string, network: string | null = null): Promise<NumberCheck> {
   if (supplierNumberCheck) {
     const s = await supplierNumberCheck(phone, network).catch(() => null);
     if (s) return { phone, status: s, source: 'supplier' };
   }
   const seen = await one(`SELECT 1 FROM orders WHERE recipient_phone = $1 AND status = 'successful' LIMIT 1`, [phone]);
-  return { phone, status: seen ? 'verified' : 'not_verified', source: 'history' };
+  if (seen) return { phone, status: 'verified', source: 'history' };
+  // Not seen here before: ask Data Sika (when it is switched on) whether it can serve this MTN number.
+  if (network === 'MTN' && (await dataSikaOn())) {
+    const hit = sikaCache.get(phone);
+    if (hit && Date.now() - hit.at < (hit.status === 'verified' ? 30 * 60_000 : 60_000)) return { phone, status: hit.status, source: 'supplier' };
+    const s = await datasikaNumberCheck(phone).catch(() => null);
+    if (s) { sikaCache.set(phone, { at: Date.now(), status: s }); return { phone, status: s, source: 'supplier' }; }
+  }
+  return { phone, status: 'not_verified', source: 'history' };
 }
 
 /**
