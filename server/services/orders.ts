@@ -564,8 +564,27 @@ export async function periodicTasks() {
   await reconcileRefunds();
   // 5) Daily phone notification run (once per day after the configured hour).
   await scheduleDailyPush().catch((e) => log.warn('daily push schedule failed', { err: e }));
+  // 7) Slow supplier: sent, accepted, but still not delivered after 15 minutes. One alert an hour per supplier.
+  await checkSlowSuppliers().catch((e) => log.warn('slow supplier check failed', { err: e }));
   // 6) Owners' daily report on their phones (yesterday's orders and sales), once each morning.
   await scheduleOwnerReport().catch((e) => log.warn('owner report schedule failed', { err: e }));
+}
+
+const SLOW_AFTER_MINUTES = 15;
+const lastSlowAlert = new Map<number, number>();
+/** Tells the admins when a supplier (DataMart, Data Sika...) has orders it accepted but has not delivered for too long. */
+export async function checkSlowSuppliers() {
+  const rows = await q<{ id: number; name: string; n: number; oldest: number }>(`
+    SELECT s.id, s.name, count(*)::int AS n, (extract(epoch FROM now() - min(a.started_at)) / 60)::int AS oldest
+    FROM delivery_attempts a JOIN suppliers s ON s.id = a.supplier_id JOIN orders o ON o.id = a.order_id
+    WHERE a.status = 'pending' AND a.started_at < now() - make_interval(mins => $1) AND a.started_at > now() - interval '12 hours' AND NOT o.is_test AND o.status = 'processing'
+    GROUP BY s.id, s.name`, [SLOW_AFTER_MINUTES]);
+  for (const r of rows) {
+    const last = lastSlowAlert.get(Number(r.id)) ?? 0;
+    if (Date.now() - last < 60 * 60_000) continue;
+    lastSlowAlert.set(Number(r.id), Date.now());
+    await alertAdmins(`${r.name} is slow`, `${r.n} order${r.n === 1 ? '' : 's'} sent to ${r.name} ${r.n === 1 ? 'has' : 'have'} not been delivered for over ${SLOW_AFTER_MINUTES} minutes (oldest ${r.oldest} min). Check the supplier, or send new orders to another supplier in Suppliers & routing.`);
+  }
 }
 
 export async function reconcileRefunds() {
