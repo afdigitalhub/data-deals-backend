@@ -2231,3 +2231,18 @@ b, strong { font-weight: 650; }
 .home-how2 b{font-size:16px;font-weight:620}
 .home-how2 p{margin:2px 0 0;color:var(--ink-3,#5C675F);font-size:14.5px}
 @media(min-width:880px){.home-how2{grid-template-columns:repeat(4,1fr);border-bottom:0;column-gap:28px}.home-how2 li{grid-template-columns:1fr;border-bottom:0;border-top:0;padding:22px 0 0}.home-how2 li span{grid-row:auto;font-size:34px;font-weight:400;letter-spacing:-.02em;color:var(--aig-gold-2,#B88A2E);margin-bottom:10px;padding:0}}
+
+/* Stage 12: hero photo and top moving strip */
+.home-lady{display:none;margin:0}
+@media(min-width:1100px){
+  .home-hero-inner{grid-template-columns:minmax(0,1fr) 270px 400px;gap:34px}
+  .home-lady{display:block;align-self:end;margin-bottom:-60px;position:relative;border-radius:26px 26px 0 0;overflow:hidden;border:1px solid rgba(203,160,74,.55);border-bottom:0;box-shadow:0 24px 60px rgba(0,0,0,.28)}
+  .home-lady img{display:block;width:270px;height:auto}
+  .home-lady-card{display:none}
+}
+.home-lady-card{margin-top:22px;display:grid;grid-template-columns:128px 1fr;align-items:stretch;background:var(--aig-green);color:#fff;border-radius:22px;overflow:hidden;border:1px solid rgba(203,160,74,.5)}
+.home-lady-card img{width:128px;height:100%;object-fit:cover;object-position:50% 12%;display:block}
+.home-lady-card>div{padding:18px 18px 18px 16px;display:flex;flex-direction:column;gap:8px;justify-content:center;align-items:flex-start}
+.home-lady-card h2{margin:0;font-size:1.12rem;line-height:1.2;letter-spacing:-.02em;color:#fff}
+.home-lady-card p{margin:0;font-size:.9rem;color:rgba(255,255,255,.8)}
+.home-lady-card .btn{background:var(--aig-gold);color:var(--aig-dark);min-height:40px;padding:0 16px}

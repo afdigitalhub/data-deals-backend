@@ -14,8 +14,6 @@ export function HomePage() {
   usePageTitle('AIG Data Solution — Cheap data bundles for MTN, AirtelTigo and Telecel');
   const { user, userLoaded, products, loadProducts, config } = useApp();
   const hp = config?.homepage;
-  // Signed-in customers land on their dashboard, not the public home page.
-  useEffect(() => { if (userLoaded && user) navigate('/account', { replace: true }); }, [user, userLoaded]);
   useEffect(() => { loadProducts().catch(() => {}); }, [loadProducts]);
   const popular = useMemo(() => {
     const data = (products || []).filter((p) => p.kind === 'data');
@@ -23,6 +21,7 @@ export function HomePage() {
   }, [products]);
   return (
     <SiteLayout onYellow>
+      <Marquee />
       <section className="home-hero">
         <div className="container home-hero-inner">
           <div className="home-hero-copy">
@@ -35,10 +34,18 @@ export function HomePage() {
               <div><dt>Support</dt><dd>Chat or WhatsApp, every day</dd></div>
             </dl>
           </div>
+          <figure className="home-lady"><img src="/images/hero-lady.webp" alt="A customer buying data on her phone" width="372" height="540" decoding="async" fetchPriority="high" /></figure>
           <BuyWidget />
         </div>
       </section>
-      <Marquee />
+      <section className="container home-lady-card">
+        <img src="/images/hero-lady.webp" alt="" width="372" height="540" loading="lazy" decoding="async" />
+        <div>
+          <h2>Data and airtime, delivered in minutes</h2>
+          <p>MTN, AirtelTigo and Telecel. Pay with Mobile Money or card.</p>
+          <a href="/data-bundles" className="btn btn-dark">See all bundles</a>
+        </div>
+      </section>
 
       {hp?.banner && (
         <section className="home-sec home-sec-banner">
