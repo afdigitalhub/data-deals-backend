@@ -58,7 +58,7 @@ export const isAdminPath = (p: string) => p === adminPath() || p.startsWith(admi
 const isLegacyAdmin = (p: string) => (p === '/admin' || p.startsWith('/admin/')) && !p.startsWith('/admin/invite/');
 
 /** Brand colours from Admin → Site & brand, applied to every page without a redeploy. */
-const DEFAULT_BRAND = { primary: '#101114', accent: '#FFD400' };
+const DEFAULT_BRAND = { primary: '#0D4F38', accent: '#FFC800' };
 function shade(hex: string, amt: number) {
   const n = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
   const t = amt < 0 ? 0 : 255; const f = Math.abs(amt);
@@ -108,7 +108,7 @@ async function renderIndex(ctx: Ctx, path: string, opts: { admin?: boolean; notF
   const brand = await getSetting('brand').catch(() => null);
   const css = brandCss(brand);
   let html = tpl.replace('<!--HEAD-->', head + (css ? `\n    ${css}` : '') + (opts.admin ? `\n    <meta name="dd-ab" content="${esc(adminPath())}">` : ''));
-  if (css && brand) html = html.replace(/<meta name="theme-color" content="#FFD400"/g, `<meta name="theme-color" content="${brand.accent}"`);
+  if (css && brand) html = html.replace(/<meta name="theme-color" content="#0D4F38"/g, `<meta name="theme-color" content="${brand.primary}"`);
   securityHeaders(ctx.res, { html: true });
   ctx.res.writeHead(known ? 200 : 404, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
   ctx.res.end(ctx.method === 'HEAD' ? undefined : html);

@@ -263,13 +263,13 @@ test('brand colours, homepage text and logo apply site-wide; unreadable colours 
   const html = await (await fetch(`${base}/`)).text();
   assert.match(html, /--aig-green:#1E3A8A/);
   assert.match(html, /--yellow:#F5C542/);
-  assert.match(html, /<meta name="theme-color" content="#F5C542"/);
+  assert.match(html, /<meta name="theme-color" content="#1E3A8A"/);
   const img = await fetch(`${base}${cfg.brand.logoUrl}`);
   assert.equal(img.headers.get('content-type'), 'image/png');
   // Back to AIG colours: no override is injected.
   assert.equal((await owner.put('/api/admin/settings/brand', cur)).status, 200);
   assert.doesNotMatch(await (await fetch(`${base}/`)).text(), /brand-colours/);
-  assert.equal(web.brandCss({ primary: '#101114', accent: '#FFD400' }), '');
+  assert.equal(web.brandCss({ primary: '#0D4F38', accent: '#FFC800' }), '');
   // Pages editor: custom text replaces the built-in page.
   const pages = (await owner.get('/api/admin/settings')).data.settings.pages;
   await owner.put('/api/admin/settings/pages', { ...pages, about: '## Who we are\nAIG Data sells bundles.' });

@@ -808,7 +808,7 @@ table.table { width: 100%; border-collapse: collapse; font-size: var(--fs-ui); }
 .dr-note { font-size: var(--fs-caption); color: #C9C6BC; margin-top: 10px; line-height: 1.4; }
 
 /* ===================== AIG Data Solution theme: deep green + gold ===================== */
-:root { --aig-green: #101114; --aig-green-2: #26282D; --aig-dark: #0B0C0E; --aig-gold: #FFD400; --aig-gold-2: #FFE14D; }
+:root { --aig-green: #0D4F38; --aig-green-2: #14614A; --aig-dark: #08352A; --aig-gold: #FFC800; --aig-gold-2: #FFD94D; }
 .greet-card { background: var(--aig-green-2); border: 1px solid rgba(255,212,0,.28); }
 .greet-hello b { color: var(--aig-gold); }
 .promo-track { box-shadow: 0 14px 34px rgba(0,0,0,.30), 0 0 0 1px rgba(255,255,255,.06); }
@@ -1225,7 +1225,7 @@ table.table { width: 100%; border-collapse: collapse; font-size: var(--fs-ui); }
    Text and UI: Plus Jakarta Sans. Numbers: tabular figures everywhere.
    =================================================================== */
 :root {
-  --font-display: 'Bricolage Grotesque', 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Poppins', 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   /* Type scale */
   --fs-display: clamp(2.25rem, 7.6vw, 4rem);
   --fs-h1: clamp(1.85rem, 4.8vw, 2.75rem);
@@ -1914,10 +1914,10 @@ a.cc-action:hover { background: var(--line-2); }
    through --aig-green / --aig-gold.
    =================================================================== */
 :root {
-  --aig-gold: #FFD400; --aig-gold-2: #D9B46A; --aig-dark: #0B0C0E; --aig-ink: #0B0C0E;
-  --gold-text: #FFE14D;           /* gold used as text on deep green (contrast > 9:1) */
+  --aig-gold: #FFC800; --aig-gold-2: #FFD94D; --aig-dark: #08352A; --aig-ink: #06281F;
+  --gold-text: #FFD94D;           /* gold used as text on deep green (contrast > 9:1) */
   --gold-ink: #7C5B17;            /* gold used as text on ivory (contrast > 5:1) */
-  --yellow: var(--aig-gold); --yellow-2: var(--aig-gold-2); --yellow-deep: #A8823A; --yellow-soft: #F5EEDD; --yellow-line: #E4D3A8; --amber: #7C5B17;
+  --yellow: var(--aig-gold); --yellow-2: var(--aig-gold-2); --yellow-deep: #E0A800; --yellow-soft: #FFF4C2; --yellow-line: #F0DA84; --amber: #8A6A00;
   --ink: #0E1A15; --ink-2: #1C2A24; --ink-3: #34423B; --muted: #56635C; --muted-2: #85918A;
   --line: #E4E0D4; --line-2: #EEEBE2; --bg: #FAF8F3; --soft: #F3F0E8; --surface: #FFFEFB; --surface-2: #F7F5EF; --admin-bg: #F4F2EB;
   --night: #0E1A15; --on-yellow: #0E1A15;
@@ -2286,55 +2286,46 @@ b, strong { font-weight: 650; }
 .phone-name span{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--success,#1B7A4E);color:#fff;font-size:11px;font-weight:700}
 .phone-name b{color:var(--ink);font-weight:650}
 
-/* ===== Stage 13: Data Deals identity — yellow header and hero, near-black ink, white pages. Dark mode keeps the yellow band. ===== */
-html body .site-header.on-yellow { background: #FFD400; border-bottom: 1px solid rgba(16,17,20,.12); --ink: #101114; --ink-2: #26282D; --ink-3: #3A3D44; color: #101114; }
-html body .site-header.on-yellow .logo .deals, html body .hero .logo .deals { color: #101114; }
-html body .site-header.on-yellow .nav a:hover, html body .site-header.on-yellow .icon-btn:hover { background: rgba(16,17,20,.08); }
-html body .site-header.on-yellow .nav a.active::after { background: #101114; }
-html body .site-header.on-yellow .btn-dark, html body .hero .btn-dark, html body .hero-copy .btn-dark { background: #101114; color: #fff; border-color: #101114; box-shadow: none; }
-html body .site-header.on-yellow .btn-dark:hover, html body .hero .btn-dark:hover, html body .hero-copy .btn-dark:hover { background: #26282D; color: #fff; border-color: #26282D; }
-html body .site-header.on-yellow .btn-outline, html body .hero .btn-outline, html body .hero-copy .btn-outline { border-color: #101114; color: #101114; background: transparent; }
-html body .site-header.on-yellow .btn-outline:hover, html body .hero .btn-outline:hover { background: rgba(16,17,20,.08); }
-html body .hero { background: #FFD400; }
-html body .hero-copy { --ink: #101114; --ink-2: #26282D; --ink-3: #3A3D44; color: #101114; }
-html body .hero h1, html body .hero h1 .accent { color: #101114; }
-html body .hero h1 .accent { text-decoration: underline; text-decoration-thickness: 6px; text-underline-offset: 6px; text-decoration-color: rgba(16,17,20,.85); }
-html body .hero .lead { color: #26282D; }
-html body .hero-kicker { border-color: #101114; background: rgba(255,255,255,.28); color: #101114; }
-html body .hero-kicker i { background: #101114; }
-html body .hero-kicker-split .kick-hi { background: #101114; color: #FFD400; }
-html body .feature { color: #101114; }
-html body .feature .ic { background: rgba(16,17,20,.08); border: 1px solid rgba(16,17,20,.3); color: #101114; }
-html body .theme-toggle { color: #101114; background: rgba(16,17,20,.08); border-color: rgba(16,17,20,.2); }
-html body .home-facts, html body .home-facts * { border-color: rgba(16,17,20,.22); }
-html body .home-facts dt { color: #101114; opacity: .75; }
-html body .home-facts dd { color: #101114; }
-html body .mq { background: #101114; border-top-color: #FFD400; }
-html body .chat-fab { background: #101114; color: #FFD400; }
-html body .banner.test { background: #101114; color: #FFD400; }
-html body .home-hero { background: #FFD400; color: #101114; }
-html body .home-hero h1 { color: #101114; }
-html body .home-kicker { color: #101114; }
-html body .home-lead { color: #26282D; }
-html body .home-points li { color: #101114; }
-html body .home-points svg { color: #101114; }
-html body .home-facts { border-top-color: rgba(16,17,20,.25); }
-html body .home-facts>div { border-bottom-color: rgba(16,17,20,.25); }
-html body .home-facts dt { color: #101114; opacity: .7; }
-html body .home-facts dd { color: #101114; }
-html body .home-lady { border: 2px solid #101114; border-bottom: 0; box-shadow: 0 24px 50px rgba(16,17,20,.25); }
-html body .home-lady-card { background: #101114; border-color: #101114; }
-html body .home-hero .card-elev.buy { box-shadow: 0 18px 48px rgba(16,17,20,.22); }
-html body .home-how2 li span { color: #101114; }
-html body .demo-phone { background: #101114; box-shadow: 0 34px 70px rgba(16,17,20,.32), 0 0 0 1.5px rgba(255,212,0,.7) inset; }
-html body .site-header .hdr-login, html body .site-header .btn-on-dark { color: #101114; background: transparent; border-color: rgba(16,17,20,.35); }
-/* Logo: bigger, bolder, clear on yellow and on black */
-html body .logo { gap: 10px; font-weight: 800; letter-spacing: -0.035em; }
+
+/* ===== Stage 14: deep green + bright yellow, bold Poppins headings (DataSika / cheap-data shop look) ===== */
+:root { --heading: #0F172A; }
+h1, h2, h3, h4, .display, .logo, .home-hero h1 { font-family: 'Poppins', var(--font-display); }
+h1, .home-hero h1 { font-weight: 800; letter-spacing: -0.035em; }
+h2 { font-weight: 700; }
+html body .site-header.on-yellow { background: var(--aig-green); border-bottom: 0; --ink: #FFFFFF; --ink-2: #E6F2EC; --ink-3: #BFD8CC; color: #fff; }
+html body .site-header .logo { color: #fff; font-size: 1.4rem; font-weight: 800; letter-spacing: -0.03em; gap: 10px; }
+html body .site-header .logo .deals, html body .hero .logo .deals, html body .on-yellow .logo .deals { color: var(--aig-gold); }
+html body .site-header.on-yellow .icon-btn, html body .site-header.on-yellow .icon-btn svg { color: #fff; }
+html body .site-header.on-yellow .nav a:hover, html body .site-header.on-yellow .icon-btn:hover { background: rgba(255,255,255,.1); }
+html body .site-header.on-yellow .nav a.active::after { background: var(--aig-gold); }
+html body .site-header.on-yellow .btn-dark { background: var(--aig-gold); color: #08352A; border-color: var(--aig-gold); }
+html body .site-header .hdr-login, html body .site-header .btn-on-dark { color: #fff; background: transparent; border: 1.5px solid rgba(255,255,255,.55); }
+html body .theme-toggle { color: #fff; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.25); }
 html body .logo svg { width: 38px; height: 43px; flex-shrink: 0; }
-html body .logo .logo-img { height: 40px; width: auto; }
-html body .logo .deals, html body .on-yellow .logo .deals, html body .hero .logo .deals { color: inherit; font-weight: 600; }
-html body .site-header .logo { font-size: 1.45rem; color: #101114; }
-html body .site-footer .logo, html body .admin-top .logo { color: #fff; }
-html body .site-footer .logo .deals, html body .admin-top .logo .deals { color: #FFD400; }
-@media (max-width: 420px) { html body .site-header .logo { font-size: 1.3rem; } html body .logo svg { width: 34px; height: 39px; } }
-html body .site-header.on-yellow .icon-btn, html body .site-header.on-yellow .icon-btn svg { color: #101114; }
+/* Hero: calm white page, huge dark heading, green primary, outline secondary */
+html body .home-hero { background: #FBFAF6 linear-gradient(135deg, rgba(13,79,56,.045) 0, rgba(13,79,56,0) 40%); color: var(--heading); border-bottom: 1px solid var(--line); }
+html body .home-hero h1 { color: var(--heading); font-size: clamp(2.3rem, 7vw, 3.9rem); line-height: 1.04; }
+html body .home-hero .home-kicker { color: var(--aig-green); font-weight: 700; letter-spacing: .14em; text-transform: uppercase; font-size: .78rem; }
+html body .home-hero .home-lead { color: #475569; }
+html body .home-points li, html body .home-points svg { color: var(--heading); }
+html body .home-facts { border-top-color: var(--line); }
+html body .home-facts>div { border-bottom-color: var(--line); }
+html body .home-facts dt { color: var(--aig-green); opacity: 1; font-weight: 700; }
+html body .home-facts dd { color: #334155; }
+html body .home-lady { border: 0; box-shadow: 0 24px 50px rgba(13,79,56,.22); }
+html body .home-hero .card-elev.buy { box-shadow: 0 18px 48px rgba(13,79,56,.16); border: 1px solid var(--line); }
+/* Yellow promo card, like the NEW MashUp card */
+html body .home-lady-card { background: var(--aig-gold); color: #101827; border: 0; border-radius: 22px; }
+html body .home-lady-card h2 { color: #101827; font-weight: 800; }
+html body .home-lady-card p { color: #3b3410; }
+html body .home-lady-card .btn-dark { background: #0B0F14; color: var(--aig-gold); border-color: #0B0F14; border-radius: 999px; }
+html body .mq { background: var(--aig-dark); border-top: 0; border-bottom: 0; }
+html body .banner.test { background: #06281F; color: var(--aig-gold); }
+html body .chat-fab { background: var(--aig-green); color: var(--aig-gold); }
+html body .demo-phone { background: linear-gradient(160deg, #14614A, #08352A); box-shadow: 0 34px 70px rgba(8,53,42,.32), 0 0 0 1.5px rgba(255,200,0,.6) inset; }
+html body .home-how2 li span { color: var(--aig-green); font-weight: 700; }
+html body .why-n, html body .eyebrow { color: var(--brand-text); font-weight: 700; }
+html body .demo-section .eyebrow, html body .site-footer .eyebrow { color: var(--aig-gold); }
+html body .demo-phone .btn-dark, html body .demo-phone .demo-continue { background: var(--aig-green); color: #fff; }
+html body .demo-cta { background: var(--aig-green); color: #fff; } html body .demo-momo-btn { background: var(--aig-green); color: var(--aig-gold); }
+html body .agent-hero .home-kicker { color: var(--aig-gold); } html body .agent-hero .home-lead { color: #D7E8DF; }

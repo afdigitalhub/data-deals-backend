@@ -6,7 +6,7 @@ const etaMinutes = z.number().int('Use whole minutes').min(1, 'At least 1 minute
 export const DEFAULT_WA_CHANNEL = 'https://whatsapp.com/channel/0029VbE5j3M1yT2BRWHoZE1c';
 const optStr = (max: number) => z.string().trim().max(max).nullable().transform((v) => (v ? v : null));
 const supplierRef = z.number().int().positive().nullable();
-const hex = z.string().trim().regex(/^#[0-9a-fA-F]{6}$/, 'Use a colour like #101114');
+const hex = z.string().trim().regex(/^#[0-9a-fA-F]{6}$/, 'Use a colour like #0D4F38');
 const pageText = z.string().max(20_000).nullable().transform((v) => (v && v.trim() ? v : null));
 
 /** WCAG relative luminance contrast ratio between two #RRGGBB colours (1 to 21). */
@@ -20,7 +20,7 @@ export function contrastRatio(a: string, b: string): number {
 }
 /** Brand colours must keep text readable: white text on the primary colour, dark text on the accent colour. */
 export const BRAND_MIN_CONTRAST = 4.5;
-export const BRAND_TEXT_ON_ACCENT = '#101114';
+export const BRAND_TEXT_ON_ACCENT = '#0D4F38';
 
 export const settingSchemas = {
   business: z.object({
