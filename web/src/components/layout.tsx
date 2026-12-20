@@ -38,6 +38,8 @@ function NetDot({ code }: { code: string }) {
   return <span className={`net-dot net-dot-${code.toLowerCase()}`} aria-hidden="true">{code === 'TELECEL' ? 'T' : code}</span>;
 }
 
+import { ThemeToggle } from './ThemeToggle';
+
 export function Header({ onYellow = false }: { onYellow?: boolean }) {
   const { path } = useLocation();
   const { user, config, logout } = useApp();
@@ -65,6 +67,7 @@ export function Header({ onYellow = false }: { onYellow?: boolean }) {
             {NAV.map((n) => <Link key={n.to} to={n.to} className={path === n.to ? 'active' : ''}>{n.label}</Link>)}
           </nav>
           <div className="header-actions">
+            <ThemeToggle />
             {user ? (
               <>
                 {isStaff && <Link to="/admin" className="btn btn-outline btn-sm desktop-only">Admin</Link>}

@@ -63,3 +63,6 @@ export const IcWhatsApp = (p: P) => <S {...p}><path d="M20.5 11.6a8.5 8.5 0 0 1-
 export const IcChevron = (p: P) => <S {...p}><path d="m9 6 6 6-6 6" /></S>;
 export const IcTeam = (p: P) => <S {...p}><circle cx="12" cy="7.5" r="3" /><circle cx="5" cy="10" r="2.2" /><circle cx="19" cy="10" r="2.2" /><path d="M7 20a5 5 0 0 1 10 0M1.8 19a3.5 3.5 0 0 1 5-3.2M22.2 19a3.5 3.5 0 0 0-5-3.2" /></S>;
 export const IcSpin = (p: P) => <S {...p}><circle cx="12" cy="12" r="9" /><path d="M12 3v9l7.8 4.5M12 12 4.2 16.5" /><circle cx="12" cy="12" r="1.6" fill="currentColor" /></S>;
+
+export const IcSun = (p: P) => <S {...p}><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></S>;
+export const IcMoon = (p: P) => <S {...p}><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z" /></S>;

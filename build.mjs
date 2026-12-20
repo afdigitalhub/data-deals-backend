@@ -4,6 +4,9 @@ import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFi
 import { join } from 'node:path';
 import { brotliCompressSync, gzipSync, constants } from 'node:zlib';
 import { createHash } from 'node:crypto';
+import { themeCss } from './scripts-theme.mjs';
+
+const themePlugin = { name: 'theme', setup(b) { b.onLoad({ filter: /styles\.css$/ }, (a) => ({ contents: themeCss(readFileSync(a.path, 'utf8')), loader: 'css' })); } };
 
 const serverOnly = process.argv.includes('--server-only');
 const t0 = Date.now();
@@ -22,7 +25,7 @@ if (!serverOnly) {
   const res = await build({
     entryPoints: { app: 'web/src/main.tsx' }, outdir: 'dist/web/assets', bundle: true, splitting: true, format: 'esm', minify: true,
     target: ['es2020', 'chrome87', 'safari15', 'firefox90'], entryNames: '[name]-[hash]', chunkNames: 'c-[hash]', assetNames: '[name]-[hash]',
-    jsx: 'automatic', metafile: true, logLevel: 'warning', legalComments: 'none',
+    plugins: [themePlugin], jsx: 'automatic', metafile: true, logLevel: 'warning', legalComments: 'none',
     define: { 'process.env.NODE_ENV': '"production"' },
   });
   const outputs = Object.keys(res.metafile.outputs).map((p) => p.replace(/^dist\/web/, ''));
