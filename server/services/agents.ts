@@ -257,7 +257,11 @@ export async function applyAgent(ctx: Ctx, input: ApplyInput) {
   });
 
   if (created.status === 'active' && !created.parent_agent_id) alertAdmins('New agent', `${created.store_name} (${created.slug}) joined as an agent.`);
-  if (created.status === 'pending') alertAdmins('Agent waiting for approval', `${created.store_name} (${created.slug}) applied${created.parent_agent_id ? ' as a sub-agent' : ''}.`);
+  if (created.parent_agent_id) {
+    const par = await one<{ user_id: number }>('SELECT user_id FROM agents WHERE id = $1', [created.parent_agent_id]);
+    if (par) await notify({ userId: Number(par.user_id), type: 'subagent_applied', title: created.status === 'active' ? 'New sub-agent joined your team' : 'New sub-agent waiting for your approval', body: `${created.store_name} (${created.slug}) ${created.status === 'active' ? 'joined' : 'applied to join'} your team.${created.status === 'active' ? '' : ' Open Sub-agents to approve.'}` }).catch(() => {});
+  }
+  if (created.status === 'pending' && !created.parent_agent_id) alertAdmins('Agent waiting for approval', `${created.store_name} (${created.slug}) applied${created.parent_agent_id ? ' as a sub-agent' : ''}.`);
   let payment: { reference: string; authorizationUrl: string | null; paid: boolean } | null = null;
   if (created.status === 'pending_payment') payment = await payAgentFee(ctx, created, created.parent_agent_id ? 'sub_registration' : 'signup', input.payWith ?? 'mobile_money');
   const fresh = (await one<AgentRow>('SELECT * FROM agents WHERE id = $1', [created.id]))!;

@@ -84,7 +84,7 @@ function StoreClosedNote({ agent }: { agent: MyAgent }) {
   const [err, setErr] = useState<string | null>(null);
   const msg = agent.closedReason === 'lapsed' ? 'Your monthly plan has ended, so customers see your store as closed. Renew to open it again.'
     : agent.closedReason === 'closed' ? 'You closed your store. Customers see a "store closed" page until you open it in Store settings.'
-      : agent.closedReason === 'paused' ? 'Your store has been paused by AIG Data Solution. Please contact support.' : 'Your store is not open yet.';
+      : agent.closedReason === 'paused' ? 'Your store has been paused by AIG Data Solution. Please contact support.' : agent.isSubAgent && agent.closedReason === 'pending' ? 'Your application was sent to your agent. Your store opens as soon as they approve you. Ask them to open Sub-agents and tap Approve.' : 'Your store is not open yet.';
   return (
     <div style={{ marginBottom: 14 }}>
       <Alert kind="warn">
