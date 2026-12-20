@@ -58,8 +58,15 @@ export function DeliveryCard({ network, info }: { network: string | null; info: 
         <span className="dcard-live"><i aria-hidden="true" />Live</span>
       </div>
       <div className="dcard-head">{slow ? <>Slower than usual right now: <b>about {minutesText(d.minutes)}</b></> : <>Arriving in under <b>{minutesText(d.minutes)}</b></>}</div>
+      {d.lastOrder && (
+        <div className="dcard-track" aria-label="Latest delivered order">
+          <i aria-hidden="true" />
+          <div className="dcard-track-main"><b>Tracker</b><span>Placed {ghTime(new Date(new Date(d.lastOrder.deliveredAt).getTime() - d.lastOrder.tookSeconds * 1000).toISOString())} → Delivered {ghTime(d.lastOrder.deliveredAt)}</span></div>
+          <strong>{tookText(d.lastOrder.tookSeconds)}</strong>
+        </div>
+      )}
       <div className="dcard-foot">
-        <span>{d.lastOrder ? <>Last order: {tookText(d.lastOrder.tookSeconds)} · delivered {ghTime(d.lastOrder.deliveredAt)}</> : slow && d.held ? `${d.held} orders are waiting on ${NET_LABEL[network] || network}. Your payment stays safe.` : 'Usual delivery time for this network'}</span>
+        <span>{d.lastOrder ? null : slow && d.held ? `${d.held} orders are waiting on ${NET_LABEL[network] || network}. Your payment stays safe.` : 'Usual delivery time for this network'}</span>
         <button type="button" className="dcard-why" onClick={() => setWhy(true)}>Why does data sometimes take longer?</button>
       </div>
       {why && <DelayExplainer onClose={() => setWhy(false)} />}

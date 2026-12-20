@@ -2462,3 +2462,10 @@ html body .agent-hero .home-kicker { color: var(--aig-gold); } html body .agent-
 
 .bcard-bottom { flex-wrap: wrap; }
 .bcard-own { flex-basis: 100%; order: 3; font-weight: 700; color: #0D4F38; }
+
+.dcard-track { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line, #e6e3da); }
+.dcard-track > i { width: 10px; height: 10px; border-radius: 50%; background: #22a355; flex: none; }
+.dcard-track-main { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 13px; }
+.dcard-track-main b { font-size: 16px; }
+.dcard-track-main span { color: var(--muted, #6b6b63); }
+.dcard-track > strong { color: #22a355; font-size: 20px; white-space: nowrap; }
