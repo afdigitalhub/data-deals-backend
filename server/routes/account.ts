@@ -118,8 +118,10 @@ export function registerAccountRoutes(r: Router) {
   });
 
   r.post('/api/account/wallet/deposits', requireUser, rateLimit('deposit', 10, 10 * 60_000), async (ctx) => {
-    const b = z.object({ amount_minor: z.number().int('Enter the amount in cedis and pesewas').positive('Enter an amount'), payment_method: z.enum(['mobile_money', 'card']).optional() }).parse(ctx.body);
-    return startDeposit(ctx, b.amount_minor, b.payment_method);
+    const b = z.object({ amount_minor: z.number().int('Enter the amount in cedis and pesewas').positive('Enter an amount'), payment_method: z.enum(['mobile_money', 'card']).optional(), momo_id: z.number().int().positive().optional() }).parse(ctx.body);
+    // A saved Mobile Money number travels with the payment so support can match it; Paystack still asks for it on its page.
+    const from = b.momo_id ? await one('SELECT network, number FROM user_momo_numbers WHERE id = $1 AND user_id = $2', [b.momo_id, ctx.user!.id]) : null;
+    return startDeposit(ctx, b.amount_minor, b.payment_method, undefined, from ? { network: from.network, number: from.number } : null);
   });
 
   // The page Paystack sends the customer back to: checks the top-up with Paystack (throttled) and returns its status.

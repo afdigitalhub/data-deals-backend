@@ -120,6 +120,16 @@ function RewardSettings() {
         <div className="grid-2">
           <Field label="Rank buyers by"><Select value={v.leaderboard.metric} onChange={(e) => set('leaderboard', { metric: e.target.value })}><option value="gb">Delivered data (GB)</option><option value="amount">Amount spent</option></Select></Field>
           <Field label="Weekly reward note (optional)" hint="Shown above the leaderboard"><Textarea value={v.leaderboard.reward_note || ''} maxLength={160} onChange={(e) => set('leaderboard', { reward_note: e.target.value || null })} style={{ minHeight: 48 }} /></Field>
+          <Field label="Minimum spend this week to qualify (GHS)" hint="0 = anyone with a delivered order"><Input inputMode="decimal" value={minorToCedis(v.leaderboard.min_qualify_minor ?? 0)} onChange={(e) => set('leaderboard', { min_qualify_minor: cedisToMinor(e.target.value) || 0 })} /></Field>
+        </div>
+      </> })}
+      {Box({ title: 'Membership tiers', children: <>
+        <p className="small muted" style={{ margin: '0 0 12px' }}>Each customer's tier on their profile card comes from what they spent on delivered orders in the last days below.</p>
+        <div className="grid-3">
+          <Field label="Counted over (days)"><Input inputMode="numeric" value={String(v.tiers?.window_days ?? 90)} onChange={(e) => set('tiers', { window_days: int(e.target.value) })} /></Field>
+          <Field label="Silver from (GHS)"><Input inputMode="decimal" value={minorToCedis(v.tiers?.silver_minor ?? 20000)} onChange={(e) => set('tiers', { silver_minor: cedisToMinor(e.target.value) || 0 })} /></Field>
+          <Field label="Gold from (GHS)"><Input inputMode="decimal" value={minorToCedis(v.tiers?.gold_minor ?? 100000)} onChange={(e) => set('tiers', { gold_minor: cedisToMinor(e.target.value) || 0 })} /></Field>
+          <Field label="Platinum from (GHS)"><Input inputMode="decimal" value={minorToCedis(v.tiers?.platinum_minor ?? 300000)} onChange={(e) => set('tiers', { platinum_minor: cedisToMinor(e.target.value) || 0 })} /></Field>
         </div>
       </> })}
       {msg && <div style={{ marginBottom: 10 }}><Alert kind="success">{msg}</Alert></div>}

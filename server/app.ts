@@ -13,6 +13,7 @@ import { registerAgentRoutes } from './routes/agent.js';
 import { registerRewardRoutes } from './routes/rewards.js';
 import { enforceStaffTwoStep, registerControlRoutes } from './routes/control.js';
 import { registerCommandRoutes } from './routes/command.js';
+import { registerMembershipRoutes } from './routes/membership.js';
 import { registerShopRoutes } from './routes/shop2.js';
 import { enforceAdminIp } from './services/security.js';
 import { isAdminPath, serveWeb } from './web.js';
@@ -32,6 +33,7 @@ export function buildRouter() {
   registerRewardRoutes(r);
   registerControlRoutes(r);
   registerCommandRoutes(r);
+  registerMembershipRoutes(r);
   registerShopRoutes(r);
   return r;
 }
@@ -60,10 +62,18 @@ export function createApp() {
         if (m === null) { ctx.json(404, { error: { message: 'Not found', code: 'not_found' } }); return; }
         if (m === 'method') { ctx.json(405, { error: { message: 'Method not allowed', code: 'method' } }); return; }
         ctx.params = m.params;
-        await router.run(ctx, m.route);
-        // Safety net: every successful admin change is recorded (method and path only, never the body).
-        if (ctx.path.startsWith('/api/admin/') && ctx.method !== 'GET' && ctx.user && ctx.user.role !== 'customer' && res.statusCode < 400) {
-          await audit(ctx, 'admin.request', 'http', null, null, { method: ctx.method, path: ctx.path }).catch(() => {});
+        // Safety net: every successful admin change is recorded (method and path only, never the body),
+        // and recorded before the reply goes out, so the record always exists once the client has its answer.
+        const auditThis = ctx.path.startsWith('/api/admin/') && ctx.method !== 'GET' && !!ctx.user && ctx.user.role !== 'customer';
+        if (auditThis) ctx.hold = true;
+        try {
+          await router.run(ctx, m.route);
+          if (auditThis && ctx.held && ctx.held.status < 400) {
+            await audit(ctx, 'admin.request', 'http', null, null, { method: ctx.method, path: ctx.path }).catch(() => {});
+          }
+        } finally {
+          ctx.hold = false;
+          ctx.flush();
         }
         return;
       }

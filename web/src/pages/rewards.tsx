@@ -139,8 +139,11 @@ export function ReferPage() {
 }
 
 // ---------- Spin & win ----------
-const SLICE_FILLS = ['#0A3D2C', '#E0B040', '#124D39', '#F3DE9E', '#0D4A36', '#EBC766'];
-const SLICE_INK = ['#FFFFFF', '#072A1F', '#FFFFFF', '#072A1F', '#FFFFFF', '#072A1F'];
+// Premium palette: deep green, warm gold, ink-green, ivory, in turn (labels chosen for contrast on each).
+const SLICE_FILLS = ['#0A3D2C', '#CBA04A', '#05211A', '#F7F1E3'];
+const SLICE_INK = ['#EED9A4', '#05211A', '#F7F1E3', '#0A3D2C'];
+/** Slice colour index, never repeating the first colour on the last slice. */
+const sliceIdx = (i: number, n: number) => (i === n - 1 && n > 1 && i % 4 === 0 ? 1 : i % 4);
 
 /** Short words that fit on a slice. */
 function shortLabel(p: { label: string; kind?: string }) {
@@ -155,9 +158,10 @@ function Wheel({ prizes, rotation, spinning }: { prizes: { id: string; label: st
   const pt = (deg: number, r = R) => { const a = ((deg - 90) * Math.PI) / 180; return [C + r * Math.cos(a), C + r * Math.sin(a)]; };
   return (
     <div className="wheel-wrap">
-      <svg className="wheel-pointer" viewBox="0 0 40 40" aria-hidden="true"><path d="M20 38 6 8a16 16 0 0 1 28 0Z" fill="#E0B040" stroke="#072A1F" strokeWidth="2.5" /></svg>
+      <svg className="wheel-pointer" viewBox="0 0 40 40" aria-hidden="true"><path d="M20 38 6 8a16 16 0 0 1 28 0Z" fill="#CBA04A" stroke="#05211A" strokeWidth="2.5" /><circle cx="20" cy="13" r="3.2" fill="#05211A" /></svg>
       <svg viewBox="0 0 320 320" className={`wheel ${spinning ? 'is-spinning' : ''}`} style={{ transform: `rotate(${rotation}deg)` }} role="img" aria-label="Prize wheel">
-        <circle cx={C} cy={C} r={R + 8} fill="#072A1F" />
+        <circle cx={C} cy={C} r={R + 9} fill="#05211A" />
+        <circle cx={C} cy={C} r={R + 5} fill="none" stroke="#CBA04A" strokeWidth="2.5" />
         {prizes.map((p, i) => {
           const [x1, y1] = pt(i * step); const [x2, y2] = pt((i + 1) * step);
           const mid = i * step + step / 2; const [tx, ty] = pt(mid, R * 0.6);
@@ -165,13 +169,14 @@ function Wheel({ prizes, rotation, spinning }: { prizes: { id: string; label: st
           const rot = mid <= 180 ? mid - 90 : mid + 90;
           return (
             <g key={p.id}>
-              <path d={`M${C},${C} L${x1},${y1} A${R},${R} 0 ${step > 180 ? 1 : 0} 1 ${x2},${y2} Z`} fill={SLICE_FILLS[i % SLICE_FILLS.length]} stroke="#072A1F" strokeWidth="1.5" />
-              <text x={tx} y={ty} fill={SLICE_INK[i % SLICE_INK.length]} fontSize={n > 8 ? 11 : 14} fontWeight={800} textAnchor="middle" dominantBaseline="middle" transform={`rotate(${rot} ${tx} ${ty})`}>{shortLabel(p)}</text>
+              <path d={`M${C},${C} L${x1},${y1} A${R},${R} 0 ${step > 180 ? 1 : 0} 1 ${x2},${y2} Z`} fill={SLICE_FILLS[sliceIdx(i, n)]} stroke="#05211A" strokeWidth="1.25" />
+              <text x={tx} y={ty} fill={SLICE_INK[sliceIdx(i, n)]} fontSize={n > 8 ? 11 : 14} fontWeight={700} letterSpacing="0.2" fontFamily="'Plus Jakarta Sans', system-ui, sans-serif" textAnchor="middle" dominantBaseline="middle" transform={`rotate(${rot} ${tx} ${ty})`}>{shortLabel(p)}</text>
             </g>
           );
         })}
-        <circle cx={C} cy={C} r={28} fill="#072A1F" stroke="#E0B040" strokeWidth="4" />
-        <text x={C} y={C + 1} fill="#E0B040" fontSize="12" fontWeight={800} textAnchor="middle" dominantBaseline="middle" letterSpacing="1">SPIN</text>
+        <circle cx={C} cy={C} r={29} fill="#05211A" stroke="#CBA04A" strokeWidth="2.5" />
+        <circle cx={C} cy={C} r={23} fill="none" stroke="rgba(203,160,74,.35)" strokeWidth="1" />
+        <text x={C} y={C + 1} fill="#EED9A4" fontSize="11" fontWeight={700} textAnchor="middle" dominantBaseline="middle" letterSpacing="1.6">SPIN</text>
       </svg>
     </div>
   );
@@ -285,27 +290,51 @@ export function PromosPage() {
 }
 
 // ---------- Customer leaderboard ----------
+const LB_TABS: [string, string][] = [['top', 'Top buyers'], ['improved', 'Most improved'], ['both', 'Both']];
+function agoText(d: string) {
+  const s = Math.max(0, Math.round((Date.now() - new Date(d).getTime()) / 1000));
+  if (s < 45) return 'just now';
+  const m = Math.round(s / 60); if (m < 60) return `${m} minute${m === 1 ? '' : 's'} ago`;
+  const h = Math.round(m / 60); return `${h} hour${h === 1 ? '' : 's'} ago`;
+}
 export function CustomerLeaderboardPage() {
+  const [mode, setMode] = useState('top');
   const [d, setD] = useState<any>(null);
-  useEffect(() => { get('/api/rewards/leaderboard').then(setD).catch(() => setD({ enabled: false })); }, []);
-  const ends = d?.weekStart ? new Date(new Date(d.weekStart).getTime() + 6 * 86400000) : null;
+  useEffect(() => { setD(null); get(`/api/rewards/leaderboard?mode=${mode}`).then(setD).catch(() => setD({ enabled: false })); }, [mode]);
+  const fmtDay = (x: string) => new Date(x).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
   const val = (t: any) => (d.metric === 'gb' ? dataSize(t.dataMb) || '0GB' : ghs(t.amountMinor));
+  const gain = (t: any) => { const g = d.metric === 'gb' ? t.gainMb : t.gainMinor; if (!g) return 'no change'; return d.metric === 'gb' ? `${g > 0 ? '+' : '−'}${dataSize(Math.abs(g))}` : `${g > 0 ? '+' : '−'}${ghs(Math.abs(g))}`; };
   return (
-    <RewardsShell title="Top buyers" icon={<IcTrophy />} lead="This week's biggest buyers, Sunday to Saturday.">
+    <RewardsShell title="Leaderboard" icon={<IcTrophy />} lead="This week's top buyers, Sunday to Saturday.">
+      <div className="lb-tabs seg" role="tablist" aria-label="Leaderboard">
+        {LB_TABS.map(([k, l]) => <button key={k} role="tab" aria-selected={mode === k} className={mode === k ? 'active' : ''} onClick={() => setMode(k)}>{l}</button>)}
+      </div>
       {!d ? <Loading /> : !d.enabled ? <div className="card-soft">The leaderboard is switched off at the moment.</div> : (
         <>
-          {d.rewardNote && <div className="your-rank"><IcGift /><span>{d.rewardNote}</span></div>}
-          {d.you && <div className="your-rank"><IcTrophy /><span>{d.you.rank ? <>You are <b>number {d.you.rank}</b> this week with {val(d.you)}</> : <>No delivered orders yet this week. Buy a bundle to join.</>}</span></div>}
+          <div className="lb-meta">
+            <span><b>{fmtDay(d.weekStart)} to {fmtDay(d.weekEnd)}</b></span>
+            <span className="muted">Updated {agoText(d.generatedAt)}</span>
+            {d.minQualifyMinor > 0 && <span className="lb-rule">Minimum {ghs(d.minQualifyMinor)} this week to qualify</span>}
+          </div>
+          <p className="tiny muted" style={{ margin: '0 0 12px' }}>{mode === 'top' ? 'Ranked by what each buyer received this week.' : mode === 'improved' ? 'Ranked by the biggest increase on last week.' : 'Ranked by this week plus the increase on last week.'}</p>
+          {d.rewardNote && <div className="your-rank lb-reward"><IcGift /><span>{d.rewardNote}</span></div>}
+          {d.you && (
+            <div className="lb-you">
+              <span className="lb-you-rank">{d.you.rank ? `#${d.you.rank}` : '—'}</span>
+              <div><b>{d.you.rank ? 'Your rank this week' : d.you.qualifies === false && d.you.needMinor > 0 ? `Spend ${ghs(d.you.needMinor)} more this week to qualify` : mode === 'top' ? 'Not on the board yet this week' : 'No increase on last week yet'}</b>
+                <span className="small muted">{val(d.you)} this week{mode !== 'top' && d.you.gainMinor !== undefined ? ` · ${gain(d.you)}${gain(d.you) === 'no change' ? '' : ' on last week'}` : ''}</span></div>
+            </div>
+          )}
           <div className="card lb" style={{ paddingTop: 4, paddingBottom: 4 }}>
-            {d.top.length === 0 ? <Empty icon={<IcTrophy />} title="No buyers yet this week" /> : d.top.map((t: any) => (
+            {d.top.length === 0 ? <Empty icon={<IcTrophy />} title="No one on the board yet this week" /> : d.top.map((t: any) => (
               <div key={`${t.rank}-${t.name}-${t.phone}`} className={`lb-row ${t.isYou ? 'is-you' : ''}`}>
                 <span className={`lb-rank r${t.rank}`}>{t.rank}</span>
                 <span className="lb-name">{t.name}<span className="tiny muted" style={{ marginLeft: 6, fontWeight: 600 }}>{t.phone}</span>{t.isYou && <em>You</em>}</span>
-                <span className="lb-val"><b>{val(t)}</b><span className="tiny muted">{t.orders} order{t.orders === 1 ? '' : 's'}</span></span>
+                <span className="lb-val"><b>{mode === 'improved' ? gain(t) : val(t)}</b><span className="tiny muted">{mode === 'top' ? `${t.orders} order${t.orders === 1 ? '' : 's'}` : mode === 'improved' ? `${val(t)} this week` : `${gain(t)} on last week`}</span></span>
               </div>
             ))}
           </div>
-          {ends && <p className="tiny muted" style={{ marginTop: 12 }}>This week ends {ends.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}. Names and numbers are shortened for privacy.</p>}
+          <p className="tiny muted" style={{ marginTop: 12 }}>Names and numbers are shortened for privacy. Agents have their own leaderboard in the agent portal.</p>
         </>
       )}
     </RewardsShell>

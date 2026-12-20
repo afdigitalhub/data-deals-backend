@@ -60,7 +60,7 @@ export async function creditRefund(db: Queryable, userId: number, orderId: numbe
 }
 
 // ---------- Deposits (top-ups through Paystack) ----------
-export async function startDeposit(ctx: Ctx, amountMinor: number, method?: 'mobile_money' | 'card', callbackUrl?: string) {
+export async function startDeposit(ctx: Ctx, amountMinor: number, method?: 'mobile_money' | 'card', callbackUrl?: string, payFrom?: { network: string; number: string } | null) {
   const s = await getSetting('wallet');
   if (!s?.enabled) throw new HttpError(503, 'Wallet top-ups are switched off right now.', 'wallet_disabled');
   const maintenance = await getSetting('maintenance');
@@ -84,7 +84,7 @@ export async function startDeposit(ctx: Ctx, amountMinor: number, method?: 'mobi
       reference: dep.reference, amountMinor, email: user.email,
       callbackUrl: callbackUrl ? `${callbackUrl}&ref=${dep.reference}` : `${config.publicBaseUrl}/account/deposit?ref=${dep.reference}`,
       channels: method ? [method] : undefined,
-      metadata: { purpose: 'wallet_deposit', deposit_reference: dep.reference, cancel_action: `${config.publicBaseUrl}/account/deposit?ref=${dep.reference}` },
+      metadata: { purpose: 'wallet_deposit', deposit_reference: dep.reference, ...(payFrom ? { momo_network: payFrom.network, momo_number: payFrom.number } : {}), cancel_action: `${config.publicBaseUrl}/account/deposit?ref=${dep.reference}` },
     });
     await q(`UPDATE wallet_deposits SET authorization_url = $2, access_code = $3, updated_at = now() WHERE id = $1`, [dep.id, init.authorizationUrl, init.accessCode]);
     return { reference: dep.reference as string, amountMinor, authorizationUrl: init.authorizationUrl };

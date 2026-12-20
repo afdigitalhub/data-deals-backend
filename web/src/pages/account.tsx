@@ -8,6 +8,8 @@ import { SiteLayout } from '../components/layout';
 import { TrackForm } from './track';
 import { NotifyCard } from '../components/NotifyCard';
 import { ClaimNudge } from '../components/Claim';
+import { DashHero, OrderTiles } from '../components/DashHero';
+import { MembershipSection, SecurityLinkCard } from './membership';
 import { twiGreeting } from '../lib/greeting';
 import { Alert, CopyButton, Empty, Field, Input, Loading, NetworkBadge, Select, Spinner, StatusPill, errMsg, fieldErr } from '../components/ui';
 import { IcGift, IcSpin, IcTag, IcTrophy, IcAlert as IcAlert2, IcArrow, IcCart, IcArrowDown, IcArrowUp, IcBookmark, IcBox, IcCard, IcChat, IcClock, IcDeposit, IcList, IcPhone, IcPlus, IcReceipt, IcTrash, IcWallet, IcWifi } from '../components/icons';
@@ -22,13 +24,13 @@ const TABS = [
   { to: '/account/profile', label: 'Profile & security' },
 ];
 
-function AccountShell({ children, title }: { children: ReactNode; title: string }) {
+export function AccountShell({ children, title }: { children: ReactNode; title: string }) {
   usePageTitle(title);
   const { user, userLoaded, agent, logout } = useApp();
   const { path } = useLocation();
   useEffect(() => { if (userLoaded && !user) navigate(`/login?next=${encodeURIComponent(path)}`, { replace: true }); }, [user, userLoaded, path]);
   if (!user) return <SiteLayout><Loading /></SiteLayout>;
-  const tabs: { to: string; label: string; also?: string }[] = [...TABS.slice(0, 5), { to: '/agent', label: agent && agent.status !== 'rejected' ? 'My agent store' : 'Become an agent' }, TABS[5]];
+  const tabs: { to: string; label: string; also?: string }[] = [...TABS.slice(0, 5), { to: '/agent', label: agent && agent.status !== 'rejected' ? 'My agent store' : 'Become an agent' }, TABS[5], { to: '/account/profile', label: 'Profile' }, { to: '/account/security', label: 'Security' }];
   return (
     <SiteLayout>
       <div className="container account-layout">
@@ -85,63 +87,37 @@ const BUY_NETWORKS = [
 ] as const;
 
 export function AccountHome() {
-  const { user, config } = useApp();
+  const { config } = useApp();
   const [d, setD] = useState<Dashboard | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => { get('/api/account/dashboard').then((r) => setD(r.dashboard)).catch(() => setFailed(true)); }, []);
-  const g = twiGreeting();
-  const firstName = (user?.fullName || '').split(' ')[0];
   const walletOn = config?.wallet?.enabled !== false;
   return (
     <AccountShell title="My account">
-      <section className="wal-card" aria-label="Wallet">
-        <div className="wal-top">
-          <div style={{ minWidth: 0 }}>
-            <p className="wal-greet">{g.en}, {firstName}</p>
-            <p className="wal-label">Wallet balance</p>
-            <p className="wal-amount">{d ? <><span className="wal-cur">GHS</span>{cedis(d.balanceMinor)}</> : <span className="skeleton wal-skel" />}</p>
-          </div>
-          {walletOn && <Link to="/account/deposit" className="btn wal-deposit"><IcPlus width={18} height={18} />Deposit</Link>}
-        </div>
-        <nav className="wal-quick" aria-label="Quick links">
-          <Link to="/account/orders"><span className="wq-ic"><IcCart /></span>Orders</Link>
-          <Link to="/account/transactions"><span className="wq-ic"><IcReceipt /></span>Transactions</Link>
-          <Link to="/data-bundles"><span className="wq-ic"><IcWifi /></span>Buy data</Link>
-        </nav>
-      </section>
-      <div className="dash-mq"><Marquee /></div>
-
+      <DashHero />
       {failed && <div style={{ marginBottom: 16 }}><Alert kind="warn">We could not load your figures. Check your connection and refresh the page.</Alert></div>}
       {d && d.inProgress > 0 && (
         <Link to="/account/orders" className="dash-banner"><IcClock /> <span><b>{d.inProgress} order{d.inProgress > 1 ? 's' : ''} on the way.</b> Tap to follow {d.inProgress > 1 ? 'them' : 'it'} live.</span> <IcArrow /></Link>
       )}
-
-      <section className="dash-section">
-        <div className="dash-sec-head"><h2>Buy data</h2><Link to="/data-bundles" className="link small">All bundles</Link></div>
-        <div className="net-pick">
-          {BUY_NETWORKS.map((n) => (
-            <Link key={n.code} to={`/data-bundles?network=${n.code}`} className="net-pick-tile">
-              <NetworkBadge code={n.code} size="lg" />
-              <span className="net-pick-name">{n.name}</span>
-              <span className="net-pick-sub">{n.sub}</span>
-            </Link>
-          ))}
-        </div>
-      </section>
-
-      <ClaimNudge />
-      <RewardsRow />
+      <OrderTiles />
 
       <section className="dash-section">
         <div className="dash-sec-head"><h2>Today</h2><span className="small muted">{new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</span></div>
         <div className="stat-grid">
+          <div className="stat stat-balance wide">
+            <div className="stat-top"><span className="stat-label">Wallet balance</span>{walletOn && <Link to="/account/deposit" className="btn btn-dark btn-sm"><IcPlus width={16} height={16} />Deposit</Link>}</div>
+            <div className="stat-value stat-money">{d ? <><span className="cur">GHS</span>{cedis(d.balanceMinor)}</> : <span className="skeleton" style={{ display: 'inline-block', width: 96, height: 26 }} />}</div>
+          </div>
           <Stat label="Orders today" value={d ? d.ordersToday : null} icon={<IcBox />} />
-          <Stat label="Balance" value={d ? ghs(d.balanceMinor) : null} icon={<IcWallet />} />
           <Stat label="GB sold today" value={d ? gb(d.dataTodayMb) : null} icon={<IcWifi />} />
           <Stat label="Spent today" value={d ? ghs(d.spentTodayMinor) : null} icon={<IcCard />} />
-          <Stat label="Total deposits" value={d ? ghs(d.totalDepositsMinor) : null} icon={<IcDeposit />} wide />
+          <Stat label="Total deposits" value={d ? ghs(d.totalDepositsMinor) : null} icon={<IcDeposit />} />
         </div>
       </section>
+      <div className="dash-mq"><Marquee /></div>
+
+      <ClaimNudge />
+      <RewardsRow />
 
       <section className="dash-card">
         <div className="dash-card-head"><h3>Recent orders</h3><Link to="/account/orders" className="link small">See all orders</Link></div>
@@ -165,7 +141,10 @@ export function AccountDeposit() {
   const [method, setMethod] = useState<'mobile_money' | 'card'>('mobile_money');
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [momo, setMomo] = useState<any[]>([]);
+  const [momoId, setMomoId] = useState<number | null>(null);
   useEffect(() => { get('/api/account/wallet?pageSize=1').then((r) => setBalance(r.balanceMinor)).catch(() => {}); }, []);
+  useEffect(() => { get('/api/account/momo').then((r) => { setMomo(r.momo); if (r.momo[0]) setMomoId(Number(r.momo[0].id)); }).catch(() => {}); }, []);
   const minor = Math.round(Number(amount.replace(/,/g, '')) * 100);
   const valid = Number.isFinite(minor) && minor >= min && minor <= max;
   const submit = async (e: FormEvent) => {
@@ -173,7 +152,7 @@ export function AccountDeposit() {
     if (!valid) return setErr(`Enter an amount between ${ghs(min)} and ${ghs(max)}`);
     setBusy(true);
     try {
-      const r = await post<{ authorizationUrl: string }>('/api/account/wallet/deposits', { amount_minor: minor, payment_method: method });
+      const r = await post<{ authorizationUrl: string }>('/api/account/wallet/deposits', { amount_minor: minor, payment_method: method, ...(method === 'mobile_money' && momoId ? { momo_id: momoId } : {}) });
       location.href = r.authorizationUrl; // Paystack's secure page
     } catch (e2) { setErr(errMsg(e2)); setBusy(false); }
   };
@@ -200,6 +179,13 @@ export function AccountDeposit() {
               </label>
             ))}
           </div>
+          {method === 'mobile_money' && momo.length > 0 && (
+            <div style={{ marginBottom: 16 }}>
+              <div className="step-label">Pay from</div>
+              <div className="amount-chips">{momo.map((m) => <button type="button" key={m.id} className={`chip ${momoId === Number(m.id) ? 'active' : ''}`} onClick={() => setMomoId(Number(m.id))}>{m.label ? `${m.label} · ` : ''}{m.number}</button>)}</div>
+              <p className="tiny muted" style={{ margin: '6px 0 0' }}>Enter this number on the secure payment page. <Link to="/account/profile#momo" className="link">Manage saved numbers</Link></p>
+            </div>
+          )}
           {err && <div style={{ marginBottom: 12 }}><Alert>{err}</Alert></div>}
           <button className="btn btn-yellow btn-block btn-lg" disabled={busy}>{busy ? <><Spinner /> Opening secure payment…</> : valid ? `Deposit ${ghs(minor)}` : 'Deposit'}</button>
           <p className="tiny muted" style={{ margin: '12px 0 0', textAlign: 'center' }}>You confirm the payment on Paystack's secure page. The money is added as soon as Paystack confirms it, usually within seconds.</p>
@@ -430,6 +416,8 @@ export function AccountProfile() {
   const emailChanged = f.email.trim().toLowerCase() !== (user?.email || '');
   return (
     <AccountShell title="Profile & security">
+      <MembershipSection />
+      <SecurityLinkCard />
       <h2>Notifications</h2>
       <NotifyCard variant="settings" />
       <h2>Profile</h2>

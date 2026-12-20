@@ -8,6 +8,7 @@ import { Loading } from './components/ui';
 import { AirtimePage, DataBundlesPage, HomePage, RatesPage } from './pages/shop';
 import { CheckoutPage, OrderPage } from './pages/checkout';
 import { ForgotPage, InviteAcceptPage, LoginPage, RegisterPage, ResetPage } from './pages/auth';
+import { AccountSecurity } from './pages/membership';
 import { AccountDeposit, AccountHome, AccountOrders, AccountTransactions, AccountProfile, AccountRecipients, AccountTickets, AccountInbox, GuestOrdersPage } from './pages/account';
 import { HoldListPage, TrackPage, NotificationsPage } from './pages/track';
 import { BulkPage, NumberCheckPage } from './pages/tools';
@@ -51,6 +52,7 @@ const routes: R[] = [
   ['/account/recipients', () => <AccountRecipients />],
   ['/account/tickets', () => <AccountTickets />],
   ['/account/profile', () => <AccountProfile />],
+  ['/account/security', () => <AccountSecurity />],
   ['/account/agent', () => <Redirect to="/agent" />],
   ['/agent', () => <AgentRoute path="/agent" />],
   ['/agent/:page', (p) => <AgentRoute path={`/agent/${p.page}`} />],

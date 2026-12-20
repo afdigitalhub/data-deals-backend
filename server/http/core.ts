@@ -29,7 +29,11 @@ export interface Ctx {
   user: SessionUser | null;
   sessionId: number | null;
   sent: boolean;
+  /** When true, json() keeps the reply until flush(), so work that must finish first (the admin audit) runs before the client sees it. */
+  hold: boolean;
+  held: { status: number; data: unknown; headers: Record<string, string> } | null;
   json(status: number, data: unknown, headers?: Record<string, string>): void;
+  flush(): void;
   setCookie(name: string, value: string, opts: CookieOpts): void;
 }
 
@@ -73,12 +77,21 @@ export function createCtx(req: IncomingMessage, res: ServerResponse): Ctx {
     user: null,
     sessionId: null,
     sent: false,
+    hold: false,
+    held: null,
     json(status, data, headers = {}) {
       if (ctx.sent) return;
       ctx.sent = true;
+      if (ctx.hold) { ctx.held = { status, data, headers }; return; }
       const body = JSON.stringify(data);
       res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers });
       res.end(body);
+    },
+    flush() {
+      const h = ctx.held; if (!h) return;
+      ctx.held = null; ctx.hold = false;
+      res.writeHead(h.status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...h.headers });
+      res.end(JSON.stringify(h.data));
     },
     setCookie(name, value, o) {
       const parts = [`${name}=${encodeURIComponent(value)}`, `Path=${o.path || '/'}`];

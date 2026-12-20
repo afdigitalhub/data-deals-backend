@@ -1,0 +1,65 @@
+// The app menu as plain data (no React), so it can be tested: what customers, agents and visitors see, in order.
+export type MenuIcon = 'home' | 'spin' | 'store' | 'mtn' | 'at' | 'telecel' | 'phone' | 'more' | 'gift' | 'trophy' | 'tag' | 'claim'
+  | 'wallet' | 'list' | 'truck' | 'clock' | 'shield' | 'user' | 'help' | 'whatsapp' | 'team';
+export interface MenuItem { to: string; label: string; icon: MenuIcon; external?: boolean; soon?: boolean }
+export interface MenuGroup { title: string; items: MenuItem[] }
+export interface MenuViewer { signedIn: boolean; isAgent: boolean; isSubAgent?: boolean; whatsapp?: string | null }
+
+/** Services we will add once a supplier is connected: shown, clearly marked, never clickable. */
+export const COMING_SOON: MenuItem[] = [
+  { to: '#', label: 'MTN Express', icon: 'more', soon: true },
+  { to: '#', label: 'AFA registration', icon: 'more', soon: true },
+  { to: '#', label: 'Result checkers', icon: 'more', soon: true },
+];
+
+export function buildMenu(v: MenuViewer): MenuGroup[] {
+  const wa = v.whatsapp ? `https://wa.me/${v.whatsapp.replace(/\D/g, '').replace(/^0/, '233')}` : null;
+  const g: MenuGroup[] = [];
+  g.push({ title: 'Main', items: [
+    { to: v.signedIn ? '/account' : '/', label: v.signedIn ? 'Dashboard' : 'Home', icon: 'home' },
+    { to: '/rewards/spin', label: 'Spin & win', icon: 'spin' },
+    ...(v.isAgent ? [{ to: '/agent', label: 'Agent store', icon: 'store' as const }] : []),
+  ] });
+  g.push({ title: 'Buy', items: [
+    { to: '/data-bundles?network=MTN', label: 'MTN data', icon: 'mtn' },
+    { to: '/data-bundles?network=AT', label: 'AirtelTigo data', icon: 'at' },
+    { to: '/data-bundles?network=TELECEL', label: 'Telecel data', icon: 'telecel' },
+    { to: '/airtime', label: 'Buy airtime', icon: 'phone' },
+  ] });
+  g.push({ title: 'More services', items: COMING_SOON });
+  g.push({ title: 'Rewards', items: [
+    { to: '/rewards/refer', label: 'Refer & earn', icon: 'gift' },
+    { to: '/rewards/leaderboard', label: 'Leaderboard', icon: 'trophy' },
+    { to: '/rewards/promos', label: 'Promo codes', icon: 'tag' },
+    { to: '/rewards/claim', label: 'Claim a code', icon: 'claim' },
+  ] });
+  g.push({ title: 'Money and orders', items: [
+    ...(v.signedIn ? [{ to: '/account/transactions', label: 'Transactions', icon: 'wallet' as const }] : []),
+    { to: v.signedIn ? '/account/orders' : '/track', label: 'Orders', icon: 'list' },
+    { to: '/track', label: 'Track an order', icon: 'truck' },
+    { to: '/hold-list', label: 'Hold list', icon: 'clock' },
+  ] });
+  if (!v.isAgent) g.push({ title: 'Earn', items: [{ to: '/agent', label: 'Become an agent', icon: 'team' }] });
+  if (v.signedIn) g.push({ title: 'Account', items: [
+    { to: '/account/security', label: 'Security & two-step', icon: 'shield' },
+    { to: '/account/profile', label: 'Profile', icon: 'user' },
+  ] });
+  g.push({ title: 'Help', items: [
+    { to: '/support', label: 'Support', icon: 'help' },
+    ...(wa ? [{ to: wa, label: 'WhatsApp us', icon: 'whatsapp' as const, external: true }] : []),
+  ] });
+  return g;
+}
+
+/** Quick actions on the dashboard hero. */
+export function quickActions(v: { isAgent: boolean; onAgentPortal?: boolean; slug?: string | null }) {
+  return [
+    { to: '/account/deposit', label: 'Deposit', icon: 'deposit' },
+    { to: v.onAgentPortal ? '/agent/orders' : '/account/orders', label: 'Orders', icon: 'list' },
+    { to: '/account/transactions', label: 'Transactions', icon: 'receipt' },
+    { to: '/bulk', label: 'Bulk', icon: 'stack' },
+    v.isAgent
+      ? (v.onAgentPortal && v.slug ? { to: `/store/${v.slug}`, label: 'My store', icon: 'store' } : { to: '/agent', label: 'Agent store', icon: 'store' })
+      : { to: '/agent', label: 'Become an agent', icon: 'store' },
+  ] as { to: string; label: string; icon: 'deposit' | 'list' | 'receipt' | 'stack' | 'store' }[];
+}

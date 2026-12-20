@@ -404,21 +404,58 @@ export function maskName(name: string | null) {
 }
 export const maskPhone = (p: string | null) => (p && p.length >= 10 ? `${p.slice(0, 3)}•••${p.slice(-3)}` : '');
 
-export async function customerLeaderboard(viewerUserId: number | null) {
-  const s = (await rewardsSettings()).leaderboard;
-  if (!s.enabled) return { enabled: false, top: [], you: null, metric: s.metric, rewardNote: null, weekStart: null };
+export type LeaderboardMode = 'top' | 'improved' | 'both';
+const lbCache = new Map<string, { at: number; rows: any[]; ws: Date }>();
+export const clearLeaderboardCache = () => lbCache.clear();
+
+/**
+ * Weekly customer leaderboard (Sunday to Saturday).
+ * top: this week's delivered spend (or GB). improved: biggest increase on last week. both: this week plus the increase.
+ * Only buyers who spent at least the admin's minimum this week qualify.
+ */
+export async function customerLeaderboard(viewerUserId: number | null, mode: LeaderboardMode = 'top') {
+  const s = (await rewardsSettings()).leaderboard as any;
+  if (!s.enabled) return { enabled: false, top: [], you: null, metric: s.metric, mode, rewardNote: null, weekStart: null };
   const includeTest = paymentsMode() !== 'live';
-  const rows = await q(`WITH b AS (
-      SELECT COALESCE('u' || o.user_id, 'p' || o.recipient_phone) AS k, max(o.user_id) AS user_id, max(u.full_name) AS name, max(COALESCE(u.phone, o.recipient_phone)) AS phone,
-        COALESCE(sum((o.product_snapshot->>'data_mb')::bigint) FILTER (WHERE o.kind = 'data'), 0)::bigint AS mb, sum(o.total_minor)::bigint AS amount, count(*)::int AS orders
-      FROM orders o LEFT JOIN users u ON u.id = o.user_id
-      WHERE o.status = 'successful' AND o.delivered_at >= ${weekStart} AND ($1 OR NOT o.is_test) AND (u.id IS NULL OR u.role = 'customer')
-      GROUP BY 1)
-    SELECT *, rank() OVER (ORDER BY ${s.metric === 'gb' ? 'mb' : 'amount'} DESC, orders DESC)::int AS rank FROM b ORDER BY rank, k LIMIT 500`, [includeTest]);
-  const view = (r: any) => ({ rank: r.rank, name: maskName(r.name), phone: maskPhone(r.phone), dataMb: Number(r.mb), amountMinor: Number(r.amount), orders: r.orders, isYou: viewerUserId !== null && Number(r.user_id) === viewerUserId });
-  const me = viewerUserId ? rows.find((r) => Number(r.user_id) === viewerUserId) : null;
-  const ws = await one<{ d: Date }>(`SELECT ${weekStart} AS d`);
-  return { enabled: true, metric: s.metric, rewardNote: s.reward_note, weekStart: ws!.d, top: rows.slice(0, 20).map(view), you: me ? view(me) : viewerUserId ? { rank: null } : null };
+  const min = Number(s.min_qualify_minor || 0);
+  const key = `${includeTest}`;
+  let hit = lbCache.get(key);
+  if (!hit || Date.now() - hit.at > 60_000) {
+    const rows = await q(`WITH w AS (SELECT ${weekStart} AS ws),
+      b AS (
+        SELECT COALESCE('u' || o.user_id, 'p' || o.recipient_phone) AS k, max(o.user_id) AS user_id, max(u.full_name) AS name, max(COALESCE(u.phone, o.recipient_phone)) AS phone,
+          COALESCE(sum((o.product_snapshot->>'data_mb')::bigint) FILTER (WHERE o.kind = 'data' AND o.delivered_at >= w.ws), 0)::bigint AS mb,
+          COALESCE(sum(o.total_minor) FILTER (WHERE o.delivered_at >= w.ws), 0)::bigint AS amount,
+          count(*) FILTER (WHERE o.delivered_at >= w.ws)::int AS orders,
+          COALESCE(sum((o.product_snapshot->>'data_mb')::bigint) FILTER (WHERE o.kind = 'data' AND o.delivered_at < w.ws), 0)::bigint AS prev_mb,
+          COALESCE(sum(o.total_minor) FILTER (WHERE o.delivered_at < w.ws), 0)::bigint AS prev_amount
+        FROM orders o CROSS JOIN w LEFT JOIN users u ON u.id = o.user_id
+        WHERE o.status = 'successful' AND o.delivered_at >= w.ws - interval '7 days' AND ($1 OR NOT o.is_test) AND (u.id IS NULL OR u.role = 'customer')
+        GROUP BY 1)
+      SELECT * FROM b`, [includeTest]);
+    const ws = (await one<{ d: Date }>(`SELECT ${weekStart} AS d`))!.d;
+    hit = { at: Date.now(), rows, ws };
+    lbCache.set(key, hit);
+  }
+  const gb = s.metric === 'gb';
+  const val = (r: any) => Number(gb ? r.mb : r.amount);
+  const prev = (r: any) => Number(gb ? r.prev_mb : r.prev_amount);
+  const score = (r: any) => (mode === 'top' ? val(r) : mode === 'improved' ? val(r) - prev(r) : val(r) + Math.max(0, val(r) - prev(r)));
+  const eligible = (r: any) => Number(r.amount) > 0 && Number(r.amount) >= min && (mode === 'top' || val(r) - prev(r) > 0);
+  const ranked = hit.rows.filter(eligible).sort((a, b) => score(b) - score(a) || b.orders - a.orders || String(a.k).localeCompare(String(b.k)));
+  let lastScore: number | null = null; let lastRank = 0;
+  const withRank = ranked.map((r, i) => { const sc = score(r); if (sc !== lastScore) { lastRank = i + 1; lastScore = sc; } return { r, rank: lastRank }; });
+  const view = ({ r, rank }: { r: any; rank: number }) => ({
+    rank, name: maskName(r.name), phone: maskPhone(r.phone), dataMb: Number(r.mb), amountMinor: Number(r.amount), orders: r.orders,
+    gainMinor: Number(r.amount) - Number(r.prev_amount), gainMb: Number(r.mb) - Number(r.prev_mb),
+    isYou: viewerUserId !== null && Number(r.user_id) === viewerUserId,
+  });
+  const meRow = viewerUserId ? hit.rows.find((r) => Number(r.user_id) === viewerUserId) : null;
+  const meRanked = viewerUserId ? withRank.find((x) => Number(x.r.user_id) === viewerUserId) : null;
+  const you = !viewerUserId ? null : meRanked ? { ...view(meRanked), qualifies: true }
+    : { rank: null, qualifies: false, amountMinor: Number(meRow?.amount ?? 0), dataMb: Number(meRow?.mb ?? 0), needMinor: Math.max(0, min - Number(meRow?.amount ?? 0)), gainMinor: meRow ? Number(meRow.amount) - Number(meRow.prev_amount) : 0 };
+  const weekEnd = new Date(new Date(hit.ws).getTime() + 6 * 86_400_000);
+  return { enabled: true, metric: s.metric, mode, rewardNote: s.reward_note, minQualifyMinor: min, weekStart: hit.ws, weekEnd, generatedAt: new Date(hit.at), top: withRank.slice(0, 20).map(view), you };
 }
 
 // ---------- Hooks called by the order lifecycle ----------

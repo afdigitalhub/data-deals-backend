@@ -352,7 +352,9 @@ export function registerControlRoutes(r: Router) {
     return { me: { enabled: !!me?.totp_enabled_at, enabledAt: me?.totp_enabled_at ?? null, backupCodesLeft: me?.backup_left ?? 0, enforced: isEnforcedRole(ctx.user!.role) && !!sec?.require_staff_2fa }, requireStaff2fa: !!sec?.require_staff_2fa, team };
   });
 
-  r.post('/api/admin/security/2fa/start', requireStaff, rateLimit('2fa-start', 10, 60 * 60_000), async (ctx) => {
+  // The same two-step setup serves staff and (optionally) customers.
+  for (const [base, guard] of [['/api/admin/security', requireStaff], ['/api/account/security', requireUser]] as const) {
+  r.post(`${base}/2fa/start`, guard, rateLimit('2fa-start', 10, 60 * 60_000), async (ctx) => {
     const u = await one('SELECT email, totp_enabled_at FROM users WHERE id = $1', [ctx.user!.id]);
     if (u.totp_enabled_at) throw conflict('Two-step verification is already on');
     const secret = newSecret();
@@ -361,7 +363,7 @@ export function registerControlRoutes(r: Router) {
     return { secret, uri: otpauthUri(secret, u.email, name) };
   });
 
-  r.post('/api/admin/security/2fa/confirm', requireStaff, rateLimit('2fa-confirm', 10, 15 * 60_000), async (ctx) => {
+  r.post(`${base}/2fa/confirm`, guard, rateLimit('2fa-confirm', 10, 15 * 60_000), async (ctx) => {
     const b = z.object({ code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code') }).parse(ctx.body);
     const codes = await tx(async (db) => {
       const u = await one('SELECT totp_pending_enc, totp_enabled_at FROM users WHERE id = $1 FOR UPDATE', [ctx.user!.id], db);
@@ -380,7 +382,7 @@ export function registerControlRoutes(r: Router) {
     return { ok: true, backupCodes: codes };
   });
 
-  r.post('/api/admin/security/2fa/backup-codes', requireStaff, rateLimit('2fa-backup', 5, 60 * 60_000), async (ctx) => {
+  r.post(`${base}/2fa/backup-codes`, guard, rateLimit('2fa-backup', 5, 60 * 60_000), async (ctx) => {
     const b = z.object({ code: z.string().trim().min(6).max(20) }).parse(ctx.body);
     if (!(await verifySecondFactor(ctx.user!.id, b.code))) throw new HttpError(400, 'That code is not right', 'bad_code');
     const codes = await replaceBackupCodes(ctx.user!.id);
@@ -388,7 +390,7 @@ export function registerControlRoutes(r: Router) {
     return { backupCodes: codes };
   });
 
-  r.post('/api/admin/security/2fa/disable', requireStaff, rateLimit('2fa-disable', 5, 60 * 60_000), async (ctx) => {
+  r.post(`${base}/2fa/disable`, guard, rateLimit('2fa-disable', 5, 60 * 60_000), async (ctx) => {
     const b = z.object({ password: z.string().min(1).max(200), code: z.string().trim().min(6).max(20) }).parse(ctx.body);
     const sec = await getSetting('security');
     if (sec?.require_staff_2fa && isEnforcedRole(ctx.user!.role)) throw conflict('Two-step verification is required for owners and admins. An owner can turn the requirement off first.');
@@ -399,6 +401,12 @@ export function registerControlRoutes(r: Router) {
     await q('DELETE FROM backup_codes WHERE user_id = $1', [ctx.user!.id]);
     await audit(ctx, 'security.2fa_off', 'user', ctx.user!.id, null, null);
     return { ok: true };
+  });
+
+  }
+  r.get('/api/account/security', requireUser, async (ctx) => {
+    const me = await one('SELECT totp_enabled_at, (SELECT count(*)::int FROM backup_codes b WHERE b.user_id = users.id AND b.used_at IS NULL) AS backup_left FROM users WHERE id = $1', [ctx.user!.id]);
+    return { me: { enabled: !!me?.totp_enabled_at, enabledAt: me?.totp_enabled_at ?? null, backupCodesLeft: me?.backup_left ?? 0, enforced: false } };
   });
 
   r.put('/api/admin/security/require', requireStaff, async (ctx) => {

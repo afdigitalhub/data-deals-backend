@@ -1,4 +1,5 @@
 import { ClaimNudge } from '../components/Claim';
+import { DashHero, OrderTiles } from '../components/DashHero';
 import { Marquee } from '../components/Marquee';
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { get, patch, post, put } from '../lib/api';
@@ -238,6 +239,8 @@ export function AgentDashboard() {
   const link = storeUrl(agent?.slug ?? '');
   return (
     <AgentShell title="Agent dashboard">
+      <DashHero onAgentPortal />
+      <OrderTiles store={agent?.slug} />
       <section className="wal-card agent-earn">
         <p className="wal-label">Available earnings</p>
         <p className="wal-amount">{d ? <><span className="wal-cur">GHS</span>{(d.money.availableMinor / 100).toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</> : <span className="skeleton wal-skel" />}</p>

@@ -32,7 +32,7 @@ export function registerRewardRoutes(r: Router) {
     return { spin: st, recent };
   });
   r.post('/api/rewards/spin', requireUser, rateLimit('spin', 30, 10 * 60_000), async (ctx) => spin(ctx.user!.id));
-  r.get('/api/rewards/leaderboard', rateLimit('cust-lb', 60, 60_000), async (ctx) => customerLeaderboard(ctx.user?.id ?? null));
+  r.get('/api/rewards/leaderboard', rateLimit('cust-lb', 60, 60_000), async (ctx) => customerLeaderboard(ctx.user?.id ?? null, (['top', 'improved', 'both'].includes(ctx.query.get('mode') || '') ? ctx.query.get('mode') : 'top') as any));
   // Small summary for the dashboard: spins waiting and whether the free promo is ready.
   r.get('/api/rewards/summary', requireUser, async (ctx) => {
     const [sp, cl, fs] = await Promise.all([spinStatus(ctx.user!.id), claimStatus(ctx.user!.id), freeStoreProgress(ctx.user!.id)]);

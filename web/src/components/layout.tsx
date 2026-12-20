@@ -5,7 +5,8 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Link, navigate, useLocation } from '../lib/router';
 import { useApp } from '../lib/app-state';
 import { Logo } from './ui';
-import { IcChat, IcGift, IcHeadset, IcHome, IcList, IcLogout, IcMenu, IcPhone, IcReceipt, IcSpin, IcTag, IcTrophy, IcSettings, IcStore, IcTruck, IcUser, IcWallet, IcWhatsApp, IcWifi, IcX, IcClock } from './icons';
+import { buildMenu, type MenuIcon } from '../lib/menu';
+import { IcChat, IcGift, IcHeadset, IcHome, IcList, IcLogout, IcMenu, IcPhone, IcReceipt, IcSpin, IcTag, IcTrophy, IcSettings, IcStore, IcTruck, IcUser, IcWallet, IcWhatsApp, IcWifi, IcX, IcClock, IcShield } from './icons';
 
 const NAV = [
   { to: '/data-bundles', label: 'Buy data' },
@@ -18,42 +19,19 @@ const NAV = [
 
 type DrawerItem = { to: string; label: string; icon: ReactNode; external?: boolean; soon?: boolean };
 
-/** The app menu: one list, grouped, used by the phone drawer. */
+const MENU_ICON: Record<MenuIcon, ReactNode> = {
+  home: <IcHome />, spin: <IcSpin />, store: <IcStore />, mtn: <NetDot code="MTN" />, at: <NetDot code="AT" />, telecel: <NetDot code="TELECEL" />,
+  phone: <IcPhone />, more: <IcClock />, gift: <IcGift />, trophy: <IcTrophy />, tag: <IcTag />, claim: <IcGift />, wallet: <IcWallet />, list: <IcList />,
+  truck: <IcTruck />, clock: <IcClock />, shield: <IcShield />, user: <IcUser />, help: <IcHeadset />, whatsapp: <IcWhatsApp />, team: <IcStore />,
+};
+
+/** The app menu (phone drawer), built from lib/menu so customers, agents and visitors see the right items. */
 function useMenu(): { title: string; items: DrawerItem[] }[] {
   const { user, agent, config } = useApp();
-  const wa = config?.business.whatsappNumber?.replace(/\D/g, '');
-  const isAgent = !!agent && agent.status !== 'rejected';
-  const groups: { title: string; items: DrawerItem[] }[] = [
-    { title: 'Main', items: [{ to: user ? '/account' : '/', label: user ? 'Dashboard' : 'Home', icon: <IcHome /> }] },
-    { title: 'Buy data', items: [
-      { to: '/data-bundles?network=MTN', label: 'MTN', icon: <NetDot code="MTN" /> },
-      { to: '/data-bundles?network=AT', label: 'AirtelTigo', icon: <NetDot code="AT" /> },
-      { to: '/data-bundles?network=TELECEL', label: 'Telecel', icon: <NetDot code="TELECEL" /> },
-      { to: '/airtime', label: 'Airtime', icon: <IcPhone /> },
-    ] },
-    { title: 'Money and orders', items: [
-      ...(user ? [{ to: '/account/transactions', label: 'Wallet & transactions', icon: <IcWallet /> }] : []),
-      { to: user ? '/account/orders' : '/track', label: 'Orders', icon: <IcList /> },
-      { to: '/track', label: 'Track an order', icon: <IcTruck /> },
-      { to: '/hold-list', label: 'Is my number on hold?', icon: <IcClock /> },
-    ] },
-    { title: 'Rewards', items: [
-      { to: '/rewards/refer', label: 'Refer & earn', icon: <IcGift /> },
-      { to: '/rewards/spin', label: 'Spin & win', icon: <IcSpin /> },
-      { to: '/rewards/claim', label: 'Claim a code', icon: <IcGift /> },
-      { to: '/rewards/promos', label: 'Promo codes', icon: <IcTag /> },
-      { to: '/rewards/leaderboard', label: 'Top buyers', icon: <IcTrophy /> },
-    ] },
-    { title: 'Earn', items: [
-      { to: '/agent', label: isAgent ? 'My agent store' : 'Become an agent', icon: <IcStore /> },
-    ] },
-    { title: 'Help', items: [
-      { to: '/support', label: 'Support', icon: <IcHeadset /> },
-      ...(wa ? [{ to: `https://wa.me/${wa}`, label: 'WhatsApp us', icon: <IcWhatsApp />, external: true }] : []),
-    ] },
-  ];
-  if (user) groups.push({ title: 'Account', items: [{ to: '/account/profile', label: 'Settings', icon: <IcSettings /> }] });
-  return groups;
+  const isAgent = !!agent && !['rejected', 'pending', 'pending_payment'].includes(agent.status);
+  return buildMenu({ signedIn: !!user, isAgent, isSubAgent: !!agent?.isSubAgent, whatsapp: config?.business.whatsappNumber }).map((g) => ({
+    title: g.title, items: g.items.map((i) => ({ ...i, icon: MENU_ICON[i.icon] })),
+  }));
 }
 
 function NetDot({ code }: { code: string }) {
@@ -130,9 +108,9 @@ export function Header({ onYellow = false }: { onYellow?: boolean }) {
                     : i.soon
                       ? <span key={i.label} className="drawer-item is-soon" aria-disabled="true">{i.icon}<span>{i.label}</span><em>Soon</em></span>
                       : <Link key={i.label} to={i.to} className={`drawer-item ${path === i.to && !i.to.includes('?') ? 'active' : ''}`}>{i.icon}<span>{i.label}</span></Link>)}
-                  {g.title === 'Account' && <button className="drawer-item" onClick={async () => { await logout(); setOpen(false); navigate('/'); }}><IcLogout /><span>Log out</span></button>}
                 </div>
               ))}
+              {user && <div className="drawer-group"><button className="drawer-item" onClick={async () => { await logout(); setOpen(false); navigate('/'); }}><IcLogout /><span>Log out</span></button></div>}
               {isStaff && <div className="drawer-group"><div className="drawer-label">Team</div><Link to="/admin" className="drawer-item"><IcSettings /><span>Admin dashboard</span></Link></div>}
             </div>
           </nav>

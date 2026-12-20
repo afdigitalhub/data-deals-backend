@@ -116,7 +116,17 @@ export const settingSchemas = {
         .refine((p) => p.reduce((a, x) => a + x.weight, 0) > 0, 'Odds must add up to more than zero')
         .refine((p) => new Set(p.map((x) => x.id)).size === p.length, 'Each prize needs a different id'),
     }),
-    leaderboard: z.object({ enabled: z.boolean(), metric: z.enum(['gb', 'amount']), reward_note: optStr(160) }),
+    leaderboard: z.object({ enabled: z.boolean(), metric: z.enum(['gb', 'amount']), reward_note: optStr(160),
+      // Spend this week needed to appear on the leaderboard (0 = anyone with a delivered order).
+      min_qualify_minor: z.number().int().min(0).max(10_000_000).default(0) }),
+    // Membership tiers by delivered spend in the last window_days.
+    tiers: z.object({
+      window_days: z.number().int().min(7).max(365).default(90),
+      silver_minor: z.number().int().min(0).max(100_000_000).default(20000),
+      gold_minor: z.number().int().min(0).max(100_000_000).default(100000),
+      platinum_minor: z.number().int().min(0).max(100_000_000).default(300000),
+    }).refine((t) => t.silver_minor <= t.gold_minor && t.gold_minor <= t.platinum_minor, { message: 'Silver must be below Gold, and Gold below Platinum', path: ['gold_minor'] })
+      .default({ window_days: 90, silver_minor: 20000, gold_minor: 100000, platinum_minor: 300000 }),
     claim_button: z.object({ enabled: z.boolean() }).default({ enabled: true }),
   }),
   routing: z.object({
