@@ -379,6 +379,29 @@ function Actions({ h, canSettings, canAgents }: { h: any; canSettings: boolean; 
 }
 
 // ---------- page ----------
+function ChannelPostCard() {
+  const [d, setD] = useState<{ text: string; channelUrl: string | null } | null>(null);
+  const [copied, setCopied] = useState(false);
+  useEffect(() => { get<{ text: string; channelUrl: string | null }>('/api/admin/channel-post').then(setD).catch(() => {}); }, []);
+  if (!d) return null;
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(d.text); } catch { const t = document.createElement('textarea'); t.value = d.text; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); }
+    setCopied(true); setTimeout(() => setCopied(false), 2500);
+  };
+  return (
+    <section className="card" style={{ padding: 18, marginBottom: 16 }}>
+      <div className="eyebrow">Every morning</div>
+      <h2 style={{ margin: '2px 0 6px', fontSize: '1.15rem' }}>Today's WhatsApp channel post</h2>
+      <p className="muted small" style={{ margin: '0 0 10px' }}>Written from today's live prices. WhatsApp only lets a person post to a channel, so tap Copy, open the channel and paste.</p>
+      <pre style={{ whiteSpace: 'pre-wrap', fontFamily: 'inherit', fontSize: 14, background: 'var(--soft)', border: '1px solid var(--line)', borderRadius: 12, padding: 14, margin: '0 0 12px', maxHeight: 260, overflow: 'auto' }}>{d.text}</pre>
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+        <button type="button" className="btn btn-dark btn-sm" onClick={copy}>{copied ? 'Copied' : 'Copy post'}</button>
+        {d.channelUrl && <a className="btn btn-light btn-sm" href={d.channelUrl} target="_blank" rel="noopener">Open the channel</a>}
+      </div>
+    </section>
+  );
+}
+
 export function CommandCenter() {
   usePageTitle('Command center');
   const { user } = useApp();
@@ -427,6 +450,7 @@ export function CommandCenter() {
 
   return (
     <div className="cc">
+      <ChannelPostCard />
       <header className="cc-head">
         <div className="cc-title">
           <p className="cc-eyebrow">Command center</p>

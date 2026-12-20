@@ -3,6 +3,7 @@ import { log } from '../lib/log.js';
 import { enqueue, registerJob } from './jobs.js';
 import { queueUserPush, type PushMessage } from './push.js';
 import { emailConfigured, sendEmail } from './notify.js';
+import { buildChannelPost } from './channelpost.js';
 
 /**
  * Daily business report for the owners: yesterday's orders and sales, sent to their phones each morning
@@ -101,6 +102,14 @@ registerJob('owner_report', async (p) => {
   for (const id of ids) {
     await q(`INSERT INTO notifications (user_id, order_id, type, title, body, channel, status) VALUES ($1, NULL, 'owner_report', $2, $3, 'in_app', 'sent')`, [id, msg.title, msg.body]);
   }
+  // The WhatsApp channel post for today, ready to copy. WhatsApp only lets a person post to a channel.
+  try {
+    const post = await buildChannelPost();
+    for (const id of ids) {
+      await q(`INSERT INTO notifications (user_id, order_id, type, title, body, channel, status) VALUES ($1, NULL, 'channel_post', $2, $3, 'in_app', 'sent')`, [id, "Today's WhatsApp channel post is ready", post]);
+    }
+    await queueUserPush(ids, { title: "Today's channel post is ready", body: 'Open your dashboard, tap Copy, and post it to the WhatsApp channel.', url: '/admin', tag: 'channel-post' }, `channel-post-push:${p.day}`);
+  } catch (e) { log.warn('channel post failed', { err: e }); }
   await queueUserPush(ids, msg, `owner-report-push:${p.day}`).catch((e) => log.warn('owner report push failed', { err: e }));
   if (emailConfigured()) for (const o of owners) if (o.email) await sendEmail(String(o.email), msg.title, `${msg.body}\n\nOpen your dashboard: /admin`);
   log.info('owner report queued', { day: p.day, owners: ids.length });

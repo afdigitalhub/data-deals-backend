@@ -3,6 +3,7 @@ import { one, q } from '../db/pool.js';
 
 const zNetworkLoose = z.enum(['MTN', 'AT', 'TELECEL']);
 const etaMinutes = z.number().int('Use whole minutes').min(1, 'At least 1 minute').max(1440, 'At most 1440 minutes (24 hours)');
+export const DEFAULT_WA_CHANNEL = 'https://whatsapp.com/channel/0029VbE5j3M1yT2BRWHoZE1c';
 const optStr = (max: number) => z.string().trim().max(max).nullable().transform((v) => (v ? v : null));
 const supplierRef = z.number().int().positive().nullable();
 const hex = z.string().trim().regex(/^#[0-9a-fA-F]{6}$/, 'Use a colour like #0A3D2C');
@@ -29,6 +30,8 @@ export const settingSchemas = {
     support_phone: optStr(30),
     whatsapp_number: optStr(30).refine((v) => !v || /^\+?\d{9,15}$/.test(v.replace(/\s/g, '')), 'Use digits only, e.g. 233241234567'),
     address: optStr(200),
+    // Public WhatsApp channel the site promotes. Left unset it falls back to AIG Data's own channel; clear it to hide the link.
+    whatsapp_channel: z.preprocess((v) => (v === undefined ? DEFAULT_WA_CHANNEL : v), optStr(200).refine((v) => !v || /^https:\/\/(www\.)?whatsapp\.com\/channel\/[A-Za-z0-9_-]+$/.test(v), 'Paste the channel link, like https://whatsapp.com/channel/…')),
     show_founders: z.boolean(),
     founders: z.array(z.object({ name: z.string().trim().min(2).max(60), title: z.string().trim().min(2).max(60) })).max(4).default([]),
     // Mobile Money numbers customers may pay or send to (shown on the contact page). Up to 4.
@@ -203,4 +206,5 @@ export async function putSetting<K extends SettingKey>(key: K, value: Settings[K
 export function clearSettingsCache() { cache = null; }
 
 export const DEFAULT_FOUNDERS = [{ name: 'Mohammed Shaibu', title: 'Founder & CEO' }];
+export const channelOf = (b: any): string | null => (b?.whatsapp_channel === undefined ? DEFAULT_WA_CHANNEL : b.whatsapp_channel || null);
 export const foundersOf = (b: any): Array<{ name: string; title: string }> => (Array.isArray(b?.founders) && b.founders.length ? b.founders : DEFAULT_FOUNDERS);

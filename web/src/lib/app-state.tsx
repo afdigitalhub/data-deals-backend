@@ -4,7 +4,7 @@ import type { Network } from './format';
 
 export interface User { id: number; email: string; fullName: string; phone: string | null; role: 'customer' | 'support' | 'admin' | 'owner'; permissions: string[]; twoStep?: boolean }
 export interface PublicConfig {
-  business: { name: string; tagline: string; supportEmail: string | null; supportPhone: string | null; whatsappNumber: string | null; address: string | null; showFounders: boolean; founders?: Array<{ name: string; title: string }> };
+  business: { name: string; tagline: string; supportEmail: string | null; supportPhone: string | null; whatsappNumber: string | null; whatsappChannel?: string | null; address: string | null; showFounders: boolean; founders?: Array<{ name: string; title: string }> };
   maintenance: { enabled: boolean; message: string };
   notice?: { enabled: boolean; message: string };
   networks: Network[];

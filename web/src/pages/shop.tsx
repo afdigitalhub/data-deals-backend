@@ -8,6 +8,7 @@ import { Alert, Empty, Modal, NetworkBadge } from '../components/ui';
 import { IcArrow, IcBolt, IcGlobe, IcHeadset, IcList, IcPhone, IcSearch, IcShield, IcTag, IcWifi } from '../components/icons';
 import { DeliveryCard, NumberCheckLink, SizeText, validityChip } from '../components/delivery';
 import { useDelivery } from '../lib/delivery';
+import { ChannelCard } from '../components/layout';
 import { Marquee } from '../components/Marquee';
 import { HowToBuyDemo } from '../components/HowToBuyDemo';
 
@@ -97,6 +98,8 @@ export function HomePage() {
       <section className="home-sec demo-section">
         <div className="container"><HowToBuyDemo /></div>
       </section>
+
+      <section className="home-sec"><div className="container"><ChannelCard /></div></section>
 
       <section className="home-sec">
         <div className="container">

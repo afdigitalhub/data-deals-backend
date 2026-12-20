@@ -18,7 +18,7 @@ import { checkNumber } from '../services/numbers.js';
 import { verifySecondFactor } from '../services/totp.js';
 import { assertNotLocked, clearFailedLogins, recordFailedLogin, recordStaffDevice } from '../services/security.js';
 import { storeQuote } from '../services/agents.js';
-import { getSetting, getSettings, foundersOf } from '../services/settings.js';
+import { getSetting, getSettings, foundersOf, channelOf } from '../services/settings.js';
 import { config } from '../config.js';
 import { tx } from '../db/pool.js';
 
@@ -100,7 +100,7 @@ export function registerPublicRoutes(r: Router) {
     const networks = await q('SELECT code, name, prefixes FROM networks WHERE is_active ORDER BY sort_order');
     const mode = paymentsMode();
     ctx.json(200, {
-      business: { name: s.business.name, tagline: s.business.tagline, supportEmail: s.business.support_email, supportPhone: s.business.support_phone, whatsappNumber: s.business.whatsapp_number, address: s.business.address, showFounders: s.business.show_founders, founders: s.business.show_founders ? foundersOf(s.business) : [] },
+      business: { name: s.business.name, tagline: s.business.tagline, supportEmail: s.business.support_email, supportPhone: s.business.support_phone, whatsappNumber: s.business.whatsapp_number, whatsappChannel: channelOf(s.business), address: s.business.address, showFounders: s.business.show_founders, founders: s.business.show_founders ? foundersOf(s.business) : [] },
       maintenance: s.maintenance,
       notice: s.notice?.enabled && s.notice.message ? { enabled: true, message: s.notice.message } : { enabled: false, message: '' },
       networks,

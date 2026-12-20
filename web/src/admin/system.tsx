@@ -176,6 +176,7 @@ export function SettingsPage() {
             <Field label="Support email" hint="Shown on the website"><Input type="email" value={v.support_email || ''} onChange={(e) => set({ ...v, support_email: e.target.value })} /></Field>
             <Field label="Support phone"><Input value={v.support_phone || ''} onChange={(e) => set({ ...v, support_phone: e.target.value })} /></Field>
             <Field label="WhatsApp business number" hint="International format, digits only, e.g. 233241234567"><Input value={v.whatsapp_number || ''} onChange={(e) => set({ ...v, whatsapp_number: e.target.value })} /></Field>
+            <Field label="WhatsApp channel link" hint="The channel customers can join. Clear it to hide the link."><Input value={v.whatsapp_channel || ''} onChange={(e) => set({ ...v, whatsapp_channel: e.target.value })} /></Field>
             <Field label="Address (optional)"><Input value={v.address || ''} onChange={(e) => set({ ...v, address: e.target.value })} /></Field>
           </div>
           <label className="check" style={{ marginBottom: 12 }}><input type="checkbox" checked={v.show_founders} onChange={(e) => set({ ...v, show_founders: e.target.checked })} /><span>Show the founders and their titles on the About page and to Google (owners only)</span></label>

@@ -7,11 +7,19 @@ import { can, requirePerm } from '../auth/sessions.js';
 import { audit } from '../services/audit.js';
 import { FEED_TYPES, exportRows, feed, health, people, presenceCounts, resolvePeriod, summary, visitorPing, type FeedType, type PeopleKind } from '../services/command.js';
 import { toCsv } from './control.js';
+import { buildChannelPost } from '../services/channelpost.js';
+import { channelOf, getSetting } from '../services/settings.js';
 
 /** Full phone numbers and emails only for the owner, and only when asked for. */
 const reveal = (ctx: Ctx) => ctx.user?.role === 'owner' && ctx.query.get('reveal') === '1';
 
 export function registerCommandRoutes(r: Router) {
+  // Today's ready-to-post WhatsApp channel message, written from live prices.
+  r.get('/api/admin/channel-post', requirePerm('orders.view'), async () => {
+    const s = await getSetting('business');
+    return { text: await buildChannelPost(), channelUrl: channelOf(s) };
+  });
+
   // Money totals, comparison and charts: admin and owner only (support sees no money).
   r.get('/api/admin/command/summary', requirePerm('analytics.view'), async (ctx) => {
     const p = resolvePeriod(ctx.query.get('range') || 'today', ctx.query.get('from'), ctx.query.get('to'));
