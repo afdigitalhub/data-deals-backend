@@ -522,8 +522,23 @@ function contrast(a: string, b: string) {
 }
 const isHex = (v: string) => /^#[0-9a-fA-F]{6}$/.test(v);
 async function upload(file: File, kind: 'logo' | 'banner'): Promise<{ id: number; url: string }> {
-  if (file.size > 800 * 1024) throw new Error('Image is too large. Use one under 800 KB.');
-  const data = await new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => rej(new Error('Could not read the file')); r.readAsDataURL(file); });
+  const raw = await new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => rej(new Error('Could not read the file')); r.readAsDataURL(file); });
+  // Shrink big phone photos in the browser so any picture works.
+  const data = await new Promise<string>((res) => {
+    const img = new Image();
+    img.onload = () => {
+      const max = kind === 'logo' ? 512 : 1600;
+      const k = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      const g = c.getContext('2d'); if (!g) return res(raw);
+      g.drawImage(img, 0, 0, c.width, c.height);
+      const out = kind === 'logo' ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', 0.85);
+      res(out.length < raw.length || file.size > 700 * 1024 ? out : raw);
+    };
+    img.onerror = () => res(raw);
+    img.src = raw;
+  });
+  if (data.length > 1_000_000) throw new Error('Image is too large. Try a smaller picture.');
   return post('/api/admin/assets', { kind, data });
 }
 const PAGES: [string, string, string][] = [['about', 'About us', '/about'], ['faq', 'Support & FAQs', '/support'], ['terms', 'Terms of service', '/terms'], ['privacy', 'Privacy policy', '/privacy'], ['refund_policy', 'Refund policy', '/refund-policy']];
@@ -575,8 +590,8 @@ function BrandEditor({ initial, edit, onSaved }: { initial: any; edit: boolean; 
         <div className="logo-row">
           <div className="logo-box">{logo ? <img src={logo} alt="Current logo" /> : <span className="tiny muted">Shield logo</span>}</div>
           <div>
-            <label className={`btn btn-light btn-sm ${!edit ? 'disabled' : ''}`}><input type="file" accept="image/png,image/jpeg,image/webp" hidden disabled={!edit} onChange={async (e) => { const f = e.target.files?.[0]; if (!f) return; setUp('Uploading…'); try { const r = await upload(f, 'logo'); setV({ ...v, logo_asset_id: r.id }); setUp(null); } catch (x) { setUp(errMsg(x)); } }} />Upload logo</label>
-            {v.logo_asset_id && edit && <button className="btn btn-ghost btn-sm" onClick={() => setV({ ...v, logo_asset_id: null })}>Use the shield</button>}
+            <label className={`btn btn-light btn-sm ${!edit ? 'disabled' : ''}`}><input type="file" accept="image/png,image/jpeg,image/webp" hidden disabled={!edit} onChange={async (e) => { const f = e.target.files?.[0]; if (!f) return; setUp('Uploading…'); try { const r = await upload(f, 'logo'); const nv = { ...v, logo_asset_id: r.id }; setV(nv); setUp(null); await sv.save(nv); } catch (x) { setUp(errMsg(x)); } }} />Upload logo</label>
+            {v.logo_asset_id && edit && <button className="btn btn-ghost btn-sm" onClick={() => { const nv = { ...v, logo_asset_id: null }; setV(nv); sv.save(nv); }}>Use the shield</button>}
             <div className="tiny muted" style={{ marginTop: 6 }}>{up || 'Square PNG, JPG or WebP, under 800 KB. Shown next to the name.'}</div>
           </div>
         </div>

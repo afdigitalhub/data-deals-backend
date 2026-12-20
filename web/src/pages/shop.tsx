@@ -36,6 +36,7 @@ export function HomePage() {
               <div><dt>Payment</dt><dd>MoMo or card, secured by Paystack</dd></div>
               <div><dt>Support</dt><dd>Chat or WhatsApp, every day</dd></div>
             </dl>
+            <div className="home-free"><FreeDataButton /></div>
           </div>
           <figure className="home-lady"><img src="/images/hero-lady.webp" alt="A customer buying data on her phone" width="372" height="540" decoding="async" fetchPriority="high" /></figure>
           <BuyWidget />

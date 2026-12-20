@@ -2469,3 +2469,4 @@ html body .agent-hero .home-kicker { color: var(--aig-gold); } html body .agent-
 .dcard-track-main b { font-size: 16px; }
 .dcard-track-main span { color: var(--muted, #6b6b63); }
 .dcard-track > strong { color: #22a355; font-size: 20px; white-space: nowrap; }
+.home-free{max-width:320px;margin-top:14px}.home-free .free-data-btn{margin:0}
