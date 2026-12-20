@@ -30,7 +30,7 @@ export const slugOk = (s: string) => /^[a-z0-9](?:[a-z0-9-]{1,28}[a-z0-9])$/.tes
 
 export type AgentRow = {
   id: number; user_id: number; name: string; phone: string; referral_code: string; status: string; store_name: string | null; slug: string | null;
-  whatsapp: string | null; logo_data: string | null; store_open: boolean; spin_enabled?: boolean; withdrawals_blocked?: boolean; removed_at?: Date | null; recruit_plan?: string; parent_agent_id: number | null; plan: string; fee_minor: number; paid_until: Date | null;
+  whatsapp: string | null; whatsapp_group?: string | null; logo_data: string | null; store_open: boolean; spin_enabled?: boolean; withdrawals_blocked?: boolean; removed_at?: Date | null; recruit_plan?: string; parent_agent_id: number | null; plan: string; fee_minor: number; paid_until: Date | null;
   recruit_fee_minor: number; max_subagents: number; auto_approve_subagents: boolean; created_at: Date;
 };
 

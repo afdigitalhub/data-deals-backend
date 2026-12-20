@@ -140,10 +140,10 @@ export function CheckoutPage() {
               <div style={{ fontWeight: 800, marginBottom: 10 }}>Payment method</div>
               <div className="stack" role="radiogroup" aria-label="Payment method">
                 {([
-                  ...(walletOn && walletCovers ? [['wallet', 'Pay from wallet', `Balance ${ghs(balance)}. Paid instantly`, <IcWallet key="w" />, false]] : []),
+                  ...(!storeSlug && walletOn && walletCovers ? [['wallet', 'Pay from wallet', `Balance ${ghs(balance)}. Paid instantly`, <IcWallet key="w" />, false]] : []),
                   ['mobile_money', 'Mobile Money', 'MTN MoMo, Telecel Cash or AT Money', <IcPhone key="m" />, false],
-                  ['card', 'Card', 'Visa or Mastercard', <IcCard key="c" />, false],
-                  ...(walletOn && !walletCovers && balance !== null ? [['wallet', 'Pay from wallet', `Balance ${ghs(balance)}. Not enough for this order`, <IcWallet key="w" />, true]] : []),
+                  ...(!storeSlug ? [['card', 'Card', 'Visa or Mastercard', <IcCard key="c" />, false]] : []),
+                  ...(!storeSlug && walletOn && !walletCovers && balance !== null ? [['wallet', 'Pay from wallet', `Balance ${ghs(balance)}. Not enough for this order`, <IcWallet key="w" />, true]] : []),
                 ] as [Method, string, string, ReactNode, boolean][]).map(([val, title, sub, icon, disabled]) => (
                   <label key={val} className={`pay-opt ${method === val ? 'on' : ''} ${disabled ? 'off' : ''}`}>
                     <span className="pay-opt-ic">{icon}</span>
@@ -153,6 +153,11 @@ export function CheckoutPage() {
                   </label>
                 ))}
               </div>
+              {storeSlug && <ol className="tiny muted" style={{ margin: '10px 0 0', paddingLeft: 18, lineHeight: 1.6 }}>
+                <li>Tap Pay and enter the Mobile Money number you are paying with.</li>
+                <li>Approve the prompt on your phone with your MoMo PIN. This verifies your payment.</li>
+                <li>{check && eta?.enabled && eta.networks[network] ? <>Your data arrives {eta.networks[network].text ? `in about ${eta.networks[network].text}` : 'shortly'}.</> : 'Your data is sent to the number above as soon as payment is verified.'}</li>
+              </ol>}
               <p className="tiny muted" style={{ margin: '10px 0 0' }}>{method === 'wallet' ? 'The amount is taken from your AIG Data Solution wallet straight away. If the order fails, it goes back into your wallet.' : "You'll confirm the payment on Paystack's secure page. AIG Data Solution never sees your Mobile Money PIN or card details."}</p>
             </div>
 

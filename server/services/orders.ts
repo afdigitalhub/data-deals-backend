@@ -154,6 +154,8 @@ export async function priceOrder(ctx: Ctx, input: PriceInput, db?: Queryable, lo
 export async function createOrder(ctx: Ctx, input: CreateOrderInput) {
   const maintenance = await getSetting('maintenance');
   if (maintenance?.enabled) throw new HttpError(503, maintenance.message || 'Purchases are paused for maintenance', 'maintenance');
+  // Agent store checkout offers Mobile Money only; a card request is turned into Mobile Money.
+  if (input.storeSlug && input.paymentMethod === 'card') input = { ...input, paymentMethod: 'mobile_money' };
   const fromWallet = input.paymentMethod === 'wallet';
   if (fromWallet) {
     if (!ctx.user) throw new HttpError(401, 'Log in to pay from your wallet', 'unauthenticated');

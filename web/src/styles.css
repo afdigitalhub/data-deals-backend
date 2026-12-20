@@ -2430,3 +2430,8 @@ html body .agent-hero .home-kicker { color: var(--aig-gold); } html body .agent-
 .ps-links a { color: var(--muted); text-decoration: none; font-weight: 600; }
 .ps-links a:hover { color: var(--ink); text-decoration: underline; }
 .bcard[data-net] .size-text small { color: inherit; opacity: .8; }
+
+/* Stage 17: agent store join banner */
+.store-join{display:flex;align-items:center;gap:10px;justify-content:center;padding:10px 16px;background:var(--aig-gold);color:var(--aig-ink);font-size:.92rem;text-decoration:none}
+.store-join em{font-style:normal;font-weight:800;background:var(--aig-green);color:#fff;border-radius:999px;padding:4px 14px;font-size:.82rem}
+.store-join:hover{background:var(--aig-gold-2)}

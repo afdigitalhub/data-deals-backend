@@ -23,7 +23,7 @@ export interface Product {
   priceMinor: number | null; feeMinor: number; currency: string; airtimeMinMinor: number | null; airtimeMaxMinor: number | null; airtimeFeeBps: number;
 }
 
-export interface MyAgent { id: number; status: string; storeName: string | null; slug: string | null; isSubAgent: boolean; closedReason: string | null; plan: string; feeMinor: number; paidUntil: string | null; storeOpen: boolean; spinEnabled?: boolean; whatsapp: string | null; logo: string | null; recruitFeeMinor: number; maxSubagents: number; autoApproveSubagents: boolean }
+export interface MyAgent { id: number; status: string; storeName: string | null; slug: string | null; isSubAgent: boolean; closedReason: string | null; plan: string; feeMinor: number; paidUntil: string | null; storeOpen: boolean; spinEnabled?: boolean; whatsapp: string | null; whatsappGroup?: string | null; logo: string | null; recruitFeeMinor: number; maxSubagents: number; autoApproveSubagents: boolean }
 
 interface State {
   user: User | null; userLoaded: boolean; config: PublicConfig | null;

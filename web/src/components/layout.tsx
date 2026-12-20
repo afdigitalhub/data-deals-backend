@@ -138,7 +138,7 @@ export function Footer() {
               <ul className="small" style={{ listStyle: 'none', padding: 0, display: 'grid', gap: 6 }}>
                 {b?.supportPhone && <li>Call: <a href={`tel:${b.supportPhone.replace(/\s/g, '')}`}>{b.supportPhone}</a></li>}
                 {b?.whatsappNumber && <li>WhatsApp: <a href={`https://wa.me/${b.whatsappNumber.replace(/\D/g, '')}`} target="_blank" rel="noopener">Chat with us</a></li>}
-                {b?.whatsappChannel && <li>Updates: <a href={b.whatsappChannel} target="_blank" rel="noopener">Follow our WhatsApp channel</a></li>}
+                {b?.whatsappChannel && !window.location.pathname.startsWith('/store/') && <li>Updates: <a href={b.whatsappChannel} target="_blank" rel="noopener">Follow our WhatsApp channel</a></li>}
                 {b?.supportEmail && <li>Email: <a href={`mailto:${b.supportEmail}`}>{b.supportEmail}</a></li>}
               </ul>
             )}

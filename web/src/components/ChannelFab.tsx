@@ -1,14 +1,18 @@
 // Floating "Join our channel" WhatsApp button on every page, with a small speech bubble that greets people when they arrive.
 import { useEffect, useState } from 'react';
+import { useLocation } from '../lib/router';
 import { useApp } from '../lib/app-state';
 import { safeStorage } from '../lib/api';
 import { IcWhatsApp } from './icons';
 
 const KEY = 'aig-channel-joined';
 
-export function ChannelFab() {
+/** On store pages the owner's own group is passed in as `url`; the shop's own channel is never shown there. */
+export function ChannelFab({ url: own }: { url?: string | null } = {}) {
   const { config } = useApp();
-  const url = config?.business?.whatsappChannel;
+  const { path } = useLocation();
+  const onStore = path.startsWith('/store/');
+  const url = own !== undefined ? own : onStore ? null : config?.business?.whatsappChannel;
   const [seen, setSeen] = useState(() => !!safeStorage().get(KEY));
   const [bubble, setBubble] = useState(false);
   useEffect(() => {

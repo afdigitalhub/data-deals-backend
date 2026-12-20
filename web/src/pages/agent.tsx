@@ -1,6 +1,7 @@
 import { ClaimNudge } from '../components/Claim';
 import { DashHero, OrderTiles } from '../components/DashHero';
 import { Marquee } from '../components/Marquee';
+import { ChannelFab } from '../components/ChannelFab';
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { get, patch, post, put } from '../lib/api';
 import { useApp, type MyAgent } from '../lib/app-state';
@@ -193,8 +194,9 @@ function PayFee({ agent, prog }: { agent: MyAgent; prog: Programme }) {
 
 export function ApplyForm({ prog, parentSlug, fee }: { prog: Programme | null; parentSlug?: string; fee?: number }) {
   const { user, refreshAgent } = useApp();
-  const [f, setF] = useState({ store_name: user ? `${user.fullName.split(' ')[0]} Data` : '', whatsapp: user?.phone || '', slug: '' });
+  const [f, setF] = useState({ store_name: user ? `${user.fullName.split(' ')[0]} Data` : '', whatsapp: user?.phone || '', slug: user ? `${user.fullName.split(' ')[0]} Data`.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) : '' });
   const [method, setMethod] = useState<'wallet' | 'mobile_money' | 'card'>('mobile_money');
+  const [slugTouched, setSlugTouched] = useState(false);
   const [slugMsg, setSlugMsg] = useState<{ ok: boolean; reason: string | null } | null>(null);
   const [err, setErr] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
@@ -215,10 +217,10 @@ export function ApplyForm({ prog, parentSlug, fee }: { prog: Programme | null; p
   return (
     <form className="card apply-card" onSubmit={submit} noValidate>
       <h2>{parentSlug ? 'Join as a sub-agent' : 'Open your store'}</h2>
-      <Field label="Store name" error={fieldErr(err, 'store_name')} hint="Customers see this on your store"><Input value={f.store_name} onChange={(e) => setF({ ...f, store_name: e.target.value })} maxLength={40} /></Field>
+      <Field label="Store name" error={fieldErr(err, 'store_name')} hint="Customers see this on your store"><Input value={f.store_name} onChange={(e) => { const v = e.target.value; setF((c) => ({ ...c, store_name: v, slug: slugTouched ? c.slug : v.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) })); }} maxLength={40} /></Field>
       <Field label="WhatsApp number" error={fieldErr(err, 'whatsapp')} hint="Shown on your store so customers can reach you"><Input inputMode="tel" value={f.whatsapp} onChange={(e) => setF({ ...f, whatsapp: e.target.value })} placeholder="e.g. 0241234567" /></Field>
       <Field label="Store link" error={fieldErr(err, 'slug') || (slugMsg && !slugMsg.ok ? slugMsg.reason : null)} hint={slugMsg?.ok ? 'This link is free' : 'Letters, numbers and dashes'}>
-        <div className="prefix-input slug-input"><span>/store/</span><input value={f.slug} onChange={(e) => setF({ ...f, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '') })} placeholder="your-store-name" maxLength={30} autoCapitalize="none" autoComplete="off" /></div>
+        <div className="prefix-input slug-input"><span>/store/</span><input value={f.slug} onChange={(e) => { setSlugTouched(true); setF({ ...f, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '') }); }} placeholder="your-store-name" maxLength={30} autoCapitalize="none" autoComplete="off" /></div>
       </Field>
       {amount > 0 && <><div className="step-label">Pay {ghs(amount)} with</div><PayMethodPicker value={method} onChange={setMethod} /></>}
       {err && !fieldErr(err, 'slug') && !fieldErr(err, 'store_name') && !fieldErr(err, 'whatsapp') ? <div style={{ marginTop: 12 }}><Alert>{errMsg(err)}</Alert></div> : null}
@@ -464,13 +466,13 @@ export function AgentCustomers() {
   return (
     <AgentShell title="Store customers">
       <h2 style={{ fontSize: '1.5rem' }}>Customers</h2>
-      <p className="small muted" style={{ marginTop: -6 }}>People who bought from your store.</p>
+      <p className="small muted" style={{ marginTop: -6 }}>People who bought from your store, ranked by total data bought.</p>
       <div className="card" style={{ paddingTop: 4, paddingBottom: 4 }}>
-        {list === null ? <Loading /> : list.length === 0 ? <Empty icon={<IcUsers />} title="No customers yet">Share your store link to get started.</Empty> : list.map((c) => (
+        {list === null ? <Loading /> : list.length === 0 ? <Empty icon={<IcUsers />} title="No customers yet">Share your store link to get started.</Empty> : [...list].sort((a: any, b: any) => a.rank - b.rank).map((c: any) => (
           <div key={c.email} className="list-row">
-            <span className="store-av" style={{ width: 38, height: 38, fontSize: 15 }} aria-hidden="true">{(c.name || c.email).charAt(0).toUpperCase()}</span>
+            <span className="store-av" style={{ width: 38, height: 38, fontSize: 15 }} aria-hidden="true">#{c.rank}</span>
             <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.name || c.email}</div><div className="tiny muted">{c.lastNumber} · last order {dateTime(c.lastOrderAt)}</div></div>
-            <div style={{ textAlign: 'right' }}><b>{ghs(c.spentMinor)}</b><div className="tiny muted">{c.orders} order{c.orders === 1 ? '' : 's'}</div></div>
+            <div style={{ textAlign: 'right' }}><b>{c.dataGb} GB</b><div className="tiny muted">{ghs(c.spentMinor)} · {c.orders} order{c.orders === 1 ? '' : 's'}</div></div>
           </div>
         ))}
       </div>
@@ -641,6 +643,8 @@ function SubCard({ s, onAct, onConfirm }: { s: any; onAct: (s: any, action: stri
       <dl className="sub-stats">
         <div><dt>Sales</dt><dd>{ghs(s.salesMinor)}</dd></div>
         <div><dt>Delivered</dt><dd>{s.delivered}</dd></div>
+        <div><dt>Data sold</dt><dd>{s.dataGb} GB</dd></div>
+        <div><dt>Customers</dt><dd>{s.customers}</dd></div>
         <div><dt>Their balance</dt><dd>{ghs(s.balanceMinor)}</dd></div>
         <div className="is-earn"><dt>You earned</dt><dd>{ghs(s.myProfitMinor + s.myFeesMinor)}</dd>{s.myFeesMinor > 0 && <span className="sub-earn-split">{ghs(s.myProfitMinor)} sales · {ghs(s.myFeesMinor)} fees</span>}</div>
       </dl>
@@ -814,10 +818,10 @@ export function AgentPromos() {
 // ---------- Store settings ----------
 export function AgentSettings() {
   const { agent, refreshAgent } = useApp();
-  const [f, setF] = useState<{ store_name: string; whatsapp: string; store_open: boolean; logo: string | null; spin_enabled: boolean } | null>(null);
+  const [f, setF] = useState<{ store_name: string; whatsapp: string; store_open: boolean; logo: string | null; spin_enabled: boolean; whatsapp_group: string } | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<unknown>(null);
-  useEffect(() => { if (agent && !f) setF({ store_name: agent.storeName || '', whatsapp: agent.whatsapp || '', store_open: agent.storeOpen, logo: agent.logo, spin_enabled: agent.spinEnabled !== false }); }, [agent, f]);
+  useEffect(() => { if (agent && !f) setF({ store_name: agent.storeName || '', whatsapp: agent.whatsapp || '', store_open: agent.storeOpen, logo: agent.logo, spin_enabled: agent.spinEnabled !== false, whatsapp_group: agent.whatsappGroup || '' }); }, [agent, f]);
   const link = storeUrl(agent?.slug ?? '');
   const pickLogo = (file: File | undefined) => {
     if (!file) return;
@@ -844,6 +848,7 @@ export function AgentSettings() {
         <p className="tiny muted" style={{ margin: '0 0 14px' }}>After paying, buyers on your store get one free spin per order. Prizes are paid by AIG Data unless the platform charges store prizes to store owners.</p>
         <Field label="Store name" error={fieldErr(err, 'store_name')}><Input value={f.store_name} onChange={(e) => setF({ ...f, store_name: e.target.value })} maxLength={40} /></Field>
         <Field label="WhatsApp number" error={fieldErr(err, 'whatsapp')}><Input inputMode="tel" value={f.whatsapp} onChange={(e) => setF({ ...f, whatsapp: e.target.value })} /></Field>
+        <Field label="Your WhatsApp group or channel link (optional)" error={fieldErr(err, 'whatsapp_group')} hint="Shown as a Join button on your own store only. Paste the invite link from WhatsApp."><Input inputMode="url" value={f.whatsapp_group} onChange={(e) => setF({ ...f, whatsapp_group: e.target.value })} placeholder="https://chat.whatsapp.com/..." /></Field>
         <div className="field"><span className="label">Logo (optional)</span>
           <div className="row"><StoreAvatar name={f.store_name} logo={f.logo} size={56} /><label className="btn btn-light btn-sm">Choose picture<input type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => pickLogo(e.target.files?.[0])} /></label>{f.logo && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setF({ ...f, logo: null })}>Remove</button>}</div>
           <span className="hint">Square PNG or JPG, under 100 KB</span>
@@ -886,6 +891,8 @@ export function StorePage({ slug }: { slug: string }) {
   };
   return (
     <SiteLayout>
+      {s.joinSlug && !s.ownStore && <Link to={`/join/${s.joinSlug}`} className="store-join"><IcTeam width={18} height={18} /><span><b>Become an agent</b> and earn on every sale</span><em>Join</em></Link>}
+      <ChannelFab url={s.whatsappGroup || null} />
       <section className="store-hero">
         <div className="container store-hero-inner">
           <StoreAvatar name={s.storeName} logo={s.logo} size={56} />
@@ -902,12 +909,12 @@ export function StorePage({ slug }: { slug: string }) {
           </div>
         ) : (
           <div className="store-shop">
-            {s.ownStore && <div style={{ marginBottom: 12 }}><Alert kind="info">This is your store. You see your cost prices, so you can buy for yourself at cost from your wallet. Buying for many numbers? Use <Link to="/bulk" className="link">bulk orders</Link>.</Alert></div>}
+            {s.ownStore && <div style={{ marginBottom: 12 }}><Alert kind="info">This is your store. You see your cost prices here. Buying for many numbers? Use <Link to="/bulk" className="link">bulk orders</Link>.</Alert></div>}
             <h2 className="store-shop-h">Buy data</h2>
             <p className="muted store-shop-sub">Choose a network, pick a bundle and enter the number to buy.</p>
             <NetworkPicker value={net} onChange={setNet} />
             <DeliveryCard network={net} info={delivery} />
-            <p className="store-facts"><span>{list.length} bundle{list.length === 1 ? '' : 's'}</span><span>Fast delivery</span><span>Pay with MoMo</span>{s.ownStore && <span className="agent-chip">Agent prices applied</span>}</p>
+            <p className="store-facts"><span>{list.length} bundle{list.length === 1 ? '' : 's'}</span><span>Fast delivery</span><span>Pay with MoMo</span></p>
             {list.length === 0 ? <div className="card-soft small">No {NET_NAME(net || '')} bundles in this store yet.</div> : (
               <div className="bcard-grid store-grid">
                 {list.map((p) => <BundleCard key={p.id} p={{ ...p, feeMinor: 0 } as any} onBuy={() => { setFormErr(null); setPick(p.id); }} />)}

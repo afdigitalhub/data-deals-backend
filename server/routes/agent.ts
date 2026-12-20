@@ -25,12 +25,12 @@ const zLogo = z.string().max(150_000, 'The logo is too large. Use a picture unde
 
 /** Public-safe view of a store (no phone numbers except the WhatsApp the agent chose to show). */
 function storeView(a: AgentRow) {
-  return { storeName: a.store_name || a.name, slug: a.slug, whatsapp: a.whatsapp, logo: a.logo_data, closedReason: storeClosedReason(a), isSubAgent: !!a.parent_agent_id };
+  return { storeName: a.store_name || a.name, slug: a.slug, whatsapp: a.whatsapp, logo: a.logo_data, closedReason: storeClosedReason(a), isSubAgent: !!a.parent_agent_id, whatsappGroup: a.whatsapp_group || null };
 }
 
 function agentView(a: AgentRow, extra: Record<string, unknown> = {}) {
   return {
-    id: Number(a.id), status: a.status, storeName: a.store_name, slug: a.slug, whatsapp: a.whatsapp, logo: a.logo_data, storeOpen: a.store_open, spinEnabled: a.spin_enabled !== false, isSubAgent: !!a.parent_agent_id,
+    id: Number(a.id), status: a.status, storeName: a.store_name, slug: a.slug, whatsapp: a.whatsapp, whatsappGroup: a.whatsapp_group || null, logo: a.logo_data, storeOpen: a.store_open, spinEnabled: a.spin_enabled !== false, isSubAgent: !!a.parent_agent_id,
     plan: a.plan, feeMinor: Number(a.fee_minor), paidUntil: a.paid_until, closedReason: storeClosedReason(a), recruitFeeMinor: Number(a.recruit_fee_minor),
     maxSubagents: a.max_subagents, autoApproveSubagents: a.auto_approve_subagents, referralCode: a.referral_code, createdAt: a.created_at, ...extra,
   };
@@ -48,7 +48,9 @@ export function registerAgentRoutes(r: Router) {
   r.get('/api/store/:slug', rateLimit('store', 120, 60_000), async (ctx) => {
     const a = await agentBySlug(String(ctx.params.slug));
     if (!a || ['pending', 'pending_payment', 'rejected'].includes(a.status)) throw notFound('This store does not exist');
-    const view = storeView(a);
+    let joinSlug = a.slug;
+    if (a.parent_agent_id) { const pr = await one<{ slug: string | null }>(`SELECT slug FROM agents WHERE id = $1 AND status = 'active'`, [a.parent_agent_id]); joinSlug = pr?.slug || null; }
+    const view = { ...storeView(a), joinSlug };
     if (view.closedReason) return { store: view, products: [], eta: { enabled: false, networks: {} } };
     const own = !!ctx.user && Number(a.user_id) === ctx.user.id;
     const prices = await storePrices(a);
@@ -222,11 +224,14 @@ export function registerAgentRoutes(r: Router) {
     const a = await requireAgent(ctx);
     const rows = await q(`SELECT lower(o.contact_email) AS email, max(u.full_name) AS name, count(*)::int AS orders,
         COALESCE(sum(o.total_minor) FILTER (WHERE o.status = 'successful'), 0)::bigint AS spent, max(o.created_at) AS last_order,
+        COALESCE(sum(COALESCE((o.product_snapshot->>'data_mb')::numeric, 0)) FILTER (WHERE o.status = 'successful'), 0)::numeric AS mb,
         (array_agg(o.recipient_phone ORDER BY o.created_at DESC))[1] AS last_number
       FROM orders o LEFT JOIN users u ON u.id = o.user_id
       WHERE o.agent_id = $1 AND o.via_store AND o.status NOT IN ('pending_payment','expired','payment_failed') AND (o.user_id IS NULL OR o.user_id <> $2)
       GROUP BY lower(o.contact_email) ORDER BY max(o.created_at) DESC LIMIT 500`, [a.id, ctx.user!.id]);
-    return { customers: rows.map((c) => ({ name: c.name, email: c.email, orders: c.orders, spentMinor: Number(c.spent), lastOrderAt: c.last_order, lastNumber: c.last_number })) };
+    const list = rows.map((c) => ({ name: c.name, email: c.email, orders: c.orders, spentMinor: Number(c.spent), dataGb: Math.round(Number(c.mb) / 1024 * 10) / 10, lastOrderAt: c.last_order, lastNumber: c.last_number }));
+    const ranked = [...list].sort((x, y) => y.dataGb - x.dataGb || y.spentMinor - x.spentMinor);
+    return { customers: list.map((c) => ({ ...c, rank: ranked.indexOf(c) + 1 })) };
   });
 
   // ---------- Portal: withdrawals ----------
@@ -245,15 +250,15 @@ export function registerAgentRoutes(r: Router) {
   // ---------- Portal: store settings ----------
   r.patch('/api/agent/store', requireUser, async (ctx) => {
     const a = await requireAgent(ctx);
-    const b = z.object({ store_name: zStoreName, whatsapp: zPhone, store_open: z.boolean(), logo: zLogo.optional(), spin_enabled: z.boolean().optional() }).parse(ctx.body);
+    const b = z.object({ store_name: zStoreName, whatsapp: zPhone, store_open: z.boolean(), logo: zLogo.optional(), spin_enabled: z.boolean().optional(), whatsapp_group: z.string().trim().max(200).regex(/^(https:\/\/(chat\.whatsapp\.com|whatsapp\.com\/channel)\/[A-Za-z0-9_\-?=&./]+)?$/, 'Paste a WhatsApp group or channel link (https://chat.whatsapp.com/...)').optional() }).parse(ctx.body);
     if (b.logo) {
       // Check the real file type, not just what the data: URL claims (no SVG, no scripts).
       const bytes = Buffer.from(b.logo.split(',')[1] || '', 'base64');
       const real = bytes[0] === 0x89 && bytes[1] === 0x50 ? 'png' : bytes[0] === 0xff && bytes[1] === 0xd8 ? 'jpeg' : bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP' ? 'webp' : null;
       if (!real || !b.logo.startsWith(`data:image/${real};`)) throw new HttpError(400, 'That file is not a real PNG, JPG or WebP picture', 'bad_image');
     }
-    await q(`UPDATE agents SET store_name = $2, whatsapp = $3, store_open = $4, logo_data = CASE WHEN $5::boolean THEN $6 ELSE logo_data END, spin_enabled = COALESCE($7, spin_enabled), updated_at = now() WHERE id = $1`,
-      [a.id, b.store_name, b.whatsapp, b.store_open, b.logo !== undefined, b.logo ?? null, b.spin_enabled ?? null]);
+    await q(`UPDATE agents SET store_name = $2, whatsapp = $3, store_open = $4, logo_data = CASE WHEN $5::boolean THEN $6 ELSE logo_data END, spin_enabled = COALESCE($7, spin_enabled), whatsapp_group = CASE WHEN $8::boolean THEN NULLIF($9,'') ELSE whatsapp_group END, updated_at = now() WHERE id = $1`,
+      [a.id, b.store_name, b.whatsapp, b.store_open, b.logo !== undefined, b.logo ?? null, b.spin_enabled ?? null, b.whatsapp_group !== undefined, b.whatsapp_group ?? '']);
     return { agent: agentView((await agentByUser(ctx.user!.id))!) };
   });
 
@@ -270,6 +275,8 @@ export function registerAgentRoutes(r: Router) {
     const rows = await q(`SELECT s.id, s.store_name, s.slug, s.status, s.created_at, s.withdrawals_blocked, s.removed_at, s.plan, s.paid_until, u.full_name, u.phone, u.email,
         (SELECT count(*)::int FROM orders o WHERE o.agent_id = s.id AND o.status = 'successful' AND ($2 OR NOT o.is_test)) AS delivered,
         (SELECT COALESCE(sum(o.total_minor), 0)::bigint FROM orders o WHERE o.agent_id = s.id AND o.status = 'successful' AND ($2 OR NOT o.is_test)) AS sales,
+        (SELECT COALESCE(sum(COALESCE((o.product_snapshot->>'data_mb')::numeric, 0)), 0)::numeric FROM orders o WHERE o.agent_id = s.id AND o.status = 'successful' AND ($2 OR NOT o.is_test)) AS mb,
+        (SELECT count(DISTINCT lower(o.contact_email))::int FROM orders o WHERE o.agent_id = s.id AND o.via_store AND o.status = 'successful') AS customers,
         (SELECT COALESCE(sum(l.amount_minor), 0)::bigint FROM agent_ledger l JOIN orders o ON o.id = l.order_id WHERE l.agent_id = $1 AND o.agent_id = s.id AND l.type IN ('sub_profit','profit_reversal')) AS my_profit,
         (SELECT COALESCE(sum(l.amount_minor), 0)::bigint FROM agent_ledger l JOIN agent_fee_payments f ON f.id = l.fee_payment_id WHERE l.agent_id = $1 AND f.agent_id = s.id AND l.type = 'sub_fee') AS my_fees,
         (SELECT COALESCE(sum(amount_minor), 0)::bigint FROM agent_ledger WHERE agent_id = s.id) AS balance
@@ -282,7 +289,7 @@ export function registerAgentRoutes(r: Router) {
         feeMinMinor: Number(st?.sub_fee_min_minor ?? 1000), feeMaxMinor: Number(st?.sub_fee_max_minor ?? 8000), platformBps: Number(st?.sub_fee_platform_bps ?? 3000) },
       subagents: rows.map((x) => ({
         id: Number(x.id), storeName: x.store_name, slug: x.slug, status: x.removed_at ? 'removed' : x.status, name: x.full_name, phone: x.phone, createdAt: x.created_at,
-        delivered: x.delivered, salesMinor: Number(x.sales), myProfitMinor: Number(x.my_profit), myFeesMinor: Number(x.my_fees), balanceMinor: Number(x.balance),
+        delivered: x.delivered, customers: x.customers, dataGb: Math.round(Number(x.mb) / 1024 * 10) / 10, salesMinor: Number(x.sales), myProfitMinor: Number(x.my_profit), myFeesMinor: Number(x.my_fees), balanceMinor: Number(x.balance),
         withdrawalsBlocked: x.withdrawals_blocked, plan: x.plan, paidUntil: x.paid_until,
       })),
       fees: await q(`SELECT f.reference, f.kind, f.amount_minor, f.agent_share_minor, f.platform_share_minor, f.paid_at, s.store_name FROM agent_fee_payments f JOIN agents s ON s.id = f.agent_id
