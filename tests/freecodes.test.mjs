@@ -89,3 +89,15 @@ test('owner-funded spin: budget, own prize, pay from profit only on a win, code 
   const ov = await a.get('/api/agent/spin-promo');
   assert.equal(ov.data.current.spentMinor, 800);
 });
+
+test('unverified numbers are held for the admin when the switch is on', async () => {
+  assert.equal((await owner.put('/api/admin/free-codes/settings', { claim_enabled: true, min_orders_customer: 0, min_orders_agent: 0, hold_unverified: true })).status, 200);
+  const { payOrder, newKey } = await import('./helpers.mjs');
+  const c = new Client();
+  const o = await c.post('/api/checkout/orders', { idempotency_key: newKey(), product_id: product.id, network_code: 'MTN', recipient_phone: '0207771234', email: 'h@example.com' });
+  assert.equal(o.status, 200, JSON.stringify(o.data));
+  await payOrder(o.data.reference);
+  await mod.jobs.drainJobs();
+  assert.equal((await sql(`SELECT status FROM orders WHERE reference = $1`, [o.data.reference]))[0].status, 'needs_review');
+  await owner.put('/api/admin/free-codes/settings', { claim_enabled: true, min_orders_customer: 0, min_orders_agent: 0, hold_unverified: false });
+});

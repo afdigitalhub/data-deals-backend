@@ -242,7 +242,7 @@ function GroupsPanel() {
           <>
             <div className="small" style={{ display: 'grid', gap: 6 }}>
               <div className="row between"><span>Main link (direct)</span><b>{ghs(t.mainMinor)} · {t.mainOrders} orders</b></div>
-              <div className="row between"><span>All agent and sub-agent stores</span><b>{ghs(t.agentMinor)} · {t.agentOrders} orders</b></div>
+              <div className="row between"><span>Agent stores</span><b>{ghs(t.agentMinor)} · {t.agentOrders} orders</b></div>
               <div className="row between"><span>Group links (direct)</span><b>{ghs(t.groupMinor)} · {t.groupOrders} orders</b></div>
               <div className="row between" style={{ borderTop: '1px solid var(--line, #ddd)', paddingTop: 6 }}><span><b>Main sales total</b></span><b>{ghs(t.totalMinor)} · {t.orders} orders</b></div>
             </div>

@@ -44,10 +44,10 @@ export function SpinPromoManager({ admin }: { admin?: boolean }) {
         {!admin && <Field label="Pay prizes from"><Select value={from} onChange={(e) => setFrom(e.target.value as any)}><option value="wallet">Wallet ({ghs(d.balances.walletMinor)})</option><option value="profit">Profit balance ({ghs(d.balances.profitMinor)})</option></Select></Field>}
         <div style={{ fontWeight: 700, margin: '4px 0' }}>Prizes on the wheel</div>
         {rows.map((r, i) => (
-          <div key={i} className="row" style={{ gap: 6, marginBottom: 8 }}>
+          <div key={i} className="row" style={{ gap: 6, marginBottom: 8, flexWrap: "nowrap" }}>
             <Select value={r.network} onChange={(e) => setRows(rows.map((x, j) => j === i ? { ...x, network: e.target.value } : x))}><option value="MTN">MTN</option><option value="TELECEL">Telecel</option><option value="AIRTELTIGO">AirtelTigo</option></Select>
             <Select value={r.gb} onChange={(e) => setRows(rows.map((x, j) => j === i ? { ...x, gb: e.target.value } : x))}>{[...new Set<number>([...sizes(r.network), Number(r.gb)])].sort((a, b) => a - b).map((g) => <option key={g} value={g}>{g}GB</option>)}</Select>
-            <Input inputMode="numeric" value={r.weight} onChange={(e) => setRows(rows.map((x, j) => j === i ? { ...x, weight: e.target.value.replace(/\D/g, '') } : x))} aria-label="Chance" style={{ maxWidth: 70 }} />
+            <Input inputMode="numeric" value={r.weight} onChange={(e) => setRows(rows.map((x, j) => j === i ? { ...x, weight: e.target.value.replace(/\D/g, '') } : x))} aria-label="Chance" style={{ maxWidth: 64, minWidth: 0 }} />
             {rows.length > 1 && <button className="btn btn-ghost btn-sm" onClick={() => setRows(rows.filter((_, j) => j !== i))}>✕</button>}
           </div>
         ))}

@@ -37,6 +37,7 @@ export function CheckoutPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [email, setEmail] = useState('');
   const [method, setMethod] = useState<Method>('mobile_money');
+  const [payer, setPayer] = useState('');
   const methodTouched = useRef(false);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
@@ -64,7 +65,7 @@ export function CheckoutPage() {
   useEffect(() => { loadProducts().catch(() => {}); }, [loadProducts]);
   useEffect(() => {
     if (!productId || !phone) { setLoadError('Some purchase details are missing. Please start again.'); return; }
-    post<{ quote: Quote }>('/api/checkout/quote', { product_id: productId, amount_minor: amount, store_slug: storeSlug, group_slug: storeSlug ? undefined : safeStorage().get('dd_grp') || undefined, promo_code: promo || undefined, recipient_phone: phone, invite_token: inviteToken })
+    post<{ quote: Quote }>('/api/checkout/quote', { product_id: productId, amount_minor: amount, store_slug: storeSlug, payer_phone: storeSlug && payer ? normalizePhone(payer) || undefined : undefined, group_slug: storeSlug ? undefined : safeStorage().get('dd_grp') || undefined, promo_code: promo || undefined, recipient_phone: phone, invite_token: inviteToken })
       .then((r) => { setQuote(r.quote); setPromoBusy(false); })
       .catch((e) => {
         setPromoBusy(false);
@@ -153,6 +154,7 @@ export function CheckoutPage() {
                   </label>
                 ))}
               </div>
+              {storeSlug && <div style={{ marginTop: 12 }}><Field label="Your Mobile Money number" hint="The number you will pay from. It can be different from the number receiving the data."><Input inputMode="tel" value={payer} onChange={(e) => setPayer(e.target.value)} placeholder="0241234567" /></Field></div>}
               {storeSlug && <ol className="tiny muted" style={{ margin: '10px 0 0', paddingLeft: 18, lineHeight: 1.6 }}>
                 <li>Tap Pay and enter the Mobile Money number you are paying with.</li>
                 <li>Approve the prompt on your phone with your MoMo PIN. This verifies your payment.</li>

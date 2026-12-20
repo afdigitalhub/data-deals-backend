@@ -73,6 +73,8 @@ export const settingSchemas = {
     sub_fee_max_minor: z.number().int().min(0).max(1_000_000).default(8000),
     sub_fee_platform_bps: z.number().int().min(0).max(10_000).default(3000),
     // Free data codes: the main-site Claim button, and how many delivered orders people need first.
+    // Unverified (never delivered to) numbers are held for the admin to process or refund instead of being sent automatically.
+    hold_unverified_numbers: z.boolean().default(false),
     free_claim_enabled: z.boolean().default(true),
     free_min_orders_customer: z.number().int().min(0).max(1000).default(0),
     free_min_orders_agent: z.number().int().min(0).max(1000).default(0),

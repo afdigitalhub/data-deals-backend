@@ -89,6 +89,7 @@ const checkoutSchema = z.object({
   promo_codes: z.array(z.string().trim().max(24)).max(2).optional(),
   invite_token: z.string().trim().max(16).optional(),
   group_slug: z.string().trim().toLowerCase().max(30).optional(),
+  payer_phone: zPhone.optional(),
 });
 
 export function registerPublicRoutes(r: Router) {
@@ -168,6 +169,7 @@ export function registerPublicRoutes(r: Router) {
       amountMinor: b.amount_minor, email: b.email, contactPhone: b.contact_phone, referralCode: b.referral_code, paymentMethod: b.payment_method, storeSlug: b.store_slug || undefined, promoCode: b.promo_code || undefined, promoCodes: b.promo_codes, inviteToken: b.invite_token || undefined,
     });
     // Link-group attribution: only main-site orders (agent store orders count under the agent's own group).
+    if (b.payer_phone) await q(`UPDATE payments SET gateway_response = COALESCE(gateway_response, '') || $2 WHERE order_id = (SELECT id FROM orders WHERE reference = $1) AND gateway_response IS NULL`, [res.reference, `payer ${b.payer_phone}`]);
     if (b.group_slug && !b.store_slug) await q(`UPDATE orders SET group_id = (SELECT id FROM sales_groups WHERE slug = $2 AND active) WHERE reference = $1 AND agent_id IS NULL AND group_id IS NULL`, [res.reference, b.group_slug]);
     return res;
   });

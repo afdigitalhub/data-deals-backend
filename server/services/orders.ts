@@ -12,6 +12,7 @@ import { scheduleDailyPush } from './push.js';
 import { scheduleOwnerReport } from './report.js';
 import { getSetting } from './settings.js';
 import { audit } from './audit.js';
+import { checkNumber } from './numbers.js';
 import { creditRefund, debitForOrder, reconcileDeposits } from './wallet.js';
 import { agentBySlug, agentByUser, creditStoreProfit, normalizeCode, promoUses, reconcileFeePayments, reverseStoreProfit, storeQuote } from './agents.js';
 import { availablePhoneCredits, reservePhoneCredit, voidSpinFromOrder } from './orderspin.js';
@@ -399,6 +400,13 @@ export async function fulfil(orderId: number, opts: { retry?: boolean } = {}) {
     if (!order) return null;
     if (!(order.status === 'paid' || (order.status === 'queued' && opts.retry))) return null;
     const product = (await one('SELECT * FROM products WHERE id = $1', [order.product_id], db))!;
+    if (order.status === 'paid' && order.kind === 'data' && (await getSetting('agents'))?.hold_unverified_numbers) {
+      const chk = await checkNumber(order.recipient_phone, order.network_code);
+      if (chk.status === 'not_verified') {
+        await transition(db, order, 'needs_review', { type: 'system' }, 'unverified_number', 'Unverified number: held for the admin to process or refund. It is not sent automatically.');
+        return null;
+      }
+    }
     const { supplier, source } = await resolveSupplier(db, order, product);
     const adapter = supplier ? adapterFor(supplier.adapter) : null;
     const preview = deliveryRequest(order, product, '');
