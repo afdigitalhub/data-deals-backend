@@ -1,7 +1,8 @@
 import { one, q } from '../db/pool.js';
 import { log } from '../lib/log.js';
 import { enqueue, registerJob } from './jobs.js';
-import { pushConfigured, queueUserPush, type PushMessage } from './push.js';
+import { queueUserPush, type PushMessage } from './push.js';
+import { emailConfigured, sendEmail } from './notify.js';
 
 /**
  * Daily business report for the owners: yesterday's orders and sales, sent to their phones each morning
@@ -21,6 +22,9 @@ export interface DailyReport {
   failed: number;
   refunded: number;
   topNetwork: string | null;
+  deposits: number;
+  depositsMinor: number;
+  newCustomers: number;
 }
 
 export async function dailyReport(day: string): Promise<DailyReport> {
@@ -35,8 +39,14 @@ export async function dailyReport(day: string): Promise<DailyReport> {
     FROM orders WHERE is_test = false AND created_at >= $1::date AND created_at < $1::date + 1`, [day, PAID_STATUSES]);
   const top = await one(`SELECT network_code FROM orders WHERE is_test = false AND status = 'successful'
       AND created_at >= $1::date AND created_at < $1::date + 1 GROUP BY network_code ORDER BY count(*) DESC, network_code LIMIT 1`, [day]);
+  const dep = await one(`SELECT count(*)::int AS n, COALESCE(sum(amount_minor), 0)::bigint AS total FROM wallet_deposits
+      WHERE status = 'success' AND created_at >= $1::date AND created_at < $1::date + 1`, [day]);
+  const nu = await one(`SELECT count(*)::int AS n FROM users WHERE role = 'customer' AND created_at >= $1::date AND created_at < $1::date + 1`, [day]);
   return {
     day,
+    deposits: Number(dep?.n ?? 0),
+    depositsMinor: Number(dep?.total ?? 0),
+    newCustomers: Number(nu?.n ?? 0),
     orders: Number(r?.orders ?? 0),
     delivered: Number(r?.delivered ?? 0),
     salesMinor: Number(r?.sales_minor ?? 0),
@@ -54,12 +64,16 @@ const dayLabel = (day: string) => new Date(day + 'T12:00:00Z').toLocaleDateStrin
 
 export function reportMessage(r: DailyReport): PushMessage {
   const title = `AIG Data report, ${dayLabel(r.day)}`;
-  if (!r.orders) return { title, body: 'No paid orders that day. Share your flyer or price list today to bring in customers. 💙', url: '/admin', tag: 'owner-report' };
-  const parts = [`${r.orders} order${r.orders === 1 ? '' : 's'}`, `${ghs(r.salesMinor)} delivered sales`, `${r.delivered} delivered`];
+  const extra: string[] = [];
+  if (r.deposits) extra.push(`${r.deposits} deposit${r.deposits === 1 ? '' : 's'} (${ghs(r.depositsMinor)})`);
+  if (r.newCustomers) extra.push(`${r.newCustomers} new customer${r.newCustomers === 1 ? '' : 's'}`);
+  if (!r.orders) return { title, body: (extra.length ? extra.join(' · ') + '. ' : '') + 'No paid orders that day. Share your flyer or price list today to bring in customers.', url: '/admin', tag: 'owner-report' };
+  const parts: string[] = [`${r.orders} order${r.orders === 1 ? '' : 's'}`, `${ghs(r.salesMinor)} delivered sales`, `${r.delivered} delivered`];
   if (r.waiting) parts.push(`${r.waiting} still processing`);
   if (r.review) parts.push(`${r.review} to check`);
   if (r.failed) parts.push(`${r.failed} failed`);
   if (r.refunded) parts.push(`${r.refunded} refunded`);
+  parts.push(...extra);
   let body = parts.join(' · ');
   if (r.topNetwork) body += `. Top network: ${NETWORK_NAME[r.topNetwork] ?? r.topNetwork}.`;
   if (r.failed || r.review) body += ' Open the dashboard to sort them out.';
@@ -73,15 +87,21 @@ async function ownerIds() {
 
 /** Called every few minutes by the worker: from 7am, queue yesterday's report once. */
 export async function scheduleOwnerReport(now = new Date()) {
-  if (!pushConfigured() || now.getUTCHours() < 7) return;
+  if (now.getUTCHours() < 7) return;
   const day = isoDay(new Date(now.getTime() - 86_400_000));
   await enqueue('owner_report', { day }, { uniqueKey: `owner-report:${day}`, maxAttempts: 2 });
 }
 
 registerJob('owner_report', async (p) => {
-  const ids = await ownerIds();
+  const owners = await q(`SELECT id, email FROM users WHERE role IN ('owner', 'admin') AND status = 'active'`);
+  const ids = owners.map((u) => Number(u.id));
   if (!ids.length) return;
   const msg = reportMessage(await dailyReport(String(p.day)));
-  await queueUserPush(ids, msg, `owner-report-push:${p.day}`);
+  // 1) In-app inbox (always works), 2) phone push when set up, 3) email when an email service is connected.
+  for (const id of ids) {
+    await q(`INSERT INTO notifications (user_id, order_id, type, title, body, channel, status) VALUES ($1, NULL, 'owner_report', $2, $3, 'in_app', 'sent')`, [id, msg.title, msg.body]);
+  }
+  await queueUserPush(ids, msg, `owner-report-push:${p.day}`).catch((e) => log.warn('owner report push failed', { err: e }));
+  if (emailConfigured()) for (const o of owners) if (o.email) await sendEmail(String(o.email), msg.title, `${msg.body}\n\nOpen your dashboard: /admin`);
   log.info('owner report queued', { day: p.day, owners: ids.length });
 });
