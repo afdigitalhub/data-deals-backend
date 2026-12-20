@@ -438,7 +438,7 @@ export function OrderSpinCard({ reference, token }: { reference: string; token?:
             : <span>{ghs(result.creditMinor)} has been added to your wallet.</span>)}
           {result.code && (
             <>
-              <span>{result.kind === 'free_bundle' ? 'Use this code at checkout to get the bundle free' : 'Use this code at checkout'}{result.phone ? ` with ${result.phone}` : ''}{result.codeExpiresAt ? `, until ${until(result.codeExpiresAt)}` : ''}. It works once.</span>
+              <span>{result.claimWithFreeData ? 'Tap FREE DATA on the shop, type this code and your number to get it' : result.kind === 'free_bundle' ? 'Use this code at checkout to get the bundle free' : 'Use this code at checkout'}{result.phone ? ` with ${result.phone}` : ''}{result.codeExpiresAt ? `, until ${until(result.codeExpiresAt)}` : ''}. It works once.</span>
               <div className="ospin-code"><span className="mono">{result.code}</span><CopyButton text={result.code} label="Copy" /><a className="btn btn-whatsapp btn-sm" href={wa(share)} target="_blank" rel="noopener noreferrer"><IcWhatsApp width={16} height={16} />Share</a></div>
             </>
           )}

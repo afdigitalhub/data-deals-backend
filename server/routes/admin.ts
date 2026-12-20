@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { promoOverview, startPromo, stopPromo } from '../services/orderspin.js';
 import { EXPIRY_MINUTES, batchCodes, generateCodes, listBatches } from '../services/freecodes.js';
 import { config, paymentsMode } from '../config.js';
 import { one, q, tx } from '../db/pool.js';
@@ -600,6 +601,18 @@ export function registerAdminRoutes(r: Router) {
     await audit(ctx, 'freecodes.settings', 'setting', 'agents', null, b);
     return { ok: true };
   });
+
+  // ---------- Platform spin wheel (budget + own prizes) ----------
+  r.get('/api/admin/spin-promo', requirePerm('agents.manage'), async () => ({ ...(await promoOverview(null)),
+    products: (await q(`SELECT network_code, data_mb FROM products WHERE kind = 'data' AND status = 'live' AND data_mb IS NOT NULL AND data_mb <= 51200 ORDER BY network_code, data_mb`)).map((p) => ({ network: p.network_code, gb: p.data_mb / 1024 })) }));
+  r.post('/api/admin/spin-promo', requirePerm('agents.manage'), async (ctx) => {
+    const b = z.object({ budget_minor: z.number().int().positive().max(10_000_000), try_again_weight: z.number().int().min(0).max(100).default(50),
+      prizes: z.array(z.object({ network: zNetwork, gb: z.number().min(0.5).max(50), weight: z.number().int().min(1).max(100) })).min(1).max(8) }).parse(ctx.body);
+    await startPromo(ctx.user!.id, null, { budgetMinor: b.budget_minor, payFrom: 'platform', prizes: b.prizes, tryAgainWeight: b.try_again_weight });
+    await audit(ctx, 'spinpromo.start', 'spin_promo', null, null, { budget_minor: b.budget_minor });
+    return { ok: true };
+  });
+  r.post('/api/admin/spin-promo/stop', requirePerm('agents.manage'), async () => { await stopPromo(null); return { ok: true }; });
 
   // ---------- Group links and sales reconciliation ----------
   r.get('/api/admin/groups', requirePerm('agents.manage'), async () => {

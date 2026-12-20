@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { EXPIRY_MINUTES, batchCodes, freeAvailable, generateCodes, listBatches } from '../services/freecodes.js';
+import { promoOverview, startPromo, stopPromo } from '../services/orderspin.js';
 import { walletBalance } from '../services/wallet.js';
 import { paymentsMode } from '../config.js';
 import { one, q, tx } from '../db/pool.js';
@@ -281,6 +282,25 @@ export function registerAgentRoutes(r: Router) {
     await q('UPDATE agents SET free_claim_enabled = $2 WHERE id = $1', [a.id, b.enabled]);
     return { ok: true };
   });
+
+
+  // ---------- Portal: my own spin wheel (budget + own prizes) ----------
+  const spinBody = z.object({ budget_minor: zMoney, pay_from: z.enum(['wallet', 'profit']), try_again_weight: z.number().int().min(0).max(100).default(50),
+    prizes: z.array(z.object({ network: zNetwork, gb: z.number().min(0.5).max(50), weight: z.number().int().min(1).max(100) })).min(1).max(8) });
+  r.get('/api/agent/spin-promo', requireUser, async (ctx) => {
+    const a = await requireAgent(ctx);
+    const prods = await storePrices(a);
+    return { ...(await promoOverview(Number(a.id))), balances: { walletMinor: await walletBalance(ctx.user!.id), profitMinor: await agentBalance(Number(a.id)) },
+      products: prods.filter((p) => p.dataMb && p.dataMb <= 50 * 1024).map((p) => ({ network: p.network, gb: p.dataMb! / 1024, costMinor: p.costMinor })) };
+  });
+  r.post('/api/agent/spin-promo', requireUser, async (ctx) => {
+    const a = await requireAgent(ctx);
+    if (a.status !== 'active') throw conflict('Your agent account is not active yet');
+    const b = spinBody.parse(ctx.body);
+    await startPromo(ctx.user!.id, Number(a.id), { budgetMinor: b.budget_minor, payFrom: b.pay_from, prizes: b.prizes, tryAgainWeight: b.try_again_weight });
+    return { ok: true };
+  });
+  r.post('/api/agent/spin-promo/stop', requireUser, async (ctx) => { const a = await requireAgent(ctx); await stopPromo(Number(a.id)); return { ok: true }; });
 
   // ---------- Portal: withdrawals ----------
   r.get('/api/agent/withdrawals', requireUser, async (ctx) => {

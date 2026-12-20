@@ -19,7 +19,7 @@ export async function deliveredOrders(phone: string, agentId: number | null, db?
   return r?.n ?? 0;
 }
 
-type Gen = { ctx: any; owner: AgentRow | null; productId: number; qty: number; expiresMinutes: number; payFrom: 'wallet' | 'profit' };
+type Gen = { ctx: any; owner: AgentRow | null; productId: number; qty: number; expiresMinutes: number; payFrom: 'wallet' | 'profit'; skipMin?: boolean };
 
 export async function generateCodes(g: Gen) {
   const { ctx, owner } = g;
@@ -30,7 +30,7 @@ export async function generateCodes(g: Gen) {
   let cost = Number(product.price_minor) + Number(product.fee_minor);
   if (owner) {
     const s = await getSetting('agents');
-    const need = s?.free_min_orders_agent ?? 0;
+    const need = g.skipMin ? 0 : (s?.free_min_orders_agent ?? 0);
     if (need > 0) {
       const d = await one<{ n: number }>(`SELECT count(*)::int AS n FROM orders WHERE agent_id = $1 AND status = 'successful'`, [owner.id]);
       if ((d?.n ?? 0) < need) throw new HttpError(403, `You need ${need} delivered orders on your store before you can make free codes. You have ${d?.n ?? 0}.`, 'min_orders');
@@ -64,7 +64,7 @@ export async function generateCodes(g: Gen) {
       if (ins.rowCount) codes.push(c);
     }
     await audit(ctx, 'freecodes.generate', 'free_batch', b.id, null, { qty: g.qty, cost_each_minor: cost, pay_from: owner ? g.payFrom : 'platform' }, db);
-    return { batchId: Number(b.id), codes, totalMinor: owner ? total : 0 };
+    return { batchId: Number(b.id), codes, totalMinor: owner ? total : 0, unitMinor: cost };
   });
 }
 

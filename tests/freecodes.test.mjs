@@ -62,3 +62,30 @@ test('admin codes work on the main site without charging anyone', async () => {
   const ok = await new Client().post('/api/free/claim', { code: r.data.codes[0], phone: '0201112222' });
   assert.equal(ok.status, 200, JSON.stringify(ok.data));
 });
+
+test('owner-funded spin: budget, own prize, pay from profit only on a win, code claimed with FREE DATA', async () => {
+  const a = await agent('spinshop');
+  await sql(`INSERT INTO agent_ledger (agent_id, type, amount_minor, note) VALUES ($1,'adjustment',5000,'test')`, [a.agentId]);
+  const bad = await a.post('/api/agent/spin-promo', { budget_minor: 2000, pay_from: 'profit', try_again_weight: 0, prizes: [{ network: 'MTN', gb: 33, weight: 10 }] });
+  assert.equal(bad.status, 400, 'not a bundle we sell');
+  const mb = (await sql(`SELECT data_mb FROM products WHERE id = $1`, [product.id]))[0].data_mb;
+  const ok = await a.post('/api/agent/spin-promo', { budget_minor: 2000, pay_from: 'profit', try_again_weight: 0, prizes: [{ network: 'MTN', gb: mb / 1024, weight: 10 }] });
+  assert.equal(ok.status, 200, JSON.stringify(ok.data));
+  const buyer = new Client();
+  const o = await buyer.post('/api/checkout/orders', { idempotency_key: Math.random().toString(36).slice(2) + Date.now(), product_id: product.id, network_code: 'MTN', recipient_phone: '0241234560', email: 'b@example.com', store_slug: 'spinshop' });
+  assert.equal(o.status, 200, JSON.stringify(o.data));
+  const { payOrder } = await import('./helpers.mjs');
+  await payOrder(o.data.reference);
+  const t = o.data.accessToken;
+  const st = await buyer.get(`/api/orders/${o.data.reference}/spin?t=${t}`);
+  assert.equal(st.data.spin.state, 'ready', JSON.stringify(st.data));
+  const sp = await buyer.post(`/api/orders/${o.data.reference}/spin?t=${t}`);
+  assert.equal(sp.status, 200, JSON.stringify(sp.data));
+  assert.equal(sp.data.result.kind, 'free_bundle');
+  assert.ok(sp.data.result.code);
+  assert.equal((await sql(`SELECT COALESCE(sum(amount_minor),0)::int AS b FROM agent_ledger WHERE agent_id = $1 AND type = 'adjustment'`, [a.agentId]))[0].b, 5000 - 800);
+  const claim = await new Client().post('/api/free/claim', { code: sp.data.result.code, phone: '0249998888', store_slug: 'spinshop' });
+  assert.equal(claim.status, 200, JSON.stringify(claim.data));
+  const ov = await a.get('/api/agent/spin-promo');
+  assert.equal(ov.data.current.spentMinor, 800);
+});

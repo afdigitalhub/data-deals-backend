@@ -1,6 +1,7 @@
 import { ClaimNudge } from '../components/Claim';
 import { DashHero, OrderTiles } from '../components/DashHero';
 import { Marquee } from '../components/Marquee';
+import { SpinPromoManager } from '../components/SpinPromoManager';
 import { FreeCodesManager } from '../components/FreeCodesManager';
 import { FreeDataButton } from '../components/FreeData';
 import { ChannelFab } from '../components/ChannelFab';
@@ -35,6 +36,7 @@ const TABS = [
   { to: '/agent/withdrawals', label: 'Withdrawals' },
   { to: '/agent/promos', label: 'Promo codes' },
   { to: '/agent/free', label: 'Free data codes' },
+  { to: '/agent/spin', label: 'My spin wheel' },
   { to: '/agent/subagents', label: 'Sub-agents', topOnly: true },
   { to: '/agent/leaderboard', label: 'Leaderboard' },
   { to: '/agent/settings', label: 'Store settings' },
@@ -988,6 +990,7 @@ export function AgentRoute({ path }: { path: string }) {
   if (path === '/agent/leaderboard') return <AgentLeaderboard />;
   if (path === '/agent/settings') return <AgentSettings />;
   if (path === '/agent/messages') return <AgentMessages />;
+  if (path === '/agent/spin') return <AgentShell title="My spin wheel"><h2 style={{ fontSize: '1.5rem' }}>My spin wheel</h2><SpinPromoManager /></AgentShell>;
   if (path === '/agent/free') return <AgentShell title="Free data codes"><h2 style={{ fontSize: '1.5rem' }}>Free data codes</h2><FreeCodesManager /></AgentShell>;
   if (path === '/agent/promos') return <AgentPromos />;
   return <AgentHome />;

@@ -6,6 +6,8 @@ import { HttpError, conflict } from '../http/core.js';
 import { log } from '../lib/log.js';
 import { creditReward, newCode, pickPrize, reverseReward, rewardsSettings, type Prize } from './rewards.js';
 import { walletBalance } from './wallet.js';
+import { generateCodes } from './freecodes.js';
+import { storePrices, type AgentRow } from './agents.js';
 
 const PAID_OK = ['paid', 'queued', 'processing', 'needs_review', 'successful'];
 const SPIN_DAYS = 14;
@@ -48,6 +50,15 @@ export async function orderSpinStatus(order: any, db?: Queryable) {
   const prizes = s.prizes.map((p: Prize) => ({ id: p.id, label: p.label, kind: p.kind }));
   const done = await one('SELECT * FROM spins WHERE order_id = $1', [order.id], db);
   if (done) return { state: 'spun' as const, prizes, result: await presentSpin(done, db) };
+  const promo = await promoForOrder(order, db);
+  if (promo) {
+    let why: string | null = null;
+    if (!PAID_OK.includes(order.status)) why = ['failed', 'refund_pending', 'refunded'].includes(order.status) ? 'order_failed' : 'not_paid';
+    else if (!order.paid_at || Date.now() - new Date(order.paid_at).getTime() > SPIN_DAYS * 86400_000) why = 'too_old';
+    const pp = promoPrizes(promo).map((p: any) => ({ id: p.id, label: p.label, kind: p.kind }));
+    if (why) return { state: 'unavailable' as const, reason: why, prizes: pp, minOrderMinor: 0 };
+    return { state: 'ready' as const, reason: null, prizes: pp, minOrderMinor: 0, progress: { every: 1, have: 0, need: 0, role: 'customer' as const } };
+  }
   let reason: string | null = null;
   if (!s.enabled) reason = 'off';
   else if (!PAID_OK.includes(order.status)) reason = ['failed', 'refund_pending', 'refunded'].includes(order.status) ? 'order_failed' : 'not_paid';
@@ -71,6 +82,8 @@ export async function orderSpinStatus(order: any, db?: Queryable) {
 async function presentSpin(sp: any, db?: Queryable) {
   const code = await one('SELECT code, expires_at, active FROM promo_codes WHERE id = $1 OR spin_id = $2 ORDER BY id LIMIT 1', [sp.promo_code_id ?? 0, sp.id], db);
   const credit = await one('SELECT amount_minor, status, expires_at FROM phone_credits WHERE spin_id = $1', [sp.id], db);
+  const fc = sp.free_code_id ? await one('SELECT c.code, b.expires_at FROM free_codes c JOIN free_batches b ON b.id = c.batch_id WHERE c.id = $1', [sp.free_code_id], db) : null;
+  if (fc) return { prizeId: sp.prize_id, label: sp.prize_label, kind: sp.prize_kind, guest: !sp.user_id, code: fc.code, codeExpiresAt: fc.expires_at, codeActive: true, creditMinor: 0, creditStatus: null, creditExpiresAt: null, phone: null, claimWithFreeData: true };
   return {
     prizeId: sp.prize_id, label: sp.prize_label, kind: sp.prize_kind, guest: !sp.user_id,
     code: code?.code ?? null, codeExpiresAt: code?.expires_at ?? null, codeActive: code?.active ?? null,
@@ -92,6 +105,7 @@ export async function spinOrder(orderId: number) {
     if (!order) throw new HttpError(404, 'Order not found', 'not_found');
     if (order.user_id) await db.query('SELECT id FROM users WHERE id = $1 FOR NO KEY UPDATE', [order.user_id]);
     const st = await orderSpinStatus(order, db);
+    if (st.state === 'ready') { const promo = await promoForOrder(order, db); if (promo) return promoSpin(db, order, promo); }
     if (st.state === 'spun') throw conflict('This order has already been spun', 'already_spun');
     if (st.state !== 'ready') throw conflict(st.state === 'progress' ? `${st.progress!.need} more order${st.progress!.need === 1 ? '' : 's'} to your next spin.` : REASON_TEXT[st.reason!] || 'This order cannot be spun', 'no_spin');
 
@@ -213,4 +227,76 @@ export async function spinLogForAdmin(limit = 100) {
     FROM spins s LEFT JOIN orders o ON o.id = s.order_id LEFT JOIN users u ON u.id = s.user_id LEFT JOIN agents ag ON ag.id = s.agent_id
       LEFT JOIN phone_credits pc ON pc.spin_id = s.id LEFT JOIN promo_codes pr ON pr.spin_id = s.id OR pr.id = s.promo_code_id
     ORDER BY s.id DESC LIMIT $1`, [limit]);
+}
+
+
+// ---------- Owner-funded spin (an agent's or the admin's own wheel, with a budget and their own prizes) ----------
+export type PromoPrize = { id: string; label: string; kind: 'free_bundle' | 'none'; network?: string; data_mb?: number; weight: number };
+
+export async function promoForOrder(order: any, db?: Queryable) {
+  if (order.free_code_id || order.bulk_batch_id) return null;
+  const owner = order.via_store && order.agent_id ? Number(order.agent_id) : order.via_store ? null : null;
+  if (!order.via_store && order.agent_id) return null;
+  return one<any>(`SELECT * FROM spin_promos WHERE active AND spent_minor < budget_minor AND owner_agent_id IS NOT DISTINCT FROM $1`, [owner], db);
+}
+export function promoPrizes(promo: any): PromoPrize[] {
+  const list = (promo.prizes as PromoPrize[]).map((p) => ({ ...p, kind: 'free_bundle' as const }));
+  return [...list, { id: 'none', label: 'Try again', kind: 'none', weight: Number(promo.try_again_weight ?? 50) }];
+}
+
+async function promoSpin(db: Queryable, order: any, promo: any) {
+  await db.query('SELECT id FROM spin_promos WHERE id = $1 FOR UPDATE', [promo.id]);
+  const fresh = (await one<any>('SELECT * FROM spin_promos WHERE id = $1', [promo.id], db))!;
+  let prize = pickPrize(promoPrizes(fresh) as any) as PromoPrize;
+  let code: string | null = null; let cost = 0;
+  if (prize.kind === 'free_bundle') {
+    const cands = await q<any>(`SELECT id, price_minor, fee_minor FROM products WHERE status = 'live' AND kind = 'data' AND network_code = $1 AND data_mb = $2 ORDER BY price_minor, id`, [prize.network ?? 'MTN', prize.data_mb ?? 1024], db);
+    const owner = (fresh.owner_agent_id ? await one<AgentRow>('SELECT * FROM agents WHERE id = $1', [fresh.owner_agent_id], db) : null) ?? null;
+    let product: any = null; let unit = Infinity;
+    if (owner) {
+      const prices = await storePrices(owner);
+      for (const c of cands) { const pr = prices.find((x) => x.productId === Number(c.id)); if (pr && pr.costMinor < unit) { product = c; unit = pr.costMinor; } }
+    } else if (cands[0]) { product = cands[0]; unit = Number(cands[0].price_minor) + Number(cands[0].fee_minor); }
+    if (!product || !Number.isFinite(unit) || Number(fresh.spent_minor) + (owner ? unit : 0) > Number(fresh.budget_minor)) prize = { id: 'none', label: 'Try again', kind: 'none', weight: 0 };
+    else {
+      const ownerUser = owner ? Number(owner.user_id) : Number(fresh.created_by);
+      try {
+        const gen = await generateCodes({ ctx: { user: { id: ownerUser }, ip: order.client_ip }, owner, productId: Number(product.id), qty: 1, expiresMinutes: 10080, payFrom: fresh.pay_from === 'profit' ? 'profit' : 'wallet', skipMin: true });
+        code = gen.codes[0]; cost = owner ? gen.unitMinor : 0;
+      } catch (e: any) {
+        if (e?.status !== 409) throw e;
+        prize = { id: 'none', label: 'Try again', kind: 'none', weight: 0 }; // the owner's balance is too low: no prize this time
+      }
+    }
+  }
+  const fc = code ? await one<any>('SELECT id FROM free_codes WHERE code = $1', [code], db) : null;
+  const phone = order.contact_phone || order.recipient_phone;
+  const row = await one(`INSERT INTO spins (user_id, source, order_id, prize_id, prize_label, prize_kind, cost_minor, capped, phone, agent_id, promo_id, free_code_id)
+      VALUES ($1,'order',$2,$3,$4,$5,0,false,$6,$7,$8,$9) RETURNING *`, [order.user_id ?? null, order.id, prize.id, prize.label, prize.kind, phone, fresh.owner_agent_id, fresh.id, fc?.id ?? null], db);
+  if (cost > 0) await db.query('UPDATE spin_promos SET spent_minor = spent_minor + $2 WHERE id = $1', [fresh.id, cost]);
+  return { result: await presentSpin(row, db), balanceMinor: order.user_id ? await walletBalance(Number(order.user_id), db) : null };
+}
+
+export async function promoOverview(ownerAgentId: number | null) {
+  const cur = await one<any>(`SELECT * FROM spin_promos WHERE active AND owner_agent_id IS NOT DISTINCT FROM $1`, [ownerAgentId]);
+  const past = await q(`SELECT id, budget_minor, spent_minor, pay_from, created_at, stopped_at, active, (SELECT count(*)::int FROM spins s WHERE s.promo_id = spin_promos.id AND s.prize_kind = 'free_bundle') AS wins, (SELECT count(*)::int FROM spins s WHERE s.promo_id = spin_promos.id) AS spins FROM spin_promos WHERE owner_agent_id IS NOT DISTINCT FROM $1 ORDER BY id DESC LIMIT 20`, [ownerAgentId]);
+  const view = (p: any) => ({ id: Number(p.id), budgetMinor: Number(p.budget_minor), spentMinor: Number(p.spent_minor), payFrom: p.pay_from, active: p.active, wins: p.wins, spins: p.spins, createdAt: p.created_at });
+  return { current: cur ? { ...view({ ...cur, wins: 0, spins: 0 }), prizes: cur.prizes, tryAgainWeight: cur.try_again_weight } : null, history: past.map(view) };
+}
+
+export async function startPromo(userId: number, ownerAgentId: number | null, input: { budgetMinor: number; payFrom: 'wallet' | 'profit' | 'platform'; prizes: { network: string; gb: number; weight: number }[]; tryAgainWeight: number }) {
+  if (!input.prizes.length) throw new HttpError(400, 'Add at least one prize', 'no_prizes');
+  const prizes: PromoPrize[] = [];
+  for (const [i, p] of input.prizes.entries()) {
+    const prod = await one(`SELECT 1 FROM products WHERE status = 'live' AND kind = 'data' AND network_code = $1 AND data_mb = $2`, [p.network, Math.round(p.gb * 1024)]);
+    if (!prod) throw new HttpError(400, `${p.gb}GB ${p.network} is not a bundle we sell`, 'bad_prize');
+    prizes.push({ id: `p${i}`, label: `${p.gb}GB ${p.network}`, kind: 'free_bundle', network: p.network, data_mb: Math.round(p.gb * 1024), weight: p.weight });
+  }
+  await tx(async (db) => {
+    await db.query(`UPDATE spin_promos SET active = false, stopped_at = now() WHERE active AND owner_agent_id IS NOT DISTINCT FROM $1`, [ownerAgentId]);
+    await db.query(`INSERT INTO spin_promos (owner_agent_id, created_by, budget_minor, pay_from, prizes, try_again_weight) VALUES ($1,$2,$3,$4,$5,$6)`, [ownerAgentId, userId, input.budgetMinor, ownerAgentId ? input.payFrom : 'platform', JSON.stringify(prizes), input.tryAgainWeight]);
+  });
+}
+export async function stopPromo(ownerAgentId: number | null) {
+  await q(`UPDATE spin_promos SET active = false, stopped_at = now() WHERE active AND owner_agent_id IS NOT DISTINCT FROM $1`, [ownerAgentId]);
 }
