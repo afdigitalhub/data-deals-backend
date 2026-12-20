@@ -76,8 +76,8 @@ export function HowToBuyDemo() {
 
           <div className={`demo-pane ${step === 1 ? 'on' : ''}`}>
             <div className="demo-label">2. Enter phone number</div>
-            <div className="demo-input"><span className="demo-flag">🇬🇭</span>{DEMO_NUMBER.slice(0, typed)}<i className="demo-caret" /></div>
-            <div className="demo-hint">✓ MTN number</div>
+            <div className="demo-input"><span className="demo-flag">+233</span>{DEMO_NUMBER.slice(0, typed)}<i className="demo-caret" /></div>
+            <div className="demo-hint">✓ Verified MTN number</div>
           </div>
 
           <div className={`demo-pane ${step === 2 ? 'on' : ''}`}>
@@ -97,11 +97,11 @@ export function HowToBuyDemo() {
                 <div className="demo-momo-h">Mobile Money</div>
                 <div>Approve payment of</div>
                 <div className="demo-momo-amt">{pick ? ghs(pick.priceMinor! + pick.feeMinor) : 'your bundle'}</div>
-                <div className="demo-momo-btn">Approve ✓<i className="demo-tap" /></div>
+                <div className="demo-momo-btn">Approve<i className="demo-tap" /></div>
               </div>
             ) : (
               <div className="demo-done">
-                <div className="demo-check">✓</div>
+                <div className="demo-check"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg></div>
                 <b>Delivered!</b>
                 <span>{pick ? `${size(pick.dataMb)} MTN` : 'Your bundle'} sent to {DEMO_NUMBER}</span>
               </div>
@@ -109,14 +109,14 @@ export function HowToBuyDemo() {
           </div>
 
           {step < 3 && <div className={`demo-cta step-${step}`}>{step === 2 ? (pick ? `Buy · ${ghs(pick.priceMinor! + pick.feeMinor)}` : 'Buy data bundle') : 'Continue'}<i className="demo-tap" /></div>}
-          <div className="demo-note">{step === 0 ? 'Network matched to the number' : step === 1 ? 'Buy for yourself or anyone' : step === 2 ? 'No hidden fees' : 'Secured by Paystack 🔒'}</div>
+          <div className="demo-note">{step === 0 ? 'Network matched to the number' : step === 1 ? 'Buy for yourself or anyone' : step === 2 ? 'No hidden fees' : 'Secured by Paystack'}</div>
           <div className="demo-bar"><i key={`${step}-${manual}`} style={{ animationDuration: `${step === 3 ? STEP_MS + 1600 : STEP_MS}ms`, animationPlayState: visible && !manual && !reduced ? 'running' : 'paused' }} /></div>
         </div>
       </div>
 
       <div className="demo-steps">
-        <div className="eyebrow">How to buy data</div>
-        <h2>Data in 4 easy steps</h2>
+        <div className="eyebrow">How it works</div>
+        <h2>Four steps to your data</h2>
         <ol>
           {STEPS.map((s, i) => (
             <li key={s.title}>

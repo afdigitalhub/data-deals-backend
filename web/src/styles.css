@@ -2266,3 +2266,32 @@ b, strong { font-weight: 650; }
   .bottom-nav a.active .dot, .bottom-nav a.active .ico { background: rgba(224,176,64,.16); color: var(--aig-gold-2); }
   .tab.active, .tab.active svg { color: var(--ink); background-color: var(--surface-2); }
 }
+
+/* Stage 12: the "how it works" phone in AIG green and gold */
+.demo-section { background: transparent; padding: 36px 0 12px; }
+@media (min-width: 860px) { .demo-section { padding-top: 64px; } }
+.demo-phone { background: linear-gradient(160deg, #0F4A37, #05211A); box-shadow: 0 34px 70px rgba(5,33,26,.32), 0 0 0 1.5px rgba(203,160,74,.55) inset, 0 0 0 1px rgba(0,0,0,.4); }
+.demo-notch { background: #021510; }
+.demo-screen { background: #FFFEFB; }
+.demo-logo { color: #0A3D2C; } .demo-logo b { color: #B88A2E; }
+.demo-step { background: #F4EBD3; color: #6E5214; letter-spacing: .02em; }
+.demo-net.pick, .demo-bundle.pick { border-color: #0A3D2C; box-shadow: inset 0 0 0 1px #0A3D2C; background: #F1F6F3; }
+.demo-input { border-color: #0A3D2C; }
+.demo-flag { font-size: 12px; font-weight: 700; color: #6B746E; letter-spacing: .04em; }
+.demo-caret { background: #0A3D2C; }
+.demo-hint { color: #1B7A4E; }
+.demo-momo { background: #F6D24A; }
+.demo-momo-btn { background: #0A3D2C; color: #EBC766; }
+.demo-check { background: #0A3D2C; color: #EBC766; }
+.demo-cta { background: #0A3D2C; color: #EBC766; }
+.demo-bar i { background: #CBA04A; }
+.demo-steps .eyebrow { color: var(--aig-gold-2, #B88A2E); letter-spacing: .14em; text-transform: uppercase; font-size: 12px; font-weight: 600; margin-bottom: 6px; }
+.demo-steps h2 { font-size: clamp(1.6rem, 4vw, 2.2rem); letter-spacing: -.03em; margin: 0 0 18px; }
+.demo-steps button { border-radius: 16px; border: 1px solid var(--line); background: var(--surface); transition: transform .25s ease, border-color .25s ease, box-shadow .25s ease; }
+.demo-steps button.on { border-color: #CBA04A; box-shadow: 0 10px 28px rgba(10,61,44,.12); transform: translateX(4px); }
+.demo-num { background: var(--soft); color: var(--ink); font-variant-numeric: tabular-nums; }
+.demo-steps button.on .demo-num { background: #0A3D2C; color: #EBC766; }
+.demo-steps .btn-dark { margin-top: 4px; }
+@media (max-width: 859px) { .demo-phone { transform: none; } .demo-steps { padding-top: 6px; } }
+.demo-section { padding-bottom: 44px; }
+@media (max-width: 859px) { .demo-steps button.on { transform: none; } }

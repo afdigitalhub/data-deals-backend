@@ -9,6 +9,7 @@ import { IcArrow, IcBolt, IcGlobe, IcHeadset, IcList, IcPhone, IcSearch, IcShiel
 import { DeliveryCard, NumberCheckLink, SizeText, validityChip } from '../components/delivery';
 import { useDelivery } from '../lib/delivery';
 import { Marquee } from '../components/Marquee';
+import { HowToBuyDemo } from '../components/HowToBuyDemo';
 
 export function HomePage() {
   usePageTitle('AIG Data Solution — Cheap data bundles for MTN, AirtelTigo and Telecel');
@@ -93,16 +94,8 @@ export function HomePage() {
         </div>
       </section>
 
-      <section className="home-sec">
-        <div className="container">
-          <div className="home-sec-head"><h2>How it works</h2></div>
-          <ol className="home-how2">
-            <li><span>01</span><b>Choose a network</b><p>MTN, AirtelTigo or Telecel.</p></li>
-            <li><span>02</span><b>Enter the number</b><p>We check it and tell you if it is verified.</p></li>
-            <li><span>03</span><b>Pay on your phone</b><p>Approve the Mobile Money prompt.</p></li>
-            <li><span>04</span><b>Watch it arrive</b><p>Sending, then Delivered. Usually in minutes.</p></li>
-          </ol>
-        </div>
+      <section className="home-sec demo-section">
+        <div className="container"><HowToBuyDemo /></div>
       </section>
 
       <section className="home-sec">
