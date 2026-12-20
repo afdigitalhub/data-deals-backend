@@ -158,8 +158,8 @@ const TX_LABEL: Record<string, string> = { deposit: 'Wallet top-up', purchase: '
 /** Ledger rows plus top-ups that are still pending or did not go through, newest first. */
 export async function walletTransactions(userId: number, limit: number, offset: number) {
   const rows = await q(`SELECT * FROM (
-      SELECT 'l' || l.id AS id, l.type, l.amount_minor, 'completed' AS status, l.note, o.reference AS order_reference, d.reference AS deposit_reference, l.created_at
-        FROM wallet_ledger l LEFT JOIN orders o ON o.id = l.order_id LEFT JOIN wallet_deposits d ON d.id = l.deposit_id WHERE l.user_id = $1
+      SELECT 'l' || l.id AS id, l.type, l.amount_minor, 'completed' AS status, l.note, COALESCE(o.reference, so.reference) AS order_reference, d.reference AS deposit_reference, l.created_at
+        FROM wallet_ledger l LEFT JOIN orders o ON o.id = l.order_id LEFT JOIN service_orders so ON so.id = l.service_order_id LEFT JOIN wallet_deposits d ON d.id = l.deposit_id WHERE l.user_id = $1
       UNION ALL
       SELECT 'd' || d.id, 'deposit', d.amount_minor, CASE d.status WHEN 'initialized' THEN 'pending' WHEN 'needs_review' THEN 'pending' ELSE 'failed' END, NULL, NULL, d.reference, d.created_at
         FROM wallet_deposits d WHERE d.user_id = $1 AND d.status <> 'success'

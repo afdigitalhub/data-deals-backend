@@ -8,8 +8,11 @@ export interface MenuViewer { signedIn: boolean; isAgent: boolean; isSubAgent?: 
 /** Services we will add once a supplier is connected: shown, clearly marked, never clickable. */
 export const COMING_SOON: MenuItem[] = [
   { to: '#', label: 'MTN Express', icon: 'more', soon: true },
-  { to: '#', label: 'AFA registration', icon: 'more', soon: true },
-  { to: '#', label: 'Result checkers', icon: 'more', soon: true },
+];
+/** Live now. Express stays above as Soon until its supplier guide arrives. */
+export const MORE_SERVICES: MenuItem[] = [
+  { to: '/afa', label: 'AFA registration', icon: 'user' },
+  { to: '/result-checkers', label: 'Result checkers', icon: 'list' },
 ];
 
 export function buildMenu(v: MenuViewer): MenuGroup[] {
@@ -26,7 +29,7 @@ export function buildMenu(v: MenuViewer): MenuGroup[] {
     { to: '/data-bundles?network=TELECEL', label: 'Telecel data', icon: 'telecel' },
     { to: '/airtime', label: 'Buy airtime', icon: 'phone' },
   ] });
-  g.push({ title: 'More services', items: COMING_SOON });
+  g.push({ title: 'More services', items: [...MORE_SERVICES, ...COMING_SOON] });
   if (v.isAgent) g.push({ title: 'My business', items: [
     { to: '/agent/products', label: 'Prices', icon: 'tag' },
     ...(v.isSubAgent ? [] : [{ to: '/agent/subagents', label: 'Sub-agents', icon: 'team' as const }]),

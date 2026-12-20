@@ -182,6 +182,12 @@ export const settingSchemas = {
     items: z.array(z.string().trim().min(2, 'Each line needs at least 2 characters').max(60, 'Keep each line to 60 characters or fewer'))
       .min(1, 'Add at least one line').max(10, 'Use at most 10 lines'),
   }),
+  services: z.object({
+    checker_enabled: z.boolean().default(true),
+    afa_enabled: z.boolean().default(true),
+    checker_markup_minor: z.number().int().min(0).max(100_000).default(200),
+    afa_markup_minor: z.number().int().min(0).max(100_000).default(300),
+  }),
   eta: z.object({
     enabled: z.boolean(),
     use_recent: z.boolean(),

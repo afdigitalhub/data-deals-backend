@@ -3,7 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useApp } from '../lib/app-state';
 import { Link } from '../lib/router';
 import { twiGreeting } from '../lib/greeting';
-import { COMING_SOON, quickActions } from '../lib/menu';
+import { COMING_SOON, MORE_SERVICES, quickActions } from '../lib/menu';
 import { Modal } from './ui';
 import { IcArrow, IcBolt, IcBox, IcClock, IcDeposit, IcGift, IcHeadset, IcList, IcPhone, IcReceipt, IcShield, IcStore, IcTruck, IcUser } from './icons';
 
@@ -84,7 +84,10 @@ export function OrderTiles({ store }: { store?: string | null }) {
       </div>
       {more && (
         <Modal title="More services" onClose={() => setMore(false)}>
-          <p className="small muted" style={{ marginTop: 0 }}>These are on the way. We will switch them on as soon as each service is connected.</p>
+          <ul className="more-list" style={{ listStyle: 'none', padding: 0, margin: '0 0 10px' }}>
+            {MORE_SERVICES.map((s) => <li key={s.label}><Link to={s.to} className="drawer-item" onClick={() => setMore(false)}><span>{s.label}</span><IcArrow width={16} height={16} /></Link></li>)}
+          </ul>
+          <p className="small muted" style={{ margin: '0 0 6px' }}>On the way:</p>
           <ul className="soon-list">
             {COMING_SOON.map((s) => <li key={s.label} aria-disabled="true"><span>{s.label}</span><em>Coming soon</em></li>)}
           </ul>

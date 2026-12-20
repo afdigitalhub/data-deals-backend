@@ -12,6 +12,7 @@ import { scheduleDailyPush } from './push.js';
 import { scheduleOwnerReport } from './report.js';
 import { getSetting } from './settings.js';
 import { audit } from './audit.js';
+import { pollServiceOrders } from './serviceorders.js';
 import { checkNumber } from './numbers.js';
 import { creditRefund, debitForOrder, reconcileDeposits } from './wallet.js';
 import { agentBySlug, agentByUser, creditStoreProfit, normalizeCode, promoUses, reconcileFeePayments, reverseStoreProfit, storeQuote } from './agents.js';
@@ -568,6 +569,7 @@ export async function periodicTasks() {
   await scheduleDailyPush().catch((e) => log.warn('daily push schedule failed', { err: e }));
   // 7) Slow supplier: sent, accepted, but still not delivered after 15 minutes. One alert an hour per supplier.
   await checkSlowSuppliers().catch((e) => log.warn('slow supplier check failed', { err: e }));
+  await pollServiceOrders().catch((e) => log.warn('service orders poll failed', { err: e }));
   // 6) Owners' daily report on their phones (yesterday's orders and sales), once each morning.
   await scheduleOwnerReport().catch((e) => log.warn('owner report schedule failed', { err: e }));
 }

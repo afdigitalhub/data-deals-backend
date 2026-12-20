@@ -1,0 +1,180 @@
+// Result checkers and AFA registration. Customers pay from their wallet; a supplier (Data Sika) delivers.
+// Statuses shown to everyone: sending, delivered, failed, unverified. Money moves exactly once each way.
+import { one, q, tx, type Queryable } from '../db/pool.js';
+import { humanCode } from '../lib/crypto.js';
+import { log } from '../lib/log.js';
+import { formatGhs } from '../lib/util.js';
+import { HttpError, conflict, notFound } from '../http/core.js';
+import { adapterFor, datasikaAfaRegister, datasikaBuyChecker, datasikaServiceReady, datasikaServiceStatus, datasikaServices, type ServiceBuy } from '../suppliers/adapters.js';
+import { getSetting } from './settings.js';
+import { lockWallet, insufficient } from './wallet.js';
+import { alertAdmins, notify } from './notify.js';
+import { audit } from './audit.js';
+
+type Kind = 'checker' | 'afa';
+const ROUTE_KEY: Record<Kind, 'CHECKER' | 'AFA'> = { checker: 'CHECKER', afa: 'AFA' };
+export const REGIONS = ['Greater Accra', 'Ashanti', 'Western', 'Western North', 'Central', 'Eastern', 'Volta', 'Oti', 'Northern', 'Savannah', 'North East', 'Upper East', 'Upper West', 'Bono', 'Bono East', 'Ahafo'];
+
+/** The supplier that handles a service: the admin's choice in Suppliers & routing, else any switched-on Data Sika. */
+async function supplierFor(kind: Kind): Promise<{ id: number; name: string; adapter: string } | null> {
+  const routing: any = await getSetting('routing').catch(() => null);
+  const chosen = routing?.services?.[ROUTE_KEY[kind]] ?? null;
+  const rows = await q<{ id: number; name: string; adapter: string; is_enabled: boolean }>(chosen ? 'SELECT id, name, adapter, is_enabled FROM suppliers WHERE id = $1' : `SELECT id, name, adapter, is_enabled FROM suppliers WHERE adapter LIKE 'datasika%' AND is_enabled ORDER BY id`, chosen ? [chosen] : []);
+  const s = rows.find((r) => r.is_enabled && datasikaServiceReady(r.adapter));
+  return s ? { id: Number(s.id), name: s.name, adapter: s.adapter } : null;
+}
+
+const cache = new Map<string, { at: number; v: any }>();
+async function catalogFor(adapter: string) {
+  const hit = cache.get(adapter);
+  if (hit && Date.now() - hit.at < 60_000) return hit.v;
+  const v = await datasikaServices(adapter);
+  cache.set(adapter, { at: Date.now(), v });
+  return v;
+}
+
+/** What customers see: what is on sale and the price. Prices are cost + the admin's markup. */
+export async function servicesCatalog() {
+  const s: any = await getSetting('services');
+  const cfg = { checker_enabled: s?.checker_enabled ?? true, afa_enabled: s?.afa_enabled ?? true, checker_markup_minor: s?.checker_markup_minor ?? 200, afa_markup_minor: s?.afa_markup_minor ?? 300 };
+  const out: any = { checker: { available: false, items: [] as any[], reason: '' }, afa: { available: false, priceMinor: 0, regions: REGIONS, reason: '' } };
+  for (const kind of ['checker', 'afa'] as Kind[]) {
+    const enabled = kind === 'checker' ? cfg.checker_enabled : cfg.afa_enabled;
+    if (!enabled) { out[kind].reason = 'This service is switched off right now.'; continue; }
+    const sup = await supplierFor(kind);
+    if (!sup) { out[kind].reason = 'This service is being connected. Please check back soon.'; continue; }
+    const cat = await catalogFor(sup.adapter);
+    if (!cat.ok) { out[kind].reason = 'This service is not reachable right now. Please try again in a few minutes.'; continue; }
+    if (kind === 'checker') {
+      out.checker.items = cat.checkers.filter((c: any) => c.inStock).map((c: any) => ({ id: c.id, name: c.name, priceMinor: c.costMinor + cfg.checker_markup_minor, costMinor: c.costMinor }));
+      out.checker.available = cat.checkersOn && out.checker.items.length > 0;
+      if (!out.checker.available) out.checker.reason = 'Result checkers are out of stock right now.';
+    } else {
+      out.afa.available = cat.afaOn && cat.afaCostMinor !== null;
+      out.afa.priceMinor = (cat.afaCostMinor ?? 0) + cfg.afa_markup_minor; out.afa.costMinor = cat.afaCostMinor ?? 0;
+      if (!out.afa.available) out.afa.reason = 'AFA registration is not available right now.';
+    }
+  }
+  return out;
+}
+export const publicCatalog = async () => {
+  const c = await servicesCatalog();
+  return { checker: { available: c.checker.available, reason: c.checker.reason, items: c.checker.items.map((i: any) => ({ id: i.id, name: i.name, priceMinor: i.priceMinor })) }, afa: { available: c.afa.available, reason: c.afa.reason, priceMinor: c.afa.priceMinor, regions: REGIONS } };
+};
+
+async function refundOnce(db: Queryable, o: any, adminId: number | null) {
+  const cur = await one<any>('SELECT * FROM service_orders WHERE id = $1 FOR UPDATE', [o.id], db);
+  if (!cur || cur.refunded) return false;
+  await lockWallet(db, Number(cur.user_id));
+  await db.query(`INSERT INTO wallet_ledger (user_id, type, amount_minor, service_order_id, note, created_by) VALUES ($1,'refund',$2,$3,$4,$5)`, [cur.user_id, cur.price_minor, cur.id, `Refund for ${cur.title} ${cur.reference}`, adminId]);
+  await db.query('UPDATE service_orders SET refunded = true, updated_at = now() WHERE id = $1', [cur.id]);
+  return true;
+}
+
+async function settle(orderId: number, r: ServiceBuy | { outcome: 'success' | 'failed' | 'pending' | 'unknown'; message: string; items?: any[]; supplierReference?: string | null; costMinor?: number | null; lowBalance?: boolean }) {
+  const res: any = r;
+  await tx(async (db) => {
+    const o = await one<any>('SELECT * FROM service_orders WHERE id = $1 FOR UPDATE', [orderId], db);
+    if (!o || ['delivered', 'failed'].includes(o.status)) return;
+    if (res.outcome === 'success') {
+      await db.query(`UPDATE service_orders SET status = 'delivered', result = $2, supplier_reference = COALESCE($3, supplier_reference), cost_minor = COALESCE($4, cost_minor), note = $5, updated_at = now() WHERE id = $1`, [o.id, res.items ? { items: res.items } : null, res.supplierReference ?? null, res.costMinor ?? null, res.message]);
+      await notify({ userId: Number(o.user_id), orderId: null, type: 'service_delivered', title: `${o.title} ready`, body: o.kind === 'checker' ? `Your ${o.title} PIN is ready. Open order ${o.reference} to see it.` : `Your AFA registration ${o.reference} was confirmed by MTN.` }, db);
+    } else if (res.outcome === 'failed') {
+      await db.query(`UPDATE service_orders SET status = 'failed', note = $2, updated_at = now() WHERE id = $1`, [o.id, res.message]);
+      await refundOnce(db, o, null);
+      await notify({ userId: Number(o.user_id), orderId: null, type: 'service_failed', title: `${o.title} failed`, body: `${o.reference} did not go through. ${formatGhs(Number(o.price_minor))} was returned to your wallet.` }, db);
+    } else if (res.outcome === 'pending') {
+      await db.query(`UPDATE service_orders SET status = 'sending', supplier_reference = COALESCE($2, supplier_reference), cost_minor = COALESCE($3, cost_minor), note = $4, updated_at = now() WHERE id = $1`, [o.id, res.supplierReference ?? null, res.costMinor ?? null, res.message]);
+    } else {
+      await db.query(`UPDATE service_orders SET status = 'unverified', note = $2, updated_at = now() WHERE id = $1`, [o.id, res.message]);
+    }
+  });
+  if (res.outcome === 'unknown') alertAdmins('Service order needs checking', `A paid order is Unverified: ${res.message}. Open Admin → Services to check it.`).catch(() => {});
+  if (res.outcome === 'failed' && res.lowBalance) alertAdmins('Supplier wallet is empty', 'A checker or AFA order failed because the supplier wallet is empty. Top it up.').catch(() => {});
+}
+
+async function create(userId: number, kind: Kind, title: string, quantity: number, priceMinor: number, input: Record<string, unknown>, supplierId: number) {
+  const reference = `SV${humanCode(8)}`;
+  return tx(async (db) => {
+    const bal = await lockWallet(db, userId);
+    if (bal < priceMinor) throw insufficient(bal, priceMinor);
+    const o = await one<any>(`INSERT INTO service_orders (reference, user_id, kind, title, quantity, price_minor, input, supplier_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`, [reference, userId, kind, title, quantity, priceMinor, input, supplierId], db);
+    await db.query(`INSERT INTO wallet_ledger (user_id, type, amount_minor, service_order_id, note) VALUES ($1,'purchase',$2,$3,$4)`, [userId, -priceMinor, o.id, `Payment for ${title} ${reference}`]);
+    return o;
+  });
+}
+
+export async function buyChecker(userId: number, email: string | null, b: { checkerId: string; quantity: number; phone?: string | null }) {
+  const cat = await servicesCatalog();
+  if (!cat.checker.available) throw new HttpError(503, cat.checker.reason || 'Result checkers are not available right now', 'service_off');
+  const item = cat.checker.items.find((i: any) => i.id === b.checkerId);
+  if (!item) throw notFound('That checker is not on sale right now');
+  const sup = (await supplierFor('checker'))!;
+  const o = await create(userId, 'checker', item.name, b.quantity, item.priceMinor * b.quantity, { checker_id: item.id, phone: b.phone ?? null }, sup.id);
+  const r = await datasikaBuyChecker(sup.adapter, o.reference, { checkerId: item.id, quantity: b.quantity, phone: b.phone ?? null, email });
+  await settle(Number(o.id), r);
+  return viewFor(userId, o.reference);
+}
+
+export async function registerAfa(userId: number, b: { fullName: string; phone: string; idNumber: string; dob: string; region: string; town: string; occupation: string }) {
+  const cat = await servicesCatalog();
+  if (!cat.afa.available) throw new HttpError(503, cat.afa.reason || 'AFA registration is not available right now', 'service_off');
+  const sup = (await supplierFor('afa'))!;
+  const o = await create(userId, 'afa', 'MTN AFA registration', 1, cat.afa.priceMinor, { full_name: b.fullName, phone: b.phone, region: b.region, town: b.town, id_last4: b.idNumber.slice(-4) }, sup.id);
+  const r = await datasikaAfaRegister(sup.adapter, o.reference, b);
+  await settle(Number(o.id), r);
+  return viewFor(userId, o.reference);
+}
+
+const LABEL: Record<string, string> = { sending: 'Sending', delivered: 'Delivered', failed: 'Failed', unverified: 'Unverified' };
+export function present(o: any) {
+  return { reference: o.reference, kind: o.kind, title: o.title, quantity: o.quantity, priceMinor: Number(o.price_minor), status: o.status, statusLabel: LABEL[o.status], refunded: !!o.refunded, createdAt: o.created_at, updatedAt: o.updated_at,
+    items: o.status === 'delivered' ? o.result?.items ?? null : null,
+    detail: o.kind === 'afa' ? { phone: o.input?.phone, name: o.input?.full_name } : { phone: o.input?.phone ?? null },
+    message: o.status === 'failed' ? (o.refunded ? 'It did not go through. Your money is back in your wallet.' : 'It did not go through.') : o.status === 'unverified' ? 'We are checking this with the supplier. You will be told as soon as it is confirmed, or your money is returned.' : o.status === 'sending' ? 'Sending to MTN. This page updates by itself.' : null };
+}
+export async function viewFor(userId: number, reference: string) {
+  const o = await one<any>('SELECT * FROM service_orders WHERE reference = $1 AND user_id = $2', [reference.toUpperCase(), userId]);
+  if (!o) throw notFound('Order not found');
+  return present(o);
+}
+export async function myServiceOrders(userId: number) {
+  return (await q('SELECT * FROM service_orders WHERE user_id = $1 ORDER BY id DESC LIMIT 50', [userId])).map(present);
+}
+
+/** Every minute: ask the supplier about AFA registrations still being processed. */
+export async function pollServiceOrders() {
+  const open = await q<any>(`SELECT o.*, s.adapter FROM service_orders o JOIN suppliers s ON s.id = o.supplier_id WHERE o.status = 'sending' AND o.supplier_reference IS NOT NULL AND o.updated_at < now() - interval '50 seconds' ORDER BY o.id LIMIT 30`);
+  for (const o of open) {
+    try {
+      const r = await datasikaServiceStatus(o.adapter, o.supplier_reference);
+      if (r.outcome === 'success' || r.outcome === 'failed') await settle(Number(o.id), r);
+      else await q('UPDATE service_orders SET updated_at = now() WHERE id = $1', [o.id]);
+    } catch (e) { log.warn('service poll failed', { ref: o.reference, err: e }); }
+  }
+  // A checker/AFA order that never got an answer at all and is older than 10 minutes becomes Unverified.
+  await q(`UPDATE service_orders SET status = 'unverified', note = COALESCE(note, 'No supplier answer recorded'), updated_at = now() WHERE status = 'sending' AND supplier_reference IS NULL AND created_at < now() - interval '10 minutes'`);
+}
+
+// ---------- Admin ----------
+export async function adminServiceOrders() {
+  const rows = await q<any>(`SELECT o.*, u.full_name, u.email, s.name AS supplier_name FROM service_orders o JOIN users u ON u.id = o.user_id LEFT JOIN suppliers s ON s.id = o.supplier_id ORDER BY (o.status IN ('unverified','sending')) DESC, o.id DESC LIMIT 200`);
+  return rows.map((o) => ({ ...present(o), id: Number(o.id), customer: o.full_name, email: o.email, supplier: o.supplier_name, supplierReference: o.supplier_reference, note: o.note, input: o.input, costMinor: o.cost_minor === null ? null : Number(o.cost_minor), items: o.result?.items ?? null }));
+}
+export async function adminServiceAction(ctx: any, id: number, action: 'check' | 'refund' | 'delivered', note: string | null) {
+  const o = await one<any>('SELECT o.*, s.adapter FROM service_orders o LEFT JOIN suppliers s ON s.id = o.supplier_id WHERE o.id = $1', [id]);
+  if (!o) throw notFound('Order not found');
+  if (action === 'check') {
+    if (!o.supplier_reference || !o.adapter) throw conflict('There is no supplier reference to check. Ask the supplier with Report to supplier, then refund or mark delivered.');
+    await settle(id, await datasikaServiceStatus(o.adapter, o.supplier_reference));
+  } else if (action === 'refund') {
+    if (o.status === 'delivered') throw conflict('This order was delivered');
+    if (o.refunded) throw conflict('Already refunded');
+    await tx(async (db) => { await db.query(`UPDATE service_orders SET status = 'failed', note = $2, updated_at = now() WHERE id = $1`, [id, note || 'Refunded by admin']); await refundOnce(db, o, ctx.user.id); });
+  } else {
+    if (o.status === 'failed' && o.refunded) throw conflict('This order was already refunded');
+    await q(`UPDATE service_orders SET status = 'delivered', note = $2, updated_at = now() WHERE id = $1`, [id, note || 'Confirmed by admin']);
+  }
+  await audit(ctx, `service_order.${action}`, 'service_order', id, { status: o.status }, { note });
+  return { ok: true };
+}

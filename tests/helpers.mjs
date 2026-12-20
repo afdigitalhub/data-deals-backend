@@ -19,6 +19,7 @@ export const mod = {
   provider: await import('../dist/server/payments/provider.js'),
   adapters: await import('../dist/server/suppliers/adapters.js'),
   settings: await import('../dist/server/services/settings.js'),
+  serviceorders: await import('../dist/server/services/serviceorders.js'),
 };
 
 export const db = mod.pool.pool;

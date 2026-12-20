@@ -10,6 +10,7 @@ import { OrdersPage, OrderDetailPage } from './orders';
 import { LiveChatPage, TeamChatPage } from './chat';
 import { ProductsPage } from './catalog';
 import { SupplierComplaintsPage } from './complaints';
+import { ServicesAdminPage } from './services';
 import { CancelledRefundsPage, ContactsPage, HoldsPage, MessagesPage, SecurityPage, SiteBrandPage, SuppliersRoutingPage, TwoStepSetup } from './power';
 import { LoginForm } from '../pages/auth';
 import { CustomersPage, CustomerDetailPage, TicketsPage, TicketDetailPage, TeamPage } from './people';
@@ -24,6 +25,7 @@ const NAV: { to: string; label: string; icon: ReactNode; perm: string; group?: s
   { to: '/admin/orders', label: 'Orders', icon: <IcCart />, perm: 'orders.view' },
   { to: '/admin/queue', label: 'Manual delivery', icon: <IcClock />, perm: 'orders.view' },
   { to: '/admin/review', label: 'Needs review', icon: <IcAlert />, perm: 'orders.view' },
+  { to: '/admin/services', label: 'Checkers & AFA', icon: <IcPlug />, perm: 'orders.view' },
   { to: '/admin/complaints', label: 'Report to supplier', icon: <IcLife />, perm: 'orders.view' },
   { to: '/admin/holds', label: 'Hold list', icon: <IcLock />, perm: 'orders.view' },
   { to: '/admin/cancelled', label: 'Cancelled & refunds', icon: <IcRefund />, perm: 'orders.view' },
@@ -79,6 +81,7 @@ export default function AdminApp() {
   else if (m('/admin/orders/:ref')) page = <OrderDetailPage reference={m('/admin/orders/:ref')!.ref} />;
   else if (path === '/admin/products') page = <ProductsPage />;
   else if (path === '/admin/suppliers') page = <SuppliersRoutingPage />;
+  else if (path === '/admin/services') page = <ServicesAdminPage />;
   else if (path === '/admin/complaints') page = <SupplierComplaintsPage />;
   else if (path === '/admin/holds') page = <HoldsPage />;
   else if (path === '/admin/messages') page = <MessagesPage />;

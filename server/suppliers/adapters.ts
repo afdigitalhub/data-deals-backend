@@ -413,3 +413,80 @@ export function isAdapterReady(code: string): boolean {
   const a = adapterFor(code);
   return !!a && a.automated && a.missingConfig().length === 0;
 }
+
+
+// ---------- Data Sika extra services: result checkers and MTN AFA registration ----------
+/** Resolve the connection for a supplier's adapter key ("datasika" or "datasika:PREFIX"). */
+function dsEnvFor(adapterKey: string) { const [, prefix = null] = adapterKey.split(':'); return dsEnv(prefix); }
+export function datasikaServiceReady(adapterKey: string): boolean { return adapterKey.startsWith('datasika') && !!dsEnvFor(adapterKey).apiKey; }
+
+export interface DsChecker { id: string; name: string; costMinor: number; inStock: boolean; stock: number | null }
+export async function datasikaServices(adapterKey: string): Promise<{ ok: boolean; message: string; checkers: DsChecker[]; checkersOn: boolean; afaCostMinor: number | null; afaOn: boolean }> {
+  try {
+    const { http, json } = await dsCall(dsEnvFor(adapterKey), 'GET', '/api-catalog');
+    if (http !== 200 || !json?.services) return { ok: false, message: `Data Sika catalog unavailable (${dsMsg(json, http)})`, checkers: [], checkersOn: false, afaCostMinor: null, afaOn: false };
+    const rc = json.services.result_checkers;
+    const checkers: DsChecker[] = (rc?.items ?? []).map((i: any) => ({ id: String(i.checker_id), name: String(i.name || i.key), costMinor: toMinor(i.price) ?? 0, inStock: i.in_stock !== false, stock: typeof i.stock === 'number' ? i.stock : null })).filter((c: DsChecker) => c.id && c.costMinor > 0);
+    const afa = json.services.mtn_afa;
+    return { ok: true, message: 'ok', checkers, checkersOn: rc?.available !== false && checkers.length > 0, afaCostMinor: toMinor(afa?.price), afaOn: !!afa && afa.available !== false && toMinor(afa.price) !== null };
+  } catch (e) { return { ok: false, message: e instanceof Error ? e.message : 'catalog failed', checkers: [], checkersOn: false, afaCostMinor: null, afaOn: false }; }
+}
+
+export type ServiceBuy =
+  | { outcome: 'success'; supplierReference: string | null; costMinor: number | null; items?: Array<{ serial: string; pin: string }>; message: string }
+  | { outcome: 'pending'; supplierReference: string | null; costMinor: number | null; message: string }
+  | { outcome: 'failed'; lowBalance?: boolean; message: string }
+  | { outcome: 'unknown'; message: string };
+
+function interpretServiceBuy(http: number, json: any, kind: 'checker' | 'afa'): ServiceBuy {
+  const code = dsErr(json); const msg = dsMsg(json, http);
+  if (http === 200 || http === 202) {
+    const ref = String(json?.order_id || json?.registration_id || '') || null;
+    const st = String(json?.status || '').toLowerCase();
+    const cost = toMinor(json?.amount_charged);
+    if (kind === 'checker') {
+      const items = Array.isArray(json?.items) ? json.items.map((i: any) => ({ serial: String(i.serial), pin: String(i.pin) })) : [];
+      if ((st === 'completed' || st === 'delivered') && items.length) return { outcome: 'success', supplierReference: ref, costMinor: cost, items, message: 'Data Sika: delivered' };
+      if (st === 'refunded' || st === 'failed') return { outcome: 'failed', message: `Data Sika: order ${st}` };
+      return { outcome: 'unknown', message: `Data Sika gave an unexpected reply (${msg})` };
+    }
+    if (ref) return st === 'delivered' ? { outcome: 'success', supplierReference: ref, costMinor: cost, message: 'Data Sika: registered' } : { outcome: 'pending', supplierReference: ref, costMinor: cost, message: 'Data Sika accepted the registration' };
+    return { outcome: 'unknown', message: `Data Sika gave an unexpected reply (${msg})` };
+  }
+  if (code === 'request_in_progress' || http === 408 || http === 500 || http === 0 || http === 504) return { outcome: 'unknown', message: `Data Sika: ${msg}${code ? ` [${code}]` : ''}` };
+  if (http === 409 && (code === 'already_registered' || code === 'already_in_progress' || code === 'out_of_stock')) return { outcome: 'failed', message: msg };
+  if (http === 409) return { outcome: 'unknown', message: `Data Sika: ${msg}${code ? ` [${code}]` : ''}` };
+  if (http === 502) return { outcome: 'failed', message: `Data Sika could not complete it and refunded our wallet: ${msg}` };
+  if (http >= 400) return { outcome: 'failed', lowBalance: http === 402 || code === 'insufficient_balance' || code === 'spend_cap_exceeded', message: `Data Sika refused it (nothing was charged): ${msg}${code ? ` [${code}]` : ''}` };
+  return { outcome: 'unknown', message: `Data Sika gave an unexpected reply (${msg})` };
+}
+
+export async function datasikaBuyChecker(adapterKey: string, requestId: string, p: { checkerId: string; quantity: number; phone?: string | null; email?: string | null }): Promise<ServiceBuy> {
+  try {
+    const body: Record<string, unknown> = { checker_id: p.checkerId, quantity: p.quantity };
+    if (p.phone) body.phone = p.phone;
+    if (p.email) body.email = p.email;
+    const { http, json } = await dsCall(dsEnvFor(adapterKey), 'POST', '/api-buy-checker', body, `aig-${requestId}`);
+    return interpretServiceBuy(http, json, 'checker');
+  } catch (e) { return { outcome: 'unknown', message: `No answer from Data Sika (${e instanceof Error ? e.message : 'error'})` }; }
+}
+
+export async function datasikaAfaRegister(adapterKey: string, requestId: string, p: { fullName: string; phone: string; idNumber: string; dob: string; region: string; town: string; occupation: string }): Promise<ServiceBuy> {
+  try {
+    const { http, json } = await dsCall(dsEnvFor(adapterKey), 'POST', '/api-afa-register', { full_name: p.fullName, phone: p.phone, id_number: p.idNumber, dob: p.dob, region: p.region, town: p.town, occupation: p.occupation }, `aig-${requestId}`);
+    return interpretServiceBuy(http, json, 'afa');
+  } catch (e) { return { outcome: 'unknown', message: `No answer from Data Sika (${e instanceof Error ? e.message : 'error'})` }; }
+}
+
+/** Status of a checker (SLC-...) or AFA (AFA-...) order. */
+export async function datasikaServiceStatus(adapterKey: string, supplierReference: string): Promise<{ outcome: 'success' | 'failed' | 'pending' | 'unknown'; items?: Array<{ serial: string; pin: string }>; message: string }> {
+  try {
+    const { http, json } = await dsCall(dsEnvFor(adapterKey), 'GET', `/api-order-status?order_id=${encodeURIComponent(supplierReference)}`);
+    if (http >= 500 || http === 0) return { outcome: 'unknown', message: `Status check failed (HTTP ${http})` };
+    if (http >= 400 || !json) return { outcome: 'pending', message: `Status unclear (${dsMsg(json, http)})` };
+    const st = String(json.status || '').toLowerCase();
+    if (st === 'delivered' || st === 'completed') return { outcome: 'success', items: Array.isArray(json.items) ? json.items.map((i: any) => ({ serial: String(i.serial), pin: String(i.pin) })) : undefined, message: 'Delivered' };
+    if (st === 'failed' || st === 'refunded' || st === 'refund_processing') return { outcome: 'failed', message: `Supplier says ${st}` };
+    return { outcome: 'pending', message: st || 'processing' };
+  } catch (e) { return { outcome: 'unknown', message: e instanceof Error ? e.message : 'status failed' }; }
+}
