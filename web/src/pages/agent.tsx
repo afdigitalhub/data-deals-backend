@@ -5,7 +5,6 @@ import { SpinPromoManager } from '../components/SpinPromoManager';
 import { FreeCodesManager } from '../components/FreeCodesManager';
 import { FreeDataButton } from '../components/FreeData';
 import { setStoreJoin } from '../lib/storejoin';
-import { ChannelFab } from '../components/ChannelFab';
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { get, patch, post, put, safeStorage } from '../lib/api';
 import { useApp, type MyAgent } from '../lib/app-state';
@@ -911,11 +910,10 @@ export function StorePage({ slug }: { slug: string }) {
   return (
     <SiteLayout>
       {s.joinSlug && <Link to={`/join/${s.joinSlug}`} className="store-join"><IcTeam width={18} height={18} /><span><b>Become a reseller</b> and earn on every sale</span><em>Join</em></Link>}
-      <ChannelFab url={s.whatsappGroup || null} />
       <section className="store-hero">
         <div className="container store-hero-inner">
           <StoreAvatar name={s.storeName} logo={s.logo} size={56} />
-          <div style={{ minWidth: 0 }}><h1>{s.storeName}</h1><p>Data bundles for MTN, AirtelTigo and Telecel</p></div>
+          <div style={{ minWidth: 0 }}><h1>{s.storeName}</h1><p>Data bundles for MTN, AirtelTigo and Telecel</p>{s.whatsappGroup && <a className="store-wa" href={s.whatsappGroup} target="_blank" rel="noopener noreferrer"><IcWhatsApp width={15} height={15} />Join our WhatsApp group</a>}</div>
         </div>
       </section>
       <div className="container store-body">
@@ -929,7 +927,6 @@ export function StorePage({ slug }: { slug: string }) {
         ) : (
           <div className="store-shop">
             {s.ownStore && <div style={{ marginBottom: 12 }}><Alert kind="info">This is your store. You see your cost prices here. Buying for many numbers? Use <Link to="/bulk" className="link">bulk orders</Link>.</Alert></div>}
-            {s.whatsappGroup && <a className="btn btn-light btn-block" style={{ marginBottom: 10 }} href={s.whatsappGroup} target="_blank" rel="noopener noreferrer"><IcWhatsApp width={18} height={18} />Join the WhatsApp group</a>}
             <FreeDataButton storeSlug={s.slug} />
             <h2 className="store-shop-h">Buy data</h2>
             <p className="muted store-shop-sub">Choose a network, pick a bundle and enter the number to buy.</p>
