@@ -31,6 +31,7 @@ const NAV: { to: string; label: string; icon: ReactNode; perm: string; group?: s
   { to: '/admin/payments', label: 'Payments & refunds', icon: <IcRefund />, perm: 'payments.view', group: 'Money' },
   { to: '/admin/reports', label: 'Reports', icon: <IcChart />, perm: 'analytics.view' },
   { to: '/admin/agents', label: 'Agents', icon: <IcShare />, perm: 'agents.manage' },
+  { to: '/admin/agents/pricing', label: 'Agent prices', icon: <IcGauge />, perm: 'agents.manage' },
   { to: '/admin/agents?tab=groups', label: 'Group links & sales', icon: <IcUsers />, perm: 'agents.manage' },
   { to: '/admin/agents?tab=free', label: 'Free data codes', icon: <IcGift />, perm: 'agents.manage' },
   { to: '/admin/agents?tab=spin', label: 'Spin wheel', icon: <IcGauge />, perm: 'agents.manage' },

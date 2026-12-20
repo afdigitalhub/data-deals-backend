@@ -56,7 +56,7 @@ function AgentShell({ title, children }: { title: string; children: ReactNode })
           <div className="agent-top">
             <div className="agent-top-id">
               <StoreAvatar name={agent.storeName || ''} logo={agent.logo} />
-              <div style={{ minWidth: 0 }}><div className="agent-top-name">{agent.storeName}</div><div className="tiny muted">{agent.isSubAgent ? 'Sub-agent' : 'Agent'} · /store/{agent.slug}</div></div>
+              <div style={{ minWidth: 0 }}><div className="agent-top-name">{agent.storeName}</div><div className="tiny muted"><span className={`role-pill ${agent.isSubAgent ? 'is-sub' : 'is-agent'}`}>{agent.isSubAgent ? 'Sub-agent' : 'Agent'}</span> /store/{agent.slug}</div>{agent.isSubAgent && agent.parentName && <div className="tiny muted">Under <b className="ink">{agent.parentName}</b></div>}</div>
             </div>
             <Link to={`/store/${agent.slug}`} className="btn btn-light btn-sm">View store</Link>
           </div>
@@ -252,6 +252,7 @@ export function AgentDashboard() {
       <OrderTiles store={agent?.slug} />
       <section className="agent-tools" aria-label="Your tools">
         {([
+          ['/agent/products', agent?.isSubAgent ? 'My prices' : 'Prices', agent?.isSubAgent ? 'Your cost and your store prices' : 'Your prices and sub-agent prices', IcBox],
           ['/agent/free', 'Free data codes', 'Make codes for your customers', IcGift],
           ['/agent/spin', 'My spin wheel', 'Budget and your own prizes', IcTrophy],
           ['/agent/messages', 'Messages', 'Notify customers and team', IcPhone],
@@ -371,13 +372,14 @@ export function AgentProducts({ embed }: { embed?: 'sub' } = {}) {
     <>
       {embed ? <div className="row between" style={{ marginBottom: 10 }}><p className="small muted" style={{ margin: 0, flex: '1 1 220px' }}>What each sub-agent pays you per bundle. You earn the difference on every bundle they deliver.</p><button className="btn btn-light btn-sm" onClick={() => setMarkup({ mode: 'fixed', value: '1' })}>Apply markup to all</button></div> : <>
       <div className="page-title-row"><h2>Products & prices</h2><button className="btn btn-light btn-sm" onClick={() => setMarkup({ mode: 'fixed', value: '1' })}>Apply markup to all</button></div>
-      <p className="small muted" style={{ marginTop: -4 }}>Your cost is what you pay us. Your price is what customers pay on your store. Your profit is the difference, added when each order is delivered.</p>
+      <p className="small muted" style={{ marginTop: -4 }}>{agent?.isSubAgent ? `Your cost is the price set by your agent${agent.parentName ? `, ${agent.parentName}` : ''}. ` : 'Your cost is what you pay us. '} Your price is what customers pay on your store. Your profit is the difference, added when each order is delivered.</p>
       </>}
       {!agent?.isSubAgent && !embed && <div className="seg" style={{ marginBottom: 12 }}><button className={target === 'sell' ? 'active' : ''} onClick={() => { setTarget('sell'); setEdit({}); }}>My store prices</button><button className={target === 'sub' ? 'active' : ''} onClick={() => { setTarget('sub'); setEdit({}); }}>Sub-agent prices</button></div>}
+      {target === 'sub' && rows && rows.length > 0 && !rows.some((r) => r.customSub) && <div style={{ marginBottom: 12 }}><Alert kind="warn">You have not set sub-agent prices yet. Right now your sub-agents pay your own cost, so you earn nothing from them. Set a price above your cost, or tap Apply markup to all.</Alert></div>}
       {target === 'sub' && !embed && <div style={{ marginBottom: 12 }}><Alert kind="info">What your sub-agents pay per bundle. It must be at least your own cost. You earn the difference on every bundle they deliver.</Alert></div>}
       <div className="net-tabs" role="tablist">{['MTN', 'AT', 'TELECEL'].map((n) => <button key={n} role="tab" aria-selected={net === n} className={`net-tab ${net === n ? 'active' : ''}`} onClick={() => setNet(n)}><NetworkBadge code={n} size="sm" />{NET_NAME(n)}</button>)}</div>
       <div className="card price-table">
-        <div className="price-row price-head"><span>Bundle</span><span>Cost</span><span>{target === 'sell' ? 'Your price' : 'Sub-agent pays'}</span><span>Profit</span></div>
+        <div className="price-row price-head"><span>Bundle</span><span>{agent?.isSubAgent ? 'Your cost' : 'Cost'}</span><span>{target === 'sell' ? 'Your price' : 'Sub-agent pays'}</span><span>Profit</span></div>
         {rows === null ? <Loading /> : list.length === 0 ? <Empty icon={<IcWifi />} title="No bundles on sale for this network" /> : list.map((p) => {
           const cur = edit[p.productId] ?? (p[field] / 100).toFixed(2);
           const val = cedis(cur);

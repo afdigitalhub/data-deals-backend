@@ -202,7 +202,7 @@ export function AgentPricingPage() {
         setBusy(true); setErr(null); setMsg(null);
         try { await put('/api/admin/agent-pricing', { items: Object.entries(edit).map(([pid, v]) => ({ product_id: Number(pid), price_minor: v.trim() === '' ? null : cedisToMinor(v) })) }); setEdit({}); setMsg('Agent prices saved.'); reload(); } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); }
       }}>{busy ? <Spinner /> : 'Save changes'}</button></div>
-      <Alert kind="info">What agents pay per bundle. Leave a price empty to use the default: retail minus {(data.defaultDiscountBps / 100).toFixed(2)}% (change it in Settings). Keep agent prices above your supplier cost.</Alert>
+      <Alert kind="info">What agents pay per bundle. Leave a price empty to use the default: retail minus {(data.defaultDiscountBps / 100).toFixed(2)}% (change it in Settings). Keep agent prices above your supplier cost. Customer prices are set in Products. Each agent then sets their own sub-agent price above the price you set here.</Alert>
       {msg && <div style={{ marginTop: 10 }}><Alert kind="success">{msg}</Alert></div>}
       {err && <div style={{ marginTop: 10 }}><Alert>{err}</Alert></div>}
       <div className="table-wrap" style={{ marginTop: 12 }}><table className="table">

@@ -2455,3 +2455,7 @@ html body .agent-hero .home-kicker { color: var(--aig-gold); } html body .agent-
 .store-wa{display:inline-flex;align-items:center;gap:6px;margin-top:8px;padding:5px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.35);color:#fff;font-size:.78rem;font-weight:600;text-decoration:none;background:rgba(255,255,255,.08)}
 .store-wa svg{color:#25D366}
 .store-wa:hover{background:rgba(255,255,255,.16)}
+
+.role-pill { display: inline-block; font-weight: 800; font-size: 11px; letter-spacing: .04em; text-transform: uppercase; padding: 2px 8px; border-radius: 999px; margin-right: 4px; }
+.role-pill.is-agent { background: #0D4F38; color: #fff; }
+.role-pill.is-sub { background: #FFC800; color: #1a1a1a; }

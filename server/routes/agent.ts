@@ -52,7 +52,7 @@ export function registerAgentRoutes(r: Router) {
     const a = await agentBySlug(String(ctx.params.slug));
     if (!a || ['pending', 'pending_payment', 'rejected'].includes(a.status)) throw notFound('This store does not exist');
     let joinSlug = a.slug;
-    if (a.parent_agent_id) { const pr = await one<{ slug: string | null }>(`SELECT slug FROM agents WHERE id = $1 AND status = 'active'`, [a.parent_agent_id]); joinSlug = pr?.slug || null; }
+    if (a.parent_agent_id) joinSlug = null; // sub-agents cannot recruit, so their store has no reseller invitation
     const view = { ...storeView(a), joinSlug, freeData: (await freeAvailable(a.slug || undefined)).enabled };
     if (view.closedReason) return { store: view, products: [], eta: { enabled: false, networks: {} } };
     const own = !!ctx.user && Number(a.user_id) === ctx.user.id;
@@ -76,7 +76,7 @@ export function registerAgentRoutes(r: Router) {
   r.get('/api/agent/programme', async (ctx) => {
     const s = await getSetting('agents');
     const mine = ctx.user ? await agentByUser(ctx.user.id) : null;
-    return { programme: { enabled: !!s?.enabled, plan: s?.plan ?? 'free', feeMinor: s?.plan === 'free' ? 0 : s?.fee_minor ?? 0, autoApprove: !!s?.auto_approve, defaultDiscountBps: s?.default_discount_bps ?? 0 }, agent: mine ? agentView(mine) : null };
+    return { programme: { enabled: !!s?.enabled, plan: s?.plan ?? 'free', feeMinor: s?.plan === 'free' ? 0 : s?.fee_minor ?? 0, autoApprove: !!s?.auto_approve, defaultDiscountBps: s?.default_discount_bps ?? 0 }, agent: mine ? agentView(mine, mine.parent_agent_id ? { parentName: (await one<{ store_name: string }>('SELECT store_name FROM agents WHERE id = $1', [mine.parent_agent_id]))?.store_name ?? null } : {}) : null };
   });
 
   r.get('/api/agent/slug-check', rateLimit('slug', 60, 60_000), async (ctx) => {
