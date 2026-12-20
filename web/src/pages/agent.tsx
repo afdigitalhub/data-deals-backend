@@ -158,12 +158,16 @@ function HowItWorks({ prog }: { prog: Programme | null }) {
 }
 
 function ApplicationStatus({ agent }: { agent: MyAgent }) {
+  const { config } = useApp();
+  const raw = agent.isSubAgent ? agent.parentWhatsapp : config?.business?.whatsappNumber;
+  const wa = raw ? `https://wa.me/${raw.replace(/\D/g, '').replace(/^0/, '233')}?text=${encodeURIComponent(`Hello, I applied for the store ${agent.storeName || ''} (/store/${agent.slug}). Please approve me.`)}` : null;
   return (
     <div className="card apply-card">
       <span className="status-icon wait" style={{ margin: '0 0 12px' }}><IcClock /></span>
       <h2>Application received</h2>
       <p className="muted">We are checking <b className="ink">{agent.storeName}</b>{agent.isSubAgent ? '. Your agent will approve you soon.' : '. Our team usually approves new stores the same day.'} We will notify you when your store link is ready.</p>
       <div className="small muted">Your store link will be <span className="mono">/store/{agent.slug}</span></div>
+      {wa && <a className="btn btn-whatsapp btn-block" style={{ marginTop: 14 }} href={wa} target="_blank" rel="noopener noreferrer"><IcWhatsApp width={18} height={18} />Chat on WhatsApp for approval</a>}
     </div>
   );
 }

@@ -76,7 +76,7 @@ export function registerAgentRoutes(r: Router) {
   r.get('/api/agent/programme', async (ctx) => {
     const s = await getSetting('agents');
     const mine = ctx.user ? await agentByUser(ctx.user.id) : null;
-    return { programme: { enabled: !!s?.enabled, plan: s?.plan ?? 'free', feeMinor: s?.plan === 'free' ? 0 : s?.fee_minor ?? 0, autoApprove: !!s?.auto_approve, defaultDiscountBps: s?.default_discount_bps ?? 0 }, agent: mine ? agentView(mine, mine.parent_agent_id ? { parentName: (await one<{ store_name: string }>('SELECT store_name FROM agents WHERE id = $1', [mine.parent_agent_id]))?.store_name ?? null } : {}) : null };
+    return { programme: { enabled: !!s?.enabled, plan: s?.plan ?? 'free', feeMinor: s?.plan === 'free' ? 0 : s?.fee_minor ?? 0, autoApprove: !!s?.auto_approve, defaultDiscountBps: s?.default_discount_bps ?? 0 }, agent: mine ? agentView(mine, mine.parent_agent_id ? { ...(await (async () => { const pr = await one<{ store_name: string; whatsapp: string | null }>('SELECT store_name, whatsapp FROM agents WHERE id = $1', [mine.parent_agent_id]); return { parentName: pr?.store_name ?? null, parentWhatsapp: pr?.whatsapp ?? null }; })()) } : {}) : null };
   });
 
   r.get('/api/agent/slug-check', rateLimit('slug', 60, 60_000), async (ctx) => {
