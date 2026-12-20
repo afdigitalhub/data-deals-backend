@@ -82,6 +82,7 @@ export function PhoneInput({ value, onChange, id = 'phone', network }: { value: 
       <div id={`${id}-check`} className={`phone-check ${status ? `is-${status.tone}` : ''}`} aria-live="polite">
         {status && <><span className="phone-check-ic" aria-hidden="true">{status.tone === 'ok' ? '✓' : status.tone === 'bad' ? '✕' : status.tone === 'warn' ? '!' : '…'}</span>{status.text}</>}
       </div>
+      {normal && check?.name && <div className="phone-name" role="status"><span aria-hidden="true">✓</span>Registered as <b>{check.name}</b></div>}
       {normal && check && <NumberStatusNote short status={check.status} />}
       {saved.length > 0 && (
         <div className="amount-chips" aria-label="Saved numbers">

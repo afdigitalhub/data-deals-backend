@@ -14,7 +14,7 @@ import { confirmPayment, createOrder, priceOrder, retryPayment } from '../servic
 import { attachReferral } from '../services/rewards.js';
 import { customerStatus, customerTimeline } from '../services/status.js';
 import { estimateAll, estimateDelivery } from '../services/eta.js';
-import { checkNumber } from '../services/numbers.js';
+import { checkNumber, registeredName } from '../services/numbers.js';
 import { verifySecondFactor } from '../services/totp.js';
 import { assertNotLocked, clearFailedLogins, recordFailedLogin, recordStaffDevice } from '../services/security.js';
 import { storeQuote } from '../services/agents.js';
@@ -148,7 +148,9 @@ export function registerPublicRoutes(r: Router) {
   r.post('/api/checkout/recipient-check', rateLimit('recipient-check', 40, 10 * 60_000), async (ctx) => {
     const b = z.object({ phone: zPhone, network: zNetwork.optional() }).parse(ctx.body);
     const c = await checkNumber(b.phone, b.network ?? null);
-    return { phone: c.phone, status: c.status, verified: c.status === 'verified', firstTime: c.status !== 'verified' };
+    // The registered name is for signed-in people on the website only; guests and store links get the Verified badge alone.
+    const name = ctx.user ? await registeredName(b.phone, b.network ?? null) : null;
+    return { phone: c.phone, status: c.status, verified: c.status === 'verified', firstTime: c.status !== 'verified', ...(name ? { name } : {}) };
   });
 
   // Estimated delivery time per network (empty when the owner has switched it off).

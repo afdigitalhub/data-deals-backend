@@ -2307,3 +2307,7 @@ b, strong { font-weight: 650; }
 .ast-typing i{width:6px;height:6px;border-radius:50%;background:var(--muted);animation:ast-b 1s infinite ease-in-out}
 .ast-typing i:nth-child(2){animation-delay:.15s}.ast-typing i:nth-child(3){animation-delay:.3s}
 @keyframes ast-b{0%,80%,100%{opacity:.3;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}
+
+.phone-name{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:14px;color:var(--ink-2)}
+.phone-name span{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--success,#1B7A4E);color:#fff;font-size:11px;font-weight:700}
+.phone-name b{color:var(--ink);font-weight:650}

@@ -25,14 +25,14 @@ export function useEta(): EtaInfo | null {
 export type NumberStatus = 'verified' | 'not_verified';
 
 /** Server check of a recipient number before payment: verified (delivered to before) or not verified. */
-export function useNumberCheck(phone: string | null, network?: string | null, delayMs = 300): { phone: string; status: NumberStatus } | null {
-  const [res, setRes] = useState<{ phone: string; status: NumberStatus } | null>(null);
+export function useNumberCheck(phone: string | null, network?: string | null, delayMs = 300): { phone: string; status: NumberStatus; name?: string } | null {
+  const [res, setRes] = useState<{ phone: string; status: NumberStatus; name?: string } | null>(null);
   useEffect(() => {
     if (!phone) { setRes(null); return; }
     let off = false;
     const t = setTimeout(() => {
-      post<{ phone: string; status: NumberStatus }>('/api/checkout/recipient-check', { phone, ...(network ? { network } : {}) })
-        .then((r) => { if (!off) setRes({ phone, status: r.status }); }).catch(() => {});
+      post<{ phone: string; status: NumberStatus; name?: string }>('/api/checkout/recipient-check', { phone, ...(network ? { network } : {}) })
+        .then((r) => { if (!off) setRes({ phone, status: r.status, name: r.name }); }).catch(() => {});
     }, delayMs);
     return () => { off = true; clearTimeout(t); };
   }, [phone, network, delayMs]);

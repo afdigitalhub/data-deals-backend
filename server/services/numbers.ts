@@ -25,3 +25,35 @@ export async function checkNumber(phone: string, network: string | null = null):
   const seen = await one(`SELECT 1 FROM orders WHERE recipient_phone = $1 AND status = 'successful' LIMIT 1`, [phone]);
   return { phone, status: seen ? 'verified' : 'not_verified', source: 'history' };
 }
+
+/**
+ * Registered name for a Mobile Money number ("Registered as Kofi Mensah"), shown to signed-in people on the website only.
+ * A lookup is plugged in with setNameLookup (a supplier that offers it, e.g. Data Sika). Paystack can be tried with
+ * NAME_LOOKUP=paystack. With none connected the site simply shows the Verified badge. Never throws, cached for 30 minutes.
+ */
+export type NameLookup = (phone: string, network: string | null) => Promise<string | null>;
+let nameLookup: NameLookup | null = null;
+export function setNameLookup(fn: NameLookup | null) { nameLookup = fn; nameCache.clear(); }
+const nameCache = new Map<string, { name: string | null; at: number }>();
+
+const PAYSTACK_MOMO: Record<string, string> = { MTN: 'MTN', TELECEL: 'VDF', AT: 'ATL' };
+const paystackLookup: NameLookup = async (phone, network) => {
+  const key = process.env.PAYSTACK_SECRET_KEY;
+  const code = network ? PAYSTACK_MOMO[network] : null;
+  if (!key || !code) return null;
+  const res = await fetch(`https://api.paystack.co/bank/resolve?account_number=${encodeURIComponent(phone)}&bank_code=${code}`, { headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(6000) });
+  if (!res.ok) return null;
+  const j: any = await res.json();
+  return typeof j?.data?.account_name === 'string' ? j.data.account_name : null;
+};
+
+export async function registeredName(phone: string, network: string | null): Promise<string | null> {
+  const fn = nameLookup ?? (process.env.NAME_LOOKUP === 'paystack' ? paystackLookup : null);
+  if (!fn) return null;
+  const hit = nameCache.get(phone);
+  if (hit && Date.now() - hit.at < 30 * 60_000) return hit.name;
+  let name: string | null = null;
+  try { name = (await fn(phone, network))?.trim().replace(/\s+/g, ' ').slice(0, 80) || null; } catch { name = null; }
+  nameCache.set(phone, { name, at: Date.now() });
+  return name;
+}
