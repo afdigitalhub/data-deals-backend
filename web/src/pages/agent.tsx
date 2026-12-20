@@ -4,6 +4,7 @@ import { Marquee } from '../components/Marquee';
 import { SpinPromoManager } from '../components/SpinPromoManager';
 import { FreeCodesManager } from '../components/FreeCodesManager';
 import { FreeDataButton } from '../components/FreeData';
+import { setStoreJoin } from '../lib/storejoin';
 import { ChannelFab } from '../components/ChannelFab';
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { get, patch, post, put, safeStorage } from '../lib/api';
@@ -879,7 +880,7 @@ export function StorePage({ slug }: { slug: string }) {
   const [phone, setPhone] = useState('');
   const [pick, setPick] = useState<number | null>(null);
   const [formErr, setFormErr] = useState<string | null>(null);
-  useEffect(() => { get(`/api/store/${encodeURIComponent(slug)}`).then(setD).catch((e) => setErr(errMsg(e))); }, [slug]);
+  useEffect(() => { get(`/api/store/${encodeURIComponent(slug)}`).then((r) => { setStoreJoin(r.store?.joinSlug || null); setD(r); }).catch((e) => setErr(errMsg(e))); return () => setStoreJoin(null); }, [slug]);
   usePageTitle(d?.store?.storeName || 'Store');
   const list: StoreProduct[] = useMemo(() => (d?.products || []).filter((p: StoreProduct) => p.network === net), [d, net]);
   useEffect(() => setPick(null), [net]);

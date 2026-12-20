@@ -1,6 +1,7 @@
 import { ChatWidget } from './ChatWidget';
 import { ClaimFab } from './Claim';
 import { ChannelFab } from './ChannelFab';
+import { getStoreJoin } from '../lib/storejoin';
 import { InstallBanner } from './InstallBanner';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, navigate, useLocation } from '../lib/router';
@@ -125,7 +126,10 @@ export function Header({ onYellow = false }: { onYellow?: boolean }) {
 }
 
 export function Footer() {
-  const { config } = useApp();
+  const { config, agent } = useApp();
+  const { path } = useLocation();
+  const join = path.startsWith('/store/') && !agent ? getStoreJoin() : null;
+  const agentLink = join ? { to: `/join/${join}`, label: 'Become an agent' } : { to: '/agent', label: agent && agent.status !== 'rejected' ? 'My agent dashboard' : 'Become an agent' };
   const b = config?.business;
   return (
     <footer className="site-footer">
@@ -145,7 +149,7 @@ export function Footer() {
           </div>
           <div>
             <h4>Buy</h4>
-            <ul><li><Link to="/data-bundles">Data bundles</Link></li><li><Link to="/airtime">Airtime</Link></li><li><Link to="/rates">Prices</Link></li><li><Link to="/agent">Become an agent</Link></li></ul>
+            <ul><li><Link to="/data-bundles">Data bundles</Link></li><li><Link to="/airtime">Airtime</Link></li><li><Link to="/rates">Prices</Link></li><li><Link to={agentLink.to}>{agentLink.label}</Link></li></ul>
           </div>
           <div>
             <h4>Help</h4>
