@@ -951,7 +951,7 @@ export function StorePage({ slug }: { slug: string }) {
           </div>
         ) : (
           <div className="store-shop">
-            {s.ownStore && <div style={{ marginBottom: 12 }}><Alert kind="info">This is your store. You see your cost prices here. Buying for many numbers? Use <Link to="/bulk" className="link">bulk orders</Link>.</Alert></div>}
+            {s.ownStore && <div style={{ marginBottom: 12 }}><Alert kind="info">This is your store. Customers see the prices on the cards (the ones you set). When you buy here yourself you pay your cost price, shown as “You pay”. Buying for many numbers? Use <Link to="/bulk" className="link">bulk orders</Link>.</Alert></div>}
             <FreeDataButton storeSlug={s.slug} />
             <h2 className="store-shop-h">Buy data</h2>
             <p className="muted store-shop-sub">Choose a network, pick a bundle and enter the number to buy.</p>

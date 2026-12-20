@@ -2459,3 +2459,6 @@ html body .agent-hero .home-kicker { color: var(--aig-gold); } html body .agent-
 .role-pill { display: inline-block; font-weight: 800; font-size: 11px; letter-spacing: .04em; text-transform: uppercase; padding: 2px 8px; border-radius: 999px; margin-right: 4px; }
 .role-pill.is-agent { background: #0D4F38; color: #fff; }
 .role-pill.is-sub { background: #FFC800; color: #1a1a1a; }
+
+.bcard-bottom { flex-wrap: wrap; }
+.bcard-own { flex-basis: 100%; order: 3; font-weight: 700; color: #0D4F38; }
