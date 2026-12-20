@@ -1,10 +1,13 @@
 import './styles.css';
-import { Suspense, lazy, useEffect, type ReactNode } from 'react';
+import { Suspense, lazy, useEffect, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { usePresence } from './lib/presence';
 import { AppProvider, useApp } from './lib/app-state';
-import { RouterProvider, match, navigate, useLocation } from './lib/router';
-import { Loading } from './components/ui';
+import { Link, RouterProvider, match, navigate, useLocation } from './lib/router';
+import { Empty, Loading } from './components/ui';
+import { SiteLayout } from './components/layout';
+import { IcAlert } from './components/icons';
+import { get } from './lib/api';
 import { AirtimePage, DataBundlesPage, HomePage, RatesPage } from './pages/shop';
 import { CheckoutPage, OrderPage } from './pages/checkout';
 import { ForgotPage, InviteAcceptPage, LoginPage, RegisterPage, ResetPage } from './pages/auth';
@@ -104,6 +107,12 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
 }
 
 function GroupLanding({ slug }: { slug: string }) {
-  useEffect(() => { try { localStorage.setItem('dd_grp', slug); } catch { /* private mode */ } navigate('/'); }, [slug]);
-  return null;
+  const [state, setState] = useState<'load' | 'bad'>('load');
+  useEffect(() => {
+    get(`/api/group/${encodeURIComponent(slug)}`).then((r) => {
+      try { localStorage.setItem('dd_grp', r.group.slug); localStorage.setItem('dd_grpname', r.group.name); } catch { /* private mode */ }
+      navigate('/data-bundles', { replace: true });
+    }).catch(() => setState('bad'));
+  }, [slug]);
+  return state === 'bad' ? <SiteLayout><div className="container section"><Empty icon={<IcAlert />} title="This group link is not active">Ask the person who sent it for a new link, or buy on the main site.</Empty><div className="row" style={{ justifyContent: 'center' }}><Link to="/data-bundles" className="btn btn-dark">Buy data</Link></div></div></SiteLayout> : <Loading />;
 }

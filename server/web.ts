@@ -39,7 +39,7 @@ const PAGES: Record<string, PageMeta> = {
   '/login': { title: 'Log in | AIG Data Solution', description: DEFAULT_DESC, index: false },
   '/register': { title: 'Create an account | AIG Data Solution', description: DEFAULT_DESC, index: false },
 };
-const PRIVATE_PREFIXES = ['/account', '/admin', '/checkout', '/order', '/ticket', '/reset-password', '/forgot-password'];
+const PRIVATE_PREFIXES = ['/account', '/admin', '/checkout', '/order', '/ticket', '/reset-password', '/forgot-password', '/store', '/join', '/g', '/agent', '/rewards', '/bulk', '/i', '/notifications', '/refer'];
 
 /**
  * The admin dashboard lives at a hidden path that is never linked from the public site. Set ADMIN_PATH in Render

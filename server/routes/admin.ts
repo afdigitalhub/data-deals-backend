@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { rateLimit } from '../http/security.js';
 import { promoOverview, startPromo, stopPromo } from '../services/orderspin.js';
 import { EXPIRY_MINUTES, batchCodes, generateCodes, listBatches } from '../services/freecodes.js';
 import { config, paymentsMode } from '../config.js';
@@ -615,6 +616,11 @@ export function registerAdminRoutes(r: Router) {
   r.post('/api/admin/spin-promo/stop', requirePerm('agents.manage'), async () => { await stopPromo(null); return { ok: true }; });
 
   // ---------- Group links and sales reconciliation ----------
+  r.get('/api/group/:slug', rateLimit('group-view', 120, 60_000), async (ctx) => {
+    const g = await one('SELECT name, slug FROM sales_groups WHERE slug = $1 AND active', [String(ctx.params.slug).toLowerCase()]);
+    if (!g) throw notFound('This group link is not active');
+    return { group: { name: g.name, slug: g.slug } };
+  });
   r.get('/api/admin/groups', requirePerm('agents.manage'), async () => {
     const live = paymentsMode() === 'live';
     const rows = await q(`SELECT g.id, g.name, g.slug, g.active, g.created_at,

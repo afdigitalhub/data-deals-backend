@@ -2448,3 +2448,5 @@ html body .agent-hero .home-kicker { color: var(--aig-gold); } html body .agent-
 .agent-tool span{font-size:.78rem;opacity:.7;line-height:1.3}
 .agent-tool:hover{border-color:var(--aig-gold)}
 @media(min-width:760px){.agent-tools{grid-template-columns:repeat(4,1fr)}}
+
+.group-banner{position:sticky;top:0;z-index:30;background:var(--aig-gold);color:var(--aig-ink);text-align:center;font-weight:700;font-size:.85rem;padding:8px 12px}

@@ -223,7 +223,7 @@ export function ApplyForm({ prog, parentSlug, fee }: { prog: Programme | null; p
   };
   return (
     <form className="card apply-card" onSubmit={submit} noValidate>
-      <h2>{parentSlug ? 'Join as a sub-agent' : 'Open your store'}</h2>
+      <h2>{parentSlug ? 'Join as a reseller' : 'Open your store'}</h2>
       <Field label="Store name" error={fieldErr(err, 'store_name')} hint="Customers see this on your store"><Input value={f.store_name} onChange={(e) => { const v = e.target.value; setF((c) => ({ ...c, store_name: v, slug: slugTouched ? c.slug : v.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) })); }} maxLength={40} /></Field>
       <Field label="WhatsApp number" error={fieldErr(err, 'whatsapp')} hint="Shown on your store so customers can reach you"><Input inputMode="tel" value={f.whatsapp} onChange={(e) => setF({ ...f, whatsapp: e.target.value })} placeholder="e.g. 0241234567" /></Field>
       <Field label="Store link" error={fieldErr(err, 'slug') || (slugMsg && !slugMsg.ok ? slugMsg.reason : null)} hint={slugMsg?.ok ? 'This link is free' : 'Letters, numbers and dashes'}>
@@ -910,7 +910,7 @@ export function StorePage({ slug }: { slug: string }) {
   };
   return (
     <SiteLayout>
-      {s.joinSlug && !s.ownStore && <Link to={`/join/${s.joinSlug}`} className="store-join"><IcTeam width={18} height={18} /><span><b>Become an agent</b> and earn on every sale</span><em>Join</em></Link>}
+      {s.joinSlug && <Link to={`/join/${s.joinSlug}`} className="store-join"><IcTeam width={18} height={18} /><span><b>Become a reseller</b> and earn on every sale</span><em>Join</em></Link>}
       <ChannelFab url={s.whatsappGroup || null} />
       <section className="store-hero">
         <div className="container store-hero-inner">
@@ -973,8 +973,8 @@ export function JoinPage({ slug }: { slug: string }) {
     <SiteLayout>
       <section className="agent-hero">
         <div className="container">
-          <p className="home-kicker">Sub-agent invitation</p>
-          <h1>{d ? `Join ${d.storeName} and sell data` : 'Join a data team'}</h1>
+          <p className="home-kicker">Reseller invitation</p>
+          <h1>{d ? `Join ${d.storeName} and sell data as a reseller` : 'Join a data team'}</h1>
           <p className="home-lead">Get your own store link, set your own prices and earn on every bundle you sell.</p>
         </div>
       </section>

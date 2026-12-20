@@ -128,8 +128,8 @@ export function Header({ onYellow = false }: { onYellow?: boolean }) {
 export function Footer() {
   const { config, agent } = useApp();
   const { path } = useLocation();
-  const join = path.startsWith('/store/') && !agent ? getStoreJoin() : null;
-  const agentLink = join ? { to: `/join/${join}`, label: 'Become an agent' } : { to: '/agent', label: agent && agent.status !== 'rejected' ? 'My agent dashboard' : 'Become an agent' };
+  const join = path.startsWith('/store/') ? getStoreJoin() : null;
+  const agentLink = join ? { to: `/join/${join}`, label: 'Become a reseller' } : { to: '/agent', label: agent && agent.status !== 'rejected' ? 'My agent dashboard' : 'Become an agent' };
   const b = config?.business;
   return (
     <footer className="site-footer">
@@ -189,6 +189,7 @@ export function SiteLayout({ children, onYellow = false }: { children: ReactNode
   return (
     <div className="has-bottom-nav">
       <Header onYellow={onYellow} />
+      <GroupBanner />
       <main id="main">{children}</main>
       <Footer />
       <InstallBanner />
@@ -224,3 +225,12 @@ export function WhatsAppLink({ children, text }: { children?: ReactNode; text?: 
 }
 
 export function goLogin(next?: string) { navigate(`/login${next ? `?next=${encodeURIComponent(next)}` : ''}`); }
+
+/** Shown to people who arrived through a group link: their purchases count for that group. */
+function GroupBanner() {
+  let name: string | null = null;
+  try { name = localStorage.getItem('dd_grpname'); } catch { /* private mode */ }
+  const { path } = useLocation();
+  if (!name || path.startsWith('/store/') || path.startsWith('/admin') || path.startsWith('/office')) return null;
+  return <div className="group-banner" role="status">Welcome, {name}! Your purchases count for your group.</div>;
+}
