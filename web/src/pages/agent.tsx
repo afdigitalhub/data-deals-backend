@@ -243,6 +243,7 @@ export function ApplyForm({ prog, parentSlug, fee }: { prog: Programme | null; p
 type Period = 'today' | 'week' | 'month' | 'all';
 const PERIOD_LABEL: Record<Period, string> = { today: 'Today', week: 'This week', month: 'This month', all: 'All time' };
 
+const TOOL_COLOR: Record<string, string> = {"/agent/products": "#0D4F38", "/agent/free": "#D6336C", "/agent/spin": "#F59F00", "/agent/messages": "#1C7ED6", "/agent/customers": "#7048E8", "/agent/subagents": "#0CA678", "/agent/promos": "#E8590C", "/agent/settings": "#495057", "/agent/withdrawals": "#2B8A3E"};
 export function AgentDashboard() {
   const { agent } = useApp();
   const [d, setD] = useState<any>(null);
@@ -265,7 +266,7 @@ export function AgentDashboard() {
           ['/agent/promos', 'Promo codes', 'Discount codes for your store', IcTag],
           ['/agent/settings', 'Store settings', 'ON/OFF, WhatsApp group, logo', IcStore],
           ['/agent/withdrawals', 'Withdrawals', 'Take out your profit', IcWallet],
-        ] as [string, string, string, any][]).map(([to, t, sub, Ic]) => <Link key={to} to={to} className="agent-tool"><Ic width={22} height={22} /><b>{t}</b><span>{sub}</span></Link>)}
+        ] as [string, string, string, any][]).map(([to, t, sub, Ic]) => <Link key={to} to={to} className="agent-tool" style={{ ['--tc' as any]: TOOL_COLOR[to] || '#0D4F38' }}><span className="agent-tool-ic"><Ic width={22} height={22} /></span><b>{t}</b><span>{sub}</span></Link>)}
       </section>
       <section className="wal-card agent-earn">
         <p className="wal-label">Available earnings</p>

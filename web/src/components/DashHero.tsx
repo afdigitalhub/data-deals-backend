@@ -74,13 +74,13 @@ export function OrderTiles({ store }: { store?: string | null }) {
       <div className="dash-sec-head"><h2 id="ot-h">Place new order</h2><Link to="/data-bundles" className="link small">All bundles</Link></div>
       <div className="ot-grid">
         {NETS.map((n) => (
-          <Link key={n.code} to={store ? `/store/${store}` : `/data-bundles?network=${n.code}${q}`} className="ot-tile">
+          <Link key={n.code} to={store ? `/store/${store}` : `/data-bundles?network=${n.code}${q}`} className={`ot-tile ot-net-${n.cls}`}>
             <span className={`ot-mark net-${n.cls}`} aria-hidden="true">{n.short}</span>
             <span className="ot-name">{n.name}</span><span className="ot-sub">{n.sub}</span>
           </Link>
         ))}
-        <Link to="/airtime" className="ot-tile"><span className="ot-mark is-icon" aria-hidden="true"><IcPhone /></span><span className="ot-name">Airtime</span><span className="ot-sub">All networks</span></Link>
-        <button type="button" className="ot-tile" onClick={() => setMore(true)}><span className="ot-mark is-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg></span><span className="ot-name">More</span><span className="ot-sub">Other services</span></button>
+        <Link to="/airtime" className="ot-tile ot-airtime"><span className="ot-mark is-icon" aria-hidden="true"><IcPhone /></span><span className="ot-name">Airtime</span><span className="ot-sub">All networks</span></Link>
+        <button type="button" className="ot-tile ot-more" onClick={() => setMore(true)}><span className="ot-mark is-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg></span><span className="ot-name">More</span><span className="ot-sub">Other services</span></button>
       </div>
       {more && (
         <Modal title="More services" onClose={() => setMore(false)}>

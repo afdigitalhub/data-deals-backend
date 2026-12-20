@@ -2470,3 +2470,17 @@ html body .agent-hero .home-kicker { color: var(--aig-gold); } html body .agent-
 .dcard-track-main span { color: var(--muted, #6b6b63); }
 .dcard-track > strong { color: #22a355; font-size: 20px; white-space: nowrap; }
 .home-free{max-width:320px;margin-top:14px}.home-free .free-data-btn{margin:0}
+
+/* Dashboard tiles: network tiles in network colours, tools with coloured icons */
+.ot-tile.ot-net-mtn{background:#FFCB05;border-color:#FFCB05;color:#101114}
+.ot-tile.ot-net-at{background:#0B8A48;border-color:#0B8A48;color:#fff}
+.ot-tile.ot-net-telecel{background:#E30613;border-color:#E30613;color:#fff}
+.ot-tile.ot-net-mtn .ot-mark{background:#101114;color:#FFCB05}
+.ot-tile.ot-net-at .ot-mark,.ot-tile.ot-net-telecel .ot-mark{background:#fff;color:#101114}
+.ot-tile.ot-net-mtn .ot-sub{color:rgba(16,17,20,.75)}
+.ot-tile.ot-net-at .ot-sub,.ot-tile.ot-net-telecel .ot-sub{color:rgba(255,255,255,.85)}
+.ot-tile.ot-airtime .ot-mark{background:#E7F5FF;color:#1C7ED6;border-color:transparent}
+.ot-tile.ot-more .ot-mark{background:#F1F3F5;color:#495057;border-color:transparent}
+.agent-tool-ic{width:38px;height:38px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--tc) 14%,#fff);color:var(--tc);margin-bottom:4px}
+.agent-tool svg{color:inherit}
+.agent-tool:hover{border-color:var(--tc)}
