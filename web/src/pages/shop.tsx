@@ -29,9 +29,11 @@ export function HomePage() {
             <p className="home-kicker">{hp?.kicker ?? 'MTN · AirtelTigo · Telecel'}</p>
             <h1>{hp?.headline || 'Buy cheap data in seconds'}</h1>
             <p className="home-lead">{hp?.lead ?? 'Pay with Mobile Money or card. Most bundles arrive in minutes, and you can follow every order live.'}</p>
-            <ul className="home-points" aria-label="Why people buy here">
-              <li><IcBolt />Fast delivery</li><li><IcShield />Secure payment</li><li><IcTag />Fair prices</li>
-            </ul>
+            <dl className="home-facts">
+              <div><dt>Delivery</dt><dd>Usually within minutes</dd></div>
+              <div><dt>Payment</dt><dd>MoMo or card, secured by Paystack</dd></div>
+              <div><dt>Support</dt><dd>Chat or WhatsApp, every day</dd></div>
+            </dl>
           </div>
           <BuyWidget />
         </div>
@@ -74,12 +76,12 @@ export function HomePage() {
 
       <section className="home-sec">
         <div className="container">
-          <div className="home-sec-head"><h2>Why buy here</h2></div>
-          <div className="why-grid">
-            <div className="why"><span className="why-ic"><IcBolt /></span><b>Instant delivery</b><span>Bundles are sent as soon as your payment is confirmed.</span></div>
-            <div className="why"><span className="why-ic"><IcPhone /></span><b>Pay with MoMo</b><span>MTN MoMo, Telecel Cash, AT Money or card, through Paystack.</span></div>
-            <div className="why"><span className="why-ic"><IcShield /></span><b>Verified numbers</b><span>We check the number before you pay and tell you if it is new.</span></div>
-            <div className="why"><span className="why-ic"><IcHeadset /></span><b>Real support</b><span>Chat with us or WhatsApp us if anything goes wrong.</span></div>
+          <div className="home-sec-head"><h2>Why customers stay</h2></div>
+          <div className="why-list">
+            <div><span className="why-n">01</span><b>Sent the moment you pay</b><p>Your order goes to the network as soon as payment is confirmed. No waiting for an agent to wake up.</p></div>
+            <div><span className="why-n">02</span><b>Pay the way you already do</b><p>MTN MoMo, Telecel Cash, AT Money or card.</p></div>
+            <div><span className="why-n">03</span><b>We check the number first</b><p>You are told before you pay if a number is new, so there are no surprises after.</p></div>
+            <div><span className="why-n">04</span><b>A person answers</b><p>If something goes wrong, chat or WhatsApp us and we sort it out.</p></div>
           </div>
         </div>
       </section>
@@ -87,11 +89,11 @@ export function HomePage() {
       <section className="home-sec">
         <div className="container">
           <div className="home-sec-head"><h2>How it works</h2></div>
-          <ol className="how-steps home-how">
-            <li><span className="how-n">1</span><div><b>Pick your network</b><span>MTN, AirtelTigo or Telecel.</span></div></li>
-            <li><span className="how-n">2</span><div><b>Enter the number</b><span>We check it and show if it is verified.</span></div></li>
-            <li><span className="how-n">3</span><div><b>Choose a bundle and pay</b><span>Approve the MoMo prompt on your phone.</span></div></li>
-            <li><span className="how-n">4</span><div><b>Follow it live</b><span>Sending, then Delivered. Usually in minutes.</span></div></li>
+          <ol className="home-how2">
+            <li><span>01</span><b>Choose a network</b><p>MTN, AirtelTigo or Telecel.</p></li>
+            <li><span>02</span><b>Enter the number</b><p>We check it and tell you if it is verified.</p></li>
+            <li><span>03</span><b>Pay on your phone</b><p>Approve the Mobile Money prompt.</p></li>
+            <li><span>04</span><b>Watch it arrive</b><p>Sending, then Delivered. Usually in minutes.</p></li>
           </ol>
         </div>
       </section>

@@ -2212,3 +2212,22 @@ b, strong { font-weight: 650; }
 .pw-wrap .input{width:100%;padding-right:48px}
 .pw-eye{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:44px;height:44px;display:grid;place-items:center;background:none;border:0;color:inherit;opacity:.65;cursor:pointer;border-radius:10px}
 .pw-eye:hover,.pw-eye[aria-pressed="true"]{opacity:1}
+
+/* Stage 12: editorial home sections, no icon tiles */
+.home-facts{display:grid;gap:0;margin:28px 0 0;padding:0;max-width:560px;border-top:1px solid rgba(255,255,255,.16)}
+.home-facts>div{display:grid;grid-template-columns:96px 1fr;gap:14px;padding:14px 0;border-bottom:1px solid rgba(255,255,255,.16);align-items:baseline}
+.home-facts dt{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--aig-gold);font-weight:600;margin:0}
+.home-facts dd{margin:0;color:#E6F2EC;font-size:15px;line-height:1.4}
+@media(max-width:979px){.home-facts{margin-top:18px}.home-facts>div{padding:10px 0;grid-template-columns:84px 1fr}.home-facts dd{font-size:14px}}
+.why-list{display:grid;gap:0;border-top:1px solid var(--line,#E4E0D4)}
+.why-list>div{display:grid;grid-template-columns:44px 1fr;column-gap:12px;padding:18px 0;border-bottom:1px solid var(--line,#E4E0D4)}
+.why-list .why-n{grid-row:1/3;font-variant-numeric:tabular-nums;font-size:13px;letter-spacing:.08em;color:var(--aig-gold-2,#B88A2E);font-weight:600;padding-top:4px}
+.why-list b{font-size:17px;letter-spacing:-.01em;font-weight:620}
+.why-list p{margin:4px 0 0;color:var(--ink-3,#5C675F);font-size:15px;line-height:1.5;max-width:46ch}
+@media(min-width:880px){.why-list{grid-template-columns:1fr 1fr;column-gap:56px}.why-list>div{padding:26px 0}}
+.home-how2{list-style:none;margin:0;padding:0;display:grid;gap:0;border-top:1px solid var(--line,#E4E0D4)}
+.home-how2 li{display:grid;grid-template-columns:44px 1fr;column-gap:12px;padding:16px 0;border-bottom:1px solid var(--line,#E4E0D4)}
+.home-how2 li span{grid-row:1/3;font-size:13px;letter-spacing:.08em;color:var(--aig-gold-2,#B88A2E);font-weight:600;padding-top:3px}
+.home-how2 b{font-size:16px;font-weight:620}
+.home-how2 p{margin:2px 0 0;color:var(--ink-3,#5C675F);font-size:14.5px}
+@media(min-width:880px){.home-how2{grid-template-columns:repeat(4,1fr);border-bottom:0;column-gap:28px}.home-how2 li{grid-template-columns:1fr;border-bottom:0;border-top:0;padding:22px 0 0}.home-how2 li span{grid-row:auto;font-size:34px;font-weight:400;letter-spacing:-.02em;color:var(--aig-gold-2,#B88A2E);margin-bottom:10px;padding:0}}

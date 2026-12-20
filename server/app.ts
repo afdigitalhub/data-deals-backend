@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { config } from './config.js';
 import { Router, createCtx, readBody, sendError } from './http/core.js';
-import { csrfGuard, rateLimit, securityHeaders } from './http/security.js';
+import { blockedGuard, csrfGuard, rateLimit, securityHeaders } from './http/security.js';
 import { loadSession } from './auth/sessions.js';
 import { registerPublicRoutes } from './routes/public.js';
 import { registerAccountRoutes } from './routes/account.js';
@@ -52,6 +52,7 @@ export function createApp() {
         const isWebhook = ctx.path.startsWith('/api/webhooks/');
         await readBody(ctx, isWebhook ? 1024 * 1024 : ctx.path === '/api/admin/assets' ? 1200 * 1024 : 100 * 1024);
         if (!isWebhook) {
+          blockedGuard(ctx);
           apiLimiter(ctx);
           csrfGuard(ctx);
           await loadSession(ctx);

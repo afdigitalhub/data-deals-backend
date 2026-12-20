@@ -50,7 +50,7 @@ export function csrfGuard(ctx: Ctx) {
   if (origin) {
     const host = ctx.req.headers['x-forwarded-host'] || ctx.req.headers.host;
     const sameHost = host && (origin === `https://${host}` || origin === `http://${host}`);
-    if (!sameHost && !allowedOrigins().has(origin)) throw new HttpError(403, 'Request blocked', 'bad_origin');
+    if (!sameHost && !allowedOrigins().has(origin)) { strike(ctx.ip, 'bad origin'); throw new HttpError(403, 'Request blocked', 'bad_origin'); }
   }
   const type = String(ctx.req.headers['content-type'] || '');
   if (ctx.rawBody && ctx.rawBody.length && !type.includes('application/json')) throw new HttpError(415, 'Unsupported content type');
@@ -67,7 +67,8 @@ setInterval(() => {
 export function rateLimit(name: string, max: number, windowMs: number, keyFn?: (ctx: Ctx) => string) {
   return (ctx: Ctx) => {
     if (config.isTest && process.env.RATE_LIMITS !== 'on') return;
-    hit(`${name}:${keyFn ? keyFn(ctx) : ctx.ip}`, max, windowMs);
+    try { hit(`${name}:${keyFn ? keyFn(ctx) : ctx.ip}`, max, windowMs); }
+    catch (e) { strike(ctx.ip, name); throw e; }
   };
 }
 
@@ -82,4 +83,42 @@ export function hit(key: string, max: number, windowMs: number) {
   }
 }
 
-export function resetRateLimits() { buckets.clear(); }
+export function resetRateLimits() { buckets.clear(); strikes.clear(); banned.clear(); }
+
+// ---------- Automatic blocking of abusive addresses ----------
+// Every time an address runs into a rate limit, or sends a request our CSRF guard rejects, it earns a strike.
+// Six strikes in ten minutes and the address is shut out of the API for 30 minutes. Owners are told once.
+const strikes = new Map<string, { n: number; reset: number }>();
+const banned = new Map<string, number>();
+const STRIKE_LIMIT = 6;
+const STRIKE_WINDOW_MS = 10 * 60_000;
+const BAN_MS = 30 * 60_000;
+const exempt = (ip: string) => !ip || ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1' || (config.isTest && process.env.RATE_LIMITS !== 'on');
+
+setInterval(() => {
+  const now = Date.now();
+  for (const [k, v] of strikes) if (v.reset < now) strikes.delete(k);
+  for (const [k, until] of banned) if (until < now) banned.delete(k);
+}, 60_000).unref();
+
+export function strike(ip: string, reason: string) {
+  if (exempt(ip) || banned.has(ip)) return;
+  const now = Date.now();
+  let s = strikes.get(ip);
+  if (!s || s.reset < now) { s = { n: 0, reset: now + STRIKE_WINDOW_MS }; strikes.set(ip, s); }
+  if (++s.n >= STRIKE_LIMIT) {
+    banned.set(ip, now + BAN_MS);
+    strikes.delete(ip);
+    import('../services/notify.js').then((m) => m.alertAdmins('Blocked a suspicious visitor', `An address was blocked for 30 minutes after repeated abuse (${reason}). It resets by itself.`)).catch(() => {});
+  }
+}
+
+/** Called first on every API request: a blocked address gets nothing. */
+export function blockedGuard(ctx: Ctx) {
+  const until = banned.get(ctx.ip);
+  if (!until) return;
+  if (until < Date.now()) { banned.delete(ctx.ip); return; }
+  throw new HttpError(429, 'Too many requests from your connection. Please try again later.', 'blocked');
+}
+
+export function resetBans() { strikes.clear(); banned.clear(); }
