@@ -105,6 +105,13 @@ export function Header({ onYellow = false }: { onYellow?: boolean }) {
               </div>
             )}
             <div className="drawer-body">
+              {path.startsWith('/store/') && getStoreJoin() && (
+                <div className="drawer-group">
+                  <div className="drawer-label">Sell with us</div>
+                  <Link to={`/join/${getStoreJoin()}`} className="drawer-item"><IcStore /><span>Become a reseller</span></Link>
+                  <Link to="/login?next=/agent" className="drawer-item"><IcUser /><span>Reseller login</span></Link>
+                </div>
+              )}
               {menu.map((g) => (
                 <div key={g.title} className="drawer-group">
                   <div className="drawer-label">{g.title}</div>

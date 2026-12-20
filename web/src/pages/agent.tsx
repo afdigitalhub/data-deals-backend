@@ -929,6 +929,7 @@ export function StorePage({ slug }: { slug: string }) {
         ) : (
           <div className="store-shop">
             {s.ownStore && <div style={{ marginBottom: 12 }}><Alert kind="info">This is your store. You see your cost prices here. Buying for many numbers? Use <Link to="/bulk" className="link">bulk orders</Link>.</Alert></div>}
+            {s.whatsappGroup && <a className="btn btn-light btn-block" style={{ marginBottom: 10 }} href={s.whatsappGroup} target="_blank" rel="noopener noreferrer"><IcWhatsApp width={18} height={18} />Join the WhatsApp group</a>}
             <FreeDataButton storeSlug={s.slug} />
             <h2 className="store-shop-h">Buy data</h2>
             <p className="muted store-shop-sub">Choose a network, pick a bundle and enter the number to buy.</p>
