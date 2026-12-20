@@ -4,6 +4,7 @@ import { rememberedOrders, useApp } from '../lib/app-state';
 import { useLocation } from '../lib/router';
 import { Spinner } from './ui';
 import { IcChat, IcX } from './icons';
+import { AssistantView } from './Assistant';
 
 interface Msg { id: number; sender: 'customer' | 'staff' | 'system'; body: string; at: string; staffName: string | null }
 interface ChatData { conversation: { id: number; status: string; name: string; orderReference: string | null } | null; messages: Msg[]; unread: number; online: boolean; team: { name: string; initials: string }[] }
@@ -17,6 +18,7 @@ export function ChatWidget() {
   const { user } = useApp();
   const { path, search } = useLocation();
   const [open, setOpen] = useState(false);
+  const [mode, setMode] = useState<'bot' | 'team'>('bot');
   const [token, setToken] = useState<string | null>(() => safeStorage().get(TOKEN_KEY));
   const [data, setData] = useState<ChatData | null>(null);
   const [msgs, setMsgs] = useState<Msg[]>([]);
@@ -96,6 +98,8 @@ export function ChatWidget() {
     } catch (e2) { setErr(e2 instanceof ApiError ? (e2.details?.name || e2.message) : 'Message not sent. Check your connection.'); } finally { setBusy(false); }
   };
 
+  useEffect(() => { if (data?.conversation) setMode('team'); }, [data?.conversation?.id]);
+  useEffect(() => { if (open && orderRef) setMode('team'); }, [open, orderRef]);
   const unread = open ? 0 : data?.unread || 0;
   const team = data?.team || [];
   const needsIntro = !user && !data?.conversation;
@@ -123,6 +127,11 @@ export function ChatWidget() {
             <button className="chat-close" onClick={() => setOpen(false)} aria-label="Close chat"><IcX width={20} height={20} /></button>
           </div>
 
+          <div className="chat-tabs" role="tablist">
+            <button role="tab" aria-selected={mode === 'bot'} className={mode === 'bot' ? 'on' : ''} onClick={() => setMode('bot')}>Ask AIG</button>
+            <button role="tab" aria-selected={mode === 'team'} className={mode === 'team' ? 'on' : ''} onClick={() => setMode('team')}>Our team</button>
+          </div>
+          {mode === 'bot' ? <AssistantView onTeam={() => setMode('team')} onNavigate={() => setOpen(false)} /> : (<>
           <div className="chat-body" ref={listRef}>
             <div className="chat-welcome">
               <b>{firstName ? `Akwaaba, ${firstName}` : 'Akwaaba'}</b>
@@ -161,6 +170,7 @@ export function ChatWidget() {
             </div>
             <div className="chat-foot">Please never share your MoMo PIN or card details — AIG Data Solution will never ask for them.</div>
           </form>
+          </>)}
         </div>
       )}
     </>

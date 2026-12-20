@@ -10,6 +10,7 @@ import { STATUS_LABEL, type OrderStatus } from '../services/orders.js';
 import { addMessage, markStaffSeen, messagesAfter, notifyCustomerOfReply, notifyStaffOfCustomerMessage, staffOnline } from '../services/chat.js';
 import { queueOrderPush, queueUserPush } from '../services/push.js';
 import { loadOrderForViewer } from './public.js';
+import { answer } from '../services/assistant.js';
 
 const zBody = z.string().trim().min(1, 'Type a message').max(2000, 'Message is too long (2000 characters max)');
 const since = (ctx: Ctx) => Math.max(0, Number(ctx.query.get('since')) || 0);
@@ -59,6 +60,13 @@ async function team() {
 }
 
 export function registerChatRoutes(r: Router) {
+  // The site assistant: answers from facts about the business and live prices. Cannot see anyone's orders.
+  r.post('/api/assistant', rateLimit('assistant', 25, 10 * 60_000), async (ctx) => {
+    const b = z.object({ messages: z.array(z.object({ role: z.enum(['user', 'assistant']), content: z.string().trim().min(1).max(600) })).min(1).max(12) }).parse(ctx.body);
+    if (b.messages[b.messages.length - 1].role !== 'user') throw new HttpError(400, 'Ask a question');
+    return await answer(b.messages);
+  });
+
   // ---------- Customer side ----------
   r.get('/api/chat', rateLimit('chat-poll', 240, 10 * 60_000), async (ctx) => {
     const { conv, newToken } = await myConversation(ctx);

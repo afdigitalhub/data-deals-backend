@@ -23,6 +23,8 @@ export const config = {
   // Used to sign guest order/ticket access links. Must be a long random value in production.
   appSecret: env.APP_SECRET || (isProduction ? '' : 'dev-only-insecure-secret-change-me'),
   extraAllowedOrigins: (env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim().replace(/\/+$/, '')).filter(Boolean),
+  // Optional: with a key, the site assistant writes its own answers (still only from the site's facts). Without one it answers from the knowledge base.
+  assistant: { anthropicKey: env.ANTHROPIC_API_KEY || '', model: env.ASSISTANT_MODEL || 'claude-haiku-5-5' },
   paystack: {
     secretKey: env.PAYSTACK_SECRET_KEY || '',
     baseUrl: env.PAYSTACK_BASE_URL || 'https://api.paystack.co',

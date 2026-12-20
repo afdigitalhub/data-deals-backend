@@ -2295,3 +2295,15 @@ b, strong { font-weight: 650; }
 @media (max-width: 859px) { .demo-phone { transform: none; } .demo-steps { padding-top: 6px; } }
 .demo-section { padding-bottom: 44px; }
 @media (max-width: 859px) { .demo-steps button.on { transform: none; } }
+
+/* Stage 12: assistant tab in the chat panel */
+.chat-tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:10px 14px 0;padding:4px;background:var(--soft);border:1px solid var(--line);border-radius:12px}
+.chat-tabs button{min-height:36px;border:0;border-radius:9px;background:transparent;color:var(--muted);font-weight:600;font-size:14px;cursor:pointer}
+.chat-tabs button.on{background:var(--surface);color:var(--ink);box-shadow:0 0 0 1px var(--line)}
+.ast-links{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.ast-link{display:inline-flex;align-items:center;min-height:32px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--brand-text);font-size:13px;font-weight:600;text-decoration:none;cursor:pointer}
+.ast-team{margin-top:6px;border-color:#CBA04A}
+.ast-typing{display:inline-flex;gap:4px;align-items:center;padding:12px 14px}
+.ast-typing i{width:6px;height:6px;border-radius:50%;background:var(--muted);animation:ast-b 1s infinite ease-in-out}
+.ast-typing i:nth-child(2){animation-delay:.15s}.ast-typing i:nth-child(3){animation-delay:.3s}
+@keyframes ast-b{0%,80%,100%{opacity:.3;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}
