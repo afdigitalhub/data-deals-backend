@@ -20,3 +20,10 @@ test('data sika: status mapping', () => {
   assert.equal(interpretDatasikaStatus(200, { order_id: 'A', status: 'processing' }, 'A').outcome, 'pending');
   assert.equal(interpretDatasikaStatus(503, null, 'A').outcome, 'unknown');
 });
+
+test('data sika: airtime settles in the call, or goes to polling, or is refunded', () => {
+  assert.equal(interpretDatasikaBuy(200, { order_id: 'SLA-1', status: 'delivered', amount_charged: 20 }).outcome, 'success');
+  assert.equal(interpretDatasikaBuy(202, { order_id: 'SLA-1', status: 'processing' }).outcome, 'pending');
+  assert.equal(interpretDatasikaBuy(502, { error: 'airtime_failed', refunded: true }).outcome, 'failed');
+  assert.equal(interpretDatasikaBuy(400, { error: 'network_mismatch' }).outcome, 'failed');
+});

@@ -265,7 +265,7 @@ export function interpretDatasikaBuy(http: number, json: any): DeliveryResult {
   if (http === 200 || http === 202) {
     if (ref) {
       const st = String(json?.status || '').toLowerCase();
-      if (st === 'delivered') return { outcome: 'success', supplierReference: ref, costMinor, message: 'Data Sika: delivered' };
+      if (st === 'delivered' || st === 'completed') return { outcome: 'success', supplierReference: ref, costMinor, message: 'Data Sika: delivered' };
       if (st === 'failed' || st === 'refunded') return { outcome: 'failed', supplierReference: ref, message: `Data Sika: order ${st}` };
       return { outcome: 'pending', supplierReference: ref, costMinor, message: json?.held_for_review ? 'Data Sika is checking this number first (held for review). It moves on by itself.' : 'Data Sika accepted the order. Waiting for delivery.' };
     }
@@ -286,7 +286,7 @@ export function interpretDatasikaStatus(http: number, json: any, ref: string | n
   if (http >= 400 || !json) return { outcome: 'pending', supplierReference: ref, message: `Data Sika status unclear (${dsMsg(json, http)})` };
   const st = String(json.status || '').toLowerCase();
   const sref = String(json.order_id || ref || '') || null;
-  if (st === 'delivered') return { outcome: 'success', supplierReference: sref, costMinor: toMinor(json.amount_charged), message: 'Data Sika: delivered' };
+  if (st === 'delivered' || st === 'completed') return { outcome: 'success', supplierReference: sref, costMinor: toMinor(json.amount_charged), message: 'Data Sika: delivered' };
   if (st === 'failed' || st === 'refunded' || st === 'refund_processing') return { outcome: 'failed', supplierReference: sref, message: `Data Sika: order ${st}` };
   return { outcome: 'pending', supplierReference: sref, message: `Data Sika: ${st || 'processing'}` };
 }
@@ -314,8 +314,9 @@ function makeDatasika(prefix: string | null): SupplierAdapter {
     automated: true,
     missingConfig() { const e = env(); return e.apiKey ? [] : [e.keyName]; },
     unsupported(req) {
-      if (req.kind !== 'data') return 'Data Sika is only connected for data bundles';
       if (!DS_NET[req.network]) return `Data Sika does not support network ${req.network}`;
+      if (req.kind === 'airtime') return req.faceValueMinor && req.faceValueMinor > 0 ? null : 'Airtime amount is missing';
+      if (req.kind !== 'data') return 'Data Sika is only connected for data bundles and airtime';
       if (!UUID.test((req.productCode || '').trim()) && !datamartCapacity(req)) return 'Set the bundle size in GB (e.g. 1, 2, 5) as the supplier product code';
       return null;
     },
@@ -350,6 +351,11 @@ function makeDatasika(prefix: string | null): SupplierAdapter {
     async deliver(req) {
       const e = env();
       if (this.unsupported!(req)) return { outcome: 'failed', message: 'Not sent: product is not set up for Data Sika' };
+      if (req.kind === 'airtime') {
+        const name = { MTN: 'MTN', TELECEL: 'Telecel', AT: 'AirtelTigo' }[req.network];
+        const r = await dsCall(e, 'POST', '/api-buy-airtime', { network: name, phone: req.recipient, amount: Number(req.faceValueMinor) / 100 }, `aig-${req.requestId}`);
+        return { ...interpretDatasikaBuy(r.http, r.json), raw: { http: r.http, order_id: r.json?.order_id ?? null, status: r.json?.status ?? null } };
+      }
       const productId = await dsProductId(e, req);
       if (!productId) return { outcome: 'failed', message: 'Not sent: no matching Data Sika bundle for this network and size' };
       const { http, json } = await dsCall(e, 'POST', '/api-buy-data', { product_id: productId, recipient: req.recipient }, `aig-${req.requestId}`);
