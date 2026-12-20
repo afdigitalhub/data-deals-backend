@@ -16,7 +16,7 @@ function buildPoolConfig(): PoolConfig {
   return {
     connectionString: url.toString(),
     ssl: isLocal ? undefined : { rejectUnauthorized: true },
-    max: Number(process.env.DB_POOL_MAX || 8),
+    max: Number(process.env.DB_POOL_MAX || 12),
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 15_000,
   };

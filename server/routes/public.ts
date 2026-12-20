@@ -1,3 +1,4 @@
+import { memo } from '../lib/memo.js';
 import { z } from 'zod';
 import { paymentsMode } from '../config.js';
 import { one, q, isUniqueViolation } from '../db/pool.js';
@@ -96,8 +97,7 @@ export function registerPublicRoutes(r: Router) {
   });
 
   r.get('/api/public/config', async (ctx) => {
-    const s = await getSettings();
-    const networks = await q('SELECT code, name, prefixes FROM networks WHERE is_active ORDER BY sort_order');
+    const { s, networks } = await memo('config', config.isTest ? 0 : 8_000, async () => ({ s: await getSettings(), networks: await q('SELECT code, name, prefixes FROM networks WHERE is_active ORDER BY sort_order') }));
     const mode = paymentsMode();
     ctx.json(200, {
       business: { name: s.business.name, tagline: s.business.tagline, supportEmail: s.business.support_email, supportPhone: s.business.support_phone, whatsappNumber: s.business.whatsapp_number, whatsappChannel: channelOf(s.business), address: s.business.address, showFounders: s.business.show_founders, founders: s.business.show_founders ? foundersOf(s.business) : [] },
@@ -120,9 +120,9 @@ export function registerPublicRoutes(r: Router) {
   r.get('/api/public/products', async (ctx) => {
     const kind = ctx.query.get('kind');
     const network = ctx.query.get('network');
-    const rows = await q(`SELECT p.* FROM products p JOIN networks n ON n.code = p.network_code AND n.is_active
+    const rows = await memo(`products:${kind || ''}:${network || ''}`, config.isTest ? 0 : 8_000, () => q(`SELECT p.* FROM products p JOIN networks n ON n.code = p.network_code AND n.is_active
        WHERE p.status = 'live' AND ($1::text IS NULL OR p.kind = $1) AND ($2::text IS NULL OR p.network_code = $2)
-       ORDER BY n.sort_order, p.kind, p.sort_order, p.price_minor NULLS LAST, p.id`, [kind || null, network || null]);
+       ORDER BY n.sort_order, p.kind, p.sort_order, p.price_minor NULLS LAST, p.id`, [kind || null, network || null]));
     ctx.json(200, { products: rows.map(publicProduct) }, { 'Cache-Control': 'public, max-age=60' });
   });
 
@@ -155,7 +155,7 @@ export function registerPublicRoutes(r: Router) {
 
   // Estimated delivery time per network (empty when the owner has switched it off).
   r.get('/api/public/eta', rateLimit('eta', 120, 60_000), async (ctx) => {
-    const e = await estimateAll();
+    const e = await memo('eta', config.isTest ? 0 : 15_000, () => estimateAll());
     ctx.json(200, { enabled: e.enabled, networks: Object.fromEntries(Object.entries(e.networks).map(([k, v]) => [k, { minutes: v!.minutes, text: v!.text, source: v!.source }])) }, { 'Cache-Control': 'public, max-age=30' });
   });
 

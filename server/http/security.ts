@@ -65,11 +65,14 @@ setInterval(() => {
   for (const [k, b] of buckets) if (b.reset < now) buckets.delete(k);
 }, 60_000).unref();
 
+// Busy-page limits are just a speed brake: many real customers can share one phone-network address, so these never earn a strike.
+const SOFT_LIMITS = new Set(['api', 'eta', 'delivery', 'presence']);
+
 export function rateLimit(name: string, max: number, windowMs: number, keyFn?: (ctx: Ctx) => string) {
   return (ctx: Ctx) => {
     if (config.isTest && process.env.RATE_LIMITS !== 'on') return;
     try { hit(`${name}:${keyFn ? keyFn(ctx) : ctx.ip}`, max, windowMs); }
-    catch (e) { strike(ctx.ip, name); throw e; }
+    catch (e) { if (!SOFT_LIMITS.has(name)) strike(ctx.ip, name); throw e; }
   };
 }
 

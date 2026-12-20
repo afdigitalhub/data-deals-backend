@@ -1,4 +1,6 @@
+import { config } from '../config.js';
 // Stage 5 shopping routes: live delivery card, number check, bulk orders.
+import { memo } from '../lib/memo.js';
 import { z } from 'zod';
 import { q } from '../db/pool.js';
 import { maskPhone, zNetwork } from '../lib/util.js';
@@ -21,10 +23,13 @@ const phoneIn = z.string().trim().max(20).transform((v, c) => {
 export function registerShopRoutes(r: Router) {
   // The delivery card above the bundles: per network, live from recent deliveries, or the owner's typed minutes.
   r.get('/api/public/delivery', rateLimit('delivery', 120, 60_000), async (ctx) => {
-    const s = await getSetting('eta');
-    const networks: Record<string, unknown> = {};
-    if (s?.enabled) for (const n of ['MTN', 'AT', 'TELECEL'] as EtaNetwork[]) { const d = await liveDelivery(n); if (d) networks[n] = d; }
-    ctx.json(200, { enabled: !!s?.enabled, networks }, { 'Cache-Control': 'public, max-age=20' });
+    const out = await memo('delivery', config.isTest ? 0 : 15_000, async () => {
+      const s = await getSetting('eta');
+      const networks: Record<string, unknown> = {};
+      if (s?.enabled) for (const n of ['MTN', 'AT', 'TELECEL'] as EtaNetwork[]) { const d = await liveDelivery(n); if (d) networks[n] = d; }
+      return { enabled: !!s?.enabled, networks };
+    });
+    ctx.json(200, out, { 'Cache-Control': 'public, max-age=20' });
   });
 
   // Number check: the network the number belongs to, Verified / Not verified, and anything on hold for that

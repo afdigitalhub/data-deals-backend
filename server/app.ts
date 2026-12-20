@@ -40,7 +40,7 @@ export function buildRouter() {
 
 export function createApp() {
   const router = buildRouter();
-  const apiLimiter = rateLimit('api', 600, 5 * 60_000);
+  const apiLimiter = rateLimit('api', 3000, 5 * 60_000);
 
   return createServer(async (req: IncomingMessage, res: ServerResponse) => {
     const ctx = createCtx(req, res);
