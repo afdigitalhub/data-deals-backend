@@ -12,6 +12,7 @@ import { NetworkPicker, PhoneInput, checkoutUrl } from '../components/BuyWidget'
 import { DeliveryCard, NumberCheckLink, SizeText, validityChip } from '../components/delivery';
 import { useDelivery } from '../lib/delivery';
 import { RewardsRow } from './account';
+import { BundleCard } from './shop';
 import { IcBox, IcCard, IcChart, IcCheckCircle, IcClock, IcList, IcPhone, IcSearch, IcShare, IcStore, IcTag, IcTeam, IcTrophy, IcUsers, IcWallet, IcWhatsApp, IcWifi } from '../components/icons';
 
 const NET_NAME = (c: string) => (c === 'AT' ? 'AirtelTigo' : NETWORK_META[c]?.name || c);
@@ -900,29 +901,30 @@ export function StorePage({ slug }: { slug: string }) {
             <div className="row" style={{ justifyContent: 'center' }}><Link to="/data-bundles" className="btn btn-yellow">Buy on AIG Data</Link>{wa && <a href={wa} className="btn btn-light" target="_blank" rel="noopener"><IcWhatsApp width={18} height={18} />Message the store</a>}</div>
           </div>
         ) : (
-          <div className="card-elev buy store-buy">
+          <div className="store-shop">
             {s.ownStore && <div style={{ marginBottom: 12 }}><Alert kind="info">This is your store. You see your cost prices, so you can buy for yourself at cost from your wallet. Buying for many numbers? Use <Link to="/bulk" className="link">bulk orders</Link>.</Alert></div>}
-            <p className="step-label">1. Choose network</p>
+            <h2 className="store-shop-h">Buy data</h2>
+            <p className="muted store-shop-sub">Choose a network, pick a bundle and enter the number to buy.</p>
             <NetworkPicker value={net} onChange={setNet} />
             <DeliveryCard network={net} info={delivery} />
-            <label className="step-label" htmlFor="store-phone" style={{ display: 'block' }}>2. Number to receive the data</label>
-            <div style={{ marginBottom: 16 }}><PhoneInput id="store-phone" value={phone} onChange={setPhone} network={net} /></div>
-            <div className="row between" style={{ marginBottom: 8, gap: 8 }}><p className="step-label" style={{ margin: 0 }}>3. Choose a bundle</p>{s.ownStore && <span className="agent-chip">Agent prices applied</span>}</div>
-            <div style={{ marginBottom: 10 }}><NumberCheckLink network={net} /></div>
+            <p className="store-facts"><span>{list.length} bundle{list.length === 1 ? '' : 's'}</span><span>Fast delivery</span><span>Pay with MoMo</span>{s.ownStore && <span className="agent-chip">Agent prices applied</span>}</p>
             {list.length === 0 ? <div className="card-soft small">No {NET_NAME(net || '')} bundles in this store yet.</div> : (
-              <div className="bundle-pick" role="radiogroup" aria-label="Bundles">
-                {list.map((p) => (
-                  <button key={p.id} type="button" role="radio" aria-checked={pick === p.id} className={`bp ${pick === p.id ? 'on' : ''}`} onClick={() => setPick(p.id)}>
-                    <SizeText mb={p.dataMb} name={p.name} />
-                    <span className="bp-price">{ghs(p.priceMinor)}</span>
-                    {validityChip(p.validity, p.category) && <span className="bcard-chip">{validityChip(p.validity, p.category)}</span>}
-                  </button>
-                ))}
+              <div className="bcard-grid store-grid">
+                {list.map((p) => <BundleCard key={p.id} p={{ ...p, feeMinor: 0 } as any} onBuy={() => { setFormErr(null); setPick(p.id); }} />)}
               </div>
             )}
-            {formErr && <div style={{ marginTop: 12 }}><Alert>{formErr}</Alert></div>}
-            <button className="btn btn-yellow btn-block btn-lg" style={{ marginTop: 16 }} onClick={go}>{pick ? `Buy for ${ghs(list.find((p) => p.id === pick)?.priceMinor)}` : 'Buy data'}</button>
-            <p className="tiny muted" style={{ textAlign: 'center', margin: '10px 0 0' }}>Pay with Mobile Money or card. Delivered by AIG Data Solution.</p>
+            <div style={{ marginTop: 12 }}><NumberCheckLink network={net} /></div>
+            <p className="tiny muted" style={{ textAlign: 'center', margin: '14px 0 0' }}>Pay with Mobile Money or card. Delivered by AIG Data Solution.</p>
+            {pick && (() => { const sel = list.find((p) => p.id === pick); return sel ? (
+              <Modal title={`${sel.dataMb ? dataSize(sel.dataMb) : sel.name} · ${ghs(sel.priceMinor)}`} onClose={() => setPick(null)}>
+                <div className="store-modal" data-net={sel.network}>
+                  <label className="step-label" htmlFor="store-phone" style={{ display: 'block' }}>Number to receive the data</label>
+                  <div style={{ marginBottom: 14 }}><PhoneInput id="store-phone" value={phone} onChange={setPhone} network={net} /></div>
+                  {formErr && <div style={{ marginBottom: 12 }}><Alert>{formErr}</Alert></div>}
+                  <button className="btn btn-yellow btn-block btn-lg" onClick={go}>Buy for {ghs(sel.priceMinor)}</button>
+                  <p className="tiny muted" style={{ textAlign: 'center', margin: '10px 0 0' }}>You will pay with Mobile Money or card on the next step.</p>
+                </div>
+              </Modal>) : null; })()}
           </div>
         )}
         {wa && !s.closedReason && <a className="btn btn-whatsapp btn-block" style={{ marginTop: 14 }} href={wa} target="_blank" rel="noopener"><IcWhatsApp width={18} height={18} />Chat with {s.storeName} on WhatsApp</a>}

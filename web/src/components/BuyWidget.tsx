@@ -26,7 +26,7 @@ export function NetworkPicker({ value, onChange }: { value: string | null; onCha
   return (
     <div className="nets" role="radiogroup" aria-label="Network">
       {nets.map((n) => (
-        <button key={n.code} type="button" role="radio" aria-checked={value === n.code} className={`net ${value === n.code ? 'active' : ''}`} onClick={() => onChange(n.code)}>
+        <button key={n.code} type="button" role="radio" aria-checked={value === n.code} data-net={n.code} className={`net ${value === n.code ? 'active' : ''}`} onClick={() => onChange(n.code)}>
           <NetworkBadge code={n.code} />
           {NETWORK_META[n.code]?.name || n.name}
         </button>

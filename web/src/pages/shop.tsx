@@ -129,7 +129,7 @@ export function HomePage() {
 export function BundleCard({ p, onBuy }: { p: Product; onBuy?: () => void }) {
   const chip = validityChip(p.validity, p.category);
   return (
-    <div className="bcard">
+    <div className="bcard" data-net={p.network}>
       <div className="bcard-top"><NetworkBadge code={p.network} size="sm" /><span className="bcard-net"><NetworkName code={p.network} /></span></div>
       <SizeText mb={p.dataMb} name={p.name} />
       {chip && <span className="bcard-chip">{chip}</span>}
@@ -185,7 +185,7 @@ export function DataBundlesPage() {
       <div className="container" style={{ paddingBottom: 40 }}>
         <div className="nets" style={{ maxWidth: 520 }} role="tablist" aria-label="Network">
           {(config?.networks || []).map((n) => (
-            <button key={n.code} role="tab" aria-selected={network === n.code} className={`net ${network === n.code ? 'active' : ''}`} onClick={() => { setNetwork(n.code); setCat('all'); }}>
+            <button key={n.code} role="tab" aria-selected={network === n.code} data-net={n.code} className={`net ${network === n.code ? 'active' : ''}`} onClick={() => { setNetwork(n.code); setCat('all'); }}>
               <NetworkBadge code={n.code} />{NETWORK_META[n.code]?.name || n.name}
             </button>
           ))}

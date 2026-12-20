@@ -5,7 +5,7 @@ import { validityText, NETWORK_META, dataSize, dateTime, ghs, normalizePhone, ra
 import { Link, navigate, useLocation, usePageTitle } from '../lib/router';
 import { SiteLayout, ChannelCard } from '../components/layout';
 import { NotifyCard } from '../components/NotifyCard';
-import { Alert, Empty, Field, Input, Loading, NetworkBadge, Spinner, StatusPill, errMsg, fieldErr } from '../components/ui';
+import { Alert, CopyButton, Empty, Field, Input, Loading, NetworkBadge, Spinner, StatusPill, errMsg, fieldErr } from '../components/ui';
 import { IcAlert, IcBack, IcCard, IcCheck, IcClock, IcLock, IcPhone, IcRefund, IcWallet } from '../components/icons';
 import { useEta, useNumberCheck } from '../lib/delivery';
 import { EtaLine, NumberStatusNote } from '../components/delivery';
@@ -209,6 +209,8 @@ interface Order {
 const LIVE = ['pending_payment', 'sending', 'registering'];
 const IN_DELIVERY = ['sending', 'registering'];
 
+const PAID_STATES = ['sending', 'registering', 'delivered'];
+
 export function OrderPage({ reference }: { reference: string }) {
   usePageTitle(`Order ${reference}`);
   const { search } = useLocation();
@@ -255,6 +257,7 @@ export function OrderPage({ reference }: { reference: string }) {
   return (
     <SiteLayout>
       <div className="container" style={{ maxWidth: 640, padding: '20px 16px 48px' }}>
+        {PAID_STATES.includes(s) && <div style={{ marginBottom: 16 }}><InviteCard reference={order.reference} token={token || undefined} /></div>}
         <div className="card-elev status-hero">
           <div className={`status-icon ${view.tone}`}>{view.icon}</div>
           <h1 style={{ fontSize: '1.6rem', marginBottom: 6 }}>{view.title}</h1>
@@ -263,6 +266,18 @@ export function OrderPage({ reference }: { reference: string }) {
           {['sending', 'registering', 'delivered', 'failed'].includes(s) && <DeliverySteps status={s} />}
           {s === 'sending' && order.eta && <div className="row" style={{ justifyContent: 'center', marginTop: 14 }}><EtaLine eta={order.eta} /></div>}
           {IN_DELIVERY.includes(s) && <div className="row tiny muted" style={{ justifyContent: 'center', marginTop: 12 }}><Spinner /> This page updates automatically</div>}
+          {PAID_STATES.includes(s) && (
+            <>
+              <dl className="ps-rows">
+                <div><dt>Bundle</dt><dd>{order.kind === 'data' ? <><span className="ps-net" data-net={order.network}>{NETWORK_META[order.network]?.name}</span>{order.product?.data_mb ? dataSize(order.product.data_mb) : order.product?.name}</> : `${ghs(order.faceValueMinor)} airtime`}</dd></div>
+                <div><dt>Sent to</dt><dd>{order.recipientPhone}</dd></div>
+                <div><dt>Amount</dt><dd>{ghs(order.totalMinor)}</dd></div>
+                <div><dt>Reference</dt><dd className="mono">{order.reference} <CopyButton text={order.reference} /></dd></div>
+              </dl>
+              <Link to={order.store ? `/store/${order.store.slug}` : '/data-bundles'} className="btn btn-yellow btn-block btn-lg">Buy more</Link>
+              <p className="ps-links"><Link to="/">Home</Link><Link to={supportLink}>Need help?</Link></p>
+            </>
+          )}
           {(s === 'pending_payment' || s === 'payment_failed') && (
             <div className="stack" style={{ marginTop: 16 }}>
               {s === 'pending_payment' && justPaid && <div className="row tiny muted" style={{ justifyContent: 'center' }}><Spinner /> Checking with Paystack…</div>}
@@ -272,7 +287,6 @@ export function OrderPage({ reference }: { reference: string }) {
         </div>
         {error && <div style={{ marginTop: 12 }}><Alert kind="warn">{error}</Alert></div>}
         {['sending', 'registering', 'delivered'].includes(s) && <div style={{ marginTop: 16 }}><OrderSpinCard reference={order.reference} token={token || undefined} /></div>}
-        {['sending', 'registering', 'delivered'].includes(s) && <div style={{ marginTop: 16 }}><InviteCard reference={order.reference} token={token || undefined} /></div>}
         {IN_DELIVERY.includes(s) && <div style={{ marginTop: 16 }}><NotifyCard variant="order" orderReference={order.reference} orderToken={token || undefined} /></div>}
         {s === 'delivered' && <div style={{ marginTop: 16 }}><NotifyCard variant="dashboard" /></div>}
         {s !== 'pending_payment' && <div style={{ marginTop: 16 }}><ChannelCard waiting={IN_DELIVERY.includes(s)} /></div>}
