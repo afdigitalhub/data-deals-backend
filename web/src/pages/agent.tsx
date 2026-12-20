@@ -594,7 +594,7 @@ export function AgentSubagents() {
           <input className="input" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name, phone or store" aria-label="Search sub-agents" />
         </div>
         {!d ? <Loading /> : shown.length === 0 ? <div className="card"><Empty icon={<IcTeam />} title={term ? 'No match' : 'No sub-agents yet'}>{term ? 'Try another name, phone number or store link.' : 'Share your recruitment link. You earn on every bundle your sub-agents sell.'}</Empty></div> : (
-          <div className="sub-list">{shown.map((s) => <SubCard key={s.id} s={s} onAct={act} onConfirm={(action) => setConfirm({ s, action })} />)}</div>
+          <div className="sub-list">{[...shown].sort((a: any, b: any) => (a.status === 'pending' ? -1 : 0) - (b.status === 'pending' ? -1 : 0) || b.salesMinor - a.salesMinor).map((s: any, i: number) => <SubCard key={s.id} rank={i + 1} s={s} onAct={act} onConfirm={(action) => setConfirm({ s, action })} />)}</div>
         )}
       </>}
 
@@ -631,7 +631,7 @@ export function AgentSubagents() {
   );
 }
 
-function SubCard({ s, onAct, onConfirm }: { s: any; onAct: (s: any, action: string, done?: string) => void; onConfirm: (a: 'remove' | 'reset_password' | 'block_withdrawals') => void }) {
+function SubCard({ s, rank, onAct, onConfirm }: { rank?: number; s: any; onAct: (s: any, action: string, done?: string) => void; onConfirm: (a: 'remove' | 'reset_password' | 'block_withdrawals') => void }) {
   const st = SUB_STATUS[s.status] || { pill: 'neutral', label: s.status };
   const removed = s.status === 'removed';
   return (
@@ -639,7 +639,7 @@ function SubCard({ s, onAct, onConfirm }: { s: any; onAct: (s: any, action: stri
       <header className="sub-card-head">
         <span className="store-av" style={{ width: 40, height: 40, fontSize: 16 }} aria-hidden="true">{(s.storeName || s.name || '?').charAt(0).toUpperCase()}</span>
         <div className="sub-card-id">
-          <b>{s.storeName}</b>
+          <b>{rank && s.status === 'active' ? `#${rank} ` : ''}{s.storeName}</b>
           <span className="tiny muted">{s.name} · {s.phone} · /store/{s.slug}</span>
         </div>
         <div className="sub-card-pills">
