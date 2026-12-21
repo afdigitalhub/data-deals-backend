@@ -16,6 +16,7 @@ import { AccountDeposit, AccountHome, AccountOrders, AccountTransactions, Accoun
 import { HoldListPage, TrackPage, NotificationsPage } from './pages/track';
 import { BulkPage, NumberCheckPage } from './pages/tools';
 import { AfaPage, ResultCheckersPage, ServiceOrderPage } from './pages/services';
+import { InstallPage } from './pages/app';
 import { AgentRoute, JoinPage, StorePage } from './pages/agent';
 import { CustomerLeaderboardPage, InviteLanding, ClaimPage, PromosPage, ReferPage, SpinPage } from './pages/rewards';
 import { adminBase, navigate } from './lib/router';
@@ -27,6 +28,7 @@ type R = [string, (p: Record<string, string>) => ReactNode];
 const routes: R[] = [
   ['/', () => <HomePage />],
   ['/airtime', () => <AirtimePage />],
+  ['/app', () => <InstallPage />],
   ['/result-checkers', () => <ResultCheckersPage />],
   ['/afa', () => <AfaPage />],
   ['/service/:ref', (p) => <ServiceOrderPage key={p.ref} reference={p.ref.toUpperCase()} />],

@@ -4,7 +4,7 @@ import { get } from '../lib/api';
 import { NETWORK_META, dateTime, ghs } from '../lib/format';
 import { Link, match, navigate, useLocation, usePageTitle } from '../lib/router';
 import { Alert, Loading, NetworkBadge, StatusPill } from '../components/ui';
-import { Bolt, IcBox, IcCart, IcChart, IcCheckCircle, IcClock, IcFile, IcHome, IcLife, IcLogout, IcMenu, IcPlug, IcRefund, IcSettings, IcShare, IcUsers, IcAlert, IcChat, IcGift, Shield, IcLock, IcBell, IcContacts, IcGlobe, IcShield, IcGauge } from '../components/icons';
+import { Bolt, IcBox, IcCart, IcChart, IcCheckCircle, IcClock, IcFile, IcHome, IcLife, IcLogout, IcMenu, IcPlug, IcRefund, IcSettings, IcShare, IcUsers, IcAlert, IcChat, IcGift, Shield, IcLock, IcBell, IcContacts, IcGlobe, IcShield, IcGauge, IcWallet } from '../components/icons';
 import { AreaChart, Panel, fillDays, isoDay, useLoad } from './common';
 import { OrdersPage, OrderDetailPage } from './orders';
 import { LiveChatPage, TeamChatPage } from './chat';
@@ -25,6 +25,7 @@ const NAV: { to: string; label: string; icon: ReactNode; perm: string; group?: s
   { to: '/admin/orders', label: 'Orders', icon: <IcCart />, perm: 'orders.view' },
   { to: '/admin/queue', label: 'Manual delivery', icon: <IcClock />, perm: 'orders.view' },
   { to: '/admin/review', label: 'Needs review', icon: <IcAlert />, perm: 'orders.view' },
+  { to: '/admin/agents?tab=withdrawals', label: 'Agent profit & payouts', icon: <IcWallet />, perm: 'agents.manage' },
   { to: '/admin/services', label: 'Checkers & AFA', icon: <IcPlug />, perm: 'orders.view' },
   { to: '/admin/complaints', label: 'Report to supplier', icon: <IcLife />, perm: 'orders.view' },
   { to: '/admin/holds', label: 'Hold list', icon: <IcLock />, perm: 'orders.view' },

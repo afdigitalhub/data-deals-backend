@@ -2,7 +2,7 @@ import { NotifyCard } from '../components/NotifyCard';
 import { useState, type FormEvent } from 'react';
 import { get, post } from '../lib/api';
 import { rememberOrder, rememberedOrders, useApp } from '../lib/app-state';
-import { dateOnly, normalizePhone } from '../lib/format';
+import { dateOnly, dateTime, normalizePhone } from '../lib/format';
 import { Link, navigate, useLocation, usePageTitle } from '../lib/router';
 import { SiteLayout } from '../components/layout';
 import { Alert, Field, Input, NetworkBadge, Spinner, StatusPill, errMsg } from '../components/ui';
@@ -17,29 +17,52 @@ export function TrackForm({ compact = false }: { compact?: boolean }) {
   const [phone, setPhone] = useState('');
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [found, setFound] = useState<any[] | null>(null);
   const submit = async (e: FormEvent) => {
-    e.preventDefault(); setErr(null);
+    e.preventDefault(); setErr(null); setFound(null);
     const ref = reference.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-    if (ref.length < 6) return setErr('Enter your order number. It starts with AIG and is on your receipt.');
-    if (phone.replace(/\D/g, '').length < 9) return setErr('Enter the phone number used for the order.');
+    const hasPhone = phone.replace(/\D/g, '').length >= 9;
+    if (!ref && !phone.trim()) return setErr('Enter your order number or your phone number.');
+    if (ref && ref.length < 6) return setErr('That order number looks too short. It starts with AIG and is on your receipt.');
+    if (phone.trim() && !hasPhone) return setErr('Enter a valid phone number, for example 0551234567.');
     setBusy(true);
     try {
-      const r = await post<{ reference: string; accessToken: string }>('/api/orders/track', { reference: ref, phone });
-      rememberOrder(r.reference, r.accessToken);
-      navigate(`/order/${r.reference}?t=${r.accessToken}`);
+      if (ref && hasPhone) {
+        const r = await post<{ reference: string; accessToken: string }>('/api/orders/track', { reference: ref, phone });
+        rememberOrder(r.reference, r.accessToken);
+        navigate(`/order/${r.reference}?t=${r.accessToken}`);
+      } else {
+        const r = await post<{ orders: any[] }>('/api/orders/lookup', { reference: ref || null, phone: ref ? null : phone });
+        setFound(r.orders); setBusy(false);
+      }
     } catch (e2) { setErr(errMsg(e2)); setBusy(false); }
   };
   return (
     <form className={compact ? '' : 'card-elev'} onSubmit={submit} noValidate>
       {!compact && <h2 style={{ fontSize: '1.3rem' }}>Find your order</h2>}
-      <Field label="Order number" hint="Starts with AIG, for example AIGK7M2Q9X. It is on your receipt.">
+      <Field label="Order number" hint="Starts with AIG, for example AIGK7M2Q9X. Use this OR your phone number.">
         <Input value={reference} onChange={(e) => setReference(e.target.value)} placeholder="AIG…" autoCapitalize="characters" autoComplete="off" style={{ textTransform: 'uppercase' }} />
       </Field>
-      <Field label="Phone number" hint="The number that received the bundle, or the one you gave at checkout">
+      <Field label="Phone number" hint="The number that received the bundle, or the one you gave at checkout. Use this OR the order number.">
         <Input inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="e.g. 0551234567" />
       </Field>
       {err && <div style={{ marginBottom: 12 }}><Alert>{err}</Alert></div>}
       <button className="btn btn-yellow btn-block btn-lg" disabled={busy}>{busy ? <Spinner /> : 'Track order'}</button>
+      {found && (
+        <div style={{ marginTop: 14 }}>
+          {found.map((o) => (
+            <div key={o.reference} className="list-row" style={{ alignItems: 'flex-start' }}>
+              <NetworkBadge code={o.network} size="sm" />
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontWeight: 700 }}>{o.product}</div>
+                <div className="tiny muted mono">{o.reference}</div>
+                <div className="tiny muted">Placed {dateTime(o.placedAt)}{o.deliveredAt ? <> · <b style={{ color: 'var(--success)' }}>Delivered {dateTime(o.deliveredAt)}</b></> : ''}</div>
+              </div>
+              <StatusPill status={o.status} label={o.statusLabel} />
+            </div>
+          ))}
+        </div>
+      )}
     </form>
   );
 }

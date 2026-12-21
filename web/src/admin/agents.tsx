@@ -33,7 +33,7 @@ export function AgentsPage() {
         {([['pending', `Approvals${d?.counts?.pending ? ` (${d.counts.pending})` : ''}`], ['active', 'Active'], ['all', 'All agents'], ['withdrawals', `Withdrawals${d?.counts?.open_withdrawals ? ` (${d.counts.open_withdrawals})` : ''}`], ['leaderboard', 'Leaderboard'], ['fees', 'Sub-agent fees'], ['groups', 'Groups'], ['free', 'Free data'], ['spin', 'Spin wheel']] as const).map(([v, l]) => <button key={v} className={tab === v ? 'active' : ''} onClick={() => setTab(v)}>{l}</button>)}
       </div>
       {list.error && <Alert>{list.error}</Alert>}
-      {d?.profitTotals && (tab === 'active' || tab === 'all' || tab === 'pending') && (
+      {d?.profitTotals && (tab === 'active' || tab === 'all' || tab === 'pending' || tab === 'withdrawals') && (
         <div className="row" style={{ gap: 10, marginBottom: 12 }}>
           {([['Agents\' own profit', d.profitTotals.agents_minor], ['Sub-agents\' own profit', d.profitTotals.subagents_minor], ['Agents\' profit from their sub-agents', d.profitTotals.from_team_minor], ['Paid out so far', d.profitTotals.withdrawn_minor]] as [string, number][]).map(([l, v]) => (
             <div key={l} className="panel" style={{ margin: 0, flex: '1 1 150px' }}><div className="small muted">{l}</div><div style={{ fontWeight: 800, fontSize: '1.2rem' }}>{ghs(v)}</div></div>
@@ -48,7 +48,7 @@ export function AgentsPage() {
               {w.status === 'requested' ? <div className="row" style={{ gap: 8 }}><button className="btn btn-dark btn-sm" onClick={() => setPay(w)}>Mark paid</button><button className="btn btn-light btn-sm" onClick={() => setReject(w)}>Reject</button></div> : <StatusPill status={w.status} />}
             </div>
           ))}
-          {open.length > 0 && <p className="tiny muted" style={{ marginTop: 10 }}>Send the money by Mobile Money first, then mark it paid with the transaction ID. Rejecting returns the amount to the agent's earnings.</p>}
+          <p className="tiny muted" style={{ marginTop: 10 }}>Every agent and sub-agent withdraws from their own Profit & withdrawals page. Send the money by Mobile Money first, then tap Mark paid and enter the transaction ID. Rejecting returns the amount to their profit. Automatic payouts straight to Mobile Money can be switched on once the Paystack live key is in.</p>
         </Panel>
       ) : tab === 'fees' ? (
         <>

@@ -60,7 +60,7 @@ function adminOrderRow(o: any, ctx: Ctx) {
     product: o.product_snapshot?.name, recipientPhone: full ? o.recipient_phone : maskPhone(o.recipient_phone),
     customer: o.customer_name ? `${o.customer_name}` : 'Guest', customerEmail: full ? o.contact_email : maskEmail(o.contact_email),
     totalMinor: o.total_minor, paymentStatus: o.payment_source === 'wallet' ? 'wallet' : o.payment_status || 'none', supplierReference: o.supplier_reference, fulfilmentMode: o.fulfilment_mode,
-    escalated: o.escalated, isTest: o.is_test, createdAt: o.created_at, updatedAt: o.updated_at,
+    escalated: o.escalated, isTest: o.is_test, createdAt: o.created_at, deliveredAt: o.delivered_at ?? null, updatedAt: o.updated_at,
     cancelledBy: o.cancelled_at ? o.cancelled_by_name || 'Agent' : null, cancelledByRole: o.cancelled_by_role ?? null, cancelledAt: o.cancelled_at ?? null,
     store: o.via_store ? o.store_name ?? 'Agent store' : null, discountMinor: Number(o.discount_minor ?? 0),
   };

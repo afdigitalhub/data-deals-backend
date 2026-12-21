@@ -42,7 +42,7 @@ export function useNumberCheck(phone: string | null, network?: string | null, de
 export const NOT_VERIFIED_NOTE = 'This number has not received a bundle from us before. The first delivery to a new number can take longer, because the network may need to register it first. You can still pay now and follow the delivery live on your order page.';
 
 export interface LiveDelivery { network: string; state: 'normal' | 'slow'; minutes: number; source: 'recent' | 'typical'; lastOrder: { tookSeconds: number; deliveredAt: string } | null; held: number }
-export interface DeliveryInfo { enabled: boolean; networks: Record<string, LiveDelivery> }
+export interface DeliveryInfo { enabled: boolean; mode?: 'live' | 'fixed'; networks: Record<string, LiveDelivery> }
 let liveP: Promise<DeliveryInfo> | null = null;
 let liveAt = 0;
 /** The live delivery card data for every network, refreshed every minute while the page is open. */

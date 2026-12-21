@@ -63,7 +63,7 @@ export function OrdersPage({ queue }: { queue?: 'manual' | 'review' | 'cancelled
       {!data ? <Loading /> : data.orders.length === 0 ? <div className="panel empty">{q2 ? 'Nothing waiting here.' : 'No orders match.'}</div> : (
         <div className="table-wrap">
           <table className="table">
-            <thead><tr>{canBulk && <th style={{ width: 36 }}><input type="checkbox" aria-label="Select all on this page" checked={data.orders.length > 0 && data.orders.every((o: any) => sel.has(o.reference))} onChange={(e) => { const n = new Set(sel); data.orders.forEach((o: any) => (e.target.checked ? n.add(o.reference) : n.delete(o.reference))); setSel(n); }} /></th>}<th>Reference</th><th>Customer</th><th>Recipient</th><th>Network</th><th>Product</th><th>Store</th><th className="num">Paid</th><th>Payment</th><th>Delivery</th><th>Supplier ref</th><th>Created</th><th>Updated</th></tr></thead>
+            <thead><tr>{canBulk && <th style={{ width: 36 }}><input type="checkbox" aria-label="Select all on this page" checked={data.orders.length > 0 && data.orders.every((o: any) => sel.has(o.reference))} onChange={(e) => { const n = new Set(sel); data.orders.forEach((o: any) => (e.target.checked ? n.add(o.reference) : n.delete(o.reference))); setSel(n); }} /></th>}<th>Reference</th><th>Customer</th><th>Recipient</th><th>Network</th><th>Product</th><th>Store</th><th className="num">Paid</th><th>Payment</th><th>Delivery</th><th>Supplier ref</th><th>Placed</th><th>Delivered</th><th>Updated</th></tr></thead>
             <tbody>{data.orders.map((o: any) => (
               <tr key={o.reference} className={`clickable ${sel.has(o.reference) ? 'selected' : ''}`} onClick={() => navigate(`/admin/orders/${o.reference}`)}>
                 {canBulk && <td onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`Select ${o.reference}`} checked={sel.has(o.reference)} onChange={(e) => tog(o.reference, e.target.checked)} /></td>}
@@ -78,6 +78,7 @@ export function OrdersPage({ queue }: { queue?: 'manual' | 'review' | 'cancelled
                 <td><StatusPill status={o.status} /></td>
                 <td className="mono tiny">{o.supplierReference || '—'}</td>
                 <td className="nowrap small">{dateTime(o.createdAt)}</td>
+                <td className="nowrap small">{o.deliveredAt ? dateTime(o.deliveredAt) : <span className="muted">—</span>}</td>
                 <td className="nowrap small">{dateTime(o.updatedAt)}</td>
               </tr>
             ))}</tbody>

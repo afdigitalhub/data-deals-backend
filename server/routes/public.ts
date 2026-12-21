@@ -4,7 +4,7 @@ import { paymentsMode } from '../config.js';
 import { one, q, isUniqueViolation } from '../db/pool.js';
 import { accessToken, getDummyHash, hashPassword, humanCode, randomToken, safeEqual, sha256, verifyPassword } from '../lib/crypto.js';
 import { log } from '../lib/log.js';
-import { maskPhone, page, zEmail, zId, zName, zNetwork, zPassword, zPhone, zText } from '../lib/util.js';
+import { maskPhone, normalizeGhPhone, page, zEmail, zId, zName, zNetwork, zPassword, zPhone, zText } from '../lib/util.js';
 import { HttpError, conflict, notFound, type Ctx, type Router } from '../http/core.js';
 import { hit, loginFailure, rateLimit } from '../http/security.js';
 import { createSession, destroySession, permissionsFor, requireUser, revokeAllSessions, type SessionUser } from '../auth/sessions.js';
@@ -195,6 +195,21 @@ export function registerPublicRoutes(r: Router) {
     const o = await one(`SELECT reference FROM orders WHERE reference = $1 AND (recipient_phone = $2 OR contact_phone = $2)`, [reference, b.phone]);
     if (!o) throw notFound('We could not find an order with that order number and phone number. Check both and try again.');
     return { reference: o.reference, accessToken: accessToken('order', o.reference) };
+  });
+
+  // Track with just the order number OR just the phone number. Shows status and times only (no receipt, no details).
+  r.post('/api/orders/lookup', rateLimit('lookup', 15, 10 * 60_000), rateLimit('lookup-day', 80, 24 * 3600_000), async (ctx) => {
+    const b = z.object({ reference: z.string().trim().max(20).optional().nullable(), phone: z.string().trim().max(20).optional().nullable() }).parse(ctx.body);
+    const ref = (b.reference || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const phone = b.phone ? normalizeGhPhone(b.phone) : null;
+    if (!ref && !phone) throw new HttpError(400, 'Enter your order number or your phone number', 'need_one');
+    if (ref && ref.length < 6) throw new HttpError(400, 'That order number looks too short. It starts with AIG.', 'bad_ref');
+    if (b.phone && !phone) throw new HttpError(400, 'Enter a valid Ghana mobile number, e.g. 0241234567', 'bad_phone');
+    const rows = await q(`SELECT reference, status, network_code, product_snapshot->>'name' AS product, created_at, paid_at, delivered_at FROM orders
+      WHERE status NOT IN ('pending_payment','expired','payment_failed') AND (($1::text IS NOT NULL AND reference = $1) OR ($1::text IS NULL AND (recipient_phone = $2 OR contact_phone = $2) AND created_at > now() - interval '60 days'))
+      ORDER BY created_at DESC LIMIT 10`, [ref || null, phone]);
+    if (!rows.length) throw notFound(ref ? 'We could not find an order with that number.' : 'We could not find recent orders for that phone number.');
+    return { orders: rows.map((o: any) => { const s = customerStatus(o.status); return { reference: o.reference, status: s.status, statusLabel: s.label, network: o.network_code, product: o.product, placedAt: o.paid_at ?? o.created_at, deliveredAt: o.delivered_at ?? null }; }) };
   });
 
   r.post('/api/orders/:ref/pay', rateLimit('pay-again', 10, 10 * 60_000), async (ctx) => {

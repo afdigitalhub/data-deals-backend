@@ -16,6 +16,16 @@ const KEY = 'dd_install_dismissed';
 const HIDE_ON = ['/checkout', '/order/', '/login', '/register', '/reset', '/forgot', '/invite', '/admin'];
 const isIOSSafari = () => /iPad|iPhone|iPod/.test(navigator.userAgent) && /Safari/.test(navigator.userAgent) && !/CriOS|FxiOS|EdgiOS/.test(navigator.userAgent);
 
+/** Used by the "Get the app" page: can this browser install straight away, or does the person need the steps? */
+export function useInstall() {
+  const [, force] = useState(0);
+  useEffect(() => { const f = () => force((n) => n + 1); listeners.add(f); return () => { listeners.delete(f); }; }, []);
+  return {
+    standalone: isStandalone(), ios: isIOSSafari(), canPrompt: !!deferred,
+    install: async () => { const d = deferred; if (!d) return false; d.prompt(); const r = await d.userChoice.catch(() => null); deferred = null; listeners.forEach((f) => f()); return r?.outcome === 'accepted'; },
+  };
+}
+
 export function InstallBanner() {
   const { path } = useLocation();
   const [, force] = useState(0);

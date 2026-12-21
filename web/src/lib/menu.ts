@@ -21,6 +21,7 @@ export function buildMenu(v: MenuViewer): MenuGroup[] {
   g.push({ title: 'Main', items: [
     { to: v.signedIn ? '/account' : '/', label: v.signedIn ? 'Dashboard' : 'Home', icon: 'home' },
     { to: '/rewards/spin', label: 'Spin & win', icon: 'spin' },
+    { to: '/app', label: 'Get the app', icon: 'phone' },
     ...(v.isAgent ? [{ to: '/agent', label: 'Agent store', icon: 'store' as const }] : []),
   ] });
   g.push({ title: 'Buy', items: [
@@ -36,7 +37,7 @@ export function buildMenu(v: MenuViewer): MenuGroup[] {
     { to: '/agent/customers', label: 'Customers', icon: 'user' },
     { to: '/agent/messages', label: 'Messages', icon: 'phone' },
     { to: '/agent/free', label: 'Free data codes', icon: 'gift' },
-    { to: '/agent/withdrawals', label: 'Withdrawals', icon: 'wallet' },
+    { to: '/agent/profit', label: 'Profit & withdrawals', icon: 'wallet' },
   ] });
   g.push({ title: 'Rewards', items: [
     { to: '/rewards/refer', label: 'Refer & earn', icon: 'gift' },

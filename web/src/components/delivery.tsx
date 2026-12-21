@@ -57,8 +57,8 @@ export function DeliveryCard({ network, info }: { network: string | null; info: 
         <span className="dcard-title">{NET_LABEL[network] || network} delivery</span>
         <span className="dcard-live"><i aria-hidden="true" />Live</span>
       </div>
-      <div className="dcard-head">{slow ? <>Slower than usual right now: <b>about {minutesText(d.minutes)}</b></> : <>Arriving in under <b>{minutesText(d.minutes)}</b></>}</div>
-      {d.lastOrder && (
+      {(info.mode === 'fixed' || !d.lastOrder) && <div className="dcard-head">{slow ? <>Slower than usual right now: <b>about {minutesText(d.minutes)}</b></> : <>Arriving in under <b>{minutesText(d.minutes)}</b></>}</div>}
+      {info.mode !== 'fixed' && d.lastOrder && (
         <div className="dcard-track" aria-label="Latest delivered order">
           <i aria-hidden="true" />
           <div className="dcard-track-main"><b>Tracker</b><span>Placed {ghTime(new Date(new Date(d.lastOrder.deliveredAt).getTime() - d.lastOrder.tookSeconds * 1000).toISOString())} → Delivered {ghTime(d.lastOrder.deliveredAt)}</span></div>

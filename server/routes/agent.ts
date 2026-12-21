@@ -207,12 +207,15 @@ export function registerAgentRoutes(r: Router) {
     const statusSql: Record<string, string> = {
       delivered: `status = 'successful'`, sending: `status IN ('paid','queued','processing')`, registering: `status = 'needs_review'`, failed: `status IN ('failed','refund_pending','refunded')`,
     };
-    const search = (ctx.query.get('q') || '').replace(/\D/g, '') || null;
+    const rawQ = (ctx.query.get('q') || '').trim();
+    const byRef = /[a-zA-Z]/.test(rawQ) ? rawQ.toUpperCase().replace(/[^A-Z0-9]/g, '') || null : null;
+    const search = byRef ? null : rawQ.replace(/\D/g, '') || null;
     const rows = await q(`SELECT o.*, count(*) OVER()::int AS total,
         EXISTS (SELECT 1 FROM delivery_attempts d WHERE d.order_id = o.id AND d.status IN ('sending','pending','unknown')) AS unresolved
       FROM orders o WHERE o.agent_id = $1 AND o.via_store AND o.status NOT IN ('pending_payment','expired','payment_failed')
         ${statusSql[f] ? `AND ${statusSql[f]}` : ''} AND ($2::text IS NULL OR o.recipient_phone LIKE '%' || $2 || '%' OR o.contact_phone LIKE '%' || $2 || '%')
-      ORDER BY o.created_at DESC LIMIT $3 OFFSET $4`, [a.id, search, limit, offset]);
+        AND ($5::text IS NULL OR o.reference LIKE '%' || $5 || '%')
+      ORDER BY o.created_at DESC LIMIT $3 OFFSET $4`, [a.id, search, limit, offset, byRef]);
     return { orders: rows.map(agentOrderRow), page: pg, pageSize, total: rows[0]?.total ?? 0 };
   });
 
@@ -308,6 +311,28 @@ export function registerAgentRoutes(r: Router) {
     const s = await getSetting('agents');
     const list = await q(`SELECT id, amount_minor, momo_number, momo_network, momo_name, status, payout_reference, note, created_at, processed_at FROM agent_withdrawals WHERE agent_id = $1 ORDER BY id DESC LIMIT 50`, [a.id]);
     return { availableMinor: await agentBalance(Number(a.id)), minWithdrawalMinor: s?.min_withdrawal_minor ?? 0, maxWithdrawalMinor: s?.max_withdrawal_minor ?? 0, withdrawals: list };
+  });
+  // Profit summary and history for the Profit & withdrawals page.
+  r.get('/api/agent/profit', requireUser, async (ctx) => {
+    const a = await requireAgent(ctx);
+    const t = await one(`SELECT
+        COALESCE(sum(amount_minor) FILTER (WHERE type = 'sale_profit'), 0)::bigint AS own,
+        COALESCE(sum(amount_minor) FILTER (WHERE type = 'sub_profit'), 0)::bigint AS team,
+        COALESCE(sum(amount_minor) FILTER (WHERE type = 'sub_fee'), 0)::bigint AS fees,
+        COALESCE(sum(amount_minor) FILTER (WHERE type = 'profit_reversal'), 0)::bigint AS reversed,
+        COALESCE(-sum(amount_minor) FILTER (WHERE type = 'withdrawal'), 0)::bigint AS withdrawn
+      FROM agent_ledger WHERE agent_id = $1`, [a.id]);
+    const pending = await one(`SELECT COALESCE(sum(CASE WHEN agent_id = $1 THEN agent_profit_minor ELSE 0 END + CASE WHEN parent_agent_id = $1 THEN parent_profit_minor ELSE 0 END), 0)::bigint AS p
+      FROM orders WHERE (agent_id = $1 OR parent_agent_id = $1) AND via_store AND status IN ('paid','queued','processing','needs_review') AND NOT is_test`, [a.id]);
+    const rows = await q(`SELECT l.id, l.type, l.amount_minor, l.note, l.created_at FROM agent_ledger l WHERE l.agent_id = $1 ORDER BY l.id DESC LIMIT 100`, [a.id]);
+    const s = await getSetting('agents');
+    return {
+      isSubAgent: !!a.parent_agent_id,
+      availableMinor: await agentBalance(Number(a.id)), pendingMinor: Number(pending?.p ?? 0),
+      ownProfitMinor: Number(t!.own) + Number(t!.reversed), teamProfitMinor: Number(t!.team), feesMinor: Number(t!.fees), withdrawnMinor: Number(t!.withdrawn),
+      minWithdrawalMinor: s?.min_withdrawal_minor ?? 0, maxWithdrawalMinor: s?.max_withdrawal_minor ?? 0,
+      history: rows.map((l: any) => ({ id: Number(l.id), type: l.type, amountMinor: Number(l.amount_minor), note: l.note, createdAt: l.created_at })),
+    };
   });
   r.post('/api/agent/withdrawals', requireUser, rateLimit('agent-withdraw', 10, 60 * 60_000), async (ctx) => {
     const a = await requireAgent(ctx);
@@ -497,7 +522,7 @@ function agentOrderRow(o: any) {
   const cs = customerStatus(o.status);
   return {
     reference: o.reference, status: cs.status, statusLabel: cs.label, refundNote: cs.refundNote, network: o.network_code, product: o.product_snapshot?.name, dataMb: o.product_snapshot?.data_mb ?? null,
-    recipientPhone: o.recipient_phone, totalMinor: Number(o.total_minor), profitMinor: Number(o.agent_profit_minor), createdAt: o.created_at,
+    recipientPhone: o.recipient_phone, totalMinor: Number(o.total_minor), profitMinor: Number(o.agent_profit_minor), createdAt: o.created_at, deliveredAt: o.delivered_at ?? null,
     cancelled: !!o.cancelled_at, canCancel: o.status === 'needs_review' && o.unresolved === false,
   };
 }

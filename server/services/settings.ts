@@ -191,6 +191,8 @@ export const settingSchemas = {
   eta: z.object({
     enabled: z.boolean(),
     use_recent: z.boolean(),
+    // 'live' shows the tracker of the latest real delivery; 'fixed' shows only the minutes typed here. Never both.
+    mode: z.enum(['live', 'fixed']).default('live'),
     minutes: z.object({ MTN: etaMinutes, AT: etaMinutes, TELECEL: etaMinutes }),
   }),
 };

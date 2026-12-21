@@ -33,7 +33,7 @@ const TABS = [
   { to: '/agent/holds', label: 'Hold list' },
   { to: '/agent/customers', label: 'Customers' },
   { to: '/agent/messages', label: 'Messages' },
-  { to: '/agent/withdrawals', label: 'Withdrawals' },
+  { to: '/agent/profit', label: 'Profit & withdrawals' },
   { to: '/agent/promos', label: 'Promo codes' },
   { to: '/agent/free', label: 'Free data codes' },
   { to: '/agent/spin', label: 'My spin wheel' },
@@ -243,7 +243,7 @@ export function ApplyForm({ prog, parentSlug, fee }: { prog: Programme | null; p
 type Period = 'today' | 'week' | 'month' | 'all';
 const PERIOD_LABEL: Record<Period, string> = { today: 'Today', week: 'This week', month: 'This month', all: 'All time' };
 
-const TOOL_COLOR: Record<string, string> = {"/agent/products": "#0D4F38", "/agent/free": "#D6336C", "/agent/spin": "#F59F00", "/agent/messages": "#1C7ED6", "/agent/customers": "#7048E8", "/agent/subagents": "#0CA678", "/agent/promos": "#E8590C", "/agent/settings": "#495057", "/agent/withdrawals": "#2B8A3E"};
+const TOOL_COLOR: Record<string, string> = {"/agent/products": "#0D4F38", "/agent/free": "#D6336C", "/agent/spin": "#F59F00", "/agent/messages": "#1C7ED6", "/agent/customers": "#7048E8", "/agent/subagents": "#0CA678", "/agent/promos": "#E8590C", "/agent/settings": "#495057", "/agent/profit": "#2B8A3E"};
 export function AgentDashboard() {
   const { agent } = useApp();
   const [d, setD] = useState<any>(null);
@@ -265,7 +265,7 @@ export function AgentDashboard() {
           ...(agent?.isSubAgent ? [] : [['/agent/subagents', 'Sub-agents', 'Team, ranking and approvals', IcTeam]]),
           ['/agent/promos', 'Promo codes', 'Discount codes for your store', IcTag],
           ['/agent/settings', 'Store settings', 'ON/OFF, WhatsApp group, logo', IcStore],
-          ['/agent/withdrawals', 'Withdrawals', 'Take out your profit', IcWallet],
+          ['/agent/profit', 'Profit & withdrawals', 'Your profit and cash out', IcWallet],
         ] as [string, string, string, any][]).map(([to, t, sub, Ic]) => <Link key={to} to={to} className="agent-tool" style={{ ['--tc' as any]: TOOL_COLOR[to] || '#0D4F38' }}><span className="agent-tool-ic"><Ic width={22} height={22} /></span><b>{t}</b><span>{sub}</span></Link>)}
       </section>
       <section className="wal-card agent-earn">
@@ -276,7 +276,7 @@ export function AgentDashboard() {
           <div><span>Total earned</span><b>{d ? ghs(d.money.totalEarnedMinor) : '—'}</b></div>
         </div>
         <div className="wal-quick">
-          <Link to="/agent/withdrawals"><span className="wq-ic"><IcWallet /></span>Withdraw</Link>
+          <Link to="/agent/profit"><span className="wq-ic"><IcWallet /></span>Withdraw</Link>
           <Link to="/agent/products"><span className="wq-ic"><IcBox /></span>Prices</Link>
           <a href={waShare(`Buy cheap data from my store: ${link}`)} target="_blank" rel="noopener"><span className="wq-ic"><IcShare /></span>Share store</a>
         </div>
@@ -335,7 +335,8 @@ function AgentOrderList({ orders, onCancel }: { orders: any[]; onCancel?: (o: an
         <NetworkBadge code={o.network} size="sm" />
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontWeight: 700 }}>{o.dataMb ? dataSize(o.dataMb) : o.product} to {o.recipientPhone}</div>
-          <div className="tiny muted">{o.reference} · {dateTime(o.createdAt)}{o.cancelled ? ' · cancelled by you' : ''}</div>
+          <div className="tiny muted">{o.reference}{o.cancelled ? ' · cancelled by you' : ''}</div>
+          <div className="tiny muted">Placed {dateTime(o.createdAt)}{o.deliveredAt ? <> · <b style={{ color: 'var(--success)' }}>Delivered {dateTime(o.deliveredAt)}</b> ({Math.max(0, Math.round((new Date(o.deliveredAt).getTime() - new Date(o.createdAt).getTime()) / 60000))} min)</> : ''}</div>
           {onCancel && o.canCancel && <button className="btn btn-light btn-sm" style={{ marginTop: 8 }} onClick={() => onCancel(o)}>Cancel for refund</button>}
         </div>
         <div style={{ textAlign: 'right' }}>
@@ -434,7 +435,7 @@ export function AgentOrders() {
     <AgentShell title="Store orders">
       <h2 style={{ fontSize: '1.5rem' }}>Orders</h2>
       <div className="chip-row" role="tablist">{ORDER_FILTERS.map(([v, l]) => <button key={v} role="tab" aria-selected={filter === v} className={`chip ${filter === v ? 'active' : ''}`} onClick={() => setFilter(v)}>{l}</button>)}</div>
-      <form className="search-row" onSubmit={(e) => { e.preventDefault(); setTerm(q.trim()); }}><input className="input" inputMode="tel" placeholder="Search by phone number" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search by phone number" /><button className="btn btn-dark">Search</button></form>
+      <form className="search-row" onSubmit={(e) => { e.preventDefault(); setTerm(q.trim()); }}><input className="input" placeholder="Search phone number or order number" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search by phone number or order number" /><button className="btn btn-dark">Search</button></form>
       {msg && <div style={{ marginBottom: 12 }}><Alert kind="success">{msg}</Alert></div>}
       <div className="card" style={{ paddingTop: 4, paddingBottom: 4 }}>{!data ? <Loading /> : data.orders.length === 0 ? <Empty icon={<IcList />} title="No orders here" /> : <AgentOrderList orders={data.orders} onCancel={setCancel} />}</div>
       {cancel && <CancelModal order={cancel} onClose={() => setCancel(null)} onDone={() => { setCancel(null); setMsg('Order cancelled. A refund request was sent to AIG Data Solution.'); load(); }} />}
@@ -462,6 +463,7 @@ function AgentHolds() {
   const [err, setErr] = useState<string | null>(null);
   const [cancel, setCancel] = useState<any>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  const [find, setFind] = useState('');
   const load = () => get('/api/agent/holds').then((r) => { setData(r); setErr(null); }).catch((e) => setErr(errMsg(e)));
   useEffect(() => { load(); }, []);
   return (
@@ -470,8 +472,9 @@ function AgentHolds() {
       <p className="small muted" style={{ marginTop: -4 }}>Orders from your store that are waiting or registering. Your customers see these as Unverified or Sending. You can cancel a Unverified order for a refund.</p>
       {msg && <div style={{ marginBottom: 12 }}><Alert kind="success">{msg}</Alert></div>}
       {err && <Alert>{err}</Alert>}
+      <div className="search-row"><input className="input" placeholder="Search phone number or order number" value={find} onChange={(e) => setFind(e.target.value)} aria-label="Search the hold list" /></div>
       <div className="card" style={{ paddingTop: 4, paddingBottom: 4 }}>
-        {!data ? <Loading /> : data.orders.length === 0 ? <Empty icon={<IcCheckCircle />} title="Nothing on hold">Every paid order from your store is on its way or done.</Empty> : data.orders.map((o: any) => (
+        {!data ? <Loading /> : data.orders.length === 0 ? <Empty icon={<IcCheckCircle />} title="Nothing on hold">Every paid order from your store is on its way or done.</Empty> : data.orders.filter((o: any) => { const t = find.trim().toUpperCase().replace(/\s/g, ''); return !t || String(o.recipient).includes(t.replace(/\D/g, '') || '@@') || o.reference.includes(t); }).map((o: any) => (
           <div key={o.reference} className="held-row">
             <NetworkBadge code={o.network} size="sm" />
             <div style={{ minWidth: 0, flex: 1 }}><b>{o.product}</b> <span className="small muted">to {o.recipient}</span><div className="tiny muted"><span className="mono">{o.reference}</span> · since {dateTime(o.since)}{o.firstTime ? ' · first-time number' : ''}</div></div>
@@ -506,19 +509,50 @@ export function AgentCustomers() {
 }
 
 // ---------- Withdrawals ----------
-export function AgentWithdrawals() {
+const PROFIT_LABEL: Record<string, string> = { sale_profit: 'Profit from your customer', sub_profit: 'Profit from your sub-agent', profit_reversal: 'Profit taken back (refund)', sub_fee: 'Sub-agent joining fee', withdrawal: 'Withdrawal', reversal: 'Withdrawal returned', adjustment: 'Adjustment', commission: 'Commission' };
+/** One place for all money: profit from own customers, profit from sub-agents, what can be withdrawn, and the withdraw form. */
+export function AgentProfit() {
+  const [p, setP] = useState<any>(null);
+  useEffect(() => { get('/api/agent/profit').then(setP).catch(() => {}); }, []);
+  return (
+    <AgentShell title="Profit & withdrawals">
+      <h2 style={{ fontSize: '1.5rem' }}>Profit & withdrawals</h2>
+      <div className="wal-card" style={{ marginBottom: 14 }}>
+        <div className="small muted">Ready to withdraw</div>
+        <div style={{ fontWeight: 800, fontSize: '2rem' }}>{p ? ghs(p.availableMinor) : '—'}</div>
+        {p && p.pendingMinor > 0 && <div className="tiny muted">{ghs(p.pendingMinor)} more is on the way. It is added when the orders are delivered.</div>}
+        <a href="#withdraw" className="btn btn-yellow btn-block" style={{ marginTop: 10 }}>Withdraw my profit</a>
+      </div>
+      <div className="stat-grid four">
+        <Stat label="Profit from my customers" value={p ? ghs(p.ownProfitMinor) : null} icon={<IcChart />} />
+        {p && !p.isSubAgent && <Stat label="Profit from my sub-agents" value={ghs(p.teamProfitMinor + p.feesMinor)} icon={<IcTeam />} />}
+        <Stat label="Already withdrawn" value={p ? ghs(p.withdrawnMinor) : null} icon={<IcWallet />} />
+      </div>
+      <h3 style={{ margin: '18px 0 6px' }}>Profit history</h3>
+      <div className="card" style={{ paddingTop: 4, paddingBottom: 4 }}>
+        {!p ? <Loading /> : p.history.length === 0 ? <Empty icon={<IcWallet />} title="No profit yet">Your profit shows here after your customers' orders are delivered.</Empty> : p.history.map((l: any) => (
+          <div key={l.id} className="list-row"><div style={{ flex: 1, minWidth: 0 }}><b>{PROFIT_LABEL[l.type] || l.type}</b><div className="tiny muted">{l.note || ''} · {dateTime(l.createdAt)}</div></div><b style={{ color: l.amountMinor >= 0 ? 'var(--success)' : 'inherit' }}>{l.amountMinor >= 0 ? '+' : ''}{ghs(l.amountMinor)}</b></div>
+        ))}
+      </div>
+      <div id="withdraw" style={{ marginTop: 18 }}><AgentWithdrawals embedded /></div>
+    </AgentShell>
+  );
+}
+
+export function AgentWithdrawals({ embedded }: { embedded?: boolean } = {}) {
   const { user } = useApp();
   const [d, setD] = useState<any>(null);
   const [f, setF] = useState({ amount: '', network: 'MTN', number: user?.phone || '', name: user?.fullName || '' });
   const [err, setErr] = useState<unknown>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const Shell = ({ children }: { children: ReactNode }) => embedded ? <>{children}</> : <AgentShell title="Withdrawals">{children}</AgentShell>;
   const load = () => get('/api/agent/withdrawals').then(setD).catch(() => {});
   useEffect(() => { load(); }, []);
   useEffect(() => { if (user) setF((cur) => ({ ...cur, number: cur.number || user.phone || '', name: cur.name || user.fullName || '' })); }, [user]);
   return (
-    <AgentShell title="Withdrawals">
-      <h2 style={{ fontSize: '1.5rem' }}>Withdrawals</h2>
+    <Shell>
+      <h2 style={{ fontSize: embedded ? '1.2rem' : '1.5rem' }}>Withdraw</h2>
       <div className="bal-strip"><span className="small muted">Available to withdraw</span><b>{d ? ghs(d.availableMinor) : '—'}</b></div>
       <form className="card" noValidate onSubmit={async (e) => {
         e.preventDefault(); setErr(null); setMsg(null); setBusy(true);
@@ -543,7 +577,7 @@ export function AgentWithdrawals() {
           </div>
         ))}
       </div>
-    </AgentShell>
+    </Shell>
   );
 }
 
@@ -939,7 +973,7 @@ export function StorePage({ slug }: { slug: string }) {
   };
   return (
     <SiteLayout>
-      {s.joinSlug && <Link to={`/join/${s.joinSlug}`} className="store-join"><IcTeam width={18} height={18} /><span><b>Become a reseller</b> and earn on every sale</span><em>Join</em></Link>}
+      {s.joinSlug && !s.ownStore && <Link to={`/join/${s.joinSlug}`} className="store-join"><IcTeam width={18} height={18} /><span><b>Become a reseller</b> and earn on every sale</span><em>Join</em></Link>}
       <section className="store-hero">
         <div className="container store-hero-inner">
           <StoreAvatar name={s.storeName} logo={s.logo} size={56} />
@@ -956,7 +990,6 @@ export function StorePage({ slug }: { slug: string }) {
           </div>
         ) : (
           <div className="store-shop">
-            {s.ownStore && <div style={{ marginBottom: 12 }}><Alert kind="info">This is your store. Customers see the prices on the cards (the ones you set). When you buy here yourself you pay your cost price, shown as “You pay”. Buying for many numbers? Use <Link to="/bulk" className="link">bulk orders</Link>.</Alert></div>}
             <FreeDataButton storeSlug={s.slug} />
             <h2 className="store-shop-h">Buy data</h2>
             <p className="muted store-shop-sub">Choose a network, pick a bundle and enter the number to buy.</p>
@@ -1026,7 +1059,7 @@ export function AgentRoute({ path }: { path: string }) {
   if (path === '/agent/orders') return <AgentOrders />;
   if (path === '/agent/holds') return <AgentHolds />;
   if (path === '/agent/customers') return <AgentCustomers />;
-  if (path === '/agent/withdrawals') return <AgentWithdrawals />;
+  if (path === '/agent/withdrawals' || path === '/agent/profit') return <AgentProfit />;
   if (path === '/agent/subagents') return <AgentSubagents />;
   if (path === '/agent/leaderboard') return <AgentLeaderboard />;
   if (path === '/agent/settings') return <AgentSettings />;

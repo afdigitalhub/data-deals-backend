@@ -196,6 +196,7 @@ export function SettingsPage() {
         <>
           <p className="small muted" style={{ marginTop: 0 }}>Shows customers how long delivery usually takes: when choosing a bundle, at checkout, and on the order and tracking pages. Switch it off and nothing is shown.</p>
           <Switch checked={v.enabled} onChange={(on) => set({ ...v, enabled: on })} label="Show estimated delivery time to customers" />
+          <Field label="What customers see" hint="One at a time, never both"><Select value={v.mode || 'live'} disabled={!v.enabled} onChange={(e) => set({ ...v, mode: e.target.value })}><option value="live">Live tracker (placed time to delivered time of the latest order)</option><option value="fixed">My own time (the minutes typed below)</option></Select></Field>
           <div className="grid-3" style={{ marginTop: 14, opacity: v.enabled ? 1 : .55 }}>
             {(['MTN', 'AT', 'TELECEL'] as const).map((n) => (
               <Field key={n} label={`${n === 'AT' ? 'AirtelTigo (AT)' : n === 'TELECEL' ? 'Telecel' : 'MTN'}: typical minutes`}>
