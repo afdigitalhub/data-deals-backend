@@ -11,7 +11,7 @@ Do not redesign. Keep the current direction: premium green `#0D4F38` + yellow `#
 
 ## 2. Stack and layout
 Node 22, TypeScript, PostgreSQL (`pg`), React 19, zod, esbuild (no framework). Single process serves API + website + background jobs.
-- `server/` backend: `app.ts` (routes registered here), `routes/*.ts` (API), `services/*.ts` (business logic), `suppliers/adapters.ts` (all supplier integrations), `payments/`, `auth/`, `db/migrations/NNN_*.sql` (001-026, applied automatically at boot), `lib/`, `http/`.
+- `server/` backend: `app.ts` (routes registered here), `routes/*.ts` (API), `services/*.ts` (business logic), `suppliers/adapters.ts` (all supplier integrations), `payments/`, `auth/`, `db/migrations/NNN_*.sql` (001-027, applied automatically at boot), `lib/`, `http/`.
 - `web/src/` frontend: `main.tsx` (routes), `pages/` (customer, agent, store), `admin/` (admin app), `components/`, `lib/` (menu, api, formatting), `styles.css`. `web/public/` holds images, icons, manifest.
 - `build.mjs`: esbuild. **Server entry points are listed explicitly; a new server module used by tests must be added there.**
 - `tests/*.test.mjs` (143 tests), `docs/OPERATING-GUIDE.md`, `docs/SECURITY.md`.
@@ -40,10 +40,11 @@ Tests: `node --test tests/x.test.mjs` for one file. The fake supplier HTTP serve
 ### Completed and live (branch aigdata)
 Storefront, wallet, checkout, tracking (order number or phone), agent and sub-agent stores, profit and withdrawals pages, per-service supplier routing, Report to supplier, 4 statuses, result checkers, AFA, ECG, Ghana Water, Get-the-app page, delivery-time display (live or fixed), search by phone/order with placed and delivered times, Refer and earn explainer after payment, Saved numbers tab removed, homepage flyer shown on the dashboard, greeting fix (Good night after midnight). DataMart key replaced with Mohammed's personal-account key.
 
+### Added since the first handover
+Brevo email (forgot password works; `BREVO_API_KEY` + `EMAIL_FROM` set in Render), phone push notifications (VAPID keys set in Render; card on dashboard and /notifications), withdrawal PIN or emailed code for agents and sub-agents (migration 027, `server/services/withdrawsecurity.ts`), admin can edit agent email / store name / reset PIN (Admin -> agent -> Change details), Products page sets customer and agent price together, admin alert emails accept up to 5 addresses (currently the two owners), Refer & earn card after payment, homepage flyer on the dashboard.
+
 ### In progress / waiting on others
 - **Paystack live key**: not set, so card and MoMo are off (`not_configured`); wallet payments work. Needs `PAYSTACK_SECRET_KEY` and the webhook `<PUBLIC_BASE_URL>/api/webhooks/paystack`.
-- **Forgot-password email**: code exists, needs `RESEND_API_KEY` + `EMAIL_FROM`. Until then the admin sends reset links (Admin -> Customers).
-- **Phone push notifications**: code exists, needs a VAPID key pair (`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`) in Render.
 - **DataBoss supplier**: key received but there is no API guide; do NOT add it as a `datamart:` supplier without docs. Client chatted them and is waiting.
 - **MTN Express**: shown as "Soon" in `web/src/lib/menu.ts` (`COMING_SOON`); needs a supplier guide.
 - DataSika wallet must be funded; first real small test of each service by the client; release test order AIGDEYAZH5 in Admin -> Orders.
