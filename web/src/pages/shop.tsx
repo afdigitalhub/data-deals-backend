@@ -52,6 +52,7 @@ export function HomePage() {
         </div>
       </section>
 
+      <section className="home-sec"><div className="container"><ChannelCard /></div></section>
       {!!hp?.flyers?.length && <section className="home-sec"><div className="container"><FlyerSlider /></div></section>}
 
       {hp?.banner && (
@@ -104,7 +105,6 @@ export function HomePage() {
         <div className="container"><HowToBuyDemo /></div>
       </section>
 
-      <section className="home-sec"><div className="container"><ChannelCard /></div></section>
 
       <section className="home-sec">
         <div className="container">
