@@ -244,6 +244,22 @@ type Period = 'today' | 'week' | 'month' | 'all';
 const PERIOD_LABEL: Record<Period, string> = { today: 'Today', week: 'This week', month: 'This month', all: 'All time' };
 
 const TOOL_COLOR: Record<string, string> = {"/agent/products": "#0D4F38", "/agent/free": "#D6336C", "/agent/spin": "#F59F00", "/agent/messages": "#1C7ED6", "/agent/customers": "#7048E8", "/agent/subagents": "#0CA678", "/agent/promos": "#E8590C", "/agent/settings": "#495057", "/agent/profit": "#2B8A3E"};
+function WatchGuide() {
+  const [open, setOpen] = useState(false);
+  return (
+    <section className="card" style={{ marginBottom: 14 }}>
+      <b>Watch: how to run your store</b>
+      <div className="small muted" style={{ margin: '2px 0 10px' }}>A one-minute video. Set your prices, share your link and grow your team.</div>
+      {open
+        ? <video src="/videos/agent-guide.mp4" poster="/videos/agent-guide.jpg" controls autoPlay playsInline preload="metadata" style={{ width: '100%', maxHeight: 520, borderRadius: 12, background: '#000' }} />
+        : <button type="button" onClick={() => setOpen(true)} aria-label="Play the video" style={{ position: 'relative', display: 'block', width: '100%', padding: 0, border: 0, background: 'none', cursor: 'pointer' }}>
+            <img src="/videos/agent-guide.jpg" alt="" style={{ width: '100%', maxHeight: 360, objectFit: 'cover', borderRadius: 12, display: 'block' }} />
+            <span style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center' }}><span style={{ width: 64, height: 64, borderRadius: '50%', background: 'rgba(0,0,0,.6)', color: '#fff', display: 'grid', placeItems: 'center', fontSize: 26 }}>▶</span></span>
+          </button>}
+    </section>
+  );
+}
+
 export function AgentDashboard() {
   const { agent } = useApp();
   const [d, setD] = useState<any>(null);
@@ -255,6 +271,7 @@ export function AgentDashboard() {
     <AgentShell title="Agent dashboard">
       <DashHero onAgentPortal />
       <OrderTiles store={agent?.slug} />
+      <WatchGuide />
       <section className="agent-tools" aria-label="Your tools">
         {([
           ['/agent/products', agent?.isSubAgent ? 'My prices' : 'Prices', agent?.isSubAgent ? 'Your cost and your store prices' : 'Your prices and sub-agent prices', IcBox],

@@ -14,7 +14,7 @@ const WEB_DIR = [join(here, '..', 'web'), join(here, '..', 'dist', 'web')].find(
 const TYPES: Record<string, string> = {
   '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.html': 'text/html; charset=utf-8', '.json': 'application/json',
   '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8',
-  '.woff2': 'font/woff2', '.xml': 'application/xml',
+  '.woff2': 'font/woff2', '.mp4': 'video/mp4', '.xml': 'application/xml',
 };
 
 interface PageMeta { title: string; description: string; index: boolean }
@@ -121,8 +121,20 @@ function sendFile(ctx: Ctx, file: string, cache: string) {
   let encoding: string | null = null;
   if (/\bbr\b/.test(accept) && existsSync(file + '.br')) { path = file + '.br'; encoding = 'br'; }
   else if (/\bgzip\b/.test(accept) && existsSync(file + '.gz')) { path = file + '.gz'; encoding = 'gzip'; }
-  const body = readFileSync(path);
-  const headers: Record<string, string> = { 'Content-Type': type, 'Cache-Control': cache, 'Content-Length': String(body.length), Vary: 'Accept-Encoding' };
+  let body = readFileSync(path);
+  // Videos: phones ask for byte ranges so playback starts at once and seeking works.
+  const range = file.endsWith('.mp4') ? /^bytes=(\d*)-(\d*)$/.exec(String(ctx.req.headers.range || '')) : null;
+  if (range) {
+    const size = body.length;
+    const start = range[1] ? Math.min(Number(range[1]), size - 1) : Math.max(0, size - Number(range[2] || 0));
+    const end = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
+    if (start > end) { ctx.res.writeHead(416, { 'Content-Range': `bytes */${size}` }); ctx.res.end(); return; }
+    securityHeaders(ctx.res, {});
+    ctx.res.writeHead(206, { 'Content-Type': type, 'Cache-Control': cache, 'Accept-Ranges': 'bytes', 'Content-Range': `bytes ${start}-${end}/${size}`, 'Content-Length': String(end - start + 1) });
+    ctx.res.end(ctx.method === 'HEAD' ? undefined : body.subarray(start, end + 1));
+    return;
+  }
+  const headers: Record<string, string> = { 'Content-Type': type, 'Cache-Control': cache, 'Content-Length': String(body.length), Vary: 'Accept-Encoding', ...(file.endsWith('.mp4') ? { 'Accept-Ranges': 'bytes' } : {}) };
   if (encoding) headers['Content-Encoding'] = encoding;
   securityHeaders(ctx.res, { worker: file.endsWith('sw.js') });
   if (file.endsWith('sw.js')) ctx.res.setHeader('Content-Security-Policy', "default-src 'self'; frame-ancestors 'none'");
