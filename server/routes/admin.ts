@@ -114,7 +114,8 @@ export function registerAdminRoutes(r: Router) {
 
   // ---------- Products ----------
   r.get('/api/admin/products', requirePerm('orders.view'), async () => ({
-    products: await q(`SELECT p.*, s.name AS supplier_name FROM products p LEFT JOIN suppliers s ON s.id = p.supplier_id ORDER BY p.network_code, p.kind, p.sort_order, p.id`),
+    products: await q(`SELECT p.*, s.name AS supplier_name, ac.price_minor AS agent_price_minor FROM products p LEFT JOIN suppliers s ON s.id = p.supplier_id LEFT JOIN agent_cost_prices ac ON ac.product_id = p.id ORDER BY p.network_code, p.kind, p.sort_order, p.id`),
+    agentDiscountBps: (await getSettings()).agents?.default_discount_bps ?? 0,
   }));
 
   r.post('/api/admin/products', requirePerm('products.manage'), async (ctx) => {

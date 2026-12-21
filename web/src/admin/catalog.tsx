@@ -33,7 +33,7 @@ export function ProductsPage() {
       {!data ? <Loading /> : (
         <div className="table-wrap">
           <table className="table">
-            <thead><tr><th>Network</th><th>Product</th><th>Category</th><th className="num">Selling price</th><th className="num">Fee</th><th className="num">Supplier cost</th><th className="num">Margin</th><th>Delivery</th><th>Status</th><th></th></tr></thead>
+            <thead><tr><th>Network</th><th>Product</th><th>Category</th><th className="num">Customer price</th><th className="num">Agent price</th><th className="num">Fee</th><th className="num">Supplier cost</th><th className="num">Margin</th><th>Delivery</th><th>Status</th><th></th></tr></thead>
             <tbody>{list.map((p: any) => {
               const air = p.kind === 'airtime';
               const margin = !air && p.cost_minor !== null ? p.price_minor + p.fee_minor - p.cost_minor : null;
@@ -43,6 +43,7 @@ export function ProductsPage() {
                   <td style={{ minWidth: 170 }}><b>{air ? p.name : `${p.data_mb ? dataSize(p.data_mb) : p.name}`}</b><div className="tiny muted">{air ? `${ghs(p.airtime_min_minor)} – ${ghs(p.airtime_max_minor)}` : p.validity_label || ''}</div>{p.admin_note && <div className="tiny muted" title={p.admin_note} style={{ maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.admin_note}</div>}</td>
                   <td>{CATEGORY_LABEL[p.category]}</td>
                   <td className="num">{air ? 'Face value' : ghs(p.price_minor)}</td>
+                  <td className="num">{air ? '—' : p.agent_price_minor !== null && p.agent_price_minor !== undefined ? ghs(p.agent_price_minor) : <span title="Automatic: customer price minus the default agent discount">{ghs(p.price_minor + p.fee_minor - Math.round((p.price_minor + p.fee_minor) * (data.agentDiscountBps || 0) / 10000))} <span className="tiny muted">auto</span></span>}</td>
                   <td className="num nowrap">{air ? `${(p.airtime_fee_bps / 100).toFixed(2)}%` : ghs(p.fee_minor)}</td>
                   <td className="num">{air ? (p.airtime_cost_bps !== null ? `${(p.airtime_cost_bps / 100).toFixed(2)}% of value` : <span className="muted">Not set</span>) : p.cost_minor !== null ? ghs(p.cost_minor) : <span className="muted">Not set</span>}</td>
                   <td className="num">{air ? (p.airtime_cost_bps !== null ? `${((10000 + p.airtime_fee_bps - p.airtime_cost_bps) / 100).toFixed(2)}%` : '—') : margin !== null ? <span style={{ color: margin < 0 ? 'var(--danger)' : undefined }}>{ghs(margin)}</span> : '—'}</td>
@@ -61,7 +62,7 @@ export function ProductsPage() {
           </table>
         </div>
       )}
-      {editing && <ProductForm initial={editing} suppliers={sup.data?.suppliers || []} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload(); }} />}
+      {editing && <ProductForm initial={editing} discountBps={data?.agentDiscountBps || 0} suppliers={sup.data?.suppliers || []} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload(); }} />}
       {golive && <GoLive p={golive} onClose={() => setGolive(null)} onDone={() => { setGolive(null); reload(); }} />}
       {history && <HistoryModal p={history} onClose={() => setHistory(null)} />}
     </>
@@ -108,7 +109,7 @@ function describeChange(b: any, a: any) {
 }
 const fmt = (k: string, v: any) => (v === null || v === undefined ? '—' : k.endsWith('_minor') ? ghs(v) : k.endsWith('_bps') ? `${(v / 100).toFixed(2)}%` : String(v));
 
-function ProductForm({ initial, suppliers, onClose, onSaved }: { initial: any; suppliers: any[]; onClose: () => void; onSaved: () => void }) {
+function ProductForm({ initial, suppliers, discountBps, onClose, onSaved }: { initial: any; suppliers: any[]; discountBps: number; onClose: () => void; onSaved: () => void }) {
   const isNew = !initial.id;
   const [f, setF] = useState({
     kind: initial.kind, network_code: initial.network_code, name: initial.name || '', category: initial.category || (initial.kind === 'airtime' ? 'airtime' : 'weekly'),
@@ -118,6 +119,7 @@ function ProductForm({ initial, suppliers, onClose, onSaved }: { initial: any; s
     air_fee: initial.airtime_fee_bps !== undefined ? String(initial.airtime_fee_bps / 100) : '0', air_cost: initial.airtime_cost_bps !== null && initial.airtime_cost_bps !== undefined ? String(initial.airtime_cost_bps / 100) : '',
     manual: initial.manual_fulfilment_allowed ?? true, supplier_id: initial.supplier_id ? String(initial.supplier_id) : '', supplier_product_code: initial.supplier_product_code || '',
     sort_order: String(initial.sort_order ?? 0), admin_note: initial.admin_note || '',
+    agent_price: initial.agent_price_minor !== null && initial.agent_price_minor !== undefined ? minorToCedis(initial.agent_price_minor) : '',
   });
   const [err, setErr] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
@@ -137,7 +139,15 @@ function ProductForm({ initial, suppliers, onClose, onSaved }: { initial: any; s
       manual_fulfilment_allowed: f.manual, supplier_id: f.supplier_id ? Number(f.supplier_id) : null, supplier_product_code: f.supplier_product_code || null,
       sort_order: Number(f.sort_order) || 0, admin_note: f.admin_note || null,
     };
-    try { if (isNew) await post('/api/admin/products', body); else await put(`/api/admin/products/${initial.id}`, body); onSaved(); } catch (e) { setErr(e); setBusy(false); }
+    try {
+      const r: any = isNew ? await post('/api/admin/products', body) : await put(`/api/admin/products/${initial.id}`, body);
+      if (!air) {
+        const ap = f.agent_price.trim() === '' ? null : cedisToMinor(f.agent_price);
+        if (ap !== null && !(ap > 0)) throw new Error('Enter a valid agent price, or leave it empty for the automatic one');
+        await put('/api/admin/agent-pricing', { items: [{ product_id: r.product.id, price_minor: ap }] });
+      }
+      onSaved();
+    } catch (e) { setErr(e); setBusy(false); }
   };
   const autoSuppliers = suppliers.filter((s) => s.automated);
   return (
@@ -156,6 +166,7 @@ function ProductForm({ initial, suppliers, onClose, onSaved }: { initial: any; s
             <Field label="Display name (optional)" hint="Defaults to the size"><Input value={f.name} onChange={set('name')} /></Field>
             <Field label="Selling price (GHS)"><Input inputMode="decimal" value={f.price} onChange={set('price')} /></Field>
             <Field label="Customer service fee (GHS)"><Input inputMode="decimal" value={f.fee} onChange={set('fee')} /></Field>
+            <Field label="Agent price (GHS)" hint={`What agents and sub-agents pay you. Empty = automatic (customer price minus ${(discountBps / 100).toFixed(2)}%).`}><Input inputMode="decimal" value={f.agent_price} onChange={set('agent_price')} placeholder="Automatic" /></Field>
             <Field label="Supplier cost (GHS)" hint="What you pay the supplier. Never shown to customers."><Input inputMode="decimal" value={f.cost} onChange={set('cost')} /></Field>
           </div>
         </>
