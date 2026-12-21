@@ -2534,3 +2534,8 @@ html body .agent-hero .home-kicker { color: var(--aig-gold); } html body .agent-
 .agent-layout.is-reseller .agent-top{border-top:4px solid #1D4ED8}
 .agent-layout.is-reseller .wal-card.agent-earn{background:linear-gradient(135deg,#0b2a66,#1D4ED8)!important;color:#fff}
 .agent-layout.is-reseller .net-tab.active,.agent-layout.is-reseller .agent-tabs a.active{border-color:#1D4ED8}
+
+/* Readable text on the green profit and wallet cards */
+.wal-card .muted, .wal-card .tiny, .wal-card .small { color: rgba(255,255,255,.86) !important; }
+.wal-card a.link, .wal-card .link { color: #FFD43B !important; font-weight: 700; text-decoration: underline; }
+.wal-card .tiny b, .wal-card .small b { color: #FFD43B; }

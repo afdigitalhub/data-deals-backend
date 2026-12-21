@@ -601,12 +601,12 @@ export function AgentProfit() {
         <div className="wal-card">
           <div className="small muted">My wallet</div>
           <div style={{ fontWeight: 800, fontSize: '1.8rem' }}>{p ? ghs(p.walletMinor ?? 0) : '—'}</div>
-          <div className="tiny muted">Used to buy data and airtime for yourself or your customers. <Link to="/wallet" className="link">Add money</Link></div>
+          <div className="tiny muted">Used to buy data and airtime for yourself or your customers. <Link to="/account/deposit" className="link">Add money</Link></div>
         </div>
         <div className="wal-card">
           <div className="small muted">Profit ready to withdraw</div>
           <div style={{ fontWeight: 800, fontSize: '1.8rem' }}>{p ? ghs(p.availableMinor) : '—'}</div>
-          <div className="tiny muted">{p && p.pendingMinor > 0 ? `${ghs(p.pendingMinor)} more is coming. It is added when those orders are delivered. If an order fails and is refunded, its profit is cancelled.` : 'Withdraw it, or move it to your wallet.'}</div>
+          <div className="tiny muted">{p && p.pendingMinor > 0 ? <><b>{ghs(p.pendingMinor)}</b> more is coming. It is added when those orders are delivered. If an order fails and is refunded, its profit is cancelled.</> : 'Withdraw it, or move it to your wallet.'}</div>
         </div>
       </div>
       <form id="transfer" className="card" noValidate style={{ marginBottom: 14 }} onSubmit={async (e) => {
