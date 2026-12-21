@@ -155,6 +155,7 @@ export function AgentDetailPage({ id }: { id: string }) {
             <dt>Joined</dt><dd>{dateTime(a.created_at)}</dd>
           </dl>
         </Panel>
+        <EditDetails a={a} onDone={(m) => { setMsg(m); reload(); }} />
         <Panel title={a.parent_agent_id ? 'Team' : `Sub-agents (${data.subagents.length})`}>
           {a.parent_agent_id ? <div className="small">Belongs to <Link to={`/admin/agents/${data.parent?.id}`} className="link">{data.parent?.store_name}</Link>. Sub-agents cannot recruit.</div>
             : data.subagents.length === 0 ? <div className="small muted">No sub-agents.</div>
@@ -276,5 +277,25 @@ function GroupsPanel() {
         ))}
       </Panel>
     </>
+  );
+}
+
+function EditDetails({ a, onDone }: { a: any; onDone: (m: string) => void }) {
+  const [email, setEmail] = useState(a.email || '');
+  const [store, setStore] = useState(a.store_name || '');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const save = async (body: any, ok: string) => { setBusy(true); setErr(''); try { await post(`/api/admin/agents/${a.id}/profile`, body); onDone(ok); } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); } };
+  return (
+    <Panel title="Change details">
+      <Field label="Login email"><Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
+      <Field label="Store name"><Input value={store} maxLength={40} onChange={(e) => setStore(e.target.value)} /></Field>
+      {err && <div style={{ marginBottom: 10 }}><Alert>{err}</Alert></div>}
+      <div className="row" style={{ gap: 8 }}>
+        <button className="btn btn-dark btn-sm" disabled={busy || (email === a.email && store === a.store_name)} onClick={() => { if (confirm('Save these changes? The change is recorded and the team is alerted.')) save({ email: email !== a.email ? email : undefined, store_name: store !== a.store_name ? store : undefined }, 'Saved.'); }}>{busy ? <Spinner /> : 'Save changes'}</button>
+        <button className="btn btn-light btn-sm" disabled={busy} onClick={() => { if (confirm('Clear their withdrawal PIN so they can set a new one?')) save({ clear_pin: true }, 'Withdrawal PIN cleared. They can set a new one.'); }}>Reset withdrawal PIN</button>
+      </div>
+      <p className="tiny muted" style={{ marginTop: 8 }}>The store link (slug) never changes, so links already shared keep working.</p>
+    </Panel>
   );
 }

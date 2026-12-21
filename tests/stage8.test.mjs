@@ -382,7 +382,8 @@ test('sub-agent controls: suspend, block withdrawals (enforced), reset password 
   assert.equal(await storeState(), null);
 
   // Block withdrawals: enforced on the request.
-  const wd = { amount_minor: 100, network: 'MTN', number: '0244850002', name: 'Ctl Sub' };
+  assert.equal((await sub.post('/api/agent/withdraw-pin', { password: 'Kelewele24x', pin: '135790' })).status, 200);
+  const wd = { amount_minor: 100, network: 'MTN', number: '0244850002', name: 'Ctl Sub', pin: '135790' };
   assert.equal((await act('block_withdrawals')).status, 200);
   const blocked = await sub.post('/api/agent/withdrawals', wd);
   assert.equal(blocked.status, 403);

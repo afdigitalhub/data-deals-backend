@@ -12,6 +12,7 @@ import { rateLimit } from '../http/security.js';
 import { requireUser } from '../auth/sessions.js';
 import { audit } from '../services/audit.js';
 import { notify } from '../services/notify.js';
+import { sendWithdrawCode, setWithdrawPin, verifyWithdrawAuth, withdrawSecurityStatus } from '../services/withdrawsecurity.js';
 import { getSetting } from '../services/settings.js';
 import { customerStatus } from '../services/status.js';
 import { estimateAll } from '../services/eta.js';
@@ -336,9 +337,19 @@ export function registerAgentRoutes(r: Router) {
   });
   r.post('/api/agent/withdrawals', requireUser, rateLimit('agent-withdraw', 10, 60 * 60_000), async (ctx) => {
     const a = await requireAgent(ctx);
-    const b = z.object({ amount_minor: zMoney, network: zNetwork, number: zPhone, name: zText(80, 3) }).parse(ctx.body);
+    const b = z.object({ amount_minor: zMoney, network: zNetwork, number: zPhone, name: zText(80, 3), pin: z.string().trim().max(8).optional(), code: z.string().trim().max(8).optional() }).parse(ctx.body);
+    await verifyWithdrawAuth(Number((a as any).user_id), { pin: b.pin || undefined, code: b.code || undefined });
     ctx.json(201, await requestWithdrawal(Number(a.id), { amountMinor: b.amount_minor, network: b.network, number: b.number, name: b.name }));
   });
+
+  // Withdrawal PIN / emailed code
+  r.get('/api/agent/withdraw-security', requireUser, async (ctx) => { await requireAgent(ctx); return withdrawSecurityStatus(ctx.user!.id); });
+  r.post('/api/agent/withdraw-pin', requireUser, rateLimit('withdraw-pin', 6, 60 * 60_000), async (ctx) => {
+    await requireAgent(ctx);
+    const b = z.object({ password: z.string().min(1).max(200), pin: z.string().trim().max(8), old_pin: z.string().trim().max(8).optional() }).parse(ctx.body);
+    return setWithdrawPin(ctx, ctx.user!.id, { password: b.password, pin: b.pin, oldPin: b.old_pin });
+  });
+  r.post('/api/agent/withdraw-code', requireUser, rateLimit('withdraw-code', 5, 60 * 60_000), async (ctx) => { await requireAgent(ctx); return sendWithdrawCode(ctx.user!.id); });
 
   // ---------- Portal: store settings ----------
   r.patch('/api/agent/store', requireUser, async (ctx) => {

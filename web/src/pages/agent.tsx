@@ -543,12 +543,18 @@ export function AgentWithdrawals({ embedded }: { embedded?: boolean } = {}) {
   const { user } = useApp();
   const [d, setD] = useState<any>(null);
   const [f, setF] = useState({ amount: '', network: 'MTN', number: user?.phone || '', name: user?.fullName || '' });
+  const [auth, setAuth] = useState({ pin: '', code: '' });
+  const [sec, setSec] = useState<any>(null);
+  const [codeMsg, setCodeMsg] = useState<string | null>(null);
+  const [setup, setSetup] = useState({ password: '', pin: '', old_pin: '' });
+  const [setupMsg, setSetupMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const [err, setErr] = useState<unknown>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const Shell = ({ children }: { children: ReactNode }) => embedded ? <>{children}</> : <AgentShell title="Withdrawals">{children}</AgentShell>;
   const load = () => get('/api/agent/withdrawals').then(setD).catch(() => {});
-  useEffect(() => { load(); }, []);
+  const loadSec = () => get('/api/agent/withdraw-security').then(setSec).catch(() => {});
+  useEffect(() => { load(); loadSec(); }, []);
   useEffect(() => { if (user) setF((cur) => ({ ...cur, number: cur.number || user.phone || '', name: cur.name || user.fullName || '' })); }, [user]);
   return (
     <Shell>
@@ -556,7 +562,7 @@ export function AgentWithdrawals({ embedded }: { embedded?: boolean } = {}) {
       <div className="bal-strip"><span className="small muted">Available to withdraw</span><b>{d ? ghs(d.availableMinor) : '—'}</b></div>
       <form className="card" noValidate onSubmit={async (e) => {
         e.preventDefault(); setErr(null); setMsg(null); setBusy(true);
-        try { await post('/api/agent/withdrawals', { amount_minor: cedis(f.amount), network: f.network, number: f.number, name: f.name }); setMsg('Request sent. We pay withdrawals to Mobile Money by hand, usually within 24 hours.'); setF({ ...f, amount: '' }); load(); } catch (e2) { setErr(e2); } finally { setBusy(false); }
+        try { await post('/api/agent/withdrawals', { amount_minor: cedis(f.amount), network: f.network, number: f.number, name: f.name, pin: auth.pin || undefined, code: auth.code || undefined }); setAuth({ pin: '', code: '' }); setMsg('Request sent. We pay withdrawals to Mobile Money by hand, usually within 24 hours.'); setF({ ...f, amount: '' }); load(); } catch (e2) { setErr(e2); } finally { setBusy(false); }
       }}>
         <Field label="Amount" error={fieldErr(err, 'amount_minor')} hint={d ? `Minimum ${ghs(d.minWithdrawalMinor)}${d.maxWithdrawalMinor ? `, maximum ${ghs(d.maxWithdrawalMinor)} at once` : ''}` : undefined}><div className="prefix-input"><span>GHS</span><input inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value.replace(/[^\d.]/g, '') })} placeholder="0.00" /></div></Field>
         <div className="grid-2" style={{ gap: 0 }}>
@@ -564,9 +570,31 @@ export function AgentWithdrawals({ embedded }: { embedded?: boolean } = {}) {
           <Field label="Mobile Money number" error={fieldErr(err, 'number')}><Input inputMode="tel" value={f.number} onChange={(e) => setF({ ...f, number: e.target.value })} /></Field>
         </div>
         <Field label="Name on the account" error={fieldErr(err, 'name')}><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
+        {sec?.hasPin && <Field label="Withdrawal PIN" error={fieldErr(err, 'pin')}><Input type="password" inputMode="numeric" autoComplete="off" maxLength={6} value={auth.pin} onChange={(e) => setAuth({ ...auth, pin: e.target.value.replace(/\D/g, '') })} /></Field>}
+        {sec?.emailReady && (
+          <Field label={sec.hasPin ? 'Or the code sent to your email' : 'Code sent to your email'} error={fieldErr(err, 'code')} hint={codeMsg || (sec.hasPin ? undefined : 'Tap "Send me a code", then type it here')}>
+            <div className="row" style={{ gap: 8, flexWrap: 'nowrap' }}>
+              <Input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={auth.code} onChange={(e) => setAuth({ ...auth, code: e.target.value.replace(/\D/g, '') })} />
+              <button type="button" className="btn btn-light btn-sm" onClick={async () => { setCodeMsg(null); try { const r = await post('/api/agent/withdraw-code', {}); setCodeMsg(`Code sent to ${r.email}. It works for 10 minutes.`); } catch (e3) { setCodeMsg(errMsg(e3)); } }}>Send me a code</button>
+            </div>
+          </Field>
+        )}
+        {sec && !sec.hasPin && !sec.emailReady && <Alert kind="info">Set a withdrawal PIN below before you withdraw.</Alert>}
         {msg && <div style={{ marginBottom: 12 }}><Alert kind="success">{msg}</Alert></div>}
-        {err && !fieldErr(err, 'number') && !fieldErr(err, 'name') ? <div style={{ marginBottom: 12 }}><Alert>{errMsg(err)}</Alert></div> : null}
+        {err && !fieldErr(err, 'number') && !fieldErr(err, 'name') && !fieldErr(err, 'pin') && !fieldErr(err, 'code') ? <div style={{ marginBottom: 12 }}><Alert>{errMsg(err)}</Alert></div> : null}
         <button className="btn btn-yellow btn-block btn-lg" disabled={busy || !f.amount}>{busy ? <Spinner /> : f.amount ? `Withdraw ${ghs(cedis(f.amount))}` : 'Withdraw'}</button>
+      </form>
+      <h3 style={{ marginTop: 20 }}>Withdrawal PIN</h3>
+      <form className="card" noValidate onSubmit={async (e) => {
+        e.preventDefault(); setSetupMsg(null);
+        try { await post('/api/agent/withdraw-pin', { password: setup.password, pin: setup.pin, old_pin: setup.old_pin || undefined }); setSetup({ password: '', pin: '', old_pin: '' }); setSetupMsg({ ok: true, t: 'Your withdrawal PIN is saved.' }); loadSec(); } catch (e4) { setSetupMsg({ ok: false, t: errMsg(e4) }); }
+      }}>
+        <p className="small muted" style={{ marginTop: 0 }}>{sec?.hasPin ? 'You have a PIN. You can change it here.' : 'Set a 4 to 6 digit PIN. You will need it, or a code sent to your email, every time you withdraw.'}</p>
+        {sec?.hasPin && <Field label="Current PIN"><Input type="password" inputMode="numeric" maxLength={6} value={setup.old_pin} onChange={(e) => setSetup({ ...setup, old_pin: e.target.value.replace(/\D/g, '') })} /></Field>}
+        <Field label="New PIN (4 to 6 digits)"><Input type="password" inputMode="numeric" maxLength={6} value={setup.pin} onChange={(e) => setSetup({ ...setup, pin: e.target.value.replace(/\D/g, '') })} /></Field>
+        <Field label="Your account password"><Input type="password" autoComplete="current-password" value={setup.password} onChange={(e) => setSetup({ ...setup, password: e.target.value })} /></Field>
+        {setupMsg && <div style={{ marginBottom: 10 }}><Alert kind={setupMsg.ok ? 'success' : 'error'}>{setupMsg.t}</Alert></div>}
+        <button className="btn btn-dark btn-block" disabled={setup.pin.length < 4 || !setup.password}>{sec?.hasPin ? 'Change PIN' : 'Save PIN'}</button>
       </form>
       <h3 style={{ marginTop: 20 }}>History</h3>
       <div className="card" style={{ paddingTop: 4, paddingBottom: 4 }}>

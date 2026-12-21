@@ -10,7 +10,8 @@ import { HttpError, conflict, forbidden, notFound, type Ctx, type Router } from 
 import { can, requirePerm, requireStaff, revokeAllSessions } from '../auth/sessions.js';
 import { adapterFor } from '../suppliers/adapters.js';
 import { audit } from '../services/audit.js';
-import { emailConfigured } from '../services/notify.js';
+import { alertAdmins, emailConfigured } from '../services/notify.js';
+import { adminClearWithdrawPin } from '../services/withdrawsecurity.js';
 import { dailyReport, isoDay } from '../services/report.js';
 import {
   STATUS_LABEL, adminEscalate, adminMarkFailed, adminReconcile, adminRecordDelivery, adminRefund, adminRetry, adminSetRegistering, type OrderStatus,
@@ -739,6 +740,26 @@ export function registerAdminRoutes(r: Router) {
     totals: await one(`SELECT COALESCE(sum(amount_minor),0)::bigint AS platform_minor, count(*)::int AS n FROM platform_ledger WHERE type = 'sub_fee_share'`),
   }));
 
+  // Admin: change an agent's or sub-agent's login email or store name; clear a forgotten withdrawal PIN.
+  r.post('/api/admin/agents/:id/profile', requirePerm('agents.manage'), async (ctx) => {
+    const id = zId.parse(ctx.params.id);
+    const b = z.object({ email: z.string().trim().toLowerCase().email('Enter a valid email').optional(), store_name: zText(40, 3).optional(), clear_pin: z.boolean().optional() }).parse(ctx.body);
+    const a = await one<any>('SELECT a.id, a.user_id, a.store_name, u.email FROM agents a JOIN users u ON u.id = a.user_id WHERE a.id = $1', [id]);
+    if (!a) throw notFound('Agent not found');
+    if (b.email && b.email !== String(a.email).toLowerCase()) {
+      const taken = await one('SELECT id FROM users WHERE lower(email) = $1 AND id <> $2', [b.email, a.user_id]);
+      if (taken) throw new HttpError(409, 'Another account already uses that email', 'email_taken', { email: 'Already in use' });
+      await q('UPDATE users SET email = $2, updated_at = now() WHERE id = $1', [a.user_id, b.email]);
+      await audit(ctx, 'agent.email_changed', 'agent', id, { email: a.email }, { email: b.email });
+      alertAdmins('Agent email changed', `An admin changed the login email of ${a.store_name} from ${a.email} to ${b.email}.`);
+    }
+    if (b.store_name && b.store_name !== a.store_name) {
+      await q('UPDATE agents SET store_name = $2, updated_at = now() WHERE id = $1', [id, b.store_name]);
+      await audit(ctx, 'agent.store_renamed', 'agent', id, { store_name: a.store_name }, { store_name: b.store_name });
+    }
+    if (b.clear_pin) await adminClearWithdrawPin(ctx, Number(a.user_id));
+    return { ok: true };
+  });
   r.post('/api/admin/agents/:id/plan', requirePerm('agents.manage'), async (ctx) => {
     const b = z.object({ plan: z.enum(['free', 'one_time', 'monthly']), fee_minor: z.number().int().min(0).max(10_000_000), paid_until: z.string().datetime().nullable().optional() }).parse(ctx.body);
     await adminAgentPlan(ctx, zId.parse(ctx.params.id), { plan: b.plan, feeMinor: b.fee_minor, paidUntil: b.paid_until });

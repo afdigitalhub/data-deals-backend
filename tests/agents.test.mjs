@@ -236,7 +236,15 @@ test('withdrawals: minimum, cannot exceed available earnings, and concurrent req
   await deliver(o.data.reference);
   const w = (await a.get('/api/agent/withdrawals')).data;
   assert.equal(w.availableMinor, 3000);
-  const body = { network: 'MTN', number: '0241112233', name: 'Selorm Agbeko' };
+  // Withdrawals need a PIN (or an emailed code).
+  assert.equal((await a.post('/api/agent/withdrawals', { network: 'MTN', number: '0241112233', name: 'Selorm Agbeko', amount_minor: 2000 })).status, 400, 'no PIN or code');
+  assert.equal((await a.post('/api/agent/withdrawals', { network: 'MTN', number: '0241112233', name: 'Selorm Agbeko', amount_minor: 2000, pin: '2468' })).status, 400, 'no PIN set yet');
+  assert.equal((await a.post('/api/agent/withdraw-pin', { password: 'wrong-password', pin: '2468' })).status, 403);
+  assert.equal((await a.post('/api/agent/withdraw-pin', { password: 'Kelewele24x', pin: '12' })).status, 400);
+  assert.equal((await a.post('/api/agent/withdraw-pin', { password: 'Kelewele24x', pin: '2468' })).status, 200);
+  assert.equal((await a.post('/api/agent/withdrawals', { network: 'MTN', number: '0241112233', name: 'Selorm Agbeko', amount_minor: 2000, pin: '1111' })).status, 403, 'wrong PIN');
+  assert.equal((await a.get('/api/agent/withdrawals')).data.availableMinor, 3000, 'nothing moved on a wrong PIN');
+  const body = { network: 'MTN', number: '0241112233', name: 'Selorm Agbeko', pin: '2468' };
   assert.equal((await a.post('/api/agent/withdrawals', { ...body, amount_minor: 500 })).status, 400, 'below the GHS 20.00 minimum');
   assert.equal((await a.post('/api/agent/withdrawals', { ...body, amount_minor: 3100 })).status, 409);
   const res = await Promise.all([1, 2, 3].map(() => a.post('/api/agent/withdrawals', { ...body, amount_minor: 2000 })));
@@ -313,4 +321,23 @@ test('an agent can also cancel a store order still waiting in the queue; leaderb
   assert.equal(off.data.top.length, 0);
   await setAgents({ leaderboard_enabled: true });
   assert.equal((await a.get('/api/agent/leaderboard')).data.enabled, true);
+});
+
+test('withdrawal PIN locks after 5 wrong tries; admin can change an agent email and store name', async () => {
+  const a = await activeAgent('pin-shop', 'Pinny');
+  assert.equal((await a.post('/api/agent/withdraw-pin', { password: 'Kelewele24x', pin: '4321' })).status, 200);
+  assert.equal((await a.get('/api/agent/withdraw-security')).data.hasPin, true);
+  assert.equal((await a.post('/api/agent/withdraw-pin', { password: 'Kelewele24x', pin: '9999' })).status, 403, 'old PIN needed to change it');
+  assert.equal((await a.post('/api/agent/withdraw-pin', { password: 'Kelewele24x', pin: '9999', old_pin: '4321' })).status, 200);
+  const body = { amount_minor: 2000, network: 'MTN', number: '0241112233', name: 'Pinny Agent' };
+  for (let i = 0; i < 5; i++) assert.equal((await a.post('/api/agent/withdrawals', { ...body, pin: '0000' })).status, 403);
+  const locked = await a.post('/api/agent/withdrawals', { ...body, pin: '9999' });
+  assert.equal(locked.status, 429, 'locked even with the right PIN');
+  const list = (await owner.get('/api/admin/agents')).data;
+  const row = (list.agents || list.items || list).find((x) => x.slug === 'pin-shop' || x.storeName === 'Pinny' || x.store_name === 'Pinny');
+  assert.ok(row, 'agent listed');
+  const id = row.id;
+  assert.equal((await owner.post(`/api/admin/agents/${id}/profile`, { store_name: 'Pinny New Name', email: 'pinny.new@example.com', clear_pin: true })).status, 200);
+  assert.equal((await a.get('/api/agent/withdraw-security')).data.hasPin, false);
+  assert.equal((await owner.post(`/api/admin/agents/${id}/profile`, { email: 'pinny.new@example.com' })).status, 200, 'same email is fine');
 });
