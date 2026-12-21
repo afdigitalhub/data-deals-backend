@@ -275,6 +275,17 @@ export function AgentDashboard() {
         <span>{agent?.isSubAgent ? `You sell under ${agent.parentName || 'your agent'}. Set your prices and keep the profit.` : 'You earn on your own sales and on every sale your resellers make.'}</span>
       </div>
       <DashHero onAgentPortal />
+      {agent?.slug && (
+        <section className="card my-store-link" aria-label="Your store link">
+          <b>Your store link</b>
+          <div className="small muted" style={{ margin: '2px 0 8px' }}>Copy this link and share it with your customers. Anything they buy here is your sale.</div>
+          <div className="store-link-bar" style={{ marginBottom: 10 }}><span className="mono">{link.replace(/^https?:\/\//, '')}</span><CopyButton text={link} label="Copy link" /></div>
+          <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+            <a href={waShare(`Buy cheap data from my store: ${link}`)} target="_blank" rel="noopener" className="btn btn-yellow btn-sm"><IcShare width={16} height={16} /> Share on WhatsApp</a>
+            <Link to={`/store/${agent.slug}`} className="btn btn-light btn-sm">View store</Link>
+          </div>
+        </section>
+      )}
       <OrderTiles store={agent?.slug} />
       <WatchGuide />
       <section className="agent-tools" aria-label="Your tools">
@@ -303,7 +314,6 @@ export function AgentDashboard() {
           <a href={waShare(`Buy cheap data from my store: ${link}`)} target="_blank" rel="noopener"><span className="wq-ic"><IcShare /></span>Share store</a>
         </div>
       </section>
-      <div className="store-link-bar"><span className="mono">{link.replace(/^https?:\/\//, '')}</span><CopyButton text={link} label="Copy link" /></div>
       {agent && !agent.isSubAgent && agent.slug && (() => { const rj = `${location.origin}/join/${agent.slug}`; return (
         <div style={{ margin: '10px 0 14px' }}>
           <div className="small muted" style={{ marginBottom: 4 }}>Your recruit link. Share it so people join your team as resellers.</div>
