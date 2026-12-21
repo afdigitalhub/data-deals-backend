@@ -5,13 +5,26 @@ import { getSetting } from './settings.js';
 import { queueOrderPush, queueUserPush } from './push.js';
 
 export function emailConfigured() {
-  return !!(config.email.resendApiKey && config.email.from);
+  return !!((config.email.resendApiKey || config.email.brevoApiKey) && config.email.from);
 }
 
 /** Sends an email through Resend when configured. Returns false (never throws) when email is unavailable. */
 export async function sendEmail(to: string, subject: string, text: string): Promise<boolean> {
   if (!emailConfigured() || config.isTest) return false;
   try {
+    if (!config.email.resendApiKey && config.email.brevoApiKey) {
+      // Brevo: "Name <email>" or a plain address in EMAIL_FROM
+      const m = /^\s*(.*?)\s*<([^>]+)>\s*$/.exec(config.email.from);
+      const sender = m ? { name: m[1] || 'AIG Data Solution', email: m[2] } : { name: 'AIG Data Solution', email: config.email.from.trim() };
+      const r = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: { 'api-key': config.email.brevoApiKey, 'Content-Type': 'application/json', accept: 'application/json' },
+        body: JSON.stringify({ sender, to: [{ email: to }], subject, textContent: text }),
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (!r.ok) { log.warn('email send failed', { status: r.status }); return false; }
+      return true;
+    }
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: { Authorization: `Bearer ${config.email.resendApiKey}`, 'Content-Type': 'application/json' },

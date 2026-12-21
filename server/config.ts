@@ -52,6 +52,7 @@ export const config = {
   },
   email: {
     resendApiKey: env.RESEND_API_KEY || '',
+    brevoApiKey: env.BREVO_API_KEY || '',
     from: env.EMAIL_FROM || '',
   },
   workerEnabled: bool(env.WORKER_ENABLED, !isTest),
