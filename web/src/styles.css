@@ -2512,3 +2512,12 @@ html body .agent-hero .home-kicker { color: var(--aig-gold); } html body .agent-
 .di-ic[data-tone="teal"] { --t-bg: rgba(13, 148, 136, .14); --t-fg: #0D9488; }
 .drawer-item.active .di-ic svg { color: var(--t-fg); }
 .drawer-item.is-soon .di-ic { opacity: .6; }
+
+.flyer-slider { position: relative; margin: 14px 0; }
+.flyer-track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; border-radius: 16px; }
+.flyer-track::-webkit-scrollbar { display: none; }
+.flyer-slide { flex: 0 0 100%; scroll-snap-align: start; display: block; }
+.flyer-slide img { display: block; width: 100%; height: auto; max-height: 360px; object-fit: cover; border-radius: 16px; }
+.flyer-dots { display: flex; justify-content: center; gap: 6px; margin-top: 8px; }
+.flyer-dots button { all: unset; width: 8px; height: 8px; border-radius: 50%; background: #c9ccd2; cursor: pointer; }
+.flyer-dots button.on { background: #101114; width: 20px; border-radius: 6px; }

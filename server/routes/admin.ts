@@ -530,7 +530,7 @@ export function registerAdminRoutes(r: Router) {
     }
     if (key === 'security' || key === 'routing') throw forbidden(key === 'security' ? 'Use Admin → Security to change two-step settings' : 'Use Admin → Suppliers & routing to change routing');
     const value = schema.parse(ctx.body) as any;
-    const assetIds = key === 'brand' ? [value.logo_asset_id] : key === 'homepage' ? [value.banner?.image_asset_id] : [];
+    const assetIds = key === 'brand' ? [value.logo_asset_id] : key === 'homepage' ? [value.banner?.image_asset_id, ...(value.flyers ?? []).map((f: any) => f.image_asset_id)] : [];
     for (const id of assetIds.filter(Boolean)) if (!(await one('SELECT 1 FROM site_assets WHERE id = $1', [id]))) throw notFound('Uploaded image not found. Upload it again.');
     const before = await putSetting(key, value, ctx.user!.id);
     if (key === 'eta') clearEtaCache();

@@ -10,6 +10,7 @@ import { FreeDataButton } from '../components/FreeData';
 import { DeliveryCard, NumberCheckLink, SizeText, validityChip } from '../components/delivery';
 import { useDelivery } from '../lib/delivery';
 import { ChannelCard } from '../components/layout';
+import { FlyerSlider } from '../components/FlyerSlider';
 import { Marquee } from '../components/Marquee';
 import { HowToBuyDemo } from '../components/HowToBuyDemo';
 
@@ -50,6 +51,8 @@ export function HomePage() {
           <a href="/data-bundles" className="btn btn-dark">See all bundles</a>
         </div>
       </section>
+
+      {!!hp?.flyers?.length && <section className="home-sec"><div className="container"><FlyerSlider /></div></section>}
 
       {hp?.banner && (
         <section className="home-sec home-sec-banner">

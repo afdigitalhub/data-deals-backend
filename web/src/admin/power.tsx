@@ -662,8 +662,23 @@ function HomeEditor({ initial, edit, onSaved }: { initial: any; edit: boolean; o
             </div>
           </>
         )}
+        <h2 style={{ marginTop: 18 }}>Pictures and flyers</h2>
+        <p className="small muted" style={{ marginTop: -6 }}>Add as many pictures as you like (up to 12). They slide on the home page and on every dashboard. Remove any time, then press Save home page.</p>
+        {(v.flyers ?? []).map((f: any, i: number) => (
+          <div key={i} className="logo-row" style={{ alignItems: 'center' }}>
+            <div className="logo-box wide"><img src={`/api/public/media/${f.image_asset_id}`} alt={`Flyer ${i + 1}`} /></div>
+            <div style={{ flex: 1 }}>
+              <Field label="When tapped, go to (optional)" hint="/data-bundles or https://…"><Input disabled={!edit} value={f.link} maxLength={200} onChange={(e) => setV({ ...v, flyers: v.flyers.map((x: any, j: number) => (j === i ? { ...x, link: e.target.value } : x)) })} placeholder="/data-bundles" /></Field>
+              {edit && <button className="btn btn-ghost btn-sm" onClick={() => setV({ ...v, flyers: v.flyers.filter((_: any, j: number) => j !== i) })}>Delete picture</button>}
+            </div>
+          </div>
+        ))}
+        {edit && (v.flyers ?? []).length < 12 && (
+          <label className="btn btn-light btn-sm"><input type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; setUp('Uploading…'); try { const r = await upload(f, 'banner'); setV((cur: any) => ({ ...cur, flyers: [...(cur.flyers ?? []), { image_asset_id: r.id, link: '' }] })); setUp(null); } catch (x) { setUp(errMsg(x)); } }} />Add a picture</label>
+        )}
+        <div className="tiny muted" style={{ margin: '6px 0 12px' }}>{up || 'Wide pictures (about 1200 x 500) look best.'}</div>
         {sv.note}
-        {edit && <button className="btn btn-dark" disabled={sv.busy} onClick={() => sv.save(v)}>{sv.busy ? <Spinner /> : 'Save home page'}</button>}
+        {edit && <button className="btn btn-dark" disabled={sv.busy} onClick={() => sv.save({ ...v, flyers: v.flyers ?? [] })}>{sv.busy ? <Spinner /> : 'Save home page'}</button>}
       </div>
       <div className="panel brand-preview">
         <h2>Preview</h2>

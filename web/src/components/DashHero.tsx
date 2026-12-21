@@ -2,6 +2,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useApp } from '../lib/app-state';
 import { Link } from '../lib/router';
+import { FlyerSlider } from './FlyerSlider';
 import { twiGreeting } from '../lib/greeting';
 import { COMING_SOON, MORE_SERVICES, quickActions } from '../lib/menu';
 import { Modal } from './ui';
@@ -38,6 +39,7 @@ export function DashHero({ onAgentPortal = false, tagline }: { onAgentPortal?: b
         </div>
         <span className="dh-role"><IcShield width={15} height={15} />{role}</span>
       </div>
+      <FlyerSlider />
       {config?.homepage?.banner ? (() => { const bn = config.homepage!.banner!; const go = bn.ctaUrl; const inner = (<>
         {bn.imageUrl && <img src={bn.imageUrl} alt={bn.title} />}
         {(bn.title || bn.text || bn.ctaLabel) && <div className="dh-flyer-text"><b>{bn.title}</b>{bn.text && <span>{bn.text}</span>}{bn.ctaLabel && <em>{bn.ctaLabel} <IcArrow width={16} height={16} /></em>}</div>}

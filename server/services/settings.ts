@@ -169,6 +169,11 @@ export const settingSchemas = {
       cta_url: z.string().trim().max(200).refine((v) => !v || /^\/[\w\-/?=&.%#]*$/.test(v) || /^https:\/\/[^\s]+$/.test(v), 'Use a page on this site like /data-bundles, or an https:// link'),
       image_asset_id: z.number().int().positive().nullable(),
     }).refine((b) => !b.enabled || b.title.length >= 3, { message: 'Give the banner a title', path: ['title'] }),
+    // Pictures / flyers the owner adds or removes. Shown as a slider on the home page and dashboards.
+    flyers: z.array(z.object({
+      image_asset_id: z.number().int().positive(),
+      link: z.string().trim().max(200).refine((v) => !v || /^\/[\w\-/?=&.%#]*$/.test(v) || /^https:\/\/[^\s]+$/.test(v), 'Use a page on this site like /data-bundles, or an https:// link'),
+    })).max(12).optional(),
   }),
   pages: z.object({ about: pageText, terms: pageText, privacy: pageText, refund_policy: pageText, faq: pageText }),
   messaging: z.object({
