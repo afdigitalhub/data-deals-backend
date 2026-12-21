@@ -136,6 +136,14 @@ export async function charts(p: Period) {
       count(*)::int AS orders, COALESCE(sum(o.total_minor), 0)::bigint AS sales
     FROM orders o LEFT JOIN agents a ON a.id = o.agent_id AND o.via_store
     WHERE o.paid_at >= $1 AND o.paid_at < $2 AND o.status IN ${PAID} AND ($3 OR NOT o.is_test) GROUP BY 1 ORDER BY sales DESC LIMIT 10`, args);
+  // Profit per supplier: delivered orders, grouped by the supplier that actually delivered them (manual orders have none).
+  const bySupplier = await q(`SELECT COALESCE(s.name, 'Manual / other') AS supplier, count(*)::int AS delivered, COALESCE(sum(o.total_minor), 0)::bigint AS sales,
+      COALESCE(sum(COALESCE(o.actual_cost_minor, o.expected_cost_minor, 0)), 0)::bigint AS cost,
+      COALESCE(sum(CASE WHEN o.via_store THEN COALESCE(o.agent_profit_minor, 0) + COALESCE(o.parent_profit_minor, 0) ELSE 0 END), 0)::bigint AS agents
+    FROM orders o
+      LEFT JOIN LATERAL (SELECT d.supplier_id FROM delivery_attempts d WHERE d.order_id = o.id AND d.status = 'success' ORDER BY d.id DESC LIMIT 1) da ON true
+      LEFT JOIN suppliers s ON s.id = da.supplier_id
+    WHERE o.delivered_at >= $1 AND o.delivered_at < $2 AND o.status = 'successful' AND ($3 OR NOT o.is_test) GROUP BY 1 ORDER BY sales DESC`, args);
   const speed = await q(`SELECT network_code AS network, count(*)::int AS delivered,
       round((percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM delivered_at - paid_at)) / 60)::numeric, 1)::float AS median_min
     FROM orders WHERE delivered_at >= $1 AND delivered_at < $2 AND status = 'successful' AND paid_at IS NOT NULL AND ($3 OR NOT is_test) GROUP BY 1 ORDER BY 1`, args);
@@ -149,6 +157,7 @@ export async function charts(p: Period) {
     series: series.map((r) => ({ at: r.at, salesMinor: Number(r.sales), profitMinor: Number(r.profit), orders: r.orders })),
     networks: networks.map((r) => ({ network: r.network, orders: r.orders, salesMinor: Number(r.sales), mb: Number(r.mb) })),
     bundles: bundles.map((r) => ({ network: r.network, kind: r.kind, name: r.name, mb: r.mb === null ? null : Number(r.mb), orders: r.orders, salesMinor: Number(r.sales) })),
+    suppliers: bySupplier.map((r) => ({ supplier: r.supplier, delivered: r.delivered, salesMinor: Number(r.sales), costMinor: Number(r.cost), agentMinor: Number(r.agents), profitMinor: Number(r.sales) - Number(r.cost) - Number(r.agents) })),
     stores: stores.map((r) => ({ store: r.store, sub: !!r.sub, orders: r.orders, salesMinor: Number(r.sales) })),
     speed: speed.map((r) => ({ network: r.network, delivered: r.delivered, medianMin: r.median_min })),
     outcome,

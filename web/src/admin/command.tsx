@@ -527,6 +527,9 @@ export function CommandCenter() {
                     <Card title="Sales by store" sub="Main site and the top agent stores">
                       <Bars rows={charts.stores.map((s: any) => ({ key: s.store, highlight: s.store === 'Main site', label: <>{s.store}{s.sub && <span className="cc-tag">Sub-agent</span>}</>, value: s.salesMinor, note: `${int(s.orders)} order${s.orders === 1 ? '' : 's'}` }))} fmt={money} />
                     </Card>
+                    <Card title="Profit by supplier" sub="Sales minus supplier cost and agent profit, on delivered orders">
+                      {(charts.suppliers || []).length === 0 ? <div className="cc-empty">No deliveries yet.</div> : <Bars accent="gold" rows={charts.suppliers.map((s: any) => ({ key: s.supplier, label: <>{s.supplier}</>, value: Math.max(s.profitMinor, 0), note: `${int(s.delivered)} delivered · cost ${money(s.costMinor)}` }))} fmt={money} />}
+                    </Card>
                     <Card title="Delivery speed" sub="Median minutes from payment to delivery">
                       <Bars accent="gold" rows={charts.speed.map((s: any) => ({ key: s.network, label: <Net code={s.network} />, value: s.medianMin ?? 0, note: `${int(s.delivered)} delivered` }))} fmt={(v) => `${v.toLocaleString('en-GH', { maximumFractionDigits: 1 })} min`} />
                     </Card>
