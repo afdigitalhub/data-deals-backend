@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { post } from '../lib/api';
 import { NETWORK_META, dateTime, ghs } from '../lib/format';
 import { Link, navigate, useLocation, usePageTitle } from '../lib/router';
@@ -28,6 +28,8 @@ export function OrdersPage({ queue }: { queue?: 'manual' | 'review' | 'cancelled
   const [term, setTerm] = useState('');
   const [page, setPage] = useState(1);
   const [hideTest, setHideTest] = useState(false);
+  // Search as you type (no Enter needed): wait a moment after the last key, then filter.
+  useEffect(() => { const t = setTimeout(() => { const v = q.trim(); setTerm((cur) => { if (cur !== v) setPage(1); return v; }); }, 350); return () => clearTimeout(t); }, [q]);
   const params = new URLSearchParams({ page: String(page) });
   if (status) params.set('status', status);
   if (network) params.set('network', network);
@@ -52,7 +54,7 @@ export function OrdersPage({ queue }: { queue?: 'manual' | 'review' | 'cancelled
       {q2 === 'review' && <Alert kind="warn">These orders have an uncertain supplier result or a payment issue. Check with the supplier or Paystack before marking them delivered or failed. Never send them again blindly.</Alert>}
       <div className="toolbar" style={{ marginTop: 12 }}>
         <form style={{ display: 'contents' }} onSubmit={(e) => { e.preventDefault(); setTerm(q.trim()); setPage(1); }}>
-          <input className="input" placeholder="Search reference, phone, email, supplier ref" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search orders" />
+          <input className="input" placeholder="Search order number, phone, email or supplier ref" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search orders" />
         </form>
         {!q2 && <select className="select" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} aria-label="Status"><option value="">All statuses</option>{STATUSES.map((s) => <option key={s} value={s}>{s.replace(/_/g, ' ')}</option>)}</select>}
         <select className="select" value={network} onChange={(e) => { setNetwork(e.target.value); setPage(1); }} aria-label="Network"><option value="">All networks</option><option value="MTN">MTN</option><option value="TELECEL">Telecel</option><option value="AT">AT</option></select>
