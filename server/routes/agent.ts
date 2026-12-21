@@ -216,7 +216,8 @@ export function registerAgentRoutes(r: Router) {
       FROM orders o WHERE o.agent_id = $1 AND o.via_store AND o.status NOT IN ('pending_payment','expired','payment_failed')
         ${statusSql[f] ? `AND ${statusSql[f]}` : ''} AND ($2::text IS NULL OR o.recipient_phone LIKE '%' || $2 || '%' OR o.contact_phone LIKE '%' || $2 || '%')
         AND ($5::text IS NULL OR o.reference LIKE '%' || $5 || '%')
-      ORDER BY o.created_at DESC LIMIT $3 OFFSET $4`, [a.id, search, limit, offset, byRef]);
+        AND ($6::text IS NULL OR o.network_code = $6)
+      ORDER BY o.created_at DESC LIMIT $3 OFFSET $4`, [a.id, search, limit, offset, byRef, ['MTN', 'AT', 'TELECEL'].includes(ctx.query.get('network') || '') ? ctx.query.get('network') : null]);
     return { orders: rows.map(agentOrderRow), page: pg, pageSize, total: rows[0]?.total ?? 0 };
   });
 

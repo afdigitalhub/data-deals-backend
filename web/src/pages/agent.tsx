@@ -328,6 +328,29 @@ function Stat({ label, value, icon }: { label: string; value: string | number | 
   );
 }
 
+function AgentOrderTable({ orders, onCancel }: { orders: any[]; onCancel?: (o: any) => void }) {
+  return (
+    <div className="table-wrap">
+      <table className="table">
+        <thead><tr><th>Order</th><th>Number</th><th>Network</th><th>Product</th><th className="num">Paid</th><th>Status</th><th className="num">Profit</th><th>Placed</th>{onCancel && <th />}</tr></thead>
+        <tbody>{orders.map((o) => (
+          <tr key={o.reference}>
+            <td className="mono nowrap">{o.reference}{o.cancelled && <div className="tiny muted">cancelled by you</div>}</td>
+            <td className="nowrap">{o.recipientPhone}</td>
+            <td><NetworkBadge code={o.network} size="sm" /></td>
+            <td>{o.dataMb ? dataSize(o.dataMb) : o.product}</td>
+            <td className="num nowrap">{ghs(o.totalMinor)}</td>
+            <td><StatusPill status={o.status} label={o.statusLabel} />{o.refundNote && <div className="tiny muted">{o.refundNote}</div>}</td>
+            <td className="num nowrap">{o.status === 'delivered' && o.profitMinor > 0 ? <b style={{ color: 'var(--success)' }}>+{ghs(o.profitMinor)}</b> : <span className="muted">—</span>}</td>
+            <td className="nowrap small">{dateTime(o.createdAt)}{o.deliveredAt && <div className="tiny" style={{ color: 'var(--success)' }}>Delivered {dateTime(o.deliveredAt)}</div>}</td>
+            {onCancel && <td>{o.canCancel && <button className="btn btn-light btn-sm" onClick={() => onCancel(o)}>Cancel for refund</button>}</td>}
+          </tr>
+        ))}</tbody>
+      </table>
+    </div>
+  );
+}
+
 function AgentOrderList({ orders, onCancel }: { orders: any[]; onCancel?: (o: any) => void }) {
   return (
     <div>{orders.map((o) => (
@@ -424,20 +447,22 @@ export function AgentProducts({ embed }: { embed?: 'sub' } = {}) {
 const ORDER_FILTERS = [['', 'All'], ['delivered', 'Delivered'], ['sending', 'Sending'], ['registering', 'Unverified'], ['failed', 'Failed']] as const;
 export function AgentOrders() {
   const [filter, setFilter] = useState('');
+  const [network, setNetwork] = useState('');
   const [q, setQ] = useState('');
   const [term, setTerm] = useState('');
   const [data, setData] = useState<any>(null);
   const [cancel, setCancel] = useState<any>(null);
   const [msg, setMsg] = useState<string | null>(null);
-  const load = () => get(`/api/agent/orders?status=${filter}${term ? `&q=${encodeURIComponent(term)}` : ''}`).then(setData).catch(() => setData({ orders: [] }));
-  useEffect(() => { setData(null); load(); }, [filter, term]); // eslint-disable-line react-hooks/exhaustive-deps
+  const load = () => get(`/api/agent/orders?status=${filter}${network ? `&network=${network}` : ''}${term ? `&q=${encodeURIComponent(term)}` : ''}`).then(setData).catch(() => setData({ orders: [] }));
+  useEffect(() => { setData(null); load(); }, [filter, term, network]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <AgentShell title="Store orders">
       <h2 style={{ fontSize: '1.5rem' }}>Orders</h2>
       <div className="chip-row" role="tablist">{ORDER_FILTERS.map(([v, l]) => <button key={v} role="tab" aria-selected={filter === v} className={`chip ${filter === v ? 'active' : ''}`} onClick={() => setFilter(v)}>{l}</button>)}</div>
+      <div className="toolbar" style={{ marginBottom: 8 }}><select className="select" value={network} onChange={(e) => setNetwork(e.target.value)} aria-label="Network"><option value="">All networks</option><option value="MTN">MTN</option><option value="AT">AirtelTigo</option><option value="TELECEL">Telecel</option></select></div>
       <form className="search-row" onSubmit={(e) => { e.preventDefault(); setTerm(q.trim()); }}><input className="input" placeholder="Search phone number or order number" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search by phone number or order number" /><button className="btn btn-dark">Search</button></form>
       {msg && <div style={{ marginBottom: 12 }}><Alert kind="success">{msg}</Alert></div>}
-      <div className="card" style={{ paddingTop: 4, paddingBottom: 4 }}>{!data ? <Loading /> : data.orders.length === 0 ? <Empty icon={<IcList />} title="No orders here" /> : <AgentOrderList orders={data.orders} onCancel={setCancel} />}</div>
+      <div className="card" style={{ paddingTop: 4, paddingBottom: 4 }}>{!data ? <Loading /> : data.orders.length === 0 ? <Empty icon={<IcList />} title="No orders here" /> : <AgentOrderTable orders={data.orders} onCancel={setCancel} />}</div>
       {cancel && <CancelModal order={cancel} onClose={() => setCancel(null)} onDone={() => { setCancel(null); setMsg('Order cancelled. A refund request was sent to AIG Data Solution.'); load(); }} />}
     </AgentShell>
   );
