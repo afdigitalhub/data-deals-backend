@@ -18,7 +18,7 @@ import { customerStatus } from '../services/status.js';
 import { estimateAll } from '../services/eta.js';
 import { agentCancelOrder } from '../services/orders.js';
 import {
-  agentBalance, agentBySlug, agentByUser, applyAgent, normalizeCode, promoUses, storeQuote, confirmFeePayment, leaderboard, payAgentFee, requestWithdrawal, slugOk, storeClosedReason, storePrices, type AgentRow,
+  agentBalance, agentBySlug, agentByUser, applyAgent, normalizeCode, promoUses, storeQuote, confirmFeePayment, leaderboard, payAgentFee, requestWithdrawal, transferProfitToWallet, slugOk, storeClosedReason, storePrices, type AgentRow,
   subFeeFor, splitSubFee, sendSubagentReset,
 } from '../services/agents.js';
 
@@ -147,7 +147,7 @@ export function registerAgentRoutes(r: Router) {
     const lb = await leaderboard(Number(a.id), 3);
     return {
       agent: agentView(a), stats,
-      money: { availableMinor: await agentBalance(Number(a.id)), pendingMinor: Number(pending.p), totalEarnedMinor: Number(money.earned), withdrawnMinor: Number(money.withdrawn), subProfitMinor: Number(money.sub_profit) },
+      money: { availableMinor: await agentBalance(Number(a.id)), walletMinor: await walletBalance(ctx.user!.id), pendingMinor: Number(pending.p), totalEarnedMinor: Number(money.earned), withdrawnMinor: Number(money.withdrawn), subProfitMinor: Number(money.sub_profit) },
       subAgents: { active: subs.active, pending: subs.pending, salesMinor: Number(subs.sub_sales) },
       recentOrders: recent.map(agentOrderRow), rank: lb.you,
     };
@@ -330,11 +330,16 @@ export function registerAgentRoutes(r: Router) {
     const s = await getSetting('agents');
     return {
       isSubAgent: !!a.parent_agent_id,
-      availableMinor: await agentBalance(Number(a.id)), pendingMinor: Number(pending?.p ?? 0),
+      availableMinor: await agentBalance(Number(a.id)), walletMinor: await walletBalance(ctx.user!.id), pendingMinor: Number(pending?.p ?? 0),
       ownProfitMinor: Number(t!.own) + Number(t!.reversed), teamProfitMinor: Number(t!.team), feesMinor: Number(t!.fees), withdrawnMinor: Number(t!.withdrawn),
       minWithdrawalMinor: s?.min_withdrawal_minor ?? 0, maxWithdrawalMinor: s?.max_withdrawal_minor ?? 0,
       history: rows.map((l: any) => ({ id: Number(l.id), type: l.type, amountMinor: Number(l.amount_minor), note: l.note, createdAt: l.created_at })),
     };
+  });
+  r.post('/api/agent/profit/transfer', requireUser, rateLimit('agent-transfer', 20, 60 * 60_000), async (ctx) => {
+    const a = await requireAgent(ctx);
+    const b = z.object({ amount_minor: zMoney }).parse(ctx.body);
+    ctx.json(200, await transferProfitToWallet(ctx, Number(a.id), b.amount_minor));
   });
   r.post('/api/agent/withdrawals', requireUser, rateLimit('agent-withdraw', 10, 60 * 60_000), async (ctx) => {
     const a = await requireAgent(ctx);

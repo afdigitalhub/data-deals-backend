@@ -417,6 +417,24 @@ export async function requestWithdrawal(agentId: number, input: { amountMinor: n
   });
 }
 
+// Move profit into the agent's own wallet, so it can be spent on data. Both sides in one transaction.
+export async function transferProfitToWallet(ctx: Ctx, agentId: number, amountMinor: number) {
+  if (!Number.isInteger(amountMinor) || amountMinor < 100) throw new HttpError(400, `The smallest transfer is ${formatGhs(100)}`, 'below_minimum');
+  return tx(async (db) => {
+    const a = await lockAgent(db, agentId);
+    if ((a as any).withdrawals_blocked) throw new HttpError(403, 'Transfers are on hold for this account. Please talk to your agent or AIG Data support.', 'withdrawals_blocked');
+    if (a.status !== 'active') throw conflict('Transfers are available once your agent account is active');
+    const userId = Number((a as any).user_id);
+    const profit = await agentBalance(agentId, db);
+    if (profit < amountMinor) throw new HttpError(409, `You can move up to ${formatGhs(Math.max(0, profit))}`, 'insufficient_balance');
+    const wallet = await lockWallet(db, userId);
+    await db.query(`INSERT INTO agent_ledger (agent_id, type, amount_minor, note) VALUES ($1,'adjustment',$2,'Moved to my wallet')`, [agentId, -amountMinor]);
+    await db.query(`INSERT INTO wallet_ledger (user_id, type, amount_minor, note, created_by) VALUES ($1,'adjustment',$2,'Moved from my sales profit',$1)`, [userId, amountMinor]);
+    await audit(ctx, 'agent.profit_to_wallet', 'agent', agentId, { profit, wallet }, { profit: profit - amountMinor, wallet: wallet + amountMinor, amountMinor }, db);
+    return { profitMinor: profit - amountMinor, walletMinor: wallet + amountMinor };
+  });
+}
+
 // ---------- Admin: approve / reject / pause / restore / plan ----------
 export async function adminAgentStatus(ctx: Ctx, agentId: number, action: 'approve' | 'reject' | 'pause' | 'restore', note: string) {
   return tx(async (db) => {

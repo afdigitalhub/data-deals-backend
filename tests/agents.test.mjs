@@ -255,6 +255,26 @@ test('withdrawals: minimum, cannot exceed available earnings, and concurrent req
   assert.equal((await owner.post(`/api/admin/withdrawals/${wd.id}`, { action: 'paid', payout_reference: 'MOMO-12345' })).status, 200);
 });
 
+test('profit can be moved to the agent wallet: exact amounts, no overdraw, concurrent safe', async () => {
+  const a = await activeAgent('xfer-shop', 'Efua');
+  await a.put('/api/agent/prices', { items: [{ product_id: product.id, price_minor: 3800 }] });
+  const o = await storeBuy(new Client(), 'xfer-shop', { recipient_phone: '0241234571' });
+  await payOrder(o.data.reference);
+  await deliver(o.data.reference);
+  assert.equal((await a.get('/api/agent/profit')).data.availableMinor, 3000);
+  assert.equal((await a.post('/api/agent/profit/transfer', { amount_minor: 50 })).status, 400, 'below GHS 1.00');
+  assert.equal((await a.post('/api/agent/profit/transfer', { amount_minor: 3100 })).status, 409, 'more than the profit');
+  const before = await walletBal(a);
+  const res = await Promise.all([1, 2, 3].map(() => a.post('/api/agent/profit/transfer', { amount_minor: 2000 })));
+  assert.deepEqual(res.map((x) => x.status).sort(), [200, 409, 409]);
+  const p = (await a.get('/api/agent/profit')).data;
+  assert.equal(p.availableMinor, 1000);
+  assert.equal(p.walletMinor, before + 2000);
+  assert.equal(await walletBal(a), before + 2000);
+  assert.ok((await sql(`SELECT 1 FROM audit_logs WHERE action = 'agent.profit_to_wallet'`)).length);
+  assert.equal((await new Client().post('/api/agent/profit/transfer', { amount_minor: 100 })).status, 401);
+});
+
 test('weekly leaderboard ranks by delivered sales and shows store names only', async () => {
   const lb = await (await activeAgent('lb-viewer', 'Viewer')).get('/api/agent/leaderboard');
   assert.equal(lb.status, 200);

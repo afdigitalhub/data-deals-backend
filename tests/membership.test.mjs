@@ -155,7 +155,7 @@ test('menu and quick actions by role: customer, agent, visitor', async () => {
   assert.deepEqual(titles({ signedIn: true, isAgent: false, whatsapp: '024' }), ['Main', 'Buy', 'More services', 'Rewards', 'Money and orders', 'Earn', 'Account', 'Help']);
   assert.ok(cust.includes('WhatsApp us') && cust.indexOf('Spin & win') < cust.indexOf('MTN data'));
   const more = m.buildMenu({ signedIn: true, isAgent: false }).find((g) => g.title === 'More services').items;
-  assert.ok(more.filter((i) => i.soon).every((i) => i.label === 'MTN Express'));
+  assert.ok(more.filter((i) => i.soon).every((i) => ['MTN Express', 'ECG electricity', 'Ghana Water'].includes(i.label)));
   assert.ok(['/afa', '/result-checkers'].every((to) => more.some((i) => i.to === to && !i.soon)));
   for (const bad of ['WhatsApp bot', 'Boosting', 'Pay bills']) assert.ok(!cust.some((l) => l.includes(bad)));
   assert.deepEqual(m.quickActions({ isAgent: false }).map((a) => a.label), ['Deposit', 'Orders', 'Transactions', 'Bulk', 'Become an agent']);

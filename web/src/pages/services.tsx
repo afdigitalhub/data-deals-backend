@@ -116,7 +116,20 @@ export function AfaPage() {
   );
 }
 
+// Flip to true when the supplier opens ECG and Ghana Water orders. The rest is already built.
+const BILLS_LIVE = false;
 export function BillsPage({ kind }: { kind: 'electricity' | 'water' }) {
+  const ecg = kind === 'electricity';
+  usePageTitle(ecg ? 'ECG electricity' : 'Ghana Water');
+  if (!BILLS_LIVE) return (
+    <SiteLayout>
+      <Head kicker="Coming soon" title={ecg ? 'ECG electricity' : 'Ghana Water'} text={ecg ? 'Buying ECG prepaid units here is coming soon.' : 'Paying Ghana Water bills here is coming soon.'} />
+      <div className="container" style={{ maxWidth: 560, paddingBottom: 40 }}><Alert kind="info">We are getting this ready. You will see it in the menu as soon as it is open.</Alert><div className="row" style={{ marginTop: 16 }}><Link to="/" className="btn btn-light btn-sm">Back home</Link></div></div>
+    </SiteLayout>
+  );
+  return <BillsLive kind={kind} />;
+}
+function BillsLive({ kind }: { kind: 'electricity' | 'water' }) {
   const ecg = kind === 'electricity';
   usePageTitle(ecg ? 'ECG electricity' : 'Ghana Water');
   const user = useGate(ecg ? '/electricity' : '/water');

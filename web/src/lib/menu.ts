@@ -7,6 +7,8 @@ export interface MenuViewer { signedIn: boolean; isAgent: boolean; isSubAgent?: 
 
 /** Services we will add once a supplier is connected: shown, clearly marked, never clickable. */
 export const COMING_SOON: MenuItem[] = [
+  { to: '#', label: 'ECG electricity', icon: 'more', soon: true },
+  { to: '#', label: 'Ghana Water', icon: 'more', soon: true },
   { to: '#', label: 'MTN Express', icon: 'more', soon: true },
 ];
 /** Live now. Express stays above as Soon until its supplier guide arrives. */
@@ -14,8 +16,6 @@ export const MORE_SERVICES: MenuItem[] = [
   { to: '/mashup', label: 'MTN MashUp', icon: 'mtn' },
   { to: '/afa', label: 'AFA registration', icon: 'user' },
   { to: '/result-checkers', label: 'Result checkers', icon: 'list' },
-  { to: '/electricity', label: 'ECG electricity', icon: 'more' },
-  { to: '/water', label: 'Ghana Water', icon: 'more' },
 ];
 
 export function buildMenu(v: MenuViewer): MenuGroup[] {

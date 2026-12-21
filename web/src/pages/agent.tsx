@@ -269,15 +269,16 @@ export function AgentDashboard() {
         ] as [string, string, string, any][]).map(([to, t, sub, Ic]) => <Link key={to} to={to} className="agent-tool" style={{ ['--tc' as any]: TOOL_COLOR[to] || '#0D4F38' }}><span className="agent-tool-ic"><Ic width={22} height={22} /></span><b>{t}</b><span>{sub}</span></Link>)}
       </section>
       <section className="wal-card agent-earn">
-        <p className="wal-label">Available earnings</p>
+        <p className="wal-label">Profit earned from sales</p>
         <p className="wal-amount">{d ? <><span className="wal-cur">GHS</span>{(d.money.availableMinor / 100).toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</> : <span className="skeleton wal-skel" />}</p>
         <div className="earn-row">
+          <div><span>My wallet (for buying)</span><b>{d ? ghs(d.money.walletMinor ?? 0) : '—'}</b></div>
           <div><span>Pending</span><b>{d ? ghs(d.money.pendingMinor) : '—'}</b></div>
           <div><span>Total earned</span><b>{d ? ghs(d.money.totalEarnedMinor) : '—'}</b></div>
         </div>
         <div className="wal-quick">
+          <Link to="/agent/profit#transfer"><span className="wq-ic"><IcWallet /></span>Move to wallet</Link>
           <Link to="/agent/profit"><span className="wq-ic"><IcWallet /></span>Withdraw</Link>
-          <Link to="/agent/products"><span className="wq-ic"><IcBox /></span>Prices</Link>
           <a href={waShare(`Buy cheap data from my store: ${link}`)} target="_blank" rel="noopener"><span className="wq-ic"><IcShare /></span>Share store</a>
         </div>
       </section>
@@ -538,16 +539,40 @@ const PROFIT_LABEL: Record<string, string> = { sale_profit: 'Profit from your cu
 /** One place for all money: profit from own customers, profit from sub-agents, what can be withdrawn, and the withdraw form. */
 export function AgentProfit() {
   const [p, setP] = useState<any>(null);
-  useEffect(() => { get('/api/agent/profit').then(setP).catch(() => {}); }, []);
+  const [tAmt, setTAmt] = useState('');
+  const [tErr, setTErr] = useState<unknown>(null);
+  const [tMsg, setTMsg] = useState<string | null>(null);
+  const [tBusy, setTBusy] = useState(false);
+  const loadP = () => get('/api/agent/profit').then(setP).catch(() => {});
+  useEffect(() => { loadP(); }, []);
   return (
     <AgentShell title="Profit & withdrawals">
       <h2 style={{ fontSize: '1.5rem' }}>Profit & withdrawals</h2>
-      <div className="wal-card" style={{ marginBottom: 14 }}>
-        <div className="small muted">Ready to withdraw</div>
-        <div style={{ fontWeight: 800, fontSize: '2rem' }}>{p ? ghs(p.availableMinor) : '—'}</div>
-        {p && p.pendingMinor > 0 && <div className="tiny muted">{ghs(p.pendingMinor)} more is on the way. It is added when the orders are delivered.</div>}
-        <a href="#withdraw" className="btn btn-yellow btn-block" style={{ marginTop: 10 }}>Withdraw my profit</a>
+      <div className="grid-2" style={{ marginBottom: 14, gap: 12 }}>
+        <div className="wal-card">
+          <div className="small muted">My wallet</div>
+          <div style={{ fontWeight: 800, fontSize: '1.8rem' }}>{p ? ghs(p.walletMinor ?? 0) : '—'}</div>
+          <div className="tiny muted">Used to buy data and airtime for yourself or your customers.</div>
+        </div>
+        <div className="wal-card">
+          <div className="small muted">Profit earned from sales</div>
+          <div style={{ fontWeight: 800, fontSize: '1.8rem' }}>{p ? ghs(p.availableMinor) : '—'}</div>
+          {p && p.pendingMinor > 0 ? <div className="tiny muted">{ghs(p.pendingMinor)} more is on the way. It is added when the orders are delivered.</div> : <div className="tiny muted">Withdraw it, or move it to your wallet.</div>}
+        </div>
       </div>
+      <form id="transfer" className="card" noValidate style={{ marginBottom: 14 }} onSubmit={async (e) => {
+        e.preventDefault(); setTErr(null); setTMsg(null); setTBusy(true);
+        try { const r: any = await post('/api/agent/profit/transfer', { amount_minor: cedis(tAmt) }); setTAmt(''); setTMsg(`Done. Your wallet now has ${ghs(r.walletMinor)} and your profit is ${ghs(r.profitMinor)}.`); loadP(); } catch (e2) { setTErr(e2); } finally { setTBusy(false); }
+      }}>
+        <h3 style={{ margin: '0 0 4px' }}>Move profit to my wallet</h3>
+        <p className="small muted" style={{ marginTop: 0 }}>Want to buy data instead of withdrawing? Move your profit into your wallet, then buy as usual.</p>
+        <Field label="Amount" error={fieldErr(tErr, 'amount_minor')}><div className="prefix-input"><span>GHS</span><input inputMode="decimal" value={tAmt} onChange={(e) => setTAmt(e.target.value.replace(/[^\d.]/g, ''))} placeholder="0.00" /></div></Field>
+        {p && p.availableMinor > 0 && <button type="button" className="btn btn-ghost btn-sm" style={{ marginBottom: 8 }} onClick={() => setTAmt((p.availableMinor / 100).toFixed(2))}>Move all ({ghs(p.availableMinor)})</button>}
+        {tErr && !fieldErr(tErr, "amount_minor") ? <Alert>{errMsg(tErr)}</Alert> : null}
+        {tMsg && <p className="notice success">{tMsg}</p>}
+        <button className="btn btn-yellow btn-block" disabled={tBusy || !tAmt}>{tBusy ? 'Moving…' : 'Move to wallet'}</button>
+      </form>
+      <a href="#withdraw" className="btn btn-block" style={{ marginBottom: 14 }}>Withdraw my profit to Mobile Money</a>
       <div className="stat-grid four">
         <Stat label="Profit from my customers" value={p ? ghs(p.ownProfitMinor) : null} icon={<IcChart />} />
         {p && !p.isSubAgent && <Stat label="Profit from my sub-agents" value={ghs(p.teamProfitMinor + p.feesMinor)} icon={<IcTeam />} />}
