@@ -1,6 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { start, stop, sql, Client, makeOwner, liveDataProduct, payOrder, postWebhook, orderStatus, newKey, mod } from './helpers.mjs';
+import { start, stop, sql, Client, makeOwner, liveDataProduct, payOrder, postWebhook, orderStatus, newKey, mod, checkout } from './helpers.mjs';
 
 let owner; let product; let n = 0;
 before(async () => {
@@ -474,4 +474,24 @@ test('end to end: reseller sale splits money exactly, everyone is notified, wall
   assert.equal(800 + lProfit + rProfit, 1300, 'every pesewa of the sale is accounted for');
   const nd = await sql(`SELECT count(*)::int n FROM notifications WHERE user_id IN (SELECT user_id FROM agents WHERE id = ANY($1)) AND title ILIKE '%deliver%'`, [[rid, lead.agentId]]);
   assert.ok(nd[0].n >= 2, 'reseller and agent both told about the delivery');
+});
+
+test('the same number cannot get a second paid order inside the wait window; an old checkout key never replays a finished order', async () => {
+  const cur = (await owner.get('/api/admin/settings')).data.settings.limits;
+  assert.equal((await owner.put('/api/admin/settings/limits', { ...cur, same_number_minutes: 10 })).status, 200);
+  try {
+    const first = await checkout(new Client(), product, { recipient_phone: '0241234599' });
+    assert.equal(first.status, 200, JSON.stringify(first.data));
+    await payOrder(first.data.reference);
+    await mod.jobs.drainJobs();
+    const second = await checkout(new Client(), product, { recipient_phone: '0241234599' });
+    assert.equal(second.status, 409);
+    assert.equal(second.data.error.code, 'same_number_recent');
+    // a different number is fine, and after the window the same number is fine again
+    assert.equal((await checkout(new Client(), product, { recipient_phone: '0241234598' })).status, 200);
+    await sql(`UPDATE orders SET paid_at = now() - interval '11 minutes', created_at = now() - interval '11 minutes' WHERE reference = $1`, [first.data.reference]);
+    assert.equal((await checkout(new Client(), product, { recipient_phone: '0241234599' })).status, 200);
+  } finally {
+    await owner.put('/api/admin/settings/limits', { ...cur, same_number_minutes: 0 });
+  }
 });

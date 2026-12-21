@@ -94,6 +94,7 @@ export function CheckoutPage() {
         email: user ? undefined : email.trim() || undefined, payment_method: method, referral_code: storeSlug ? undefined : safeStorage().get('dd_ref') || undefined, store_slug: storeSlug, promo_code: promo || undefined, invite_token: inviteToken,
       });
       rememberOrder(r.reference, r.accessToken);
+      try { sessionStorage.removeItem(storageKey); } catch { /* the next order for this number gets a fresh key */ }
       if (inviteToken) safeStorage().remove('dd_invite');
       if (r.authorizationUrl) { location.href = r.authorizationUrl; return; } // Paystack's secure checkout
       navigate(`/order/${r.reference}?t=${r.accessToken}${method === 'wallet' ? '&paid=1' : ''}`);

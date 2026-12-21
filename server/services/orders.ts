@@ -222,6 +222,13 @@ export async function createOrder(ctx: Ctx, input: CreateOrderInput) {
   const recent = await one<{ n: number }>(`SELECT count(*)::int AS n FROM orders WHERE recipient_phone = $1 AND created_at > now() - interval '24 hours' AND status NOT IN ('pending_payment','expired','payment_failed')`, [input.recipientPhone]);
   if ((recent?.n ?? 0) >= limits.max_orders_per_recipient_per_day) throw new HttpError(429, 'This number has reached the daily purchase limit. Please try again tomorrow or contact support.', 'recipient_limit');
 
+  const gapMin = Number((limits as any).same_number_minutes ?? 0);
+  if (gapMin > 0) {
+    const busy = await one<{ ref: string; mins: number }>(`SELECT reference AS ref, ceil(($2::int - extract(epoch FROM now() - COALESCE(paid_at, created_at)) / 60))::int AS mins FROM orders
+      WHERE recipient_phone = $1 AND status IN ('paid','queued','processing','successful','needs_review') AND COALESCE(paid_at, created_at) > now() - make_interval(mins => $2) ORDER BY id DESC LIMIT 1`, [input.recipientPhone, gapMin]);
+    if (busy) throw new HttpError(409, `This number just received an order. Please wait about ${Math.max(1, busy.mins)} minute${busy.mins === 1 ? '' : 's'} before ordering again for the same number.`, 'same_number_recent');
+  }
+
   let agent: { id: number; commission_bps: number | null } | undefined;
   const agentSettings = await getSetting('agents');
   if (input.referralCode && agentSettings?.enabled && !store) {
