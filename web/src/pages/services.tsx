@@ -2,7 +2,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { get, post } from '../lib/api';
 import { useApp } from '../lib/app-state';
-import { dateTime, ghs } from '../lib/format';
+import { cedisToMinor, dateTime, ghs } from '../lib/format';
 import { Link, navigate, usePageTitle } from '../lib/router';
 import { SiteLayout } from '../components/layout';
 import { Alert, CopyButton, Field, Input, Loading, Select, Spinner, StatusPill, errMsg, fieldErr } from '../components/ui';
@@ -116,6 +116,74 @@ export function AfaPage() {
   );
 }
 
+export function BillsPage({ kind }: { kind: 'electricity' | 'water' }) {
+  const ecg = kind === 'electricity';
+  usePageTitle(ecg ? 'ECG electricity' : 'Ghana Water');
+  const user = useGate(ecg ? '/electricity' : '/water');
+  const [cat, setCat] = useState<any>(null);
+  const [phone, setPhone] = useState('');
+  const [meter, setMeter] = useState('');
+  const [meters, setMeters] = useState<any[] | null>(null);
+  const [acct, setAcct] = useState<any>(null);
+  const [amount, setAmount] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<unknown>(null);
+  const [orders, setOrders] = useState<any[]>([]);
+  const bal = useWallet(orders.length);
+  useEffect(() => { get('/api/services').then((r) => setCat(r.bills)).catch((e) => setErr(e)); }, []);
+  useEffect(() => { if (user) get('/api/services/orders').then((r) => setOrders(r.orders.filter((o: any) => o.kind === kind))).catch(() => {}); }, [user, kind]);
+  const fee = cat?.feeMinor ?? 0;
+  const amt = cedisToMinor(amount) || 0;
+  const ready = ecg ? !!meters && !!meter : !!acct;
+  const lookup = async (e: FormEvent) => {
+    e.preventDefault(); setErr(null); setBusy(true); setMeters(null); setAcct(null);
+    try {
+      if (ecg) { const r = await get(`/api/services/ecg/meters?phone=${encodeURIComponent(phone.trim())}`); if (!r.ok) throw new Error(r.message); setMeters(r.meters); setMeter(r.meters[0]?.meter || ''); }
+      else { const r = await get(`/api/services/water/verify?phone=${encodeURIComponent(phone.trim())}&meter=${encodeURIComponent(meter.trim())}`); if (!r.ok) throw new Error(r.message); setAcct(r); if (r.amountDueMinor) setAmount(String(r.amountDueMinor / 100)); }
+    } catch (x) { setErr(x); } finally { setBusy(false); }
+  };
+  const pay = async (e: FormEvent) => {
+    e.preventDefault(); setErr(null); setBusy(true);
+    try {
+      const r = ecg ? await post('/api/services/ecg', { phone: phone.trim(), meter, amount_minor: amt }) : await post('/api/services/water', { phone: phone.trim(), meter: meter.trim(), session_id: acct.sessionId, amount_minor: amt, account_name: acct.accountName });
+      navigate(`/service/${r.order.reference}`);
+    } catch (x) { setErr(x); } finally { setBusy(false); }
+  };
+  const on = cat?.[kind];
+  return (
+    <SiteLayout>
+      <Head kicker="Pay bills" title={ecg ? 'ECG electricity' : 'Ghana Water'} text={ecg ? 'Buy ECG prepaid units. The token shows here the moment it is ready.' : 'Pay a Ghana Water bill. We check the account name first so you never pay the wrong one.'} />
+      <div className="container" style={{ maxWidth: 560, paddingBottom: 40 }}>
+        <WalletBar bal={bal} />
+        {!cat ? <Loading /> : !on ? <Alert kind="info">{cat.reason || 'Not available right now.'}</Alert> : (
+          <>
+            <form className="card" noValidate onSubmit={lookup} style={{ marginBottom: 12 }}>
+              <Field label={ecg ? 'Phone number the meter is registered with' : 'Your phone number'}><Input inputMode="tel" value={phone} onChange={(e) => { setPhone(e.target.value); setMeters(null); setAcct(null); }} placeholder="0241234567" /></Field>
+              {!ecg && <Field label="Water account / meter number"><Input value={meter} onChange={(e) => { setMeter(e.target.value); setAcct(null); }} /></Field>}
+              {!ready && err ? <div style={{ marginBottom: 12 }}><Alert>{errMsg(err)}</Alert></div> : null}
+              <button className="btn btn-dark btn-block" disabled={busy || phone.trim().length < 9 || (!ecg && !meter.trim())}>{busy && !ready ? <Spinner /> : ecg ? 'Find my meter' : 'Check the account'}</button>
+            </form>
+            {ready && (
+              <form className="card" noValidate onSubmit={pay}>
+                {ecg ? <Field label="Meter">{meters!.length > 1 ? <Select value={meter} onChange={(e) => setMeter(e.target.value)}>{meters!.map((m) => <option key={m.meter} value={m.meter}>{m.label}</option>)}</Select> : <div style={{ fontWeight: 700 }}>{meters![0].label}</div>}</Field>
+                  : <div style={{ marginBottom: 12 }}><div className="tiny muted">Account name</div><div style={{ fontWeight: 700 }}>{acct.accountName || meter}</div>{acct.amountDueMinor ? <div className="tiny muted">Amount due {ghs(acct.amountDueMinor)}</div> : null}</div>}
+                <Field label="Amount (GHS)" hint={fee ? `Service fee ${ghs(fee)} is added` : undefined}><Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="50" /></Field>
+                {err ? <div style={{ marginBottom: 12 }}><Alert>{errMsg(err)}</Alert></div> : null}
+                <button className="btn btn-dark btn-block" disabled={busy || amt < 100}>{busy ? <Spinner /> : `Pay ${amt >= 100 ? ghs(amt + fee) : ''} from wallet`}</button>
+                <p className="tiny muted" style={{ marginTop: 8 }}>If it does not go through, the full amount goes back to your wallet automatically.</p>
+              </form>
+            )}
+          </>
+        )}
+        {orders.length > 0 && <>
+          <h2 style={{ fontSize: '1.1rem', margin: '22px 0 8px' }}>Your payments</h2>
+          {orders.map((o) => <Link key={o.reference} to={`/service/${o.reference}`} className="list-row" style={{ textDecoration: 'none', color: 'inherit' }}><div style={{ flex: 1 }}><b>{ghs(o.detail?.amountMinor ?? o.priceMinor)}</b><div className="tiny muted">{o.detail?.meter} · {dateTime(o.createdAt)}</div></div><ServicePill o={o} /></Link>)}
+        </>}
+      </div>
+    </SiteLayout>
+  );
+}
+
 export function ServiceOrderPage({ reference }: { reference: string }) {
   usePageTitle(`Order ${reference}`);
   const user = useGate(`/service/${reference}`);
@@ -125,7 +193,7 @@ export function ServiceOrderPage({ reference }: { reference: string }) {
     if (!user) return;
     let off = false; let t: number | undefined;
     const load = async () => {
-      try { const r = await get(`/api/services/orders/${reference}`); if (off) return; setO(r.order); if (['sending', 'unverified'].includes(r.order.status)) t = window.setTimeout(load, 4000); } catch (e) { if (!off) setErr(e); }
+      try { const r = await get(`/api/services/orders/${reference}`); if (off) return; setO(r.order); if (['sending', 'unverified'].includes(r.order.status) || (r.order.kind === 'electricity' && r.order.status === 'delivered' && !r.order.token)) t = window.setTimeout(load, 4000); } catch (e) { if (!off) setErr(e); }
     };
     load();
     return () => { off = true; if (t) clearTimeout(t); };
@@ -137,7 +205,7 @@ export function ServiceOrderPage({ reference }: { reference: string }) {
       <div className="container" style={{ maxWidth: 560, padding: '24px 16px 48px' }}>
         {err ? <Alert>{errMsg(err)}</Alert> : !o ? <Loading /> : (
           <>
-            <div className="row" style={{ justifyContent: 'space-between' }}><div><div className="eyebrow">{o.kind === 'afa' ? 'AFA registration' : 'Result checker'}</div><h1 style={{ fontSize: '1.5rem', margin: 0 }}>{o.title}</h1></div><ServicePill o={o} /></div>
+            <div className="row" style={{ justifyContent: 'space-between' }}><div><div className="eyebrow">{o.kind === 'afa' ? 'AFA registration' : o.kind === 'electricity' ? 'ECG electricity' : o.kind === 'water' ? 'Ghana Water' : 'Result checker'}</div><h1 style={{ fontSize: '1.5rem', margin: 0 }}>{o.title}</h1></div><ServicePill o={o} /></div>
             <div className="tiny muted mono" style={{ margin: '6px 0 14px' }}>{o.reference} · {ghs(o.priceMinor)} · {dateTime(o.createdAt)}</div>
             <div className="row" style={{ gap: 6, margin: '8px 0 16px' }}>{steps.map((s, i) => <div key={s} style={{ flex: 1, textAlign: 'center', padding: '8px 4px', borderRadius: 10, fontWeight: 700, fontSize: '.8rem', background: i < at ? (o.status === 'failed' && i === 2 ? '#FDE8E8' : '#E5F3EC') : '#F1F3F5', color: i < at ? (o.status === 'failed' && i === 2 ? '#C92A2A' : '#0D4F38') : '#868E96' }}>{s}</div>)}</div>
             {o.message && <Alert kind={o.status === 'failed' ? 'error' : 'info'}>{o.message}</Alert>}
@@ -153,8 +221,17 @@ export function ServiceOrderPage({ reference }: { reference: string }) {
                 <p className="tiny muted" style={{ marginTop: 8 }}>Keep these private. Anyone with the PIN can use it.</p>
               </div>
             ) : null}
+            {o.token ? (
+              <div className="card" style={{ marginTop: 12 }}>
+                <b>Your ECG token</b>
+                <div className="list-row" style={{ alignItems: 'center' }}><div style={{ flex: 1 }}><div className="mono" style={{ fontWeight: 700, fontSize: '1.2rem', letterSpacing: 1 }}>{o.token}</div><div className="tiny muted" style={{ marginTop: 4 }}>Meter {o.detail?.meter}</div></div><CopyButton text={o.token} /></div>
+                <p className="tiny muted" style={{ marginTop: 8 }}>Enter this token on your meter.</p>
+              </div>
+            ) : null}
+            {(o.kind === 'electricity' || o.kind === 'water') && (o.detail?.meter) && <div className="small muted" style={{ marginTop: 10 }}>Meter {o.detail.meter}{o.detail.name ? ` · ${o.detail.name}` : ''} · Phone {o.detail.phone}</div>}
+            {o.kind === 'water' && o.status === 'delivered' && <Alert kind="success">Your Ghana Water payment went through.</Alert>}
             {o.kind === 'afa' && o.status === 'delivered' && <Alert kind="success">MTN confirmed the registration for {o.detail?.phone}.</Alert>}
-            <div className="row" style={{ marginTop: 16 }}><Link to={o.kind === 'afa' ? '/afa' : '/result-checkers'} className="btn btn-light btn-sm">Back</Link><Link to="/account/transactions" className="btn btn-ghost btn-sm">Wallet history</Link></div>
+            <div className="row" style={{ marginTop: 16 }}><Link to={o.kind === 'afa' ? '/afa' : o.kind === 'electricity' ? '/electricity' : o.kind === 'water' ? '/water' : '/result-checkers'} className="btn btn-light btn-sm">Back</Link><Link to="/account/transactions" className="btn btn-ghost btn-sm">Wallet history</Link></div>
           </>
         )}
       </div>

@@ -5,14 +5,14 @@ import { humanCode } from '../lib/crypto.js';
 import { log } from '../lib/log.js';
 import { formatGhs } from '../lib/util.js';
 import { HttpError, conflict, notFound } from '../http/core.js';
-import { adapterFor, datasikaAfaRegister, datasikaBuyChecker, datasikaServiceReady, datasikaServiceStatus, datasikaServices, type ServiceBuy } from '../suppliers/adapters.js';
+import { datasikaAfaRegister, datasikaBuyChecker, datasikaEcgMeters, datasikaPayEcg, datasikaPayWater, datasikaWaterVerify, datasikaServiceReady, datasikaServiceStatus, datasikaServices, type ServiceBuy } from '../suppliers/adapters.js';
 import { getSetting } from './settings.js';
 import { lockWallet, insufficient } from './wallet.js';
 import { alertAdmins, notify } from './notify.js';
 import { audit } from './audit.js';
 
-type Kind = 'checker' | 'afa';
-const ROUTE_KEY: Record<Kind, 'CHECKER' | 'AFA'> = { checker: 'CHECKER', afa: 'AFA' };
+type Kind = 'checker' | 'afa' | 'electricity' | 'water';
+const ROUTE_KEY: Record<Kind, 'CHECKER' | 'AFA' | 'BILLS'> = { checker: 'CHECKER', afa: 'AFA', electricity: 'BILLS', water: 'BILLS' };
 export const REGIONS = ['Greater Accra', 'Ashanti', 'Western', 'Western North', 'Central', 'Eastern', 'Volta', 'Oti', 'Northern', 'Savannah', 'North East', 'Upper East', 'Upper West', 'Bono', 'Bono East', 'Ahafo'];
 
 /** The supplier that handles a service: the admin's choice in Suppliers & routing, else any switched-on Data Sika. */
@@ -36,8 +36,18 @@ async function catalogFor(adapter: string) {
 /** What customers see: what is on sale and the price. Prices are cost + the admin's markup. */
 export async function servicesCatalog() {
   const s: any = await getSetting('services');
-  const cfg = { checker_enabled: s?.checker_enabled ?? true, afa_enabled: s?.afa_enabled ?? true, checker_markup_minor: s?.checker_markup_minor ?? 200, afa_markup_minor: s?.afa_markup_minor ?? 300 };
-  const out: any = { checker: { available: false, items: [] as any[], reason: '' }, afa: { available: false, priceMinor: 0, regions: REGIONS, reason: '' } };
+  const cfg = { checker_enabled: s?.checker_enabled ?? true, afa_enabled: s?.afa_enabled ?? true, checker_markup_minor: s?.checker_markup_minor ?? 200, afa_markup_minor: s?.afa_markup_minor ?? 300, bills_enabled: s?.bills_enabled ?? true, bills_fee_minor: s?.bills_fee_minor ?? 100 };
+  const out: any = { checker: { available: false, items: [] as any[], reason: '' }, afa: { available: false, priceMinor: 0, regions: REGIONS, reason: '' }, bills: { electricity: false, water: false, feeMinor: cfg.bills_fee_minor, reason: '' } };
+  if (!cfg.bills_enabled) out.bills.reason = 'Bill payments are switched off right now.';
+  else {
+    const bs = await supplierFor('electricity');
+    if (!bs) out.bills.reason = 'Bill payments are being connected. Please check back soon.';
+    else {
+      const bc = await catalogFor(bs.adapter);
+      if (!bc.ok) out.bills.reason = 'Bill payments are not reachable right now. Please try again in a few minutes.';
+      else { out.bills.electricity = !!bc.electricityOn; out.bills.water = !!bc.waterOn; if (!bc.electricityOn && !bc.waterOn) out.bills.reason = 'Bill payments are not available right now.'; }
+    }
+  }
   for (const kind of ['checker', 'afa'] as Kind[]) {
     const enabled = kind === 'checker' ? cfg.checker_enabled : cfg.afa_enabled;
     if (!enabled) { out[kind].reason = 'This service is switched off right now.'; continue; }
@@ -59,7 +69,7 @@ export async function servicesCatalog() {
 }
 export const publicCatalog = async () => {
   const c = await servicesCatalog();
-  return { checker: { available: c.checker.available, reason: c.checker.reason, items: c.checker.items.map((i: any) => ({ id: i.id, name: i.name, priceMinor: i.priceMinor })) }, afa: { available: c.afa.available, reason: c.afa.reason, priceMinor: c.afa.priceMinor, regions: REGIONS } };
+  return { checker: { available: c.checker.available, reason: c.checker.reason, items: c.checker.items.map((i: any) => ({ id: i.id, name: i.name, priceMinor: i.priceMinor })) }, afa: { available: c.afa.available, reason: c.afa.reason, priceMinor: c.afa.priceMinor, regions: REGIONS }, bills: c.bills };
 };
 
 async function refundOnce(db: Queryable, o: any, adminId: number | null) {
@@ -77,8 +87,8 @@ async function settle(orderId: number, r: ServiceBuy | { outcome: 'success' | 'f
     const o = await one<any>('SELECT * FROM service_orders WHERE id = $1 FOR UPDATE', [orderId], db);
     if (!o || ['delivered', 'failed'].includes(o.status)) return;
     if (res.outcome === 'success') {
-      await db.query(`UPDATE service_orders SET status = 'delivered', result = $2, supplier_reference = COALESCE($3, supplier_reference), cost_minor = COALESCE($4, cost_minor), note = $5, updated_at = now() WHERE id = $1`, [o.id, res.items ? { items: res.items } : null, res.supplierReference ?? null, res.costMinor ?? null, res.message]);
-      await notify({ userId: Number(o.user_id), orderId: null, type: 'service_delivered', title: `${o.title} ready`, body: o.kind === 'checker' ? `Your ${o.title} PIN is ready. Open order ${o.reference} to see it.` : `Your AFA registration ${o.reference} was confirmed by MTN.` }, db);
+      await db.query(`UPDATE service_orders SET status = 'delivered', result = $2, supplier_reference = COALESCE($3, supplier_reference), cost_minor = COALESCE($4, cost_minor), note = $5, updated_at = now() WHERE id = $1`, [o.id, res.items || res.token ? { items: res.items ?? null, token: res.token ?? null } : null, res.supplierReference ?? null, res.costMinor ?? null, res.message]);
+      await notify({ userId: Number(o.user_id), orderId: null, type: 'service_delivered', title: `${o.title} ready`, body: o.kind === 'electricity' ? `Your ECG token for order ${o.reference} is ready. Open the order to see it.` : o.kind === 'water' ? `Your Ghana Water payment ${o.reference} went through.` : o.kind === 'checker' ? `Your ${o.title} PIN is ready. Open order ${o.reference} to see it.` : `Your AFA registration ${o.reference} was confirmed by MTN.` }, db);
     } else if (res.outcome === 'failed') {
       await db.query(`UPDATE service_orders SET status = 'failed', note = $2, updated_at = now() WHERE id = $1`, [o.id, res.message]);
       await refundOnce(db, o, null);
@@ -126,12 +136,37 @@ export async function registerAfa(userId: number, b: { fullName: string; phone: 
   return viewFor(userId, o.reference);
 }
 
+async function billCfg(kind: 'electricity' | 'water') {
+  const cat = await servicesCatalog();
+  if (!cat.bills[kind]) throw new HttpError(503, cat.bills.reason || 'This bill cannot be paid right now', 'service_off');
+  const sup = (await supplierFor(kind))!;
+  return { feeMinor: Number(cat.bills.feeMinor), sup };
+}
+function amountOk(n: number) { if (!Number.isInteger(n) || n < 100 || n > 500000) throw new HttpError(400, 'Amount must be between GHS 1 and GHS 5,000', 'bad_amount'); }
+export async function ecgMeters(phone: string) { const { sup } = await billCfg('electricity'); return datasikaEcgMeters(sup.adapter, phone); }
+export async function waterVerify(meter: string, phone: string) { const { sup } = await billCfg('water'); return datasikaWaterVerify(sup.adapter, meter, phone); }
+export async function payEcg(userId: number, b: { phone: string; meter: string; amountMinor: number }) {
+  amountOk(b.amountMinor);
+  const { feeMinor, sup } = await billCfg('electricity');
+  const o = await create(userId, 'electricity', 'ECG electricity', 1, b.amountMinor + feeMinor, { phone: b.phone, meter: b.meter, amount_minor: b.amountMinor, fee_minor: feeMinor }, sup.id);
+  await settle(Number(o.id), await datasikaPayEcg(sup.adapter, o.reference, b));
+  return viewFor(userId, o.reference);
+}
+export async function payWater(userId: number, b: { phone: string; meter: string; sessionId: string; amountMinor: number; accountName?: string | null }) {
+  amountOk(b.amountMinor);
+  const { feeMinor, sup } = await billCfg('water');
+  const o = await create(userId, 'water', 'Ghana Water bill', 1, b.amountMinor + feeMinor, { phone: b.phone, meter: b.meter, amount_minor: b.amountMinor, fee_minor: feeMinor, account_name: b.accountName ?? null }, sup.id);
+  await settle(Number(o.id), await datasikaPayWater(sup.adapter, o.reference, b));
+  return viewFor(userId, o.reference);
+}
+
 const LABEL: Record<string, string> = { sending: 'Sending', delivered: 'Delivered', failed: 'Failed', unverified: 'Unverified' };
 export function present(o: any) {
   return { reference: o.reference, kind: o.kind, title: o.title, quantity: o.quantity, priceMinor: Number(o.price_minor), status: o.status, statusLabel: LABEL[o.status], refunded: !!o.refunded, createdAt: o.created_at, updatedAt: o.updated_at,
     items: o.status === 'delivered' ? o.result?.items ?? null : null,
-    detail: o.kind === 'afa' ? { phone: o.input?.phone, name: o.input?.full_name } : { phone: o.input?.phone ?? null },
-    message: o.status === 'failed' ? (o.refunded ? 'It did not go through. Your money is back in your wallet.' : 'It did not go through.') : o.status === 'unverified' ? 'We are checking this with the supplier. You will be told as soon as it is confirmed, or your money is returned.' : o.status === 'sending' ? 'Sending to MTN. This page updates by itself.' : null };
+    token: o.status === 'delivered' ? o.result?.token ?? null : null,
+    detail: o.kind === 'afa' ? { phone: o.input?.phone, name: o.input?.full_name } : o.kind === 'electricity' || o.kind === 'water' ? { phone: o.input?.phone ?? null, meter: o.input?.meter ?? null, name: o.input?.account_name ?? null, amountMinor: o.input?.amount_minor ?? null } : { phone: o.input?.phone ?? null },
+    message: o.kind === 'electricity' && o.status === 'delivered' && !o.result?.token ? 'Paid. The token is still coming from ECG. It will show here and be texted to the phone.' : o.status === 'failed' ? (o.refunded ? 'It did not go through. Your money is back in your wallet.' : 'It did not go through.') : o.status === 'unverified' ? 'We are checking this with the supplier. You will be told as soon as it is confirmed, or your money is returned.' : o.status === 'sending' ? 'Sending now. This page updates by itself.' : null };
 }
 export async function viewFor(userId: number, reference: string) {
   const o = await one<any>('SELECT * FROM service_orders WHERE reference = $1 AND user_id = $2', [reference.toUpperCase(), userId]);
@@ -151,6 +186,15 @@ export async function pollServiceOrders() {
       if (r.outcome === 'success' || r.outcome === 'failed') await settle(Number(o.id), r);
       else await q('UPDATE service_orders SET updated_at = now() WHERE id = $1', [o.id]);
     } catch (e) { log.warn('service poll failed', { ref: o.reference, err: e }); }
+  }
+  // ECG sometimes pays before the token is issued: the token follows on the status call. Keep asking for up to 2 hours.
+  const noToken = await q<any>(`SELECT o.*, s.adapter FROM service_orders o JOIN suppliers s ON s.id = o.supplier_id WHERE o.kind = 'electricity' AND o.status = 'delivered' AND o.supplier_reference IS NOT NULL AND (o.result IS NULL OR o.result->>'token' IS NULL) AND o.created_at > now() - interval '2 hours' AND o.updated_at < now() - interval '50 seconds' ORDER BY o.id LIMIT 20`);
+  for (const o of noToken) {
+    try {
+      const r = await datasikaServiceStatus(o.adapter, o.supplier_reference);
+      if (r.token) { await q(`UPDATE service_orders SET result = $2, updated_at = now() WHERE id = $1`, [o.id, { items: null, token: r.token }]); await notify({ userId: Number(o.user_id), orderId: null, type: 'service_delivered', title: 'ECG token ready', body: `Your ECG token for order ${o.reference} is ready. Open the order to see it.` }); }
+      else await q('UPDATE service_orders SET updated_at = now() WHERE id = $1', [o.id]);
+    } catch (e) { log.warn('token poll failed', { ref: o.reference, err: e }); }
   }
   // A checker/AFA order that never got an answer at all and is older than 10 minutes becomes Unverified.
   await q(`UPDATE service_orders SET status = 'unverified', note = COALESCE(note, 'No supplier answer recorded'), updated_at = now() WHERE status = 'sending' AND supplier_reference IS NULL AND created_at < now() - interval '10 minutes'`);

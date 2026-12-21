@@ -33,7 +33,7 @@ export function ServicesAdminPage() {
   return (
     <>
       <div className="admin-head"><h1>Services</h1></div>
-      <p className="muted small" style={{ marginTop: -6 }}>Result checkers and AFA registration. Customers pay from their wallet. Pick the supplier for each in Suppliers & routing.</p>
+      <p className="muted small" style={{ marginTop: -6 }}>Result checkers, AFA registration and bill payments. Customers pay from their wallet. Pick the supplier for each in Suppliers & routing.</p>
       {msg && <div style={{ margin: '0 0 12px' }}><Alert kind={msg.ok ? 'success' : 'error'}>{msg.text}</Alert></div>}
       <Panel title="Switches and prices">
         <div className="grid-2">
@@ -48,6 +48,11 @@ export function ServicesAdminPage() {
             <div className="tiny muted">{cat.afa.available ? `On sale at ${ghs(cat.afa.priceMinor)} (cost ${ghs(cat.afa.costMinor)})` : `Not on sale: ${cat.afa.reason}`}</div>
           </div>
         </div>
+        <div style={{ marginTop: 12 }}>
+          <Switch checked={s.bills_enabled !== false} onChange={(on) => setV({ ...s, bills_enabled: on })} label="Bill payments (ECG electricity, Ghana Water) are on" />
+          <Field label="Your fee on each bill (GHS)" hint="Added on top of the amount the customer pays in"><Input inputMode="decimal" value={minorToCedis(s.bills_fee_minor ?? 100)} onChange={(e) => setV({ ...s, bills_fee_minor: cedisToMinor(e.target.value) || 0 })} /></Field>
+          <div className="tiny muted">{cat.bills?.electricity || cat.bills?.water ? `On sale: ${[cat.bills.electricity && 'ECG electricity', cat.bills.water && 'Ghana Water'].filter(Boolean).join(', ')}` : `Not on sale: ${cat.bills?.reason || ''}`}</div>
+        </div>
         <button className="btn btn-dark" style={{ marginTop: 12 }} disabled={busy === 'save' || !v} onClick={() => run('save', () => put('/api/admin/services/settings', v), 'Saved. Customers see it now.')}>{busy === 'save' ? <Spinner /> : 'Save'}</button>
       </Panel>
       <Panel title="Orders">
@@ -57,13 +62,14 @@ export function ServicesAdminPage() {
               <div className="row" style={{ gap: 8 }}><b>{o.title}{o.quantity > 1 ? ` × ${o.quantity}` : ''}</b><ServicePill o={o} />{o.refunded && <StatusPill status="neutral" label="Refunded" />}</div>
               <div className="tiny muted">{o.reference} · {o.customer} · {ghs(o.priceMinor)}{o.costMinor !== null ? ` (cost ${ghs(o.costMinor)})` : ''} · {dateTime(o.createdAt)}</div>
               {o.kind === 'afa' && <div className="tiny">For {o.input?.phone} · {o.input?.full_name}</div>}
+              {(o.kind === 'electricity' || o.kind === 'water') && <div className="tiny">Meter {o.input?.meter} · {ghs(o.input?.amount_minor || 0)} + fee {ghs(o.input?.fee_minor || 0)} · {o.input?.phone}</div>}
               <div className="tiny muted">{o.supplier || '—'}{o.supplierReference ? ` · ref ${o.supplierReference}` : ''}{o.note ? ` · ${o.note}` : ''}</div>
             </div>
             {['sending', 'unverified'].includes(o.status) && (
               <div className="row" style={{ gap: 8 }}>
                 <button className="btn btn-light btn-sm" disabled={!!busy} onClick={() => run(`c${o.id}`, () => post(`/api/admin/services/orders/${o.id}`, { action: 'check' }), 'Checked with the supplier.')}>Check with supplier</button>
                 <button className="btn btn-light btn-sm" disabled={!!busy} onClick={() => { if (confirm('Refund this customer to their wallet?')) run(`r${o.id}`, () => post(`/api/admin/services/orders/${o.id}`, { action: 'refund' }), 'Refunded to the wallet.'); }}>Refund</button>
-                {o.kind === 'afa' && <button className="btn btn-light btn-sm" disabled={!!busy} onClick={() => { if (confirm('Mark as delivered?')) run(`d${o.id}`, () => post(`/api/admin/services/orders/${o.id}`, { action: 'delivered' }), 'Marked delivered.'); }}>Mark delivered</button>}
+                {o.kind !== 'checker' && <button className="btn btn-light btn-sm" disabled={!!busy} onClick={() => { if (confirm('Mark as delivered?')) run(`d${o.id}`, () => post(`/api/admin/services/orders/${o.id}`, { action: 'delivered' }), 'Marked delivered.'); }}>Mark delivered</button>}
               </div>
             )}
           </div>

@@ -6,7 +6,7 @@ import { one } from '../db/pool.js';
 import { zId, zPhone, zText } from '../lib/util.js';
 import { getSetting, putSetting } from '../services/settings.js';
 import { audit } from '../services/audit.js';
-import { REGIONS, adminServiceAction, adminServiceOrders, buyChecker, myServiceOrders, publicCatalog, registerAfa, servicesCatalog, viewFor } from '../services/serviceorders.js';
+import { REGIONS, adminServiceAction, adminServiceOrders, buyChecker, ecgMeters, myServiceOrders, payEcg, payWater, publicCatalog, registerAfa, servicesCatalog, viewFor, waterVerify } from '../services/serviceorders.js';
 
 export function registerServiceRoutes(r: Router) {
   r.get('/api/services', rateLimit('services', 120, 60_000), async (ctx) => ctx.json(200, await publicCatalog(), { 'Cache-Control': 'no-store' }));
@@ -28,13 +28,32 @@ export function registerServiceRoutes(r: Router) {
     if (!(age >= 18 && age < 110)) throw new HttpError(400, 'The person must be 18 or older', 'bad_dob');
     ctx.json(201, { order: await registerAfa(ctx.user!.id, { fullName: b.full_name, phone: b.phone, idNumber: b.id_number, dob: b.dob, region: b.region, town: b.town, occupation: b.occupation }) });
   });
+  r.get('/api/services/ecg/meters', requireUser, rateLimit('ecg-meters', 15, 10 * 60_000), async (ctx) => {
+    const phone = zPhone.parse(ctx.query.get('phone') || '');
+    return ecgMeters(phone);
+  });
+  r.post('/api/services/ecg', requireUser, rateLimit('svc-ecg', 10, 10 * 60_000), async (ctx) => {
+    mustBeActive(ctx);
+    const b = z.object({ phone: zPhone, meter: z.string().trim().min(4).max(30), amount_minor: z.number().int() }).parse(ctx.body);
+    ctx.json(201, { order: await payEcg(ctx.user!.id, { phone: b.phone, meter: b.meter, amountMinor: b.amount_minor }) });
+  });
+  r.get('/api/services/water/verify', requireUser, rateLimit('water-verify', 15, 10 * 60_000), async (ctx) => {
+    const phone = zPhone.parse(ctx.query.get('phone') || '');
+    const meter = z.string().trim().min(4).max(30).parse(ctx.query.get('meter') || '');
+    return waterVerify(meter, phone);
+  });
+  r.post('/api/services/water', requireUser, rateLimit('svc-water', 10, 10 * 60_000), async (ctx) => {
+    mustBeActive(ctx);
+    const b = z.object({ phone: zPhone, meter: z.string().trim().min(4).max(30), session_id: z.string().trim().min(4).max(100), amount_minor: z.number().int(), account_name: z.string().trim().max(100).optional().nullable() }).parse(ctx.body);
+    ctx.json(201, { order: await payWater(ctx.user!.id, { phone: b.phone, meter: b.meter, sessionId: b.session_id, amountMinor: b.amount_minor, accountName: b.account_name ?? null }) });
+  });
   r.get('/api/services/orders', requireUser, async (ctx) => ({ orders: await myServiceOrders(ctx.user!.id) }));
   r.get('/api/services/orders/:ref', requireUser, async (ctx) => ({ order: await viewFor(ctx.user!.id, String(ctx.params.ref)) }));
 
   // ---------- Admin ----------
   r.get('/api/admin/services', requirePerm('orders.view'), async () => ({ settings: await getSetting('services'), orders: await adminServiceOrders(), catalog: await servicesCatalog() }));
   r.put('/api/admin/services/settings', requirePerm('settings.manage'), async (ctx) => {
-    const b = z.object({ checker_enabled: z.boolean(), afa_enabled: z.boolean(), checker_markup_minor: z.number().int().min(0).max(100_000), afa_markup_minor: z.number().int().min(0).max(100_000) }).parse(ctx.body);
+    const b = z.object({ checker_enabled: z.boolean(), afa_enabled: z.boolean(), checker_markup_minor: z.number().int().min(0).max(100_000), afa_markup_minor: z.number().int().min(0).max(100_000), bills_enabled: z.boolean(), bills_fee_minor: z.number().int().min(0).max(100_000) }).parse(ctx.body);
     const before = await putSetting('services', b, ctx.user!.id);
     await audit(ctx, 'services.update', 'setting', 'services', before, b);
     return { ok: true };

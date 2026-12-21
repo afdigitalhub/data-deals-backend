@@ -421,24 +421,24 @@ function dsEnvFor(adapterKey: string) { const [, prefix = null] = adapterKey.spl
 export function datasikaServiceReady(adapterKey: string): boolean { return adapterKey.startsWith('datasika') && !!dsEnvFor(adapterKey).apiKey; }
 
 export interface DsChecker { id: string; name: string; costMinor: number; inStock: boolean; stock: number | null }
-export async function datasikaServices(adapterKey: string): Promise<{ ok: boolean; message: string; checkers: DsChecker[]; checkersOn: boolean; afaCostMinor: number | null; afaOn: boolean }> {
+export async function datasikaServices(adapterKey: string): Promise<{ ok: boolean; message: string; checkers: DsChecker[]; checkersOn: boolean; afaCostMinor: number | null; afaOn: boolean; electricityOn: boolean; waterOn: boolean }> {
   try {
     const { http, json } = await dsCall(dsEnvFor(adapterKey), 'GET', '/api-catalog');
-    if (http !== 200 || !json?.services) return { ok: false, message: `Data Sika catalog unavailable (${dsMsg(json, http)})`, checkers: [], checkersOn: false, afaCostMinor: null, afaOn: false };
+    if (http !== 200 || !json?.services) return { ok: false, message: `Data Sika catalog unavailable (${dsMsg(json, http)})`, checkers: [], checkersOn: false, afaCostMinor: null, afaOn: false, electricityOn: false, waterOn: false };
     const rc = json.services.result_checkers;
     const checkers: DsChecker[] = (rc?.items ?? []).map((i: any) => ({ id: String(i.checker_id), name: String(i.name || i.key), costMinor: toMinor(i.price) ?? 0, inStock: i.in_stock !== false, stock: typeof i.stock === 'number' ? i.stock : null })).filter((c: DsChecker) => c.id && c.costMinor > 0);
     const afa = json.services.mtn_afa;
-    return { ok: true, message: 'ok', checkers, checkersOn: rc?.available !== false && checkers.length > 0, afaCostMinor: toMinor(afa?.price), afaOn: !!afa && afa.available !== false && toMinor(afa.price) !== null };
-  } catch (e) { return { ok: false, message: e instanceof Error ? e.message : 'catalog failed', checkers: [], checkersOn: false, afaCostMinor: null, afaOn: false }; }
+    return { ok: true, message: 'ok', checkers, checkersOn: rc?.available !== false && checkers.length > 0, afaCostMinor: toMinor(afa?.price), afaOn: !!afa && afa.available !== false && toMinor(afa.price) !== null, electricityOn: !!json.services.electricity && json.services.electricity.available !== false, waterOn: !!json.services.water && json.services.water.available !== false };
+  } catch (e) { return { ok: false, message: e instanceof Error ? e.message : 'catalog failed', checkers: [], checkersOn: false, afaCostMinor: null, afaOn: false, electricityOn: false, waterOn: false }; }
 }
 
 export type ServiceBuy =
-  | { outcome: 'success'; supplierReference: string | null; costMinor: number | null; items?: Array<{ serial: string; pin: string }>; message: string }
+  | { outcome: 'success'; supplierReference: string | null; costMinor: number | null; items?: Array<{ serial: string; pin: string }>; token?: string | null; message: string }
   | { outcome: 'pending'; supplierReference: string | null; costMinor: number | null; message: string }
   | { outcome: 'failed'; lowBalance?: boolean; message: string }
   | { outcome: 'unknown'; message: string };
 
-function interpretServiceBuy(http: number, json: any, kind: 'checker' | 'afa'): ServiceBuy {
+function interpretServiceBuy(http: number, json: any, kind: 'checker' | 'afa' | 'bill'): ServiceBuy {
   const code = dsErr(json); const msg = dsMsg(json, http);
   if (http === 200 || http === 202) {
     const ref = String(json?.order_id || json?.registration_id || '') || null;
@@ -450,10 +450,18 @@ function interpretServiceBuy(http: number, json: any, kind: 'checker' | 'afa'): 
       if (st === 'refunded' || st === 'failed') return { outcome: 'failed', message: `Data Sika: order ${st}` };
       return { outcome: 'unknown', message: `Data Sika gave an unexpected reply (${msg})` };
     }
+    if (kind === 'bill') {
+      const token = json?.token ? String(json.token) : null;
+      if (!ref) return { outcome: 'unknown', message: `Data Sika gave an unexpected reply (${msg})` };
+      if (st === 'delivered' || st === 'completed') return { outcome: 'success', supplierReference: ref, costMinor: cost, token, message: 'Data Sika: paid' } as any;
+      if (st === 'failed' || st === 'refunded') return { outcome: 'failed', message: `Data Sika: payment ${st}` };
+      return { outcome: 'pending', supplierReference: ref, costMinor: cost, message: 'Data Sika is completing the payment' };
+    }
     if (ref) return st === 'delivered' ? { outcome: 'success', supplierReference: ref, costMinor: cost, message: 'Data Sika: registered' } : { outcome: 'pending', supplierReference: ref, costMinor: cost, message: 'Data Sika accepted the registration' };
     return { outcome: 'unknown', message: `Data Sika gave an unexpected reply (${msg})` };
   }
   if (code === 'request_in_progress' || http === 408 || http === 500 || http === 0 || http === 504) return { outcome: 'unknown', message: `Data Sika: ${msg}${code ? ` [${code}]` : ''}` };
+  if (http === 404 || (http === 400 && ['verification_required', 'invalid_amount', 'invalid_phone', 'meter_required'].includes(code))) return { outcome: 'failed', message: `Data Sika: ${msg}${code ? ` [${code}]` : ''}` };
   if (http === 409 && (code === 'already_registered' || code === 'already_in_progress' || code === 'out_of_stock')) return { outcome: 'failed', message: msg };
   if (http === 409) return { outcome: 'unknown', message: `Data Sika: ${msg}${code ? ` [${code}]` : ''}` };
   if (http === 502) return { outcome: 'failed', message: `Data Sika could not complete it and refunded our wallet: ${msg}` };
@@ -479,14 +487,41 @@ export async function datasikaAfaRegister(adapterKey: string, requestId: string,
 }
 
 /** Status of a checker (SLC-...) or AFA (AFA-...) order. */
-export async function datasikaServiceStatus(adapterKey: string, supplierReference: string): Promise<{ outcome: 'success' | 'failed' | 'pending' | 'unknown'; items?: Array<{ serial: string; pin: string }>; message: string }> {
+export async function datasikaServiceStatus(adapterKey: string, supplierReference: string): Promise<{ outcome: 'success' | 'failed' | 'pending' | 'unknown'; items?: Array<{ serial: string; pin: string }>; token?: string | null; message: string }> {
   try {
     const { http, json } = await dsCall(dsEnvFor(adapterKey), 'GET', `/api-order-status?order_id=${encodeURIComponent(supplierReference)}`);
     if (http >= 500 || http === 0) return { outcome: 'unknown', message: `Status check failed (HTTP ${http})` };
     if (http >= 400 || !json) return { outcome: 'pending', message: `Status unclear (${dsMsg(json, http)})` };
     const st = String(json.status || '').toLowerCase();
-    if (st === 'delivered' || st === 'completed') return { outcome: 'success', items: Array.isArray(json.items) ? json.items.map((i: any) => ({ serial: String(i.serial), pin: String(i.pin) })) : undefined, message: 'Delivered' };
+    if (st === 'delivered' || st === 'completed') return { outcome: 'success', items: Array.isArray(json.items) ? json.items.map((i: any) => ({ serial: String(i.serial), pin: String(i.pin) })) : undefined, token: json.token ? String(json.token) : null, message: 'Delivered' } as any;
     if (st === 'failed' || st === 'refunded' || st === 'refund_processing') return { outcome: 'failed', message: `Supplier says ${st}` };
     return { outcome: 'pending', message: st || 'processing' };
   } catch (e) { return { outcome: 'unknown', message: e instanceof Error ? e.message : 'status failed' }; }
+}
+
+
+/** ECG meters registered to a phone number (read only, nothing charged). */
+export async function datasikaEcgMeters(adapterKey: string, phone: string): Promise<{ ok: boolean; message: string; meters: Array<{ meter: string; label: string }> }> {
+  try {
+    const { http, json } = await dsCall(dsEnvFor(adapterKey), 'GET', `/api-pay-electricity?phone=${encodeURIComponent(phone)}`);
+    if (http === 404) return { ok: false, message: 'No ECG prepaid meter is registered to this phone number. Use the number the meter was registered with.', meters: [] };
+    if (http !== 200 || !Array.isArray(json?.meters)) return { ok: false, message: `Could not look up meters (${dsMsg(json, http)})`, meters: [] };
+    return { ok: true, message: 'ok', meters: json.meters.map((m: any) => ({ meter: String(m.meter), label: String(m.label || m.meter) })) };
+  } catch (e) { return { ok: false, message: 'Could not reach the supplier. Try again in a moment.', meters: [] }; }
+}
+export async function datasikaWaterVerify(adapterKey: string, meter: string, phone: string): Promise<{ ok: boolean; message: string; accountName?: string; amountDueMinor?: number | null; sessionId?: string }> {
+  try {
+    const { http, json } = await dsCall(dsEnvFor(adapterKey), 'GET', `/api-pay-water?meter=${encodeURIComponent(meter)}&phone=${encodeURIComponent(phone)}`);
+    if (http === 404) return { ok: false, message: 'Ghana Water has no account with that number. Check it with the bill.' };
+    if (http !== 200 || !json?.session_id) return { ok: false, message: `Could not verify the account (${dsMsg(json, http)})` };
+    return { ok: true, message: 'ok', accountName: String(json.account_name || ''), amountDueMinor: toMinor(json.amount_due), sessionId: String(json.session_id) };
+  } catch { return { ok: false, message: 'Could not reach the supplier. Try again in a moment.' }; }
+}
+export async function datasikaPayEcg(adapterKey: string, requestId: string, p: { phone: string; meter: string; amountMinor: number }): Promise<ServiceBuy> {
+  try { const { http, json } = await dsCall(dsEnvFor(adapterKey), 'POST', '/api-pay-electricity', { phone: p.phone, meter: p.meter, amount: p.amountMinor / 100 }, `aig-${requestId}`); return interpretServiceBuy(http, json, 'bill'); }
+  catch (e) { return { outcome: 'unknown', message: `No answer from Data Sika (${e instanceof Error ? e.message : 'error'})` }; }
+}
+export async function datasikaPayWater(adapterKey: string, requestId: string, p: { phone: string; meter: string; sessionId: string; amountMinor: number }): Promise<ServiceBuy> {
+  try { const { http, json } = await dsCall(dsEnvFor(adapterKey), 'POST', '/api-pay-water', { phone: p.phone, meter: p.meter, session_id: p.sessionId, amount: p.amountMinor / 100 }, `aig-${requestId}`); return interpretServiceBuy(http, json, 'bill'); }
+  catch (e) { return { outcome: 'unknown', message: `No answer from Data Sika (${e instanceof Error ? e.message : 'error'})` }; }
 }

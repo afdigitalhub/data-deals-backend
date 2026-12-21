@@ -2,7 +2,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 
-let fake; let afaState = 'processing';
+let fake; let ecg2Token = false; let afaState = 'processing';
 const calls = [];
 fake = http.createServer((req, res) => {
   let body = '';
@@ -11,7 +11,7 @@ fake = http.createServer((req, res) => {
     const json = body ? JSON.parse(body) : null;
     calls.push({ url: req.url, json, idem: req.headers['idempotency-key'] });
     const send = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(obj)); };
-    if (req.url === '/api-catalog') return send(200, { services: { result_checkers: { available: true, items: [{ checker_id: 'b7e2f0a1-9c3d-4e5f-8a1b-2c3d4e5f6a7b', key: 'bece', name: 'BECE Results Checker', price: 17.5, in_stock: true, stock: 9 }] }, mtn_afa: { available: true, price: 12 } } });
+    if (req.url === '/api-catalog') return send(200, { services: { result_checkers: { available: true, items: [{ checker_id: 'b7e2f0a1-9c3d-4e5f-8a1b-2c3d4e5f6a7b', key: 'bece', name: 'BECE Results Checker', price: 17.5, in_stock: true, stock: 9 }] }, mtn_afa: { available: true, price: 12 }, electricity: { available: true }, water: { available: true } } });
     if (req.url === '/api-buy-checker') {
       if (json.quantity === 3) return send(500, { error: 'purchase_failed' });
       if (json.quantity === 4) return send(409, { error: 'out_of_stock' });
@@ -21,7 +21,18 @@ fake = http.createServer((req, res) => {
       if (json.town === 'Already') return send(409, { error: 'already_registered' });
       return send(200, { registration_id: 'AFA-1', status: 'processing', amount_charged: 12 });
     }
+    if (req.url.startsWith('/api-order-status') && req.url.includes('SLB-ECG2')) return send(200, { order_id: 'SLB-ECG2', status: 'delivered', token: ecg2Token ? '1111-2222' : undefined });
     if (req.url.startsWith('/api-order-status')) return send(200, { order_id: 'AFA-1', status: afaState, terminal: afaState !== 'processing' });
+    if (req.url.startsWith('/api-pay-electricity')) {
+      if (req.method === 'GET') return req.url.includes('0240000000') ? send(404, { error: 'not_found' }) : send(200, { meters: [{ meter: '0123456789', label: 'Meter 0123456789' }] });
+      if (json.amount === 7) return send(502, { error: 'bill_failed' });
+      if (json.amount === 8) return send(200, { order_id: 'SLB-ECG2', status: 'delivered', amount_charged: 8 });
+      return send(200, { order_id: 'SLB-ECG1', status: 'delivered', amount_charged: json.amount, token: '1234-5678-9012-3456-7890' });
+    }
+    if (req.url.startsWith('/api-pay-water')) {
+      if (req.method === 'GET') return send(200, { account_name: 'KOFI TEST', amount_due: 30, session_id: 'sess-1' });
+      return send(200, { order_id: 'SLB-W1', status: 'delivered', amount_charged: json.amount });
+    }
     send(404, { error: 'nope' });
   });
 });
@@ -106,4 +117,41 @@ test('afa: accepted, then delivered by polling; rejected one is refunded', async
   assert.equal(dup.data.order.refunded, true);
   assert.equal(await bal(), b0 - 1500);
   assert.equal((await c.post('/api/services/afa', { ...body, id_number: 'bad' })).status, 400);
+});
+
+test('bills: ECG meters, pay with token, price = amount + fee; failed is refunded', async () => {
+  const cat = (await new Client().get('/api/services')).data.bills;
+  assert.equal(cat.electricity, true); assert.equal(cat.water, true);
+  const m = await c.get('/api/services/ecg/meters?phone=0241234567');
+  assert.equal(m.data.meters.length, 1);
+  const none = await c.get('/api/services/ecg/meters?phone=0240000000');
+  assert.equal(none.data.ok, false);
+  const b0 = await bal();
+  const r = await c.post('/api/services/ecg', { phone: '0241234567', meter: '0123456789', amount_minor: 5000 });
+  assert.equal(r.status, 201, JSON.stringify(r.data));
+  assert.equal(r.data.order.status, 'delivered');
+  assert.equal(r.data.order.token, '1234-5678-9012-3456-7890');
+  assert.equal(await bal(), b0 - 5100);
+  const f = await c.post('/api/services/ecg', { phone: '0241234567', meter: '0123456789', amount_minor: 700 });
+  assert.equal(f.data.order.status, 'failed'); assert.equal(f.data.order.refunded, true);
+  assert.equal(await bal(), b0 - 5100);
+  assert.equal((await c.post('/api/services/ecg', { phone: '0241234567', meter: '0123456789', amount_minor: 50 })).status, 400);
+  const last = calls.filter((x) => x.url === '/api-pay-electricity' && x.json).pop();
+  assert.ok(last.idem?.startsWith('aig-'));
+});
+
+test('bills: token arriving later is picked up; water verify then pay', async () => {
+  const r = await c.post('/api/services/ecg', { phone: '0241234567', meter: '0123456789', amount_minor: 800 });
+  assert.equal(r.data.order.status, 'delivered'); assert.equal(r.data.order.token, null);
+  await sql(`UPDATE service_orders SET updated_at = now() - interval '2 minutes'`);
+  ecg2Token = true;
+  await mod.serviceorders.pollServiceOrders();
+  assert.equal((await c.get(`/api/services/orders/${r.data.order.reference}`)).data.order.token, '1111-2222');
+  const v = (await c.get('/api/services/water/verify?phone=0241234567&meter=123456')).data;
+  assert.equal(v.accountName, 'KOFI TEST'); assert.equal(v.sessionId, 'sess-1');
+  const b0 = await bal();
+  const w = await c.post('/api/services/water', { phone: '0241234567', meter: '123456', session_id: v.sessionId, amount_minor: 3000, account_name: v.accountName });
+  assert.equal(w.status, 201, JSON.stringify(w.data));
+  assert.equal(w.data.order.status, 'delivered');
+  assert.equal(await bal(), b0 - 3100);
 });

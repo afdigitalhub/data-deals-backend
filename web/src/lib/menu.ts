@@ -13,6 +13,8 @@ export const COMING_SOON: MenuItem[] = [
 export const MORE_SERVICES: MenuItem[] = [
   { to: '/afa', label: 'AFA registration', icon: 'user' },
   { to: '/result-checkers', label: 'Result checkers', icon: 'list' },
+  { to: '/electricity', label: 'ECG electricity', icon: 'more' },
+  { to: '/water', label: 'Ghana Water', icon: 'more' },
 ];
 
 export function buildMenu(v: MenuViewer): MenuGroup[] {
