@@ -1,6 +1,7 @@
 /** Twi greetings by time of day (Ghana time), each with an English line for everyone. */
 export function twiGreeting(d = new Date()) {
   const h = d.getHours();
+  if (h < 4) return { twi: 'Maadwo', en: 'Good night' };
   if (h >= 4 && h < 12) return { twi: 'Maakye', en: 'Good morning' };
   if (h >= 12 && h < 16) return { twi: 'Maaha', en: 'Good afternoon' };
   return { twi: 'Maadwo', en: 'Good evening' };

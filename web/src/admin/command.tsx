@@ -42,7 +42,7 @@ function useNow(ms = 15_000) {
   useEffect(() => { const t = window.setInterval(() => setNow(Date.now()), ms); return () => clearInterval(t); }, [ms]);
   return now;
 }
-function greeting(d = new Date()) { const h = d.getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; }
+function greeting(d = new Date()) { const h = d.getHours(); return h < 4 ? 'Good night' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; }
 
 // ---------- small parts ----------
 function Delta({ v, invert = false, label }: { v: number | null | undefined; invert?: boolean; label: string }) {
