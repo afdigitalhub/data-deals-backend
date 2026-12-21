@@ -386,7 +386,12 @@ export function OrderSpinCard({ reference, token }: { reference: string; token?:
     get(`/api/orders/${encodeURIComponent(reference)}/spin${qs}`).then((r) => { setSt(r.spin); if (r.spin.state === 'spun') setResult(r.spin.result); }).catch(() => setSt(null));
     return () => clearTimeout(timer.current);
   }, [reference, qs]);
-  if (!st || (st.state === 'unavailable' && !result)) return null;
+  if (!st) return null;
+  // Tell the customer why there is no spin on this order (minimum, daily limit, store off) instead of hiding the card.
+  if (st.state === 'unavailable' && !result) {
+    const text = st.reason === 'below_minimum' ? `Spin & win: spend ${ghs(st.minOrderMinor)} or more on one order to earn a free spin.` : st.reason === 'daily_limit' || st.reason === 'store_off' ? `Spin & win: ${st.reasonText}` : null;
+    return text ? <div className="card-soft tiny" id="spin" style={{ textAlign: 'center' }}>{text}</div> : null;
+  }
   const reduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const land = (prizeId: string) => {
     const i = Math.max(0, st.prizes.findIndex((p: any) => p.id === prizeId));
