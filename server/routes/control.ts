@@ -102,7 +102,7 @@ export function registerControlRoutes(r: Router) {
 
   r.put('/api/admin/routing', requirePerm('suppliers.manage'), async (ctx) => {
     const ref = z.number().int().positive().nullable();
-    const b = z.object({ default_supplier_id: ref, networks: z.object({ MTN: ref, AT: ref, TELECEL: ref }), services: z.object({ AIRTIME: ref, EXPRESS: ref, AFA: ref, CHECKER: ref, BILLS: ref }).default({ AIRTIME: null, EXPRESS: null, AFA: null, CHECKER: null, BILLS: null }) }).parse(ctx.body);
+    const b = z.object({ default_supplier_id: ref, networks: z.object({ MTN: ref, AT: ref, TELECEL: ref }), services: z.object({ AIRTIME: ref, EXPRESS: ref, AFA: ref, CHECKER: ref, BILLS: ref, MASHUP: ref }).default({ AIRTIME: null, EXPRESS: null, AFA: null, CHECKER: null, BILLS: null, MASHUP: null }) }).parse(ctx.body);
     const ids = [b.default_supplier_id, b.networks.MTN, b.networks.AT, b.networks.TELECEL, ...Object.values(b.services)].filter((x): x is number => !!x);
     if (ids.length) {
       const found = await q('SELECT id FROM suppliers WHERE id = ANY($1::int[])', [ids]);

@@ -18,8 +18,11 @@ export const REGIONS = ['Greater Accra', 'Ashanti', 'Western', 'Western North', 
 /** The supplier that handles a service: the admin's choice in Suppliers & routing, else any switched-on Data Sika. */
 async function supplierFor(kind: Kind): Promise<{ id: number; name: string; adapter: string } | null> {
   if (kind === 'mashup') {
+    const picked: any = await getSetting('routing').catch(() => null);
+    const want = picked?.services?.MASHUP ?? null;
     const rows = await q<{ id: number; name: string; adapter: string; is_enabled: boolean }>(`SELECT id, name, adapter, is_enabled FROM suppliers WHERE adapter LIKE 'datamart%' AND is_enabled ORDER BY id`);
-    const m = rows.find((r) => datamartReady(r.adapter));
+    // The supplier chosen under Suppliers & routing, otherwise any switched-on DataMart.
+    const m = rows.find((r) => Number(r.id) === Number(want) && datamartReady(r.adapter)) ?? rows.find((r) => datamartReady(r.adapter));
     return m ? { id: Number(m.id), name: m.name, adapter: m.adapter } : null;
   }
   const routing: any = await getSetting('routing').catch(() => null);

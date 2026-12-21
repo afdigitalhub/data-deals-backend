@@ -36,6 +36,12 @@ function useMenu(): { title: string; items: DrawerItem[] }[] {
   }));
 }
 
+/** A soft colour for each menu icon, so the list is easy to scan. Same item = same colour every time. */
+const TONES = ['green', 'gold', 'blue', 'violet', 'rose', 'teal'] as const;
+const TONE_BY_ROUTE: Record<string, (typeof TONES)[number]> = { '/mashup': 'gold', '/afa': 'violet', '/result-checkers': 'blue', '/electricity': 'gold', '/water': 'teal', '/rewards/spin': 'rose', '/account': 'green' };
+const toneOf = (to: string, label: string) => TONE_BY_ROUTE[to] ?? TONES[[...(to + label)].reduce((a, c) => a + c.charCodeAt(0), 0) % TONES.length];
+const IconTile = ({ to, label, children }: { to: string; label: string; children: ReactNode }) => <span className="di-ic" data-tone={toneOf(to, label)}>{children}</span>;
+
 function NetDot({ code }: { code: string }) {
   return <span className={`net-dot net-dot-${code.toLowerCase()}`} aria-hidden="true">{code === 'TELECEL' ? 'T' : code}</span>;
 }
@@ -116,10 +122,10 @@ export function Header({ onYellow = false }: { onYellow?: boolean }) {
                 <div key={g.title} className="drawer-group">
                   <div className="drawer-label">{g.title}</div>
                   {g.items.map((i) => i.external
-                    ? <a key={i.label} href={i.to} target="_blank" rel="noopener" className="drawer-item">{i.icon}<span>{i.label}</span></a>
+                    ? <a key={i.label} href={i.to} target="_blank" rel="noopener" className="drawer-item"><IconTile to={i.to} label={i.label}>{i.icon}</IconTile><span>{i.label}</span></a>
                     : i.soon
-                      ? <span key={i.label} className="drawer-item is-soon" aria-disabled="true">{i.icon}<span>{i.label}</span><em>Soon</em></span>
-                      : <Link key={i.label} to={i.to} className={`drawer-item ${path === i.to && !i.to.includes('?') ? 'active' : ''}`}>{i.icon}<span>{i.label}</span></Link>)}
+                      ? <span key={i.label} className="drawer-item is-soon" aria-disabled="true"><IconTile to={i.to} label={i.label}>{i.icon}</IconTile><span>{i.label}</span><em>Soon</em></span>
+                      : <Link key={i.label} to={i.to} className={`drawer-item ${path === i.to && !i.to.includes('?') ? 'active' : ''}`}><IconTile to={i.to} label={i.label}>{i.icon}</IconTile><span>{i.label}</span></Link>)}
                 </div>
               ))}
               {user && <div className="drawer-group"><button className="drawer-item" onClick={async () => { await logout(); setOpen(false); navigate('/'); }}><IcLogout /><span>Log out</span></button></div>}

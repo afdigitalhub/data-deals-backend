@@ -144,7 +144,7 @@ export const settingSchemas = {
     default_supplier_id: supplierRef,
     networks: z.object({ MTN: supplierRef, AT: supplierRef, TELECEL: supplierRef }),
     // One supplier per service (Airtime, Express, AFA registration, Results checkers, Bills). Empty = follow the network rule.
-    services: z.object({ AIRTIME: supplierRef, EXPRESS: supplierRef, AFA: supplierRef, CHECKER: supplierRef, BILLS: supplierRef }).default({ AIRTIME: null, EXPRESS: null, AFA: null, CHECKER: null, BILLS: null }),
+    services: z.object({ AIRTIME: supplierRef, EXPRESS: supplierRef, AFA: supplierRef, CHECKER: supplierRef, BILLS: supplierRef, MASHUP: supplierRef }).default({ AIRTIME: null, EXPRESS: null, AFA: null, CHECKER: null, BILLS: null, MASHUP: null }),
   }),
   brand: z.object({
     primary: hex,

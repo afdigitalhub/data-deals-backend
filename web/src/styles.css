@@ -2500,3 +2500,15 @@ html body .agent-hero .home-kicker { color: var(--aig-gold); } html body .agent-
 .how-frame span:last-child{font-size:.9rem;opacity:.8;max-width:280px}
 .how-dots{display:flex;gap:6px;justify-content:center}.how-dots i{width:8px;height:8px;border-radius:50%;background:#cfd6d2}.how-dots i.on{background:#0D4F38;width:20px;border-radius:6px}
 @media (prefers-reduced-motion:reduce){.how-frame{transition:none}}
+
+/* Menu icons: a soft coloured tile per item */
+.drawer-item .di-ic { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; flex-shrink: 0; background: var(--t-bg); }
+.drawer-item .di-ic svg { width: 19px; height: 19px; color: var(--t-fg); }
+.di-ic[data-tone="green"] { --t-bg: rgba(13, 79, 56, .12); --t-fg: #0D7A55; }
+.di-ic[data-tone="gold"] { --t-bg: rgba(255, 200, 0, .22); --t-fg: #B07F00; }
+.di-ic[data-tone="blue"] { --t-bg: rgba(37, 99, 235, .13); --t-fg: #2563EB; }
+.di-ic[data-tone="violet"] { --t-bg: rgba(124, 58, 237, .13); --t-fg: #7C3AED; }
+.di-ic[data-tone="rose"] { --t-bg: rgba(225, 29, 72, .12); --t-fg: #E11D48; }
+.di-ic[data-tone="teal"] { --t-bg: rgba(13, 148, 136, .14); --t-fg: #0D9488; }
+.drawer-item.active .di-ic svg { color: var(--t-fg); }
+.drawer-item.is-soon .di-ic { opacity: .6; }

@@ -76,8 +76,8 @@ export function SuppliersRoutingPage() {
         <h3 style={{ fontSize: '1rem', margin: '16px 0 6px' }}>Who delivers each service</h3>
         <p className="tiny muted" style={{ margin: '0 0 8px' }}>Pick one supplier for a whole service, for example Airtime to DataSika and AFA to DataBoss. A bundle rule still wins over this.</p>
         <div className="route-grid">
-          {([['AIRTIME', 'Airtime'], ['EXPRESS', 'MTN Express'], ['AFA', 'AFA registration'], ['CHECKER', 'Results checkers'], ['BILLS', 'Bills (ECG, water, TV)']] as const).map(([k, label]) => (
-            <Field key={k} label={label}><Select disabled={!manage} value={route.services?.[k] ?? ''} onChange={(e) => setRoute({ ...route, services: { AIRTIME: null, EXPRESS: null, AFA: null, CHECKER: null, BILLS: null, ...route.services, [k]: e.target.value ? Number(e.target.value) : null } })}><option value="">Use the network rule</option>{routable.map(opt)}</Select></Field>
+          {([['AIRTIME', 'Airtime'], ['EXPRESS', 'MTN Express'], ['AFA', 'AFA registration'], ['CHECKER', 'Results checkers'], ['BILLS', 'Bills (ECG, water, TV)'], ['MASHUP', 'MTN MashUp packages']] as const).map(([k, label]) => (
+            <Field key={k} label={label}><Select disabled={!manage} value={route.services?.[k] ?? ''} onChange={(e) => setRoute({ ...route, services: { AIRTIME: null, EXPRESS: null, AFA: null, CHECKER: null, BILLS: null, MASHUP: null, ...route.services, [k]: e.target.value ? Number(e.target.value) : null } })}><option value="">Use the network rule</option>{routable.map(opt)}</Select></Field>
           ))}
         </div>
         {manage && <button className="btn btn-dark" disabled={busy === 'route'} onClick={() => run('route', async () => { await put('/api/admin/routing', route); return 'Routing saved. New orders follow it now.'; })}>{busy === 'route' ? <Spinner /> : 'Save routing'}</button>}
