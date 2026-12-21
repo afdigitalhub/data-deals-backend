@@ -1107,7 +1107,7 @@ export function StorePage({ slug }: { slug: string }) {
   };
   return (
     <SiteLayout>
-      {s.ownStore && <div className="card" style={{ margin: '0 0 12px', padding: '10px 14px' }}><b>You are viewing your own store.</b><div className="small muted">When you buy here you pay your own price with no profit. Your customers pay the store price.</div></div>}
+      {s.ownStore && <div className="card" style={{ margin: '0 0 12px', padding: '10px 14px' }}><b>You are viewing your own store.</b><div className="small muted">The price on each card is what your customers pay. When you buy here yourself you pay your cost instead (the smaller line), with no profit.</div></div>}
       {s.joinSlug && !s.ownStore && <Link to={`/join/${s.joinSlug}`} className="store-join"><IcTeam width={18} height={18} /><span><b>Become a reseller</b> and earn on every sale</span><em>Join</em></Link>}
       <section className="store-hero">
         <div className="container store-hero-inner">
