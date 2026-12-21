@@ -294,7 +294,30 @@ export function RewardsRow() {
   );
 }
 
+function OrderTable({ orders }: { orders: OrderRow[] }) {
+  return (
+    <div className="table-wrap">
+      <table className="table">
+        <thead><tr><th>Order</th><th>Number</th><th>Network</th><th>Product</th><th className="num">Paid</th><th>Status</th><th>Placed</th></tr></thead>
+        <tbody>{orders.map((o) => (
+          <tr key={o.reference} className="clickable" onClick={() => navigate(`/order/${o.reference}`)}>
+            <td className="mono nowrap">{o.reference} {o.isTest && <span className="tag-test">TEST</span>}</td>
+            <td className="nowrap">{o.recipientPhone}</td>
+            <td><NetworkBadge code={o.network} size="sm" /></td>
+            <td>{productText(o)}</td>
+            <td className="num nowrap">{ghs(o.totalMinor)}</td>
+            <td><StatusPill status={o.status} label={o.statusLabel} />{o.refundNote && <div className="tiny muted">{o.refundNote}</div>}</td>
+            <td className="nowrap small">{dateTime(o.createdAt)}</td>
+          </tr>
+        ))}</tbody>
+      </table>
+    </div>
+  );
+}
+
 export function AccountOrders() {
+  const { agent } = useApp();
+  const isAgent = !!agent && !['rejected', 'pending', 'pending_payment'].includes(agent.status);
   const [data, setData] = useState<{ orders: OrderRow[]; total: number; pageSize: number } | null>(null);
   const [pg, setPg] = useState(1);
   useEffect(() => { get(`/api/account/orders?page=${pg}`).then(setData).catch(() => setData({ orders: [], total: 0, pageSize: 20 })); }, [pg]);
@@ -304,7 +327,7 @@ export function AccountOrders() {
       <h2>Orders</h2>
       {data && <HeldOrders orders={data.orders.filter((o) => o.status === 'registering')} onChange={() => { setData(null); get(`/api/account/orders?page=${pg}`).then(setData).catch(() => {}); }} />}
       <div className="card">
-        {!data ? <Loading /> : data.orders.length ? <OrderList orders={data.orders} /> : <Empty icon={<IcList />} title="No orders on this account yet" />}
+        {!data ? <Loading /> : data.orders.length ? (isAgent ? <OrderTable orders={data.orders} /> : <OrderList orders={data.orders} />) : <Empty icon={<IcList />} title="No orders on this account yet" />}
         {data && data.total > data.pageSize && (
           <div className="row between" style={{ marginTop: 12 }}>
             <button className="btn btn-light btn-sm" disabled={pg <= 1} onClick={() => setPg(pg - 1)}>Previous</button>
