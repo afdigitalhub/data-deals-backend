@@ -482,6 +482,12 @@ export function CommandCenter() {
           {sumErr && <Alert>{sumErr}</Alert>}
           {!sum ? <Loading text="Adding up the numbers…" /> : (
             <div className={`cc-body ${loading ? 'is-loading' : ''}`}>
+              <Card title="Profit by supplier" sub={`${sum.period.label} · sales minus supplier cost and agent profit, on delivered orders`}
+                action={<a href="#cc-chart" className="btn btn-light btn-sm">Sales and profit chart ↓</a>}>
+                {(charts.suppliers || []).length === 0 ? <div className="cc-empty">No deliveries in this period yet.</div> : (
+                  <ul className="cc-kv">{charts.suppliers.map((sp: any) => <li key={sp.supplier}><span>{sp.supplier} <em className="cc-muted">· {int(sp.delivered)} delivered · cost {money(sp.costMinor)}</em></span><b>{money(sp.profitMinor)}</b></li>)}</ul>
+                )}
+              </Card>
               <div className="cc-kpis">
                 <Tile tone="brand" label="Gross sales" value={money(c.grossSalesMinor)} delta={<Delta v={ch.grossSalesMinor} label={cmp} />} foot={`${int(c.orders)} paid order${c.orders === 1 ? '' : 's'}`}
                   info="Everything customers paid for orders in this period, on the main site and on every agent and sub-agent store, after discounts. Refunds are shown separately." />
@@ -509,6 +515,7 @@ export function CommandCenter() {
 
               <div className="cc-layout">
                 <div className="cc-main">
+                  <div id="cc-chart" style={{ scrollMarginTop: 80 }} />
                   <Card title="Sales and profit" sub={`${sum.period.label} · by ${charts.bucket === 'hour' ? 'hour' : 'day'} · amounts in GHS`}
                     action={<div className="cc-legend"><span><i className="sw-sales" />Sales</span><span><i className="sw-profit" />Profit</span></div>}>
                     <SalesChart series={charts.series} bucket={charts.bucket} />
@@ -526,9 +533,6 @@ export function CommandCenter() {
                     </Card>
                     <Card title="Sales by store" sub="Main site and the top agent stores">
                       <Bars rows={charts.stores.map((s: any) => ({ key: s.store, highlight: s.store === 'Main site', label: <>{s.store}{s.sub && <span className="cc-tag">Sub-agent</span>}</>, value: s.salesMinor, note: `${int(s.orders)} order${s.orders === 1 ? '' : 's'}` }))} fmt={money} />
-                    </Card>
-                    <Card title="Profit by supplier" sub="Sales minus supplier cost and agent profit, on delivered orders">
-                      {(charts.suppliers || []).length === 0 ? <div className="cc-empty">No deliveries yet.</div> : <Bars accent="gold" rows={charts.suppliers.map((s: any) => ({ key: s.supplier, label: <>{s.supplier}</>, value: Math.max(s.profitMinor, 0), note: `${int(s.delivered)} delivered · cost ${money(s.costMinor)}` }))} fmt={money} />}
                     </Card>
                     <Card title="Delivery speed" sub="Median minutes from payment to delivery">
                       <Bars accent="gold" rows={charts.speed.map((s: any) => ({ key: s.network, label: <Net code={s.network} />, value: s.medianMin ?? 0, note: `${int(s.delivered)} delivered` }))} fmt={(v) => `${v.toLocaleString('en-GH', { maximumFractionDigits: 1 })} min`} />
