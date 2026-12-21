@@ -300,6 +300,12 @@ export function AgentDashboard() {
         </div>
       </section>
       <div className="store-link-bar"><span className="mono">{link.replace(/^https?:\/\//, '')}</span><CopyButton text={link} label="Copy link" /></div>
+      {agent && !agent.isSubAgent && agent.slug && (() => { const rj = `${location.origin}/join/${agent.slug}`; return (
+        <div style={{ margin: '10px 0 14px' }}>
+          <div className="small muted" style={{ marginBottom: 4 }}>Your recruit link. Share it so people join your team as sub-agents.</div>
+          <div className="store-link-bar"><span className="mono">{rj.replace(/^https?:\/\//, '')}</span><CopyButton text={rj} label="Copy recruit link" /></div>
+          <a href={waShare(`Want to earn selling data? Join my team here: ${rj}`)} target="_blank" rel="noopener" className="btn btn-outline btn-sm" style={{ marginTop: 8 }}>Share recruit link on WhatsApp</a>
+        </div>); })()}
       <ClaimNudge />
 
       <section className="dash-section">
