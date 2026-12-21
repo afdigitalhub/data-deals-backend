@@ -379,9 +379,11 @@ export async function datasikaNumberCheck(phone: string): Promise<'verified' | '
   if (http === 403 && ['number_not_eligible', 'number_not_verified'].includes(dsErr(json))) return 'not_verified';
   if (http !== 200 || !json) return null;
   if (typeof json.eligible === 'boolean') return json.eligible ? 'verified' : 'not_verified';
+  // "unable_to_verify" (eligible: null, can_order_now: false): DataSika will refuse the order, so we must not take payment either.
+  if (json.can_order_now === false) return 'not_verified';
   const st = String(json.status ?? json.check_state ?? json.state ?? '').toLowerCase();
   if (['ready', 'eligible', 'verified', 'ok', 'served', 'known'].includes(st)) return 'verified';
-  if (['not_eligible', 'not_verified', 'still_checking', 'unknown', 'new', 'unverified', 'check_expired'].includes(st)) return 'not_verified';
+  if (['not_eligible', 'not_verified', 'still_checking', 'unknown', 'new', 'unverified', 'check_expired', 'unable_to_verify'].includes(st)) return 'not_verified';
   return null;
 }
 
