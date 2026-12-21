@@ -13,7 +13,8 @@ export function NotifyCard({ variant = 'dashboard', orderReference, orderToken }
   const [daily, setDaily] = useState(variant !== 'order');
   const refresh = () => pushState().then(setSt).catch(() => setSt({ state: 'unsupported', marketing: false, endpoint: null }));
   useEffect(() => { refresh(); }, []);
-  if (!st || st.state === 'disabled-by-site') return null;
+  if (!st) return null;
+  if (st.state === 'disabled-by-site') return variant === 'settings' ? <div className="notify-card"><span className="notify-ic"><IcBell /></span><div className="notify-body"><b>Notifications are not switched on for the site yet</b><div className="small muted">Please try again in a few minutes.</div></div></div> : null;
   if (st.state === 'unsupported') {
     if (variant === 'order') return null;
     return <div className="notify-card"><span className="notify-ic"><IcBell /></span><div className="notify-body"><b>Turn on phone notifications</b><div className="small muted" style={{ marginTop: 4 }}>This browser cannot show them (links opened inside WhatsApp or Facebook usually cannot). Open the site in Chrome, or install the app from the Get the app page, then come back here.</div></div></div>;
@@ -56,7 +57,7 @@ export function NotifyCard({ variant = 'dashboard', orderReference, orderToken }
   }
 
   if (st.state === 'blocked') {
-    if (variant !== 'settings') return null;
+    if (variant === 'order') return null;
     return <div className="notify-card"><span className="notify-ic"><IcBell /></span><div className="notify-body"><b>Notifications are blocked for this site</b><div className="small">Open your browser's site settings for AIG Data Solution, allow notifications, then come back to this page.</div></div></div>;
   }
 
