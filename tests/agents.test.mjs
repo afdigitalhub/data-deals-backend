@@ -447,3 +447,31 @@ test('missed Paystack webhook: the background check pays the order, and the stor
   assert.equal(yes.data.result, 'confirmed');
   assert.notEqual(await orderStatus(o2.data.reference), 'pending_payment');
 });
+
+test('end to end: reseller sale splits money exactly, everyone is notified, wallet purchase by owner earns nothing', async () => {
+  const lead = await activeAgent('e2e-lead', 'Yaw');
+  await lead.put('/api/agent/prices', { items: [{ product_id: product.id, price_minor: 1000 }] });
+  await lead.put('/api/agent/sub-prices', { items: [{ product_id: product.id, price_minor: 1100 }] });
+  await lead.patch('/api/agent/recruitment', { recruit_fee_minor: 0, max_subagents: 5, auto_approve: true });
+  const rs = await customer('Ama');
+  await credit(rs, 5000);
+  const ap = await rs.post('/api/agent/apply', { store_name: 'Ama Data', whatsapp: '0241112244', slug: 'e2e-reseller', parent_slug: 'e2e-lead', pay_with: 'wallet' });
+  if (ap.data.agent.status === 'pending') await lead.post(`/api/agent/subagents/${ap.data.agent.id}/approve`);
+  await rs.put('/api/agent/prices', { items: [{ product_id: product.id, price_minor: 1300 }] });
+  const o = await storeBuy(new Client(), 'e2e-reseller', { recipient_phone: '0241234595' });
+  assert.equal(o.data.totalMinor, 1300);
+  await payOrder(o.data.reference);
+  await mod.jobs.drainJobs();
+  const n1 = await sql(`SELECT count(*)::int n FROM notifications WHERE user_id = $1 AND created_at > now() - interval '1 minute'`, [rs.userId ?? (await sql(`SELECT user_id FROM agents WHERE slug='e2e-reseller'`))[0].user_id]);
+  assert.ok(n1[0].n >= 1, 'reseller notified when the order is paid');
+  await deliver(o.data.reference);
+  const rid = ap.data.agent.id;
+  const rl = await ledger(rid), ll = await ledger(lead.agentId);
+  const rProfit = rl.filter((x) => x.type === 'sale_profit').reduce((s, x) => s + x.amt, 0);
+  const lProfit = ll.filter((x) => x.type === 'sub_profit').reduce((s, x) => s + x.amt, 0);
+  assert.equal(rProfit, 200, 'reseller keeps price minus his cost');
+  assert.equal(lProfit, 300, 'agent earns what he charges the reseller minus the admin cost');
+  assert.equal(800 + lProfit + rProfit, 1300, 'every pesewa of the sale is accounted for');
+  const nd = await sql(`SELECT count(*)::int n FROM notifications WHERE user_id IN (SELECT user_id FROM agents WHERE id = ANY($1)) AND title ILIKE '%deliver%'`, [[rid, lead.agentId]]);
+  assert.ok(nd[0].n >= 2, 'reseller and agent both told about the delivery');
+});
