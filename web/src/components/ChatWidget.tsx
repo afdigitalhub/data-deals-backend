@@ -55,8 +55,8 @@ export function ChatWidget() {
       const d = await get<ChatData & { token?: string | null }>(`/api/chat?since=${lastId.current}${markRead ? '&read=1' : ''}`, headers);
       if (d.token) { safeStorage().set(TOKEN_KEY, d.token); setToken(d.token); }
       setData(d);
-      // A message from the team about this order: open the chat so the customer sees it straight away.
-      if (!autoOpened.current && orderRef && d.unread > 0) { autoOpened.current = true; setOpen(true); }
+      // A message from the team about THIS order (not an older chat): open the chat so the customer sees it straight away.
+      if (!autoOpened.current && orderRef && d.unread > 0 && d.conversation?.orderReference?.toUpperCase() === orderRef) { autoOpened.current = true; setOpen(true); }
       if (d.messages.length) {
         lastId.current = d.messages[d.messages.length - 1].id;
         setMsgs((cur) => { const seen = new Set(cur.map((m) => m.id)); return [...cur, ...d.messages.filter((m) => !seen.has(m.id))]; });
