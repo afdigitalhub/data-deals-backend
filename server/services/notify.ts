@@ -8,6 +8,9 @@ export function emailConfigured() {
   return !!((config.email.resendApiKey || config.email.brevoApiKey) && config.email.from);
 }
 
+/** The admin alert setting may hold several addresses, separated by commas or spaces. */
+export const alertEmailList = (v: unknown): string[] => [...new Set(String(v || '').split(/[\s,;]+/).map((e) => e.trim().toLowerCase()).filter((e) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)))].slice(0, 5);
+
 /** Sends an email through Resend when configured. Returns false (never throws) when email is unavailable. */
 export async function sendEmail(to: string, subject: string, text: string): Promise<boolean> {
   if (!emailConfigured() || config.isTest) return false;
@@ -61,7 +64,7 @@ export async function notify(opts: { userId: number | null; email?: string | nul
 
 export async function alertAdmins(subject: string, body: string) {
   const n = await getSetting('notifications');
-  if (n?.admin_alert_email) sendEmail(n.admin_alert_email, `[AIG Data] ${subject}`, body).catch(() => {});
+  for (const e of alertEmailList(n?.admin_alert_email)) sendEmail(e, `[AIG Data] ${subject}`, body).catch(() => {});
   log.warn('admin alert', { subject });
   try {
     const staff = await q<{ id: number }>(`SELECT id FROM users WHERE role <> 'customer' AND status = 'active'`);

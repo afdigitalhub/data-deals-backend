@@ -250,7 +250,7 @@ export function SettingsPage() {
       <SettingForm k="notifications" title="Notifications" value={s.notifications} canEdit={canEdit} onSaved={reload} render={(v, set) => (
         <>
           <label className="check" style={{ marginBottom: 10 }}><input type="checkbox" checked={v.email_enabled} onChange={(e) => set({ ...v, email_enabled: e.target.checked })} disabled={!i.email.configured} /><span>Email customers about delivered, failed and refunded orders {!i.email.configured && <span className="muted">(needs email set up first)</span>}</span></label>
-          <Field label="Send admin alerts to (email)" hint="Failed deliveries, reviews and duplicate payments"><Input type="email" value={v.admin_alert_email || ''} onChange={(e) => set({ ...v, admin_alert_email: e.target.value })} /></Field>
+          <Field label="Send admin alerts to (email)" hint="Failed deliveries, reviews, security and money alerts. You can add up to 5 emails, separated by commas."><Input type="text" value={v.admin_alert_email || ''} onChange={(e) => set({ ...v, admin_alert_email: e.target.value })} /></Field>
         </>
       )} />
       <PushPanel canEdit={canEdit} />
