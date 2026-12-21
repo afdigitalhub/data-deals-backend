@@ -83,7 +83,7 @@ export function PhoneInput({ value, onChange, id = 'phone', network }: { value: 
         {status && <><span className="phone-check-ic" aria-hidden="true">{status.tone === 'ok' ? '✓' : status.tone === 'bad' ? '✕' : status.tone === 'warn' ? '!' : '…'}</span>{status.text}</>}
       </div>
       {normal && check?.name && <div className="phone-name" role="status"><span aria-hidden="true">✓</span>Registered as <b>{check.name}</b></div>}
-      {normal && check && <NumberStatusNote short status={check.status} />}
+      {normal && check && <NumberStatusNote short status={check.status} blocked={check.blocked} />}
       {saved.length > 0 && (
         <div className="amount-chips" aria-label="Saved numbers">
           {saved.slice(0, 6).map((s) => <button key={s.id} type="button" className={`chip ${normalizePhone(value) === s.phone ? 'active' : ''}`} onClick={() => onChange(s.phone)}>{s.label}</button>)}
@@ -174,7 +174,7 @@ export function BuyWidget({ initialMode = 'data' }: { initialMode?: Mode }) {
       {noneOnSale && <Alert kind="info">{mode === 'data' ? 'Data bundles' : 'Airtime'} for {NETWORK_META[network!]?.name} will be available soon.</Alert>}
       {loadErr && <Alert kind="error">We couldn't load prices. Check your connection and refresh.</Alert>}
       {error && <div style={{ marginBottom: 12 }}><Alert>{error}</Alert></div>}
-      <button className="btn btn-yellow btn-block btn-lg" onClick={submit} disabled={!!noneOnSale}>
+      <button className="btn btn-yellow btn-block btn-lg" onClick={submit} disabled={!!noneOnSale || !!check?.blocked}>
         {products === null && !loadErr ? <Spinner /> : mode === 'data' ? 'Buy data bundle' : 'Buy airtime'}
       </button>
     </div>

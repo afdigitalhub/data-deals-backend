@@ -25,20 +25,21 @@ export function useEta(): EtaInfo | null {
 export type NumberStatus = 'verified' | 'not_verified';
 
 /** Server check of a recipient number before payment: verified (delivered to before) or not verified. */
-export function useNumberCheck(phone: string | null, network?: string | null, delayMs = 300): { phone: string; status: NumberStatus; name?: string } | null {
-  const [res, setRes] = useState<{ phone: string; status: NumberStatus; name?: string } | null>(null);
+export function useNumberCheck(phone: string | null, network?: string | null, delayMs = 300): { phone: string; status: NumberStatus; name?: string; blocked?: boolean } | null {
+  const [res, setRes] = useState<{ phone: string; status: NumberStatus; name?: string; blocked?: boolean } | null>(null);
   useEffect(() => {
     if (!phone) { setRes(null); return; }
     let off = false;
     const t = setTimeout(() => {
-      post<{ phone: string; status: NumberStatus; name?: string }>('/api/checkout/recipient-check', { phone, ...(network ? { network } : {}) })
-        .then((r) => { if (!off) setRes({ phone, status: r.status, name: r.name }); }).catch(() => {});
+      post<{ phone: string; status: NumberStatus; name?: string; blocked?: boolean }>('/api/checkout/recipient-check', { phone, ...(network ? { network } : {}) })
+        .then((r) => { if (!off) setRes({ phone, status: r.status, name: r.name, blocked: r.blocked }); }).catch(() => {});
     }, delayMs);
     return () => { off = true; clearTimeout(t); };
   }, [phone, network, delayMs]);
   return res && res.phone === phone ? res : null;
 }
 
+export const UNVERIFIED_BLOCK_NOTE = 'This number is not verified for data bundles yet, so we cannot take payment for it. Please check the number, or try again later.';
 export const NOT_VERIFIED_NOTE = 'This number has not received a bundle from us before. The first delivery to a new number can take longer, because the network may need to register it first. You can still pay now and follow the delivery live on your order page.';
 
 export interface LiveDelivery { network: string; state: 'normal' | 'slow'; minutes: number; source: 'recent' | 'typical'; lastOrder: { tookSeconds: number; deliveredAt: string } | null; held: number }

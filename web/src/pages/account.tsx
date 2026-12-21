@@ -298,16 +298,17 @@ function OrderTable({ orders }: { orders: OrderRow[] }) {
   return (
     <div className="table-wrap">
       <table className="table">
-        <thead><tr><th>Order</th><th>Number</th><th>Network</th><th>Product</th><th className="num">Paid</th><th>Status</th><th>Placed</th></tr></thead>
+        <thead><tr><th>Network</th><th>Product</th><th>Number</th><th className="num">Paid</th><th>Status</th><th>Bought</th><th>Delivered</th><th>Order</th></tr></thead>
         <tbody>{orders.map((o) => (
           <tr key={o.reference} className="clickable" onClick={() => navigate(`/order/${o.reference}`)}>
-            <td className="mono nowrap">{o.reference} {o.isTest && <span className="tag-test">TEST</span>}</td>
-            <td className="nowrap">{o.recipientPhone}</td>
             <td><NetworkBadge code={o.network} size="sm" /></td>
             <td>{productText(o)}</td>
+            <td className="nowrap">{o.recipientPhone}</td>
             <td className="num nowrap">{ghs(o.totalMinor)}</td>
             <td><StatusPill status={o.status} label={o.statusLabel} />{o.refundNote && <div className="tiny muted">{o.refundNote}</div>}</td>
             <td className="nowrap small">{dateTime(o.createdAt)}</td>
+            <td className="nowrap small">{(o as any).deliveredAt ? <b style={{ color: 'var(--success)' }}>{dateTime((o as any).deliveredAt)}</b> : <span className="muted">—</span>}</td>
+            <td className="mono nowrap">{o.reference} {o.isTest && <span className="tag-test">TEST</span>}</td>
           </tr>
         ))}</tbody>
       </table>
@@ -320,12 +321,26 @@ export function AccountOrders() {
   const isAgent = !!agent && !['rejected', 'pending', 'pending_payment'].includes(agent.status);
   const [data, setData] = useState<{ orders: OrderRow[]; total: number; pageSize: number } | null>(null);
   const [pg, setPg] = useState(1);
-  useEffect(() => { get(`/api/account/orders?page=${pg}`).then(setData).catch(() => setData({ orders: [], total: 0, pageSize: 20 })); }, [pg]);
+  const [qText, setQText] = useState('');
+  const [term, setTerm] = useState('');
+  const [status, setStatus] = useState('');
+  const [network, setNetwork] = useState('');
+  const qs = `page=${pg}${status ? `&status=${status}` : ''}${network ? `&network=${network}` : ''}${term ? `&q=${encodeURIComponent(term)}` : ''}`;
+  useEffect(() => { get(`/api/account/orders?${qs}`).then(setData).catch(() => setData({ orders: [], total: 0, pageSize: 20 })); }, [qs]);
   const guest = rememberedOrders();
   return (
     <AccountShell title="My orders">
       <h2>Orders</h2>
-      {data && <HeldOrders orders={data.orders.filter((o) => o.status === 'registering')} onChange={() => { setData(null); get(`/api/account/orders?page=${pg}`).then(setData).catch(() => {}); }} />}
+      {data && <HeldOrders orders={data.orders.filter((o) => o.status === 'registering')} onChange={() => { setData(null); get(`/api/account/orders?${qs}`).then(setData).catch(() => {}); }} />}
+      {isAgent && (
+        <div className="toolbar" style={{ marginBottom: 12 }}>
+          <form style={{ display: 'contents' }} onSubmit={(e) => { e.preventDefault(); setTerm(qText.trim()); setPg(1); }}>
+            <input className="input" placeholder="Search phone number or order number" value={qText} onChange={(e) => setQText(e.target.value)} aria-label="Search orders" />
+          </form>
+          <select className="select" value={status} onChange={(e) => { setStatus(e.target.value); setPg(1); }} aria-label="Status"><option value="">All statuses</option><option value="delivered">Delivered</option><option value="sending">Sending</option><option value="registering">Unverified</option><option value="failed">Failed</option></select>
+          <select className="select" value={network} onChange={(e) => { setNetwork(e.target.value); setPg(1); }} aria-label="Network"><option value="">All networks</option><option value="MTN">MTN</option><option value="AT">AirtelTigo</option><option value="TELECEL">Telecel</option></select>
+        </div>
+      )}
       <div className="card">
         {!data ? <Loading /> : data.orders.length ? (isAgent ? <OrderTable orders={data.orders} /> : <OrderList orders={data.orders} />) : <Empty icon={<IcList />} title="No orders on this account yet" />}
         {data && data.total > data.pageSize && (

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { NOT_VERIFIED_NOTE, ghTime, minutesText, tookText, type DeliveryInfo, type Eta, type NumberStatus } from '../lib/delivery';
+import { NOT_VERIFIED_NOTE, UNVERIFIED_BLOCK_NOTE, ghTime, minutesText, tookText, type DeliveryInfo, type Eta, type NumberStatus } from '../lib/delivery';
 import { Link } from '../lib/router';
 import { Modal } from './ui';
 import { IcArrow, IcBadgeCheck, IcClock, IcAlert } from './icons';
@@ -16,8 +16,9 @@ export function EtaLine({ eta, compact = false }: { eta: Eta | null | undefined;
 }
 
 /** Verified / Not verified result for the recipient number, shown before payment. */
-export function NumberStatusNote({ status, phone, short = false, children }: { status: NumberStatus | null; phone?: string; short?: boolean; children?: ReactNode }) {
+export function NumberStatusNote({ status, phone, short = false, blocked = false, children }: { status: NumberStatus | null; phone?: string; short?: boolean; blocked?: boolean; children?: ReactNode }) {
   if (!status) return null;
+  if (blocked) return <div className="num-check is-new" role="alert"><span className="num-check-badge"><IcAlert aria-hidden="true" />Cannot pay</span><span className="num-check-text">{UNVERIFIED_BLOCK_NOTE}</span></div>;
   if (short) {
     return status === 'verified'
       ? <div className="num-check is-verified short" role="status"><span className="num-check-badge"><IcBadgeCheck aria-hidden="true" />Verified</span><span className="num-check-text">Has received bundles from us before</span></div>

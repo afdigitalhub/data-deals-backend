@@ -45,6 +45,8 @@ export const settingSchemas = {
     max_order_minor: z.number().int().min(100).max(10_000_000),
     max_orders_per_recipient_per_day: z.number().int().min(1).max(500),
     order_expiry_minutes: z.number().int().min(10).max(1440),
+    // Refuse payment for numbers the supplier says are not verified yet (default on).
+    block_unverified: z.boolean().optional(),
   }),
   maintenance: z.object({ enabled: z.boolean(), message: z.string().trim().max(300) }),
   notice: z.object({ enabled: z.boolean(), message: z.string().trim().max(240) }),

@@ -242,6 +242,7 @@ export function SettingsPage() {
           <Field label="Maximum order (GHS)"><Input inputMode="decimal" value={minorToCedis(v.max_order_minor)} onChange={(e) => set({ ...v, max_order_minor: cedisToMinor(e.target.value) || 0 })} /></Field>
           <Field label="Max paid orders per number per day"><Input inputMode="numeric" value={String(v.max_orders_per_recipient_per_day)} onChange={(e) => set({ ...v, max_orders_per_recipient_per_day: Number(e.target.value) || 0 })} /></Field>
           <Field label="Unpaid orders expire after (minutes)"><Input inputMode="numeric" value={String(v.order_expiry_minutes)} onChange={(e) => set({ ...v, order_expiry_minutes: Number(e.target.value) || 0 })} /></Field>
+          <label className="check" style={{ gridColumn: '1 / -1' }}><input type="checkbox" checked={v.block_unverified !== false} onChange={(e) => set({ ...v, block_unverified: e.target.checked })} /><span><b>Do not take payment for unverified numbers</b> (numbers the supplier says are not verified for data bundles yet)</span></label>
         </div>
       )} />
       <SettingForm k="policies" title="Refund policy" value={s.policies} canEdit={canEdit} onSaved={reload} render={(v, set) => (

@@ -13,7 +13,7 @@ import { paymentsMode } from '../config.js';
 
 const orderRow = (o: any) => {
   const cs = customerStatus(o.status);
-  return { reference: o.reference, status: cs.status, statusLabel: cs.label, refundNote: cs.refundNote, kind: o.kind, network: o.network_code, product: o.product_snapshot, recipientPhone: o.recipient_phone, totalMinor: o.total_minor, faceValueMinor: o.face_value_minor, createdAt: o.created_at, isTest: o.is_test };
+  return { reference: o.reference, status: cs.status, statusLabel: cs.label, refundNote: cs.refundNote, kind: o.kind, network: o.network_code, product: o.product_snapshot, recipientPhone: o.recipient_phone, totalMinor: o.total_minor, deliveredAt: o.delivered_at ?? null, faceValueMinor: o.face_value_minor, createdAt: o.created_at, isTest: o.is_test };
 };
 
 export function registerAccountRoutes(r: Router) {
@@ -59,8 +59,17 @@ export function registerAccountRoutes(r: Router) {
 
   r.get('/api/account/orders', requireUser, async (ctx) => {
     const { limit, offset, page: p, pageSize } = page(ctx.query, 20);
-    const rows = await q(`SELECT reference, status, kind, network_code, product_snapshot, recipient_phone, total_minor, face_value_minor, created_at, is_test,
-        count(*) OVER()::int AS total FROM orders WHERE user_id = $1 ORDER BY created_at DESC LIMIT $2 OFFSET $3`, [ctx.user!.id, limit, offset]);
+    // Search by phone number or AIG reference only; filter by status and network. Always limited to this person's own orders.
+    const f = ctx.query.get('status') || '';
+    const statusSql: Record<string, string> = { delivered: `status = 'successful'`, sending: `status IN ('paid','queued','processing')`, registering: `status = 'needs_review'`, failed: `status IN ('failed','refund_pending','refunded')` };
+    const rawQ = (ctx.query.get('q') || '').trim();
+    const byRef = /[a-zA-Z]/.test(rawQ) ? rawQ.toUpperCase().replace(/[^A-Z0-9]/g, '') || null : null;
+    const byPhone = byRef ? null : rawQ.replace(/\D/g, '') || null;
+    const net = ['MTN', 'AT', 'TELECEL'].includes(ctx.query.get('network') || '') ? ctx.query.get('network') : null;
+    const rows = await q(`SELECT reference, status, kind, network_code, product_snapshot, recipient_phone, total_minor, face_value_minor, created_at, delivered_at, is_test,
+        count(*) OVER()::int AS total FROM orders WHERE user_id = $1 ${statusSql[f] ? `AND ${statusSql[f]}` : ''}
+        AND ($4::text IS NULL OR reference LIKE '%' || $4 || '%') AND ($5::text IS NULL OR recipient_phone LIKE '%' || $5 || '%') AND ($6::text IS NULL OR network_code = $6)
+        ORDER BY created_at DESC LIMIT $2 OFFSET $3`, [ctx.user!.id, limit, offset, byRef, byPhone, net]);
     return {
       orders: rows.map(orderRow),
       page: p, pageSize, total: rows[0]?.total ?? 0,

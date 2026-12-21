@@ -125,7 +125,7 @@ export function CheckoutPage() {
               <div className="row between"><span style={{ fontWeight: 800 }}>Recipient number</span><button className="link-amber" onClick={() => history.back()}>Change</button></div>
               <div style={{ fontSize: '1.15rem', fontWeight: 700, marginTop: 6 }} className="row"><IcPhone width={18} height={18} />{phone}</div>
               <div className="tiny muted" style={{ marginTop: 4 }}>Please double-check. Top-ups sent to a wrong number cannot be reversed.</div>
-              {check ? <div style={{ marginTop: 12 }}><NumberStatusNote status={check.status} /></div> : <div className="row tiny muted" style={{ marginTop: 12 }}><Spinner /> Checking this number…</div>}
+              {check ? <div style={{ marginTop: 12 }}><NumberStatusNote status={check.status} blocked={check.blocked} /></div> : <div className="row tiny muted" style={{ marginTop: 12 }}><Spinner /> Checking this number…</div>}
               {eta?.enabled && eta.networks[network] && <div style={{ marginTop: 10 }}><EtaLine eta={eta.networks[network]} /></div>}
             </div>
 
@@ -193,7 +193,7 @@ export function CheckoutPage() {
             {config?.payments.enabled && config.payments.testMode && method !== 'wallet' && <Alert kind="info">Test mode: no real money will be taken and nothing will be delivered.</Alert>}
             {error ? <Alert>{errMsg(error)}</Alert> : null}
 
-            <button className="btn btn-yellow btn-block btn-lg" onClick={pay} disabled={busy || (method !== 'wallet' && !config?.payments.enabled) || config?.maintenance.enabled}>
+            <button className="btn btn-yellow btn-block btn-lg" onClick={pay} disabled={busy || !!check?.blocked || (method !== 'wallet' && !config?.payments.enabled) || config?.maintenance.enabled}>
               {busy ? <><Spinner /> {method === 'wallet' ? 'Paying from your wallet…' : 'Opening secure payment…'}</> : method === 'wallet' ? `Pay ${ghs(quote.totalMinor)} from wallet` : `Pay ${ghs(quote.totalMinor)}`}
             </button>
             <div className="row tiny muted" style={{ justifyContent: 'center' }}><IcLock width={14} height={14} />{method === 'wallet' ? 'Paid from your wallet balance' : 'Secured by Paystack'}</div>

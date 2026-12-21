@@ -1,5 +1,6 @@
 import { one } from '../db/pool.js';
 import { datasikaNumberCheck } from '../suppliers/adapters.js';
+import { getSetting } from './settings.js';
 
 export type NumberStatus = 'verified' | 'not_verified';
 export interface NumberCheck { phone: string; status: NumberStatus; source: 'history' | 'supplier' }
@@ -74,4 +75,12 @@ export async function registeredName(phone: string, network: string | null): Pro
   try { name = (await fn(phone, network))?.trim().replace(/\s+/g, ' ').slice(0, 80) || null; } catch { name = null; }
   nameCache.set(phone, { name, at: Date.now() });
   return name;
+}
+
+export const UNVERIFIED_BLOCK_TEXT = 'This number is not verified for data bundles yet, so we cannot take payment for it. Please check the number, or try again later.';
+/** True when the supplier says the number is not verified and the owner has not switched the block off (default on). */
+export async function numberBlocked(c: NumberCheck): Promise<boolean> {
+  if (c.status !== 'not_verified' || c.source !== 'supplier') return false;
+  const l: any = await getSetting('limits').catch(() => null);
+  return l?.block_unverified !== false;
 }

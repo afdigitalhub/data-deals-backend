@@ -13,7 +13,7 @@ import { scheduleOwnerReport } from './report.js';
 import { getSetting } from './settings.js';
 import { audit } from './audit.js';
 import { pollServiceOrders } from './serviceorders.js';
-import { checkNumber } from './numbers.js';
+import { UNVERIFIED_BLOCK_TEXT, checkNumber, numberBlocked } from './numbers.js';
 import { creditRefund, debitForOrder, reconcileDeposits } from './wallet.js';
 import { agentBySlug, agentByUser, creditStoreProfit, normalizeCode, promoUses, reconcileFeePayments, reverseStoreProfit, storeQuote } from './agents.js';
 import { availablePhoneCredits, reservePhoneCredit, voidSpinFromOrder } from './orderspin.js';
@@ -156,6 +156,9 @@ export async function priceOrder(ctx: Ctx, input: PriceInput, db?: Queryable, lo
 export async function createOrder(ctx: Ctx, input: CreateOrderInput) {
   const maintenance = await getSetting('maintenance');
   if (maintenance?.enabled) throw new HttpError(503, maintenance.message || 'Purchases are paused for maintenance', 'maintenance');
+  // Numbers the supplier says are not verified are not sold to (the owner can switch this off in Settings).
+  const prod = await one('SELECT kind FROM products WHERE id = $1', [input.productId]);
+  if (prod?.kind === 'data' && input.recipientPhone && await numberBlocked(await checkNumber(input.recipientPhone, input.networkCode))) throw new HttpError(422, UNVERIFIED_BLOCK_TEXT, 'number_unverified', { recipient_phone: UNVERIFIED_BLOCK_TEXT });
   // Agent store checkout offers Mobile Money only; a card request is turned into Mobile Money.
   if (input.storeSlug && input.paymentMethod === 'card') input = { ...input, paymentMethod: 'mobile_money' };
   const fromWallet = input.paymentMethod === 'wallet';
