@@ -2539,3 +2539,7 @@ html body .agent-hero .home-kicker { color: var(--aig-gold); } html body .agent-
 .wal-card .muted, .wal-card .tiny, .wal-card .small { color: rgba(255,255,255,.86) !important; }
 .wal-card a.link, .wal-card .link { color: #FFD43B !important; font-weight: 700; text-decoration: underline; }
 .wal-card .tiny b, .wal-card .small b { color: #FFD43B; }
+
+.my-store-link { margin: 0 0 14px; }
+.my-store-link .tag-pill { display: inline-block; font-size: .72rem; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: #FFF3BF; color: #5c4400; vertical-align: middle; }
+.my-store-link .tag-pill + * { }

@@ -276,14 +276,18 @@ export function AgentDashboard() {
       </div>
       <DashHero onAgentPortal />
       {agent?.slug && (
-        <section className="card my-store-link" aria-label="Your store link">
-          <b>Your store link</b>
-          <div className="small muted" style={{ margin: '2px 0 8px' }}>Copy this link and share it with your customers. Anything they buy here is your sale.</div>
-          <div className="store-link-bar" style={{ marginBottom: 10 }}><span className="mono">{link.replace(/^https?:\/\//, '')}</span><CopyButton text={link} label="Copy link" /></div>
-          <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+        <section className="card my-store-link" aria-label="Your links">
+          <b>Your two links</b>
+          <div className="small" style={{ margin: '10px 0 4px', fontWeight: 700 }}>1. Store link <span className="tag-pill" style={{ marginLeft: 6 }}>For your customers</span></div>
+          <div className="small muted" style={{ marginBottom: 6 }}>Share this one with customers. Anything they buy here is your sale and your profit.</div>
+          <div className="store-link-bar" style={{ marginBottom: 8 }}><span className="mono">{link.replace(/^https?:\/\//, '')}</span><CopyButton text={link} label="Copy link" /></div>
+          <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>
             <a href={waShare(`Buy cheap data from my store: ${link}`)} target="_blank" rel="noopener" className="btn btn-yellow btn-sm"><IcShare width={16} height={16} /> Share on WhatsApp</a>
             <Link to={`/store/${agent.slug}`} className="btn btn-light btn-sm">View store</Link>
           </div>
+          <div className="small" style={{ margin: '4px 0 4px', fontWeight: 700 }}>2. Dashboard link <span className="tag-pill" style={{ marginLeft: 6 }}>Only for you</span></div>
+          <div className="small muted" style={{ marginBottom: 6 }}>This is your private office, where you see profit, orders and prices. Do not share it. Save it to log in quickly.</div>
+          <div className="store-link-bar" style={{ marginBottom: 0 }}><span className="mono">{`${location.origin}/agent`.replace(/^https?:\/\//, '')}</span><CopyButton text={`${location.origin}/agent`} label="Copy link" /></div>
         </section>
       )}
       <OrderTiles store={agent?.slug} />
