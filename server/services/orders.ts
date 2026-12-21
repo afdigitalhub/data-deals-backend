@@ -449,7 +449,25 @@ export async function fulfil(orderId: number, opts: { retry?: boolean } = {}) {
   await applyDeliveryResult(plan.attemptId, result);
 }
 
+const lastBalanceRefresh = new Map<number, number>();
+/** Re-reads one supplier's wallet balance (read-only) and stores it, so the admin pages and low-balance warnings stay current. */
+export async function refreshSupplierBalance(supplierId: number, minAgeMs = 20_000) {
+  if (Date.now() - (lastBalanceRefresh.get(supplierId) ?? 0) < minAgeMs) return;
+  lastBalanceRefresh.set(supplierId, Date.now());
+  const s = await one('SELECT id, adapter FROM suppliers WHERE id = $1 AND is_enabled', [supplierId]);
+  const a = s ? adapterFor(s.adapter) : null;
+  if (!s || !a?.automated) return;
+  const res = await a.testConnection().catch(() => null);
+  const bal = (res as any)?.balanceMinor ?? null;
+  if (res?.ok && bal !== null) await q('UPDATE suppliers SET balance_minor = $2, balance_checked_at = now() WHERE id = $1', [s.id, bal]);
+}
+export async function refreshAllSupplierBalances() {
+  for (const s of await q('SELECT id FROM suppliers WHERE is_enabled')) await refreshSupplierBalance(Number(s.id), 60_000).catch((e) => log.warn('balance refresh failed', { err: e }));
+}
+
 export async function applyDeliveryResult(attemptId: number, result: DeliveryResult) {
+  // The supplier's wallet changes whenever it takes or finishes an order: refresh the balance shown to the admin.
+  void one('SELECT supplier_id FROM delivery_attempts WHERE id = $1', [attemptId]).then((r) => r && refreshSupplierBalance(Number(r.supplier_id))).catch(() => {});
   const followUp = await tx(async (db) => {
     const attempt = await one('SELECT a.*, s.adapter, s.name AS supplier_name FROM delivery_attempts a JOIN suppliers s ON s.id = a.supplier_id WHERE a.id = $1 FOR UPDATE OF a', [attemptId], db);
     if (!attempt || !['sending', 'pending', 'unknown'].includes(attempt.status)) return null;
@@ -571,6 +589,7 @@ export async function periodicTasks() {
   // 7) Slow supplier: sent, accepted, but still not delivered after 15 minutes. One alert an hour per supplier.
   await checkSlowSuppliers().catch((e) => log.warn('slow supplier check failed', { err: e }));
   await pollServiceOrders().catch((e) => log.warn('service orders poll failed', { err: e }));
+  await refreshAllSupplierBalances().catch((e) => log.warn('supplier balances failed', { err: e }));
   // 6) Owners' daily report on their phones (yesterday's orders and sales), once each morning.
   await scheduleOwnerReport().catch((e) => log.warn('owner report schedule failed', { err: e }));
 }
