@@ -24,7 +24,7 @@ export function ChannelFab({ url: own }: { url?: string | null } = {}) {
   if (!url) return null;
   return (
     <div className="chan-fab">
-      {bubble && <span className="chan-bubble" role="status">Join our channel!</span>}
+      {bubble && <span className="chan-bubble" role="status">Join our WhatsApp channel for more updates</span>}
       <a href={url} target="_blank" rel="noopener noreferrer" className="chan-btn" aria-label="Join our WhatsApp channel" onClick={() => { safeStorage().set(KEY, '1'); setSeen(true); setBubble(false); }}>
         <IcWhatsApp width={30} height={30} />
         {!seen && <i className="chan-dot" aria-hidden="true">!</i>}

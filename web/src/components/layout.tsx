@@ -204,7 +204,6 @@ export function SiteLayout({ children, onYellow = false }: { children: ReactNode
       <Header onYellow={onYellow} />
       <GroupBanner />
       <WelcomeStrip />
-      <ChannelPopup />
       <main id="main">{children}</main>
       <Footer />
       <InstallBanner />
@@ -240,34 +239,6 @@ export function WhatsAppLink({ children, text }: { children?: ReactNode; text?: 
 }
 
 export function goLogin(next?: string) { navigate(`/login${next ? `?next=${encodeURIComponent(next)}` : ''}`); }
-
-/** Pops up once per visit, shows "Join our WhatsApp channel", then slides away by itself. Tap goes straight to the channel. */
-function ChannelPopup() {
-  const { config } = useApp();
-  const { path } = useLocation();
-  const [show, setShow] = useState(false);
-  const url = config?.business.whatsappChannel;
-  const blocked = ['/admin', '/office', '/checkout', '/order/', '/login', '/register', '/store/'].some((p) => path.startsWith(p));
-  useEffect(() => {
-    if (!url || blocked) return;
-    let seen = false;
-    try { seen = !!sessionStorage.getItem('dd_wa_popup'); } catch { /* private mode */ }
-    if (seen) return;
-    const t1 = setTimeout(() => { setShow(true); try { sessionStorage.setItem('dd_wa_popup', '1'); } catch { /* ignore */ } }, 4000);
-    const t2 = setTimeout(() => setShow(false), 4000 + 9000);
-    return () => { clearTimeout(t1); clearTimeout(t2); };
-  }, [url, blocked]);
-  if (!show || !url || blocked) return null;
-  return (
-    <div className="wa-popup" role="status">
-      <a href={url} target="_blank" rel="noopener" onClick={() => setShow(false)}>
-        <span className="wa-popup-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.600 15.100L2 22l5-1.300A10 10 0 1 0 12 2Zm5.300 14.100c-.200.600-1.300 1.200-1.800 1.200-.500.100-1 .200-3.300-.700-2.800-1.100-4.500-3.900-4.700-4.100-.100-.200-1.100-1.500-1.100-2.900s.700-2 1-2.300c.200-.300.500-.300.700-.300h.500c.200 0 .400 0 .600.500l.800 2c.100.200.100.400 0 .500l-.400.600-.300.300c-.100.200-.300.300-.100.600.100.300.700 1.100 1.400 1.800 1 .900 1.800 1.100 2 1.300.300.100.400.100.600-.100l.800-1c.200-.300.400-.200.600-.100l1.900.900c.300.100.500.200.500.300.100.100.100.600-.100 1.200Z" /></svg></span>
-        <span><b>Join our WhatsApp channel</b><small>for more updates</small></span>
-      </a>
-      <button type="button" aria-label="Close" onClick={() => setShow(false)}>×</button>
-    </div>
-  );
-}
 
 export const WELCOME_FONTS: Record<string, string> = {
   normal: 'inherit', bold: 'inherit', serif: 'Georgia, "Times New Roman", serif',
