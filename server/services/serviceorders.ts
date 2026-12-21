@@ -70,7 +70,7 @@ export async function servicesCatalog() {
     else {
       const bc = await catalogFor(bs.adapter);
       if (!bc.ok) out.bills.reason = 'Bill payments are not reachable right now. Please try again in a few minutes.';
-      else { out.bills.electricity = !!bc.electricityOn; out.bills.water = !!bc.waterOn; if (!bc.electricityOn && !bc.waterOn) out.bills.reason = 'Bill payments are not available right now.'; }
+      else { out.bills.electricity = !!bc.electricityOn; out.bills.water = !!bc.waterOn; if (!bc.electricityOn && !bc.waterOn) { out.bills.reason = 'Bill payments are not available right now.'; out.bills.seen = (bc as any).seen ?? []; } }
     }
   }
   for (const kind of ['checker', 'afa'] as Kind[]) {
@@ -94,7 +94,7 @@ export async function servicesCatalog() {
 }
 export const publicCatalog = async () => {
   const c = await servicesCatalog();
-  return { checker: { available: c.checker.available, reason: c.checker.reason, items: c.checker.items.map((i: any) => ({ id: i.id, name: i.name, priceMinor: i.priceMinor })) }, afa: { available: c.afa.available, reason: c.afa.reason, priceMinor: c.afa.priceMinor, regions: REGIONS }, bills: c.bills, mashup: { available: c.mashup.available, reason: c.mashup.reason, items: c.mashup.items.map((i: any) => ({ comboCost: i.comboCost, title: i.title, mb: i.mb, onnetMins: i.onnetMins, offnetMins: i.offnetMins, sms: i.sms, validityDays: i.validityDays, priceMinor: i.priceMinor })) } };
+  return { checker: { available: c.checker.available, reason: c.checker.reason, items: c.checker.items.map((i: any) => ({ id: i.id, name: i.name, priceMinor: i.priceMinor })) }, afa: { available: c.afa.available, reason: c.afa.reason, priceMinor: c.afa.priceMinor, regions: REGIONS }, bills: { electricity: c.bills.electricity, water: c.bills.water, feeMinor: c.bills.feeMinor, reason: c.bills.reason }, mashup: { available: c.mashup.available, reason: c.mashup.reason, items: c.mashup.items.map((i: any) => ({ comboCost: i.comboCost, title: i.title, mb: i.mb, onnetMins: i.onnetMins, offnetMins: i.offnetMins, sms: i.sms, validityDays: i.validityDays, priceMinor: i.priceMinor })) } };
 };
 
 async function refundOnce(db: Queryable, o: any, adminId: number | null) {

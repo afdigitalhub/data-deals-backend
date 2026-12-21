@@ -51,7 +51,7 @@ export function ServicesAdminPage() {
         <div style={{ marginTop: 12 }}>
           <Switch checked={s.bills_enabled !== false} onChange={(on) => setV({ ...s, bills_enabled: on })} label="Bill payments (ECG electricity, Ghana Water) are on" />
           <Field label="Your fee on each bill (GHS)" hint="Added on top of the amount the customer pays in"><Input inputMode="decimal" value={minorToCedis(s.bills_fee_minor ?? 100)} onChange={(e) => setV({ ...s, bills_fee_minor: cedisToMinor(e.target.value) || 0 })} /></Field>
-          <div className="tiny muted">{cat.bills?.electricity || cat.bills?.water ? `On sale: ${[cat.bills.electricity && 'ECG electricity', cat.bills.water && 'Ghana Water'].filter(Boolean).join(', ')}` : `Not on sale: ${cat.bills?.reason || ''}`}</div>
+          <div className="tiny muted">{cat.bills?.electricity || cat.bills?.water ? `On sale: ${[cat.bills.electricity && 'ECG electricity', cat.bills.water && 'Ghana Water'].filter(Boolean).join(', ')}` : `Not on sale: ${cat.bills?.reason || ''}${cat.bills?.seen ? ` Data Sika's answer lists only: ${cat.bills.seen.join(', ') || 'nothing'}. ECG and Water are not switched on for this Data Sika account, so ask Data Sika support to enable them.` : ''}`}</div>
         </div>
         <div style={{ marginTop: 12 }}>
           <Switch checked={s.mashup_enabled !== false} onChange={(on) => setV({ ...s, mashup_enabled: on })} label="MTN MashUp is on" />

@@ -421,14 +421,17 @@ function dsEnvFor(adapterKey: string) { const [, prefix = null] = adapterKey.spl
 export function datasikaServiceReady(adapterKey: string): boolean { return adapterKey.startsWith('datasika') && !!dsEnvFor(adapterKey).apiKey; }
 
 export interface DsChecker { id: string; name: string; costMinor: number; inStock: boolean; stock: number | null }
-export async function datasikaServices(adapterKey: string): Promise<{ ok: boolean; message: string; checkers: DsChecker[]; checkersOn: boolean; afaCostMinor: number | null; afaOn: boolean; electricityOn: boolean; waterOn: boolean }> {
+export async function datasikaServices(adapterKey: string): Promise<{ ok: boolean; message: string; checkers: DsChecker[]; checkersOn: boolean; afaCostMinor: number | null; afaOn: boolean; electricityOn: boolean; waterOn: boolean; seen?: string[] }> {
   try {
     const { http, json } = await dsCall(dsEnvFor(adapterKey), 'GET', '/api-catalog');
     if (http !== 200 || !json?.services) return { ok: false, message: `Data Sika catalog unavailable (${dsMsg(json, http)})`, checkers: [], checkersOn: false, afaCostMinor: null, afaOn: false, electricityOn: false, waterOn: false };
     const rc = json.services.result_checkers;
     const checkers: DsChecker[] = (rc?.items ?? []).map((i: any) => ({ id: String(i.checker_id), name: String(i.name || i.key), costMinor: toMinor(i.price) ?? 0, inStock: i.in_stock !== false, stock: typeof i.stock === 'number' ? i.stock : null })).filter((c: DsChecker) => c.id && c.costMinor > 0);
     const afa = json.services.mtn_afa;
-    return { ok: true, message: 'ok', checkers, checkersOn: rc?.available !== false && checkers.length > 0, afaCostMinor: toMinor(afa?.price), afaOn: !!afa && afa.available !== false && toMinor(afa.price) !== null, electricityOn: !!json.services.electricity && json.services.electricity.available !== false, waterOn: !!json.services.water && json.services.water.available !== false };
+    // Tolerate the other names a supplier might use for the same service.
+    const elec = json.services.electricity ?? json.services.ecg ?? json.services.electricity_ecg;
+    const water = json.services.water ?? json.services.ghana_water ?? json.services.gwcl;
+    return { ok: true, message: 'ok', checkers, checkersOn: rc?.available !== false && checkers.length > 0, afaCostMinor: toMinor(afa?.price), afaOn: !!afa && afa.available !== false && toMinor(afa.price) !== null, electricityOn: !!elec && elec.available !== false, waterOn: !!water && water.available !== false, seen: Object.keys(json.services) };
   } catch (e) { return { ok: false, message: e instanceof Error ? e.message : 'catalog failed', checkers: [], checkersOn: false, afaCostMinor: null, afaOn: false, electricityOn: false, waterOn: false }; }
 }
 
