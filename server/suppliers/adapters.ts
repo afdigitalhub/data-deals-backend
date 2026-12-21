@@ -431,7 +431,8 @@ export async function datasikaServices(adapterKey: string): Promise<{ ok: boolea
     // Tolerate the other names a supplier might use for the same service.
     const elec = json.services.electricity ?? json.services.ecg ?? json.services.electricity_ecg;
     const water = json.services.water ?? json.services.ghana_water ?? json.services.gwcl;
-    return { ok: true, message: 'ok', checkers, checkersOn: rc?.available !== false && checkers.length > 0, afaCostMinor: toMinor(afa?.price), afaOn: !!afa && afa.available !== false && toMinor(afa.price) !== null, electricityOn: !!elec && elec.available !== false, waterOn: !!water && water.available !== false, seen: Object.keys(json.services) };
+    const enabled: string[] = Array.isArray(json.enabled_services) ? json.enabled_services.map((x: any) => String(x)) : [];
+    return { ok: true, message: 'ok', checkers, checkersOn: rc?.available !== false && checkers.length > 0, afaCostMinor: toMinor(afa?.price), afaOn: !!afa && afa.available !== false && toMinor(afa.price) !== null, electricityOn: (!!elec && elec.available !== false) || (!elec && enabled.includes('electricity')), waterOn: (!!water && water.available !== false) || (!water && enabled.includes('water')), seen: [...Object.keys(json.services), ...enabled] };
   } catch (e) { return { ok: false, message: e instanceof Error ? e.message : 'catalog failed', checkers: [], checkersOn: false, afaCostMinor: null, afaOn: false, electricityOn: false, waterOn: false }; }
 }
 
