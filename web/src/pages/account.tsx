@@ -94,6 +94,7 @@ export function AccountHome() {
   return (
     <AccountShell title="My account">
       <DashHero />
+      <NotifyCard variant="dashboard" />
       {failed && <div style={{ marginBottom: 16 }}><Alert kind="warn">We could not load your figures. Check your connection and refresh the page.</Alert></div>}
       {d && d.inProgress > 0 && (
         <Link to="/account/orders" className="dash-banner"><IcClock /> <span><b>{d.inProgress} order{d.inProgress > 1 ? 's' : ''} on the way.</b> Tap to follow {d.inProgress > 1 ? 'them' : 'it'} live.</span> <IcArrow /></Link>
@@ -123,7 +124,6 @@ export function AccountHome() {
         {!d ? (failed ? <Empty icon={<IcList />} title="Orders unavailable">Refresh the page to try again.</Empty> : <Loading />) : d.recentOrders.length ? <OrderList orders={d.recentOrders} /> : <Empty icon={<IcList />} title="No orders yet">Your purchases will appear here. <Link to="/data-bundles" className="link">Buy your first bundle</Link></Empty>}
       </section>
 
-      <NotifyCard variant="dashboard" />
     </AccountShell>
   );
 }

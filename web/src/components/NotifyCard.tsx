@@ -13,7 +13,11 @@ export function NotifyCard({ variant = 'dashboard', orderReference, orderToken }
   const [daily, setDaily] = useState(variant !== 'order');
   const refresh = () => pushState().then(setSt).catch(() => setSt({ state: 'unsupported', marketing: false, endpoint: null }));
   useEffect(() => { refresh(); }, []);
-  if (!st || st.state === 'unsupported' || st.state === 'disabled-by-site') return null;
+  if (!st || st.state === 'disabled-by-site') return null;
+  if (st.state === 'unsupported') {
+    if (variant === 'order') return null;
+    return <div className="notify-card"><span className="notify-ic"><IcBell /></span><div className="notify-body"><b>Turn on phone notifications</b><div className="small muted" style={{ marginTop: 4 }}>This browser cannot show them (links opened inside WhatsApp or Facebook usually cannot). Open the site in Chrome, or install the app from the Get the app page, then come back here.</div></div></div>;
+  }
 
   const turnOn = async () => {
     setBusy(true); setErr(null);

@@ -24,6 +24,7 @@ export function buildMenu(v: MenuViewer): MenuGroup[] {
     { to: v.signedIn ? '/account' : '/', label: v.signedIn ? 'Dashboard' : 'Home', icon: 'home' },
     { to: '/rewards/spin', label: 'Spin & win', icon: 'spin' },
     { to: '/app', label: 'Get the app', icon: 'phone' },
+    { to: '/notifications', label: 'Phone notifications', icon: 'phone' },
     ...(v.isAgent ? [{ to: '/agent', label: 'Agent store', icon: 'store' as const }] : []),
   ] });
   g.push({ title: 'Buy', items: [

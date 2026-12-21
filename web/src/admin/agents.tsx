@@ -200,7 +200,7 @@ function PlanModal({ a, onClose, onDone }: { a: any; onClose: () => void; onDone
 }
 
 export function AgentPricingPage() {
-  usePageTitle('Agent prices');
+  usePageTitle('Price list');
   const { data, error, reload } = useLoad<any>('/api/admin/agent-pricing');
   const [edit, setEdit] = useState<Record<number, string>>({});
   const [msg, setMsg] = useState<string | null>(null);
@@ -211,7 +211,7 @@ export function AgentPricingPage() {
   return (
     <>
       <button className="btn btn-ghost btn-sm" onClick={() => navigate('/admin/agents')} style={{ paddingLeft: 0 }}><IcBack width={18} height={18} />Agents</button>
-      <div className="admin-head"><h1>Agent prices</h1><button className="btn btn-dark btn-sm" disabled={!Object.keys(edit).length || busy} onClick={async () => {
+      <div className="admin-head"><h1>Price list: customers and agents</h1><button className="btn btn-dark btn-sm" disabled={!Object.keys(edit).length || busy} onClick={async () => {
         setBusy(true); setErr(null); setMsg(null);
         try { await put('/api/admin/agent-pricing', { items: Object.entries(edit).map(([pid, v]) => ({ product_id: Number(pid), price_minor: v.trim() === '' ? null : cedisToMinor(v) })) }); setEdit({}); setMsg('Agent prices saved.'); reload(); } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); }
       }}>{busy ? <Spinner /> : 'Save changes'}</button></div>
@@ -219,7 +219,7 @@ export function AgentPricingPage() {
       {msg && <div style={{ marginTop: 10 }}><Alert kind="success">{msg}</Alert></div>}
       {err && <div style={{ marginTop: 10 }}><Alert>{err}</Alert></div>}
       <div className="table-wrap" style={{ marginTop: 12 }}><table className="table">
-        <thead><tr><th>Bundle</th><th className="num">Retail</th><th className="num">Your supplier cost</th><th>Agent price</th><th className="num">Agents pay now</th></tr></thead>
+        <thead><tr><th>Bundle</th><th className="num">Customer price</th><th className="num">Your supplier cost</th><th>Agent price (you set)</th><th className="num">Agents pay now</th><th className="num">Your profit per agent sale</th><th></th></tr></thead>
         <tbody>{data.products.map((p: any) => {
           const v = edit[p.id] ?? (p.agentCostMinor !== null ? minorToCedis(p.agentCostMinor) : '');
           const below = p.supplierCostMinor !== null && v && cedisToMinor(v) < p.supplierCostMinor;
@@ -230,6 +230,8 @@ export function AgentPricingPage() {
               <td className="num">{p.supplierCostMinor !== null ? ghs(p.supplierCostMinor) : '—'}</td>
               <td><input className="input" style={{ minHeight: 40, maxWidth: 120, borderColor: below ? 'var(--danger)' : undefined }} inputMode="decimal" placeholder="Default" value={v} onChange={(e) => setEdit({ ...edit, [p.id]: e.target.value.replace(/[^\d.]/g, '') })} aria-label={`Agent price for ${p.name}`} />{below && <div className="tiny" style={{ color: 'var(--danger)' }}>Below your cost</div>}</td>
               <td className="num">{ghs(p.effectiveCostMinor)}</td>
+              <td className="num">{p.supplierCostMinor !== null ? ghs(p.effectiveCostMinor - p.supplierCostMinor) : '—'}</td>
+              <td><Link to="/admin/products" className="link tiny">Change customer price</Link></td>
             </tr>
           );
         })}</tbody>
