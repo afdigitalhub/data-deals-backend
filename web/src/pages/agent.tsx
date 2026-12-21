@@ -454,7 +454,7 @@ export function AgentProducts({ embed }: { embed?: 'sub' } = {}) {
       </>}
       {!agent?.isSubAgent && !embed && <div className="seg" style={{ marginBottom: 12 }}><button className={target === 'sell' ? 'active' : ''} onClick={() => { setTarget('sell'); setEdit({}); }}>My store prices</button><button className={target === 'sub' ? 'active' : ''} onClick={() => { setTarget('sub'); setEdit({}); }}>Reseller prices</button></div>}
       {target === 'sub' && rows && rows.length > 0 && !rows.some((r) => r.customSub) && <div style={{ marginBottom: 12 }}><Alert kind="warn">You have not set reseller prices yet. Right now your resellers pay your own store price. Set a higher price to earn more from them, or tap Apply markup to all.</Alert></div>}
-      {target === 'sub' && !embed && <div style={{ marginBottom: 12 }}><Alert kind="info">What your resellers pay per bundle. It cannot be below your own store price (the admin price plus what you added). You earn the whole difference from the admin price on every bundle they deliver. The small "0.10 + 0.10" under it is your own store markup plus what you add for resellers.</Alert></div>}
+      {target === 'sub' && !embed && <div style={{ marginBottom: 12 }}><Alert kind="info">What your resellers pay per bundle. It cannot be below your own store price (the admin price plus what you added). You earn the difference from the admin price on every bundle they deliver.</Alert></div>}
       <div className="net-tabs" role="tablist">{['MTN', 'AT', 'TELECEL'].map((n) => <button key={n} role="tab" aria-selected={net === n} className={`net-tab ${net === n ? 'active' : ''}`} onClick={() => setNet(n)}><NetworkBadge code={n} size="sm" />{NET_NAME(n)}</button>)}</div>
       <div className="card price-table">
         <div className="price-row price-head"><span>Bundle</span><span>{target === 'sub' ? 'Your price' : agent?.isSubAgent ? 'Your cost' : 'Cost'}</span><span>{target === 'sell' ? 'Your price' : 'Reseller pays'}</span><span>{target === 'sub' ? 'You earn' : 'Profit'}</span></div>
@@ -469,7 +469,7 @@ export function AgentProducts({ embed }: { embed?: 'sub' } = {}) {
               <span className="price-name"><b>{p.dataMb ? dataSize(p.dataMb) : p.name}</b><span className="tiny muted">{target === 'sub' ? `Admin price ${num(p.costMinor)}` : `Retail ${num(p.retailMinor)}`}</span></span>
               <span className="price-cost">{num(floor)}</span>
               <span><span className={`prefix-input price-input ${bad || e ? 'is-bad' : ''}`}><span>GHS</span><input inputMode="decimal" aria-label={`Price for ${p.name}`} value={cur} onChange={(ev) => setEdit({ ...edit, [p.productId]: ev.target.value.replace(/[^\d.]/g, '') })} /></span></span>
-              <span className={`price-profit ${bad ? 'is-bad' : ''}`}>{Number.isFinite(val) ? (bad ? 'Too low' : <>{`+${num(val - p.costMinor)}`}{target === 'sub' && val > floor && floor > p.costMinor && <span className="tiny muted" style={{ display: 'block', fontWeight: 500 }}>{num(floor - p.costMinor)} + {num(val - floor)}</span>}</>) : '—'}</span>
+              <span className={`price-profit ${bad ? 'is-bad' : ''}`}>{Number.isFinite(val) ? (bad ? 'Too low' : `+${num(val - p.costMinor)}`) : '—'}</span>
             </div>
           );
         })}
