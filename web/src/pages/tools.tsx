@@ -32,11 +32,7 @@ export function NumberCheckPage() {
         <p className="muted">See which network a number is on, whether it has received bundles from us before, and if anything to it is on hold. We only show that one number.</p>
         <form className="card" onSubmit={check} noValidate>
           <Field label="Phone number"><Input inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="0244123456" /></Field>
-          <Field label="Network you plan to buy for (optional)">
-            <div className="seg-net" role="radiogroup" aria-label="Network">
-              {[['', 'Any'], ['MTN', 'MTN'], ['AT', 'AirtelTigo'], ['TELECEL', 'Telecel']].map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={network === k} className={network === k ? 'on' : ''} onClick={() => setNetwork(k)}>{l}</button>)}
-            </div>
-          </Field>
+          <p className="tiny muted" style={{ margin: '0 0 12px' }}>Verification is for MTN numbers only.</p>
           {err ? <div style={{ marginBottom: 12 }}><Alert>{errMsg(err)}</Alert></div> : null}
           <button className="btn btn-dark btn-block btn-lg" disabled={busy || phone.replace(/\D/g, '').length < 9}>{busy ? <Spinner /> : 'Check number'}</button>
         </form>
@@ -48,7 +44,7 @@ export function NumberCheckPage() {
                 {res.networkMatches === false || !res.detectedNetwork ? <IcAlert aria-hidden="true" /> : <IcCheck aria-hidden="true" />}
                 <div><b>Network</b><span>{!res.detectedNetwork ? 'We could not tell the network from the number. Check it with the owner.' : res.networkMatches === false ? `This looks like a ${NET[res.detectedNetwork]} number, not ${NET[res.chosenNetwork]}. Numbers can be moved between networks, so confirm before buying.` : `Looks like a ${NET[res.detectedNetwork]} number.`}</span></div>
               </div>
-              <NumberStatusNote status={res.status} phone={res.phone} />
+              {(!res.detectedNetwork || res.detectedNetwork === 'MTN') ? <NumberStatusNote status={res.status} phone={res.phone} /> : <div className="ncheck-row ok"><IcCheck aria-hidden="true" /><div><b>Verification</b><span>Number verification is for MTN numbers only. {NET[res.detectedNetwork]} orders are delivered normally.</span></div></div>}
               <div className={`ncheck-row ${res.onHold ? 'warn' : 'ok'}`}>
                 {res.onHold ? <IcAlert aria-hidden="true" /> : <IcCheck aria-hidden="true" />}
                 <div><b>Hold list</b><span>{res.onHold ? `${res.held.length} bundle${res.held.length > 1 ? 's are' : ' is'} waiting for this number. Payments are safe.` : 'Nothing on hold for this number.'}</span></div>

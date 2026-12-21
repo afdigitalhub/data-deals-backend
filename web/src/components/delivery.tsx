@@ -16,8 +16,10 @@ export function EtaLine({ eta, compact = false }: { eta: Eta | null | undefined;
 }
 
 /** Verified / Not verified result for the recipient number, shown before payment. */
-export function NumberStatusNote({ status, phone, short = false, blocked = false, children }: { status: NumberStatus | null; phone?: string; short?: boolean; blocked?: boolean; children?: ReactNode }) {
+export function NumberStatusNote({ status, phone, short = false, blocked = false, network, children }: { status: NumberStatus | null; phone?: string; short?: boolean; blocked?: boolean; network?: string | null; children?: ReactNode }) {
   if (!status) return null;
+  // Verification only applies to MTN numbers. Other networks are delivered normally.
+  if (network && network !== 'MTN' && !blocked) return null;
   if (blocked) return <div className="num-check is-new" role="alert"><span className="num-check-badge"><IcAlert aria-hidden="true" />Cannot pay</span><span className="num-check-text">{UNVERIFIED_BLOCK_NOTE}</span></div>;
   if (short) {
     return status === 'verified'
