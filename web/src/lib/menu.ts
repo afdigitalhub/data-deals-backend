@@ -11,6 +11,7 @@ export const COMING_SOON: MenuItem[] = [
 ];
 /** Live now. Express stays above as Soon until its supplier guide arrives. */
 export const MORE_SERVICES: MenuItem[] = [
+  { to: '/mashup', label: 'MTN MashUp', icon: 'mtn' },
   { to: '/afa', label: 'AFA registration', icon: 'user' },
   { to: '/result-checkers', label: 'Result checkers', icon: 'list' },
   { to: '/electricity', label: 'ECG electricity', icon: 'more' },

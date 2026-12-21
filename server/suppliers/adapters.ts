@@ -525,3 +525,45 @@ export async function datasikaPayWater(adapterKey: string, requestId: string, p:
   try { const { http, json } = await dsCall(dsEnvFor(adapterKey), 'POST', '/api-pay-water', { phone: p.phone, meter: p.meter, session_id: p.sessionId, amount: p.amountMinor / 100 }, `aig-${requestId}`); return interpretServiceBuy(http, json, 'bill'); }
   catch (e) { return { outcome: 'unknown', message: `No answer from Data Sika (${e instanceof Error ? e.message : 'error'})` }; }
 }
+
+
+// ---------- DataMart MTN MashUp (GET /mashup/packages, POST /mashup/purchase, status via /order-status/:reference) ----------
+function dmEnvFor(adapterKey: string): DmEnv { const [, prefix = null] = adapterKey.split(':'); return datamartEnv(prefix); }
+export function datamartReady(adapterKey: string): boolean { return adapterKey.startsWith('datamart') && !!dmEnvFor(adapterKey).apiKey; }
+export interface MashupPackage { comboCost: number; priceMinor: number; title: string; mb: number; onnetMins: number; offnetMins: number; sms: number; validityDays: number }
+export async function datamartMashupCatalog(adapterKey: string): Promise<{ ok: boolean; open: boolean; message: string; packages: MashupPackage[] }> {
+  try {
+    const { http, json } = await dmCall(dmEnvFor(adapterKey), 'GET', '/mashup/packages');
+    if (http === 403 || json?.code === 'MASHUP_NOT_ENABLED') return { ok: false, open: false, message: 'MashUp is not switched on for this DataMart account yet', packages: [] };
+    if (http !== 200 || json?.status !== 'success' || !Array.isArray(json.data)) return { ok: false, open: false, message: `DataMart MashUp list unavailable (${json?.message || `HTTP ${http}`})`, packages: [] };
+    const packages: MashupPackage[] = json.data.map((d: any) => ({ comboCost: Number(d.comboCost), priceMinor: toMinor(d.price) ?? 0, title: String(d.title || `MTN MashUp ${d.price}`), mb: Number(d.mb) || 0, onnetMins: Number(d.onnetMins) || 0, offnetMins: Number(d.offnetMins) || 0, sms: Number(d.sms) || 0, validityDays: Number(d.validityDays) || 30 })).filter((p: MashupPackage) => p.comboCost > 0 && p.priceMinor > 0);
+    return { ok: true, open: json.open !== false, message: 'ok', packages };
+  } catch (e) { return { ok: false, open: false, message: 'Could not reach DataMart', packages: [] }; }
+}
+export async function datamartMashupBuy(adapterKey: string, requestId: string, p: { phone: string; comboCost: number }): Promise<ServiceBuy> {
+  try {
+    const e = dmEnvFor(adapterKey);
+    const ref = `${e.refPrefix}${requestId}`;
+    const { http, json } = await dmCall(e, 'POST', '/mashup/purchase', { phoneNumber: p.phone, comboCost: p.comboCost, ref }, ref);
+    const code = typeof json?.code === 'string' ? json.code : ''; const msg = (typeof json?.message === 'string' && json.message) || `HTTP ${http}`;
+    if (http === 200 || http === 201) {
+      if (json?.status !== 'success' || !json.data) return { outcome: 'unknown', message: `DataMart gave an unexpected reply (${msg})` };
+      const d = json.data; const st = String(d.orderStatus || '').toLowerCase(); const cost = toMinor(d.price);
+      if (st === 'completed' || st === 'delivered' || st === 'success' || st === 'successful') return { outcome: 'success', supplierReference: ref, costMinor: cost, message: 'DataMart: delivered' };
+      if (st === 'failed' || st === 'cancelled' || st === 'canceled' || st === 'refunded') return { outcome: 'failed', message: `DataMart: order ${st}` };
+      return { outcome: 'pending', supplierReference: ref, costMinor: cost, message: 'DataMart accepted the MashUp order' };
+    }
+    // Documented refusals that charge nothing.
+    if (['MASHUP_NOT_ENABLED', 'MASHUP_UNAVAILABLE', 'UNKNOWN_PACKAGE', 'INVALID_PHONE', 'DUPLICATE_REFERENCE', 'INSUFFICIENT_BALANCE'].includes(code) || http === 403 || http === 401 || http === 400) {
+      return { outcome: 'failed', lowBalance: code === 'INSUFFICIENT_BALANCE', message: `DataMart refused it (nothing was charged): ${msg}${code ? ` [${code}]` : ''}` };
+    }
+    return { outcome: 'unknown', message: `DataMart: ${msg}${code ? ` [${code}]` : ''}` };
+  } catch (e) { return { outcome: 'unknown', message: `No answer from DataMart (${e instanceof Error ? e.message : 'error'})` }; }
+}
+export async function datamartMashupStatus(adapterKey: string, supplierReference: string): Promise<{ outcome: 'success' | 'failed' | 'pending' | 'unknown'; message: string }> {
+  try {
+    const { http, json } = await dmCall(dmEnvFor(adapterKey), 'GET', `/order-status/${encodeURIComponent(supplierReference)}`);
+    const r = interpretDatamartStatus(http, json, supplierReference);
+    return { outcome: r.outcome, message: r.message ?? 'DataMart status' };
+  } catch { return { outcome: 'unknown', message: 'Status check failed' }; }
+}

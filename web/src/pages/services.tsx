@@ -184,6 +184,58 @@ export function BillsPage({ kind }: { kind: 'electricity' | 'water' }) {
   );
 }
 
+const mbText = (mb: number) => (mb >= 1024 ? `${(mb / 1024).toFixed(2).replace(/\.?0+$/, '')} GB` : `${mb} MB`);
+export function MashupPage() {
+  usePageTitle('MTN MashUp');
+  const user = useGate('/mashup');
+  const [cat, setCat] = useState<any>(null);
+  const [pick, setPick] = useState<number | null>(null);
+  const [phone, setPhone] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<unknown>(null);
+  const [orders, setOrders] = useState<any[]>([]);
+  const bal = useWallet(orders.length);
+  useEffect(() => { get('/api/services').then((r) => setCat(r.mashup)).catch((e) => setErr(e)); }, []);
+  useEffect(() => { if (user) get('/api/services/orders').then((r) => setOrders(r.orders.filter((o: any) => o.kind === 'mashup'))).catch(() => {}); }, [user]);
+  const item = cat?.items?.find((i: any) => i.comboCost === pick);
+  const pay = async (e: FormEvent) => {
+    e.preventDefault(); setErr(null); setBusy(true);
+    try { const r = await post('/api/services/mashup', { combo_cost: pick, phone: phone.trim() }); navigate(`/service/${r.order.reference}`); } catch (x) { setErr(x); } finally { setBusy(false); }
+  };
+  return (
+    <SiteLayout>
+      <Head kicker="MTN" title="MTN MashUp" text="One 30-day package with data, MTN calls, calls to other networks and SMS. Check what is inside before you pay." />
+      <div className="container" style={{ maxWidth: 620, paddingBottom: 40 }}>
+        <WalletBar bal={bal} />
+        {!cat ? <Loading /> : !cat.available ? <Alert kind="info">{cat.reason || 'Not available right now.'}</Alert> : (
+          <>
+            <div className="stack" style={{ gap: 10 }}>
+              {cat.items.map((i: any) => (
+                <button type="button" key={i.comboCost} onClick={() => setPick(i.comboCost)} className="card" style={{ textAlign: 'left', cursor: 'pointer', borderColor: pick === i.comboCost ? '#0D4F38' : undefined, borderWidth: pick === i.comboCost ? 2 : 1 }}>
+                  <div className="row" style={{ justifyContent: 'space-between' }}><b style={{ fontSize: '1.15rem' }}>{ghs(i.priceMinor)}</b><span className="tiny muted">{i.validityDays} days</span></div>
+                  <div className="small" style={{ marginTop: 6 }}>{mbText(i.mb)} data · {i.onnetMins} MTN mins · {i.offnetMins} other-network mins · {i.sms} SMS</div>
+                </button>
+              ))}
+            </div>
+            {item && (
+              <form className="card" noValidate onSubmit={pay} style={{ marginTop: 12 }}>
+                <Field label="MTN number to receive it" error={fieldErr(err, 'phone')}><Input inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="0241234567" /></Field>
+                {err ? <div style={{ marginBottom: 12 }}><Alert>{errMsg(err)}</Alert></div> : null}
+                <button className="btn btn-dark btn-block" disabled={busy || phone.trim().length < 9}>{busy ? <Spinner /> : `Pay ${ghs(item.priceMinor)} from wallet`}</button>
+                <p className="tiny muted" style={{ marginTop: 8 }}>If it does not go through, the full amount goes back to your wallet automatically.</p>
+              </form>
+            )}
+          </>
+        )}
+        {orders.length > 0 && <>
+          <h2 style={{ fontSize: '1.1rem', margin: '22px 0 8px' }}>Your MashUp orders</h2>
+          {orders.map((o) => <Link key={o.reference} to={`/service/${o.reference}`} className="list-row" style={{ textDecoration: 'none', color: 'inherit' }}><div style={{ flex: 1 }}><b>{o.title}</b><div className="tiny muted">{o.detail?.phone} · {dateTime(o.createdAt)}</div></div><ServicePill o={o} /></Link>)}
+        </>}
+      </div>
+    </SiteLayout>
+  );
+}
+
 export function ServiceOrderPage({ reference }: { reference: string }) {
   usePageTitle(`Order ${reference}`);
   const user = useGate(`/service/${reference}`);
@@ -205,7 +257,7 @@ export function ServiceOrderPage({ reference }: { reference: string }) {
       <div className="container" style={{ maxWidth: 560, padding: '24px 16px 48px' }}>
         {err ? <Alert>{errMsg(err)}</Alert> : !o ? <Loading /> : (
           <>
-            <div className="row" style={{ justifyContent: 'space-between' }}><div><div className="eyebrow">{o.kind === 'afa' ? 'AFA registration' : o.kind === 'electricity' ? 'ECG electricity' : o.kind === 'water' ? 'Ghana Water' : 'Result checker'}</div><h1 style={{ fontSize: '1.5rem', margin: 0 }}>{o.title}</h1></div><ServicePill o={o} /></div>
+            <div className="row" style={{ justifyContent: 'space-between' }}><div><div className="eyebrow">{o.kind === 'afa' ? 'AFA registration' : o.kind === 'electricity' ? 'ECG electricity' : o.kind === 'water' ? 'Ghana Water' : o.kind === 'mashup' ? 'MTN MashUp' : 'Result checker'}</div><h1 style={{ fontSize: '1.5rem', margin: 0 }}>{o.title}</h1></div><ServicePill o={o} /></div>
             <div className="tiny muted mono" style={{ margin: '6px 0 14px' }}>{o.reference} · {ghs(o.priceMinor)} · {dateTime(o.createdAt)}</div>
             <div className="row" style={{ gap: 6, margin: '8px 0 16px' }}>{steps.map((s, i) => <div key={s} style={{ flex: 1, textAlign: 'center', padding: '8px 4px', borderRadius: 10, fontWeight: 700, fontSize: '.8rem', background: i < at ? (o.status === 'failed' && i === 2 ? '#FDE8E8' : '#E5F3EC') : '#F1F3F5', color: i < at ? (o.status === 'failed' && i === 2 ? '#C92A2A' : '#0D4F38') : '#868E96' }}>{s}</div>)}</div>
             {o.message && <Alert kind={o.status === 'failed' ? 'error' : 'info'}>{o.message}</Alert>}
@@ -221,6 +273,7 @@ export function ServiceOrderPage({ reference }: { reference: string }) {
                 <p className="tiny muted" style={{ marginTop: 8 }}>Keep these private. Anyone with the PIN can use it.</p>
               </div>
             ) : null}
+            {o.kind === 'mashup' && o.detail?.mb ? <div className="card" style={{ marginTop: 12 }}><b>What is in it</b><div className="small" style={{ marginTop: 6 }}>{mbText(o.detail.mb)} data · {o.detail.onnetMins} MTN mins · {o.detail.offnetMins} other-network mins · {o.detail.sms} SMS · {o.detail.validityDays} days</div><div className="small muted" style={{ marginTop: 4 }}>For {o.detail.phone}</div></div> : null}
             {o.token ? (
               <div className="card" style={{ marginTop: 12 }}>
                 <b>Your ECG token</b>
@@ -231,7 +284,7 @@ export function ServiceOrderPage({ reference }: { reference: string }) {
             {(o.kind === 'electricity' || o.kind === 'water') && (o.detail?.meter) && <div className="small muted" style={{ marginTop: 10 }}>Meter {o.detail.meter}{o.detail.name ? ` · ${o.detail.name}` : ''} · Phone {o.detail.phone}</div>}
             {o.kind === 'water' && o.status === 'delivered' && <Alert kind="success">Your Ghana Water payment went through.</Alert>}
             {o.kind === 'afa' && o.status === 'delivered' && <Alert kind="success">MTN confirmed the registration for {o.detail?.phone}.</Alert>}
-            <div className="row" style={{ marginTop: 16 }}><Link to={o.kind === 'afa' ? '/afa' : o.kind === 'electricity' ? '/electricity' : o.kind === 'water' ? '/water' : '/result-checkers'} className="btn btn-light btn-sm">Back</Link><Link to="/account/transactions" className="btn btn-ghost btn-sm">Wallet history</Link></div>
+            <div className="row" style={{ marginTop: 16 }}><Link to={o.kind === 'mashup' ? '/mashup' : o.kind === 'afa' ? '/afa' : o.kind === 'electricity' ? '/electricity' : o.kind === 'water' ? '/water' : '/result-checkers'} className="btn btn-light btn-sm">Back</Link><Link to="/account/transactions" className="btn btn-ghost btn-sm">Wallet history</Link></div>
           </>
         )}
       </div>

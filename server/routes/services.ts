@@ -6,7 +6,7 @@ import { one } from '../db/pool.js';
 import { zId, zPhone, zText } from '../lib/util.js';
 import { getSetting, putSetting } from '../services/settings.js';
 import { audit } from '../services/audit.js';
-import { REGIONS, adminServiceAction, adminServiceOrders, buyChecker, ecgMeters, myServiceOrders, payEcg, payWater, publicCatalog, registerAfa, servicesCatalog, viewFor, waterVerify } from '../services/serviceorders.js';
+import { REGIONS, adminServiceAction, adminServiceOrders, buyChecker, buyMashup, ecgMeters, myServiceOrders, payEcg, payWater, publicCatalog, registerAfa, servicesCatalog, viewFor, waterVerify } from '../services/serviceorders.js';
 
 export function registerServiceRoutes(r: Router) {
   r.get('/api/services', rateLimit('services', 120, 60_000), async (ctx) => ctx.json(200, await publicCatalog(), { 'Cache-Control': 'no-store' }));
@@ -17,6 +17,11 @@ export function registerServiceRoutes(r: Router) {
     const b = z.object({ checker_id: z.string().trim().min(8).max(80), quantity: z.number().int().min(1).max(25), phone: zPhone.optional().nullable() }).parse(ctx.body);
     const u = await one<any>('SELECT email FROM users WHERE id = $1', [ctx.user!.id]);
     ctx.json(201, { order: await buyChecker(ctx.user!.id, u?.email ?? null, { checkerId: b.checker_id, quantity: b.quantity, phone: b.phone ?? null }) });
+  });
+  r.post('/api/services/mashup', requireUser, rateLimit('svc-mashup', 10, 10 * 60_000), async (ctx) => {
+    mustBeActive(ctx);
+    const b = z.object({ combo_cost: z.number().int().min(1).max(1000), phone: zPhone }).parse(ctx.body);
+    ctx.json(201, { order: await buyMashup(ctx.user!.id, { comboCost: b.combo_cost, phone: b.phone }) });
   });
   r.post('/api/services/afa', requireUser, rateLimit('svc-afa', 6, 10 * 60_000), async (ctx) => {
     mustBeActive(ctx);
@@ -53,7 +58,7 @@ export function registerServiceRoutes(r: Router) {
   // ---------- Admin ----------
   r.get('/api/admin/services', requirePerm('orders.view'), async () => ({ settings: await getSetting('services'), orders: await adminServiceOrders(), catalog: await servicesCatalog() }));
   r.put('/api/admin/services/settings', requirePerm('settings.manage'), async (ctx) => {
-    const b = z.object({ checker_enabled: z.boolean(), afa_enabled: z.boolean(), checker_markup_minor: z.number().int().min(0).max(100_000), afa_markup_minor: z.number().int().min(0).max(100_000), bills_enabled: z.boolean(), bills_fee_minor: z.number().int().min(0).max(100_000) }).parse(ctx.body);
+    const b = z.object({ checker_enabled: z.boolean(), afa_enabled: z.boolean(), checker_markup_minor: z.number().int().min(0).max(100_000), afa_markup_minor: z.number().int().min(0).max(100_000), bills_enabled: z.boolean(), bills_fee_minor: z.number().int().min(0).max(100_000), mashup_enabled: z.boolean(), mashup_markup_minor: z.number().int().min(0).max(100_000) }).parse(ctx.body);
     const before = await putSetting('services', b, ctx.user!.id);
     await audit(ctx, 'services.update', 'setting', 'services', before, b);
     return { ok: true };

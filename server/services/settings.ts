@@ -189,6 +189,8 @@ export const settingSchemas = {
     afa_markup_minor: z.number().int().min(0).max(100_000).default(300),
     bills_enabled: z.boolean().default(true),
     bills_fee_minor: z.number().int().min(0).max(100_000).default(100),
+    mashup_enabled: z.boolean().default(true),
+    mashup_markup_minor: z.number().int().min(0).max(100_000).default(100),
   }),
   eta: z.object({
     enabled: z.boolean(),

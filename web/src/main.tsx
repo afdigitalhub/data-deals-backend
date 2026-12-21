@@ -15,7 +15,7 @@ import { AccountSecurity } from './pages/membership';
 import { AccountDeposit, AccountHome, AccountOrders, AccountTransactions, AccountProfile, AccountRecipients, AccountTickets, AccountInbox, GuestOrdersPage } from './pages/account';
 import { HoldListPage, TrackPage, NotificationsPage } from './pages/track';
 import { BulkPage, NumberCheckPage } from './pages/tools';
-import { AfaPage, BillsPage, ResultCheckersPage, ServiceOrderPage } from './pages/services';
+import { AfaPage, BillsPage, MashupPage, ResultCheckersPage, ServiceOrderPage } from './pages/services';
 import { InstallPage } from './pages/app';
 import { AgentRoute, JoinPage, StorePage } from './pages/agent';
 import { CustomerLeaderboardPage, InviteLanding, ClaimPage, PromosPage, ReferPage, SpinPage } from './pages/rewards';
@@ -31,6 +31,7 @@ const routes: R[] = [
   ['/app', () => <InstallPage />],
   ['/result-checkers', () => <ResultCheckersPage />],
   ['/afa', () => <AfaPage />],
+  ['/mashup', () => <MashupPage />],
   ['/electricity', () => <BillsPage kind="electricity" />],
   ['/water', () => <BillsPage kind="water" />],
   ['/service/:ref', (p) => <ServiceOrderPage key={p.ref} reference={p.ref.toUpperCase()} />],

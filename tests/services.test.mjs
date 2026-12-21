@@ -2,7 +2,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 
-let fake; let ecg2Token = false; let afaState = 'processing';
+let fake; let mashDone = false; let ecg2Token = false; let afaState = 'processing';
 const calls = [];
 fake = http.createServer((req, res) => {
   let body = '';
@@ -23,6 +23,12 @@ fake = http.createServer((req, res) => {
     }
     if (req.url.startsWith('/api-order-status') && req.url.includes('SLB-ECG2')) return send(200, { order_id: 'SLB-ECG2', status: 'delivered', token: ecg2Token ? '1111-2222' : undefined });
     if (req.url.startsWith('/api-order-status')) return send(200, { order_id: 'AFA-1', status: afaState, terminal: afaState !== 'processing' });
+    if (req.url === '/mashup/packages') return send(200, { status: 'success', open: true, currency: 'GHS', pricingTier: 'official', data: [{ comboCost: 10, price: 13, title: 'MTN MashUp ₵13', mb: 511, capacity: 0.5, onnetMins: 176, offnetMins: 22, sms: 45, validityDays: 30 }, { comboCost: 20, price: 24, title: 'MTN MashUp ₵24', mb: 1200, capacity: 1, onnetMins: 300, offnetMins: 40, sms: 80, validityDays: 30 }] });
+    if (req.url === '/mashup/purchase') {
+      if (json.comboCost === 20) return send(400, { status: 'error', code: 'INSUFFICIENT_BALANCE', message: 'Top up your wallet' });
+      return send(200, { status: 'success', data: { orderId: 'o1', reference: json.ref, orderStatus: 'pending', price: 13 } });
+    }
+    if (req.url.startsWith('/order-status/')) return send(200, { status: 'success', data: { orderStatus: mashDone ? 'completed' : 'pending', reference: req.url.split('/').pop(), price: 13 } });
     if (req.url.startsWith('/api-pay-electricity')) {
       if (req.method === 'GET') return req.url.includes('0240000000') ? send(404, { error: 'not_found' }) : send(200, { meters: [{ meter: '0123456789', label: 'Meter 0123456789' }] });
       if (json.amount === 7) return send(502, { error: 'bill_failed' });
@@ -38,14 +44,16 @@ fake = http.createServer((req, res) => {
 });
 await new Promise((r) => fake.listen(0, '127.0.0.1', r));
 process.env.DATASIKA_API_KEY = 'dsk_live_test';
+process.env.DATAMART_API_KEY = 'dm_test_key';
 process.env.DATASIKA_API_BASE_URL = `http://127.0.0.1:${fake.address().port}`;
+process.env.DATAMART_API_BASE_URL = `http://127.0.0.1:${fake.address().port}`;
 const { start, stop, sql, Client, makeOwner, mod } = await import('./helpers.mjs');
 
 let owner; let c;
 before(async () => {
   await start();
   owner = await makeOwner();
-  await sql(`UPDATE suppliers SET is_enabled = true WHERE adapter = 'datasika'`);
+  await sql(`UPDATE suppliers SET is_enabled = true WHERE adapter IN ('datasika','datamart')`);
   c = new Client();
   const r = await c.post('/api/auth/register', { full_name: 'Abena Ofori', email: 'svc@example.com', phone: '0241000009', password: 'Kelewele24x' });
   assert.equal(r.status, 201);
@@ -154,4 +162,25 @@ test('bills: token arriving later is picked up; water verify then pay', async ()
   assert.equal(w.status, 201, JSON.stringify(w.data));
   assert.equal(w.data.order.status, 'delivered');
   assert.equal(await bal(), b0 - 3100);
+});
+
+test('mashup: price = DataMart price + markup, pending then delivered by polling; refused order is refunded', async () => {
+  const cat = (await new Client().get('/api/services')).data.mashup;
+  assert.equal(cat.available, true);
+  assert.equal(cat.items.find((i) => i.comboCost === 10).priceMinor, 1300 + 100);
+  const b0 = await bal();
+  const r = await c.post('/api/services/mashup', { combo_cost: 10, phone: '0241234567' });
+  assert.equal(r.status, 201, JSON.stringify(r.data));
+  assert.equal(r.data.order.status, 'sending');
+  assert.equal(await bal(), b0 - 1400);
+  const sent = calls.filter((x) => x.url === '/mashup/purchase').pop();
+  assert.equal(sent.json.comboCost, 10); assert.ok(sent.json.ref.startsWith('SV'));
+  await sql(`UPDATE service_orders SET updated_at = now() - interval '2 minutes'`);
+  mashDone = true;
+  await mod.serviceorders.pollServiceOrders();
+  assert.equal((await c.get(`/api/services/orders/${r.data.order.reference}`)).data.order.status, 'delivered');
+  const f = await c.post('/api/services/mashup', { combo_cost: 20, phone: '0241234567' });
+  assert.equal(f.data.order.status, 'failed'); assert.equal(f.data.order.refunded, true);
+  assert.equal(await bal(), b0 - 1400);
+  assert.equal((await c.post('/api/services/mashup', { combo_cost: 99, phone: '0241234567' })).status, 404);
 });

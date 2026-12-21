@@ -5,18 +5,23 @@ import { humanCode } from '../lib/crypto.js';
 import { log } from '../lib/log.js';
 import { formatGhs } from '../lib/util.js';
 import { HttpError, conflict, notFound } from '../http/core.js';
-import { datasikaAfaRegister, datasikaBuyChecker, datasikaEcgMeters, datasikaPayEcg, datasikaPayWater, datasikaWaterVerify, datasikaServiceReady, datasikaServiceStatus, datasikaServices, type ServiceBuy } from '../suppliers/adapters.js';
+import { datamartMashupBuy, datamartMashupCatalog, datamartMashupStatus, datamartReady, datasikaAfaRegister, datasikaBuyChecker, datasikaEcgMeters, datasikaPayEcg, datasikaPayWater, datasikaWaterVerify, datasikaServiceReady, datasikaServiceStatus, datasikaServices, type ServiceBuy } from '../suppliers/adapters.js';
 import { getSetting } from './settings.js';
 import { lockWallet, insufficient } from './wallet.js';
 import { alertAdmins, notify } from './notify.js';
 import { audit } from './audit.js';
 
-type Kind = 'checker' | 'afa' | 'electricity' | 'water';
-const ROUTE_KEY: Record<Kind, 'CHECKER' | 'AFA' | 'BILLS'> = { checker: 'CHECKER', afa: 'AFA', electricity: 'BILLS', water: 'BILLS' };
+type Kind = 'checker' | 'afa' | 'electricity' | 'water' | 'mashup';
+const ROUTE_KEY: Record<Kind, 'CHECKER' | 'AFA' | 'BILLS' | 'MASHUP'> = { checker: 'CHECKER', afa: 'AFA', electricity: 'BILLS', water: 'BILLS', mashup: 'MASHUP' };
 export const REGIONS = ['Greater Accra', 'Ashanti', 'Western', 'Western North', 'Central', 'Eastern', 'Volta', 'Oti', 'Northern', 'Savannah', 'North East', 'Upper East', 'Upper West', 'Bono', 'Bono East', 'Ahafo'];
 
 /** The supplier that handles a service: the admin's choice in Suppliers & routing, else any switched-on Data Sika. */
 async function supplierFor(kind: Kind): Promise<{ id: number; name: string; adapter: string } | null> {
+  if (kind === 'mashup') {
+    const rows = await q<{ id: number; name: string; adapter: string; is_enabled: boolean }>(`SELECT id, name, adapter, is_enabled FROM suppliers WHERE adapter LIKE 'datamart%' AND is_enabled ORDER BY id`);
+    const m = rows.find((r) => datamartReady(r.adapter));
+    return m ? { id: Number(m.id), name: m.name, adapter: m.adapter } : null;
+  }
   const routing: any = await getSetting('routing').catch(() => null);
   const chosen = routing?.services?.[ROUTE_KEY[kind]] ?? null;
   const rows = await q<{ id: number; name: string; adapter: string; is_enabled: boolean }>(chosen ? 'SELECT id, name, adapter, is_enabled FROM suppliers WHERE id = $1' : `SELECT id, name, adapter, is_enabled FROM suppliers WHERE adapter LIKE 'datasika%' AND is_enabled ORDER BY id`, chosen ? [chosen] : []);
@@ -24,6 +29,14 @@ async function supplierFor(kind: Kind): Promise<{ id: number; name: string; adap
   return s ? { id: Number(s.id), name: s.name, adapter: s.adapter } : null;
 }
 
+const mashCache = new Map<string, { at: number; v: any }>();
+async function mashupCatalogFor(adapter: string) {
+  const hit = mashCache.get(adapter);
+  if (hit && Date.now() - hit.at < 120_000) return hit.v;
+  const v = await datamartMashupCatalog(adapter);
+  mashCache.set(adapter, { at: Date.now(), v });
+  return v;
+}
 const cache = new Map<string, { at: number; v: any }>();
 async function catalogFor(adapter: string) {
   const hit = cache.get(adapter);
@@ -36,8 +49,20 @@ async function catalogFor(adapter: string) {
 /** What customers see: what is on sale and the price. Prices are cost + the admin's markup. */
 export async function servicesCatalog() {
   const s: any = await getSetting('services');
-  const cfg = { checker_enabled: s?.checker_enabled ?? true, afa_enabled: s?.afa_enabled ?? true, checker_markup_minor: s?.checker_markup_minor ?? 200, afa_markup_minor: s?.afa_markup_minor ?? 300, bills_enabled: s?.bills_enabled ?? true, bills_fee_minor: s?.bills_fee_minor ?? 100 };
+  const cfg = { checker_enabled: s?.checker_enabled ?? true, afa_enabled: s?.afa_enabled ?? true, checker_markup_minor: s?.checker_markup_minor ?? 200, afa_markup_minor: s?.afa_markup_minor ?? 300, bills_enabled: s?.bills_enabled ?? true, bills_fee_minor: s?.bills_fee_minor ?? 100, mashup_enabled: s?.mashup_enabled ?? true, mashup_markup_minor: s?.mashup_markup_minor ?? 100 };
   const out: any = { checker: { available: false, items: [] as any[], reason: '' }, afa: { available: false, priceMinor: 0, regions: REGIONS, reason: '' }, bills: { electricity: false, water: false, feeMinor: cfg.bills_fee_minor, reason: '' } };
+  out.mashup = { available: false, items: [] as any[], reason: '', markupMinor: cfg.mashup_markup_minor };
+  if (!cfg.mashup_enabled) out.mashup.reason = 'MTN MashUp is switched off right now.';
+  else {
+    const ms = await supplierFor('mashup');
+    if (!ms) out.mashup.reason = 'MTN MashUp is being connected. Please check back soon.';
+    else {
+      const mc = await mashupCatalogFor(ms.adapter);
+      if (!mc.ok) out.mashup.reason = mc.message.includes('not switched on') ? 'MTN MashUp is being connected. Please check back soon.' : 'MTN MashUp is not reachable right now. Please try again in a few minutes.';
+      else if (!mc.open) out.mashup.reason = 'MTN MashUp is closed for a short while. Please try again later.';
+      else { out.mashup.items = mc.packages.map((p: any) => ({ ...p, costMinor: p.priceMinor, priceMinor: p.priceMinor + cfg.mashup_markup_minor })); out.mashup.available = out.mashup.items.length > 0; if (!out.mashup.available) out.mashup.reason = 'No MashUp packages are on sale right now.'; }
+    }
+  }
   if (!cfg.bills_enabled) out.bills.reason = 'Bill payments are switched off right now.';
   else {
     const bs = await supplierFor('electricity');
@@ -69,7 +94,7 @@ export async function servicesCatalog() {
 }
 export const publicCatalog = async () => {
   const c = await servicesCatalog();
-  return { checker: { available: c.checker.available, reason: c.checker.reason, items: c.checker.items.map((i: any) => ({ id: i.id, name: i.name, priceMinor: i.priceMinor })) }, afa: { available: c.afa.available, reason: c.afa.reason, priceMinor: c.afa.priceMinor, regions: REGIONS }, bills: c.bills };
+  return { checker: { available: c.checker.available, reason: c.checker.reason, items: c.checker.items.map((i: any) => ({ id: i.id, name: i.name, priceMinor: i.priceMinor })) }, afa: { available: c.afa.available, reason: c.afa.reason, priceMinor: c.afa.priceMinor, regions: REGIONS }, bills: c.bills, mashup: { available: c.mashup.available, reason: c.mashup.reason, items: c.mashup.items.map((i: any) => ({ comboCost: i.comboCost, title: i.title, mb: i.mb, onnetMins: i.onnetMins, offnetMins: i.offnetMins, sms: i.sms, validityDays: i.validityDays, priceMinor: i.priceMinor })) } };
 };
 
 async function refundOnce(db: Queryable, o: any, adminId: number | null) {
@@ -88,7 +113,7 @@ async function settle(orderId: number, r: ServiceBuy | { outcome: 'success' | 'f
     if (!o || ['delivered', 'failed'].includes(o.status)) return;
     if (res.outcome === 'success') {
       await db.query(`UPDATE service_orders SET status = 'delivered', result = $2, supplier_reference = COALESCE($3, supplier_reference), cost_minor = COALESCE($4, cost_minor), note = $5, updated_at = now() WHERE id = $1`, [o.id, res.items || res.token ? { items: res.items ?? null, token: res.token ?? null } : null, res.supplierReference ?? null, res.costMinor ?? null, res.message]);
-      await notify({ userId: Number(o.user_id), orderId: null, type: 'service_delivered', title: `${o.title} ready`, body: o.kind === 'electricity' ? `Your ECG token for order ${o.reference} is ready. Open the order to see it.` : o.kind === 'water' ? `Your Ghana Water payment ${o.reference} went through.` : o.kind === 'checker' ? `Your ${o.title} PIN is ready. Open order ${o.reference} to see it.` : `Your AFA registration ${o.reference} was confirmed by MTN.` }, db);
+      await notify({ userId: Number(o.user_id), orderId: null, type: 'service_delivered', title: `${o.title} ready`, body: o.kind === 'mashup' ? `Your MTN MashUp package for ${o.input?.phone} (order ${o.reference}) was delivered.` : o.kind === 'electricity' ? `Your ECG token for order ${o.reference} is ready. Open the order to see it.` : o.kind === 'water' ? `Your Ghana Water payment ${o.reference} went through.` : o.kind === 'checker' ? `Your ${o.title} PIN is ready. Open order ${o.reference} to see it.` : `Your AFA registration ${o.reference} was confirmed by MTN.` }, db);
     } else if (res.outcome === 'failed') {
       await db.query(`UPDATE service_orders SET status = 'failed', note = $2, updated_at = now() WHERE id = $1`, [o.id, res.message]);
       await refundOnce(db, o, null);
@@ -160,12 +185,23 @@ export async function payWater(userId: number, b: { phone: string; meter: string
   return viewFor(userId, o.reference);
 }
 
+export async function buyMashup(userId: number, b: { comboCost: number; phone: string }) {
+  const cat = await servicesCatalog();
+  if (!cat.mashup.available) throw new HttpError(503, cat.mashup.reason || 'MTN MashUp is not available right now', 'service_off');
+  const item = cat.mashup.items.find((i: any) => i.comboCost === b.comboCost);
+  if (!item) throw notFound('That MashUp package is not on sale right now');
+  const sup = (await supplierFor('mashup'))!;
+  const o = await create(userId, 'mashup', item.title, 1, item.priceMinor, { phone: b.phone, combo_cost: item.comboCost, mb: item.mb, onnet_mins: item.onnetMins, offnet_mins: item.offnetMins, sms: item.sms, validity_days: item.validityDays }, sup.id);
+  await settle(Number(o.id), await datamartMashupBuy(sup.adapter, o.reference, { phone: b.phone, comboCost: item.comboCost }));
+  return viewFor(userId, o.reference);
+}
+
 const LABEL: Record<string, string> = { sending: 'Sending', delivered: 'Delivered', failed: 'Failed', unverified: 'Unverified' };
 export function present(o: any) {
   return { reference: o.reference, kind: o.kind, title: o.title, quantity: o.quantity, priceMinor: Number(o.price_minor), status: o.status, statusLabel: LABEL[o.status], refunded: !!o.refunded, createdAt: o.created_at, updatedAt: o.updated_at,
     items: o.status === 'delivered' ? o.result?.items ?? null : null,
     token: o.status === 'delivered' ? o.result?.token ?? null : null,
-    detail: o.kind === 'afa' ? { phone: o.input?.phone, name: o.input?.full_name } : o.kind === 'electricity' || o.kind === 'water' ? { phone: o.input?.phone ?? null, meter: o.input?.meter ?? null, name: o.input?.account_name ?? null, amountMinor: o.input?.amount_minor ?? null } : { phone: o.input?.phone ?? null },
+    detail: o.kind === 'mashup' ? { phone: o.input?.phone ?? null, mb: o.input?.mb ?? null, onnetMins: o.input?.onnet_mins ?? null, offnetMins: o.input?.offnet_mins ?? null, sms: o.input?.sms ?? null, validityDays: o.input?.validity_days ?? null } : o.kind === 'afa' ? { phone: o.input?.phone, name: o.input?.full_name } : o.kind === 'electricity' || o.kind === 'water' ? { phone: o.input?.phone ?? null, meter: o.input?.meter ?? null, name: o.input?.account_name ?? null, amountMinor: o.input?.amount_minor ?? null } : { phone: o.input?.phone ?? null },
     message: o.kind === 'electricity' && o.status === 'delivered' && !o.result?.token ? 'Paid. The token is still coming from ECG. It will show here and be texted to the phone.' : o.status === 'failed' ? (o.refunded ? 'It did not go through. Your money is back in your wallet.' : 'It did not go through.') : o.status === 'unverified' ? 'We are checking this with the supplier. You will be told as soon as it is confirmed, or your money is returned.' : o.status === 'sending' ? 'Sending now. This page updates by itself.' : null };
 }
 export async function viewFor(userId: number, reference: string) {
@@ -182,7 +218,7 @@ export async function pollServiceOrders() {
   const open = await q<any>(`SELECT o.*, s.adapter FROM service_orders o JOIN suppliers s ON s.id = o.supplier_id WHERE o.status = 'sending' AND o.supplier_reference IS NOT NULL AND o.updated_at < now() - interval '50 seconds' ORDER BY o.id LIMIT 30`);
   for (const o of open) {
     try {
-      const r = await datasikaServiceStatus(o.adapter, o.supplier_reference);
+      const r: any = o.kind === 'mashup' ? await datamartMashupStatus(o.adapter, o.supplier_reference) : await datasikaServiceStatus(o.adapter, o.supplier_reference);
       if (r.outcome === 'success' || r.outcome === 'failed') await settle(Number(o.id), r);
       else await q('UPDATE service_orders SET updated_at = now() WHERE id = $1', [o.id]);
     } catch (e) { log.warn('service poll failed', { ref: o.reference, err: e }); }
@@ -210,7 +246,7 @@ export async function adminServiceAction(ctx: any, id: number, action: 'check' |
   if (!o) throw notFound('Order not found');
   if (action === 'check') {
     if (!o.supplier_reference || !o.adapter) throw conflict('There is no supplier reference to check. Ask the supplier with Report to supplier, then refund or mark delivered.');
-    await settle(id, await datasikaServiceStatus(o.adapter, o.supplier_reference));
+    await settle(id, o.kind === 'mashup' ? await datamartMashupStatus(o.adapter, o.supplier_reference) : await datasikaServiceStatus(o.adapter, o.supplier_reference));
   } else if (action === 'refund') {
     if (o.status === 'delivered') throw conflict('This order was delivered');
     if (o.refunded) throw conflict('Already refunded');

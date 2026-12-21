@@ -53,6 +53,11 @@ export function ServicesAdminPage() {
           <Field label="Your fee on each bill (GHS)" hint="Added on top of the amount the customer pays in"><Input inputMode="decimal" value={minorToCedis(s.bills_fee_minor ?? 100)} onChange={(e) => setV({ ...s, bills_fee_minor: cedisToMinor(e.target.value) || 0 })} /></Field>
           <div className="tiny muted">{cat.bills?.electricity || cat.bills?.water ? `On sale: ${[cat.bills.electricity && 'ECG electricity', cat.bills.water && 'Ghana Water'].filter(Boolean).join(', ')}` : `Not on sale: ${cat.bills?.reason || ''}`}</div>
         </div>
+        <div style={{ marginTop: 12 }}>
+          <Switch checked={s.mashup_enabled !== false} onChange={(on) => setV({ ...s, mashup_enabled: on })} label="MTN MashUp is on" />
+          <Field label="Your profit on each MashUp package (GHS)" hint="Added on top of the DataMart price. Needs DataMart switched on and MashUp enabled on your DataMart account."><Input inputMode="decimal" value={minorToCedis(s.mashup_markup_minor ?? 100)} onChange={(e) => setV({ ...s, mashup_markup_minor: cedisToMinor(e.target.value) || 0 })} /></Field>
+          <div className="tiny muted">{cat.mashup?.available ? `On sale: ${cat.mashup.items.length} packages` : `Not on sale: ${cat.mashup?.reason || ''}`}</div>
+        </div>
         <button className="btn btn-dark" style={{ marginTop: 12 }} disabled={busy === 'save' || !v} onClick={() => run('save', () => put('/api/admin/services/settings', v), 'Saved. Customers see it now.')}>{busy === 'save' ? <Spinner /> : 'Save'}</button>
       </Panel>
       <Panel title="Orders">
@@ -62,6 +67,7 @@ export function ServicesAdminPage() {
               <div className="row" style={{ gap: 8 }}><b>{o.title}{o.quantity > 1 ? ` × ${o.quantity}` : ''}</b><ServicePill o={o} />{o.refunded && <StatusPill status="neutral" label="Refunded" />}</div>
               <div className="tiny muted">{o.reference} · {o.customer} · {ghs(o.priceMinor)}{o.costMinor !== null ? ` (cost ${ghs(o.costMinor)})` : ''} · {dateTime(o.createdAt)}</div>
               {o.kind === 'afa' && <div className="tiny">For {o.input?.phone} · {o.input?.full_name}</div>}
+              {o.kind === 'mashup' && <div className="tiny">For {o.input?.phone} · package {o.input?.combo_cost}</div>}
               {(o.kind === 'electricity' || o.kind === 'water') && <div className="tiny">Meter {o.input?.meter} · {ghs(o.input?.amount_minor || 0)} + fee {ghs(o.input?.fee_minor || 0)} · {o.input?.phone}</div>}
               <div className="tiny muted">{o.supplier || '—'}{o.supplierReference ? ` · ref ${o.supplierReference}` : ''}{o.note ? ` · ${o.note}` : ''}</div>
             </div>
