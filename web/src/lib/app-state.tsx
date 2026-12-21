@@ -14,7 +14,7 @@ export interface PublicConfig {
   refundWindowDays: number;
   paymentNumbers?: { label: string; number: string; name: string }[];
   brand?: { primary: string; accent: string; shortName: string; logoUrl: string | null };
-  homepage?: { kicker: string; headline: string; lead: string; banner: { title: string; text: string; ctaLabel: string; ctaUrl: string; imageUrl: string | null } | null; flyers?: { imageUrl: string; link: string }[] } | null;
+  homepage?: { kicker: string; headline: string; lead: string; banner: { title: string; text: string; ctaLabel: string; ctaUrl: string; imageUrl: string | null } | null; flyers?: { imageUrl: string; link: string }[]; welcome?: { text: string; bg: string; color: string; font: string } | null } | null;
   customPages?: Record<string, boolean>;
   marquee?: { enabled: boolean; liveFacts: boolean; items: string[] };
 }

@@ -2521,3 +2521,5 @@ html body .agent-hero .home-kicker { color: var(--aig-gold); } html body .agent-
 .flyer-dots { display: flex; justify-content: center; gap: 6px; margin-top: 8px; }
 .flyer-dots button { all: unset; width: 8px; height: 8px; border-radius: 50%; background: #c9ccd2; cursor: pointer; }
 .flyer-dots button.on { background: #101114; width: 20px; border-radius: 6px; }
+
+.welcome-strip { text-align: center; font-size: 1rem; line-height: 1.35; padding: 10px 14px; word-break: break-word; }

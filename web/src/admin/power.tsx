@@ -1,5 +1,6 @@
 // Stage 4 admin screens: suppliers & routing, hold list, cancelled & refunds, messages, contacts,
 // site & brand (edit everything without code) and two-step verification.
+import { welcomeStyle } from '../components/layout';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import qrcode from 'qrcode-generator';
 import { patch, post, put } from '../lib/api';
@@ -662,6 +663,21 @@ function HomeEditor({ initial, edit, onSaved }: { initial: any; edit: boolean; o
             </div>
           </>
         )}
+        <h2 style={{ marginTop: 18 }}>Welcome line</h2>
+        <p className="small muted" style={{ marginTop: -6 }}>A line at the top of the site. Write anything, and pick your own colours and style.</p>
+        {(() => { const w = v.welcome ?? { enabled: false, text: '', bg: '#FFC800', color: '#101114', font: 'bold' }; const setW = (p: any) => setV({ ...v, welcome: { ...w, ...p } }); return (<>
+          <Switch label="Show the welcome line" on={w.enabled} set={(x) => setW({ enabled: x })} disabled={!edit} />
+          {w.enabled && (<>
+            <Field label="Your words" error={fieldErr(sv.err, 'welcome.text')}><Input disabled={!edit} value={w.text} maxLength={120} onChange={(e) => setW({ text: e.target.value })} placeholder="Welcome to Allah Is Great Data Solution" /></Field>
+            <div className="grid-2" style={{ gap: 12 }}>
+              <Field label="Background colour"><input type="color" disabled={!edit} value={w.bg} onChange={(e) => setW({ bg: e.target.value })} style={{ width: '100%', height: 40 }} /></Field>
+              <Field label="Writing colour"><input type="color" disabled={!edit} value={w.color} onChange={(e) => setW({ color: e.target.value })} style={{ width: '100%', height: 40 }} /></Field>
+            </div>
+            <Field label="Writing style"><select className="input" disabled={!edit} value={w.font} onChange={(e) => setW({ font: e.target.value })}>
+              <option value="normal">Normal</option><option value="bold">Bold</option><option value="serif">Elegant</option><option value="script">Handwriting</option><option value="round">Round and bold</option></select></Field>
+            <div className="welcome-strip" style={{ ...welcomeStyle(w), borderRadius: 10, marginBottom: 10 }}>{w.text || 'Your words show here'}</div>
+          </>)}
+        </>); })()}
         <h2 style={{ marginTop: 18 }}>Pictures and flyers</h2>
         <p className="small muted" style={{ marginTop: -6 }}>Add as many pictures as you like (up to 12). They slide on the home page and on every dashboard. Remove any time, then press Save home page.</p>
         {(v.flyers ?? []).map((f: any, i: number) => (
@@ -678,7 +694,7 @@ function HomeEditor({ initial, edit, onSaved }: { initial: any; edit: boolean; o
         )}
         <div className="tiny muted" style={{ margin: '6px 0 12px' }}>{up || 'Wide pictures (about 1200 x 500) look best.'}</div>
         {sv.note}
-        {edit && <button className="btn btn-dark" disabled={sv.busy} onClick={() => sv.save({ ...v, flyers: v.flyers ?? [] })}>{sv.busy ? <Spinner /> : 'Save home page'}</button>}
+        {edit && <button className="btn btn-dark" disabled={sv.busy} onClick={() => sv.save({ ...v, flyers: v.flyers ?? [], welcome: v.welcome?.enabled || v.welcome?.text ? v.welcome : undefined })}>{sv.busy ? <Spinner /> : 'Save home page'}</button>}
       </div>
       <div className="panel brand-preview">
         <h2>Preview</h2>

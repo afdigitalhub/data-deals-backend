@@ -203,6 +203,7 @@ export function SiteLayout({ children, onYellow = false }: { children: ReactNode
     <div className="has-bottom-nav">
       <Header onYellow={onYellow} />
       <GroupBanner />
+      <WelcomeStrip />
       <main id="main">{children}</main>
       <Footer />
       <InstallBanner />
@@ -238,6 +239,22 @@ export function WhatsAppLink({ children, text }: { children?: ReactNode; text?: 
 }
 
 export function goLogin(next?: string) { navigate(`/login${next ? `?next=${encodeURIComponent(next)}` : ''}`); }
+
+export const WELCOME_FONTS: Record<string, string> = {
+  normal: 'inherit', bold: 'inherit', serif: 'Georgia, "Times New Roman", serif',
+  script: '"Segoe Script", "Brush Script MT", cursive', round: '"Trebuchet MS", "Arial Rounded MT Bold", sans-serif',
+};
+export function welcomeStyle(w: { bg: string; color: string; font: string }) {
+  return { background: w.bg, color: w.color, fontFamily: WELCOME_FONTS[w.font] || 'inherit', fontWeight: w.font === 'bold' || w.font === 'round' ? 800 : 600 } as const;
+}
+/** The owner's own welcome line (Admin → Site & brand → Home page). */
+function WelcomeStrip() {
+  const { config } = useApp();
+  const { path } = useLocation();
+  const w = config?.homepage?.welcome;
+  if (!w || ['/admin', '/office', '/checkout', '/order/', '/store/', '/login', '/register'].some((p) => path.startsWith(p))) return null;
+  return <div className="welcome-strip" role="status" style={welcomeStyle(w)}>{w.text}</div>;
+}
 
 /** Shown to people who arrived through a group link: their purchases count for that group. */
 function GroupBanner() {

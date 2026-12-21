@@ -169,6 +169,14 @@ export const settingSchemas = {
       cta_url: z.string().trim().max(200).refine((v) => !v || /^\/[\w\-/?=&.%#]*$/.test(v) || /^https:\/\/[^\s]+$/.test(v), 'Use a page on this site like /data-bundles, or an https:// link'),
       image_asset_id: z.number().int().positive().nullable(),
     }).refine((b) => !b.enabled || b.title.length >= 3, { message: 'Give the banner a title', path: ['title'] }),
+    // A welcome strip the owner words and colours freely (shown at the top of public pages).
+    welcome: z.object({
+      enabled: z.boolean(),
+      text: z.string().trim().max(120),
+      bg: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+      color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+      font: z.enum(['normal', 'bold', 'serif', 'script', 'round']),
+    }).optional(),
     // Pictures / flyers the owner adds or removes. Shown as a slider on the home page and dashboards.
     flyers: z.array(z.object({
       image_asset_id: z.number().int().positive(),
