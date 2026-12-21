@@ -291,11 +291,10 @@ export function AgentDashboard() {
         ] as [string, string, string, any][]).map(([to, t, sub, Ic]) => <Link key={to} to={to} className="agent-tool" style={{ ['--tc' as any]: TOOL_COLOR[to] || '#0D4F38' }}><span className="agent-tool-ic"><Ic width={22} height={22} /></span><b>{t}</b><span>{sub}</span></Link>)}
       </section>
       <section className="wal-card agent-earn">
-        <p className="wal-label">Profit made from sales</p>
-        <p className="wal-amount">{d ? <><span className="wal-cur">GHS</span>{((d.money.availableMinor + d.money.pendingMinor) / 100).toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</> : <span className="skeleton wal-skel" />}</p>
+        <p className="wal-label">Profit ready to withdraw</p>
+        <p className="wal-amount">{d ? <><span className="wal-cur">GHS</span>{(d.money.availableMinor / 100).toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</> : <span className="skeleton wal-skel" />}</p>
         <div className="earn-row">
-          <div><span>Ready to withdraw</span><b>{d ? ghs(d.money.availableMinor) : '—'}</b></div>
-          <div><span>Waiting for delivery</span><b>{d ? ghs(d.money.pendingMinor) : '—'}</b></div>
+          <div><span>Coming (not delivered yet)</span><b>{d ? ghs(d.money.pendingMinor) : '—'}</b></div>
           <div><span>My wallet</span><b>{d ? ghs(d.money.walletMinor ?? 0) : '—'}</b></div>
         </div>
         <div className="wal-quick">
@@ -602,12 +601,12 @@ export function AgentProfit() {
         <div className="wal-card">
           <div className="small muted">My wallet</div>
           <div style={{ fontWeight: 800, fontSize: '1.8rem' }}>{p ? ghs(p.walletMinor ?? 0) : '—'}</div>
-          <div className="tiny muted">Used to buy data and airtime for yourself or your customers.</div>
+          <div className="tiny muted">Used to buy data and airtime for yourself or your customers. <Link to="/wallet" className="link">Add money</Link></div>
         </div>
         <div className="wal-card">
-          <div className="small muted">Profit made from sales</div>
-          <div style={{ fontWeight: 800, fontSize: '1.8rem' }}>{p ? ghs(p.availableMinor + p.pendingMinor) : '—'}</div>
-          <div className="tiny muted">{p ? `${ghs(p.availableMinor)} ready to withdraw or move to your wallet` : ''}{p && p.pendingMinor > 0 ? ` · ${ghs(p.pendingMinor)} waiting for delivery (it becomes withdrawable once delivered)` : ''}</div>
+          <div className="small muted">Profit ready to withdraw</div>
+          <div style={{ fontWeight: 800, fontSize: '1.8rem' }}>{p ? ghs(p.availableMinor) : '—'}</div>
+          <div className="tiny muted">{p && p.pendingMinor > 0 ? `${ghs(p.pendingMinor)} more is coming. It is added when those orders are delivered. If an order fails and is refunded, its profit is cancelled.` : 'Withdraw it, or move it to your wallet.'}</div>
         </div>
       </div>
       <form id="transfer" className="card" noValidate style={{ marginBottom: 14 }} onSubmit={async (e) => {
