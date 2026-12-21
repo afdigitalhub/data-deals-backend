@@ -61,7 +61,7 @@ export function registerAgentRoutes(r: Router) {
     const eta = await estimateAll();
     return {
       store: { ...view, ownStore: own },
-      products: prices.map((p) => ({ id: p.productId, network: p.network, name: p.name, dataMb: p.dataMb, validity: p.validity, category: p.category, priceMinor: own ? p.costMinor : p.sellMinor, ...(own ? { yourCostMinor: p.costMinor, customerPriceMinor: p.sellMinor } : {}) })),
+      products: prices.map((p) => ({ id: p.productId, network: p.network, name: p.name, dataMb: p.dataMb, validity: p.validity, category: p.category, priceMinor: p.sellMinor })),
       eta: { enabled: eta.enabled, networks: Object.fromEntries(Object.entries(eta.networks).map(([k, v]) => [k, { minutes: v!.minutes, text: v!.text, source: v!.source }])) },
     };
   });
@@ -334,8 +334,12 @@ export function registerAgentRoutes(r: Router) {
     const pending = await one(`SELECT COALESCE(sum(CASE WHEN agent_id = $1 THEN agent_profit_minor ELSE 0 END + CASE WHEN parent_agent_id = $1 THEN parent_profit_minor ELSE 0 END), 0)::bigint AS p
       FROM orders WHERE (agent_id = $1 OR parent_agent_id = $1) AND via_store AND status IN ('paid','queued','processing','needs_review') AND NOT is_test`, [a.id]);
     const rows = await q(`SELECT l.id, l.type, l.amount_minor, l.note, l.created_at FROM agent_ledger l WHERE l.agent_id = $1 ORDER BY l.id DESC LIMIT 100`, [a.id]);
+    const waiting = await q(`SELECT reference, product_snapshot->>'name' AS product, recipient_phone, status, created_at,
+        (CASE WHEN agent_id = $1 THEN agent_profit_minor ELSE 0 END + CASE WHEN parent_agent_id = $1 THEN parent_profit_minor ELSE 0 END)::bigint AS profit
+      FROM orders WHERE (agent_id = $1 OR parent_agent_id = $1) AND via_store AND status IN ('paid','queued','processing','needs_review') AND NOT is_test ORDER BY created_at DESC LIMIT 50`, [a.id]);
     const s = await getSetting('agents');
     return {
+      waiting: waiting.filter((w: any) => Number(w.profit) > 0).map((w: any) => ({ reference: w.reference, product: w.product, phone: w.recipient_phone, profitMinor: Number(w.profit), createdAt: w.created_at })),
       isSubAgent: !!a.parent_agent_id,
       availableMinor: await agentBalance(Number(a.id)), walletMinor: await walletBalance(ctx.user!.id), pendingMinor: Number(pending?.p ?? 0),
       ownProfitMinor: Number(t!.own) + Number(t!.reversed), teamProfitMinor: Number(t!.team), feesMinor: Number(t!.fees), withdrawnMinor: Number(t!.withdrawn),

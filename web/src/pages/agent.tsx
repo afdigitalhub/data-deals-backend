@@ -628,6 +628,20 @@ export function AgentProfit() {
         {p && !p.isSubAgent && <Stat label="Profit from my resellers" value={ghs(p.teamProfitMinor + p.feesMinor)} icon={<IcTeam />} />}
         <Stat label="Already withdrawn" value={p ? ghs(p.withdrawnMinor) : null} icon={<IcWallet />} />
       </div>
+      {p && p.waiting?.length > 0 && (
+        <>
+          <h3 style={{ margin: '18px 0 6px' }}>Waiting for delivery</h3>
+          <div className="card" style={{ paddingTop: 4, paddingBottom: 4 }}>
+            {p.waiting.map((w: any) => (
+              <div key={w.reference} className="list-row">
+                <div style={{ flex: 1, minWidth: 0 }}><b>{w.product}</b> <span className="small muted">to {w.phone}</span><div className="tiny muted"><span className="mono">{w.reference}</span> · {dateTime(w.createdAt)}</div></div>
+                <b style={{ color: 'var(--warning, #b45309)' }}>+{ghs(w.profitMinor)}</b>
+              </div>
+            ))}
+          </div>
+          <p className="tiny muted">These sales are paid. The profit moves to "Ready to withdraw" when each order is delivered.</p>
+        </>
+      )}
       <h3 style={{ margin: '18px 0 6px' }}>Profit history</h3>
       <div className="card" style={{ paddingTop: 4, paddingBottom: 4 }}>
         {!p ? <Loading /> : p.history.length === 0 ? <Empty icon={<IcWallet />} title="No profit yet">Your profit shows here after your customers' orders are delivered.</Empty> : p.history.map((l: any) => (
@@ -1107,8 +1121,7 @@ export function StorePage({ slug }: { slug: string }) {
   };
   return (
     <SiteLayout>
-      {s.ownStore && <div className="card" style={{ margin: '0 0 12px', padding: '10px 14px' }}><b>You are viewing your own store.</b><div className="small muted">The price on each card is what your customers pay. When you buy here yourself you pay your cost instead (the smaller line), with no profit.</div></div>}
-      {s.joinSlug && !s.ownStore && <Link to={`/join/${s.joinSlug}`} className="store-join"><IcTeam width={18} height={18} /><span><b>Become a reseller</b> and earn on every sale</span><em>Join</em></Link>}
+            {s.joinSlug && !s.ownStore && <Link to={`/join/${s.joinSlug}`} className="store-join"><IcTeam width={18} height={18} /><span><b>Become a reseller</b> and earn on every sale</span><em>Join</em></Link>}
       <section className="store-hero">
         <div className="container store-hero-inner">
           <StoreAvatar name={s.storeName} logo={s.logo} size={56} />

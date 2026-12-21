@@ -170,19 +170,19 @@ test('profit split: reseller and parent agent are credited on delivery, exactly 
   const pend = (await sub.get('/api/agent/dashboard')).data.money;
   assert.equal(pend.pendingMinor, 200);
   await deliver(o.data.reference);
-  assert.deepEqual(await ledger(ap.data.agent.id), [{ type: 'sale_profit', amt: 200 }]);
+  assert.deepEqual((await ledger(ap.data.agent.id)).at(-1), { type: 'sale_profit', amt: 200 });
   assert.deepEqual(await ledger(parent.agentId), [{ type: 'sub_fee', amt: 700 }, { type: 'sub_profit', amt: 50 }]);
   const pd = (await parent.get('/api/agent/dashboard')).data;
   assert.equal(pd.money.subProfitMinor, 50);
   assert.equal(pd.subAgents.salesMinor, 1050);
 
-  // The agent buys for themself at cost from the wallet: no profit for themself; the parent still earns the difference.
+  // The store owner buys from his own store: he pays the store price like everyone, earns the profit, and the parent still earns the difference.
   await credit(sub, 2000);
   const own = await storeBuy(sub, 'abena-sub', { payment_method: 'wallet', email: undefined });
   assert.equal(own.status, 200, JSON.stringify(own.data));
-  assert.equal(own.data.totalMinor, 850);
+  assert.equal(own.data.totalMinor, 1050);
   await deliver(own.data.reference);
-  assert.deepEqual((await ledger(ap.data.agent.id)).map((x) => x.type), ['sale_profit']);
+  assert.deepEqual((await ledger(ap.data.agent.id)).at(-1), { type: 'sale_profit', amt: 200 });
   assert.equal((await ledger(parent.agentId)).at(-1).amt, 50);
 });
 

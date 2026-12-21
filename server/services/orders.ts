@@ -266,7 +266,7 @@ export async function createOrder(ctx: Ctx, input: CreateOrderInput) {
           await db.query(`UPDATE orders SET via_store = true, agent_id = $2, agent_cost_minor = $3, agent_profit_minor = $4, parent_agent_id = $5, parent_cost_minor = $6, parent_profit_minor = $7, promo_id = $8, discount_minor = $9 WHERE id = $1`,
             [o.id, store.agent.id, store.agentCostMinor, store.agentProfitMinor, store.parentAgentId, store.parentCostMinor, store.parentProfitMinor, store.promoId, store.discountMinor]);
           Object.assign(o, { via_store: true, agent_id: store.agent.id, agent_profit_minor: store.agentProfitMinor, parent_agent_id: store.parentAgentId, parent_profit_minor: store.parentProfitMinor });
-          await addEvent(db, o.id, 'store_sale', `Sold through ${store.agent.store_name} (/store/${store.agent.slug})${store.ownPurchase ? ' at the agent\'s cost price' : ''}`, { type: 'system' },
+          await addEvent(db, o.id, 'store_sale', `Sold through ${store.agent.store_name} (/store/${store.agent.slug})${store.ownPurchase ? ' (bought by the store owner)' : ''}`, { type: 'system' },
             { agent_profit_minor: store.agentProfitMinor, parent_profit_minor: store.parentProfitMinor });
         }
         if (fromWallet) {

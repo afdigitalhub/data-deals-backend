@@ -165,7 +165,7 @@ export function interpretDatamartStatus(http: number, json: any, ref: string | n
   const d = json.data;
   const st = String(d.orderStatus || '').toLowerCase();
   const sref = String(d.reference || ref || '') || null;
-  if (st === 'completed') return { outcome: 'success', supplierReference: sref, costMinor: toMinor(d.price), message: 'DataMart: delivered' };
+  if (st === 'completed' || st === 'delivered' || st === 'successful' || st === 'success') return { outcome: 'success', supplierReference: sref, costMinor: toMinor(d.price), message: 'DataMart: delivered' };
   if (st === 'failed' || st === 'refunded' || st === 'cancelled' || st === 'canceled') return { outcome: 'failed', supplierReference: sref, message: `DataMart: order ${st}` };
   return { outcome: 'pending', supplierReference: sref, message: `DataMart: ${st || 'processing'}` };
 }

@@ -134,7 +134,7 @@ export async function teamPromoFor(parentId: number, price: StorePrice, parentPr
   return { promo, discountMinor: discount };
 }
 
-/** Price, cost and profit split for one store sale. The store owner buying for themself pays their cost. */
+/** Price, cost and profit split for one store sale. The store owner buying for themself pays the store price and earns the profit. */
 export async function storeQuote(slug: string, productId: number, buyerUserId: number | null, db?: Queryable, promoCode?: string) {
   const agent = await agentBySlug(slug, db);
   if (!agent) throw notFound('This store does not exist');
@@ -142,20 +142,23 @@ export async function storeQuote(slug: string, productId: number, buyerUserId: n
   if (closed) throw new HttpError(409, 'This store is closed right now. You can still buy on the main AIG Data Solution website.', 'store_closed');
   const price = (await storePrices(agent, db)).find((p) => p.productId === productId);
   if (!price) throw new HttpError(404, 'This bundle is not sold in this store', 'product_unavailable');
+  // The store owner buying from their own store pays the same store price as everyone and earns the profit like any sale.
   const ownPurchase = buyerUserId !== null && Number(agent.user_id) === buyerUserId;
   const parentProfit = agent.parent_agent_id && price.parentCostMinor !== null ? price.costMinor - price.parentCostMinor : 0;
   if (ownPurchase && promoCode && agent.parent_agent_id) {
-    // A reseller buying at cost with a code from their agent: the discount comes out of the agent's team profit only.
-    const team = await teamPromoFor(Number(agent.parent_agent_id), price, parentProfit, promoCode, db);
-    const total = price.costMinor - team.discountMinor;
-    return {
-      agent, price, totalMinor: total, ownPurchase, promoId: Number(team.promo.id), promoMaxUses: team.promo.max_uses ?? null, discountMinor: team.discountMinor,
-      agentCostMinor: price.costMinor, agentProfitMinor: 0,
-      parentAgentId: agent.parent_agent_id, parentCostMinor: price.parentCostMinor, parentProfitMinor: parentProfit - team.discountMinor,
-    };
+    // A reseller using a team code from their agent buys at cost; the discount comes out of the agent's team profit only.
+    const team = await teamPromoFor(Number(agent.parent_agent_id), price, parentProfit, promoCode, db).catch(() => null);
+    if (team) {
+      const t = price.costMinor - team.discountMinor;
+      return {
+        agent, price, totalMinor: t, ownPurchase, promoId: Number(team.promo.id), promoMaxUses: team.promo.max_uses ?? null, discountMinor: team.discountMinor,
+        agentCostMinor: price.costMinor, agentProfitMinor: 0,
+        parentAgentId: agent.parent_agent_id, parentCostMinor: price.parentCostMinor, parentProfitMinor: parentProfit - team.discountMinor,
+      };
+    }
   }
-  const promo = promoCode && !ownPurchase ? await promoFor(agent, price, promoCode, db) : null;
-  const total = ownPurchase ? price.costMinor : price.sellMinor - (promo?.discountMinor ?? 0);
+  const promo = promoCode ? await promoFor(agent, price, promoCode, db) : null;
+  const total = price.sellMinor - (promo?.discountMinor ?? 0);
   return {
     agent, price, totalMinor: total, ownPurchase, promoId: promo ? Number(promo.promo.id) : null, promoMaxUses: promo?.promo.max_uses ?? null, discountMinor: promo?.discountMinor ?? 0,
     agentCostMinor: price.costMinor, agentProfitMinor: total - price.costMinor,
