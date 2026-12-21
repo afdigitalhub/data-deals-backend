@@ -38,6 +38,11 @@ export function DashHero({ onAgentPortal = false, tagline }: { onAgentPortal?: b
         </div>
         <span className="dh-role"><IcShield width={15} height={15} />{role}</span>
       </div>
+      {config?.homepage?.banner ? (() => { const bn = config.homepage!.banner!; const go = bn.ctaUrl; const inner = (<>
+        {bn.imageUrl && <img src={bn.imageUrl} alt={bn.title} />}
+        {(bn.title || bn.text || bn.ctaLabel) && <div className="dh-flyer-text"><b>{bn.title}</b>{bn.text && <span>{bn.text}</span>}{bn.ctaLabel && <em>{bn.ctaLabel} <IcArrow width={16} height={16} /></em>}</div>}
+      </>);
+        return go ? (go.startsWith('/') ? <Link to={go} className={`dh-flyer ${bn.imageUrl ? 'has-img' : ''}`}>{inner}</Link> : <a href={go} className={`dh-flyer ${bn.imageUrl ? 'has-img' : ''}`} rel="noopener noreferrer" target="_blank">{inner}</a>) : <div className={`dh-flyer ${bn.imageUrl ? 'has-img' : ''}`}>{inner}</div>; })() : (
       <div className="dh-promo">
         <p className="dh-promo-kicker">{xmas ? 'Afehyia pa!' : g.twi}</p>
         <h2>{xmas ? `Merry Christmas, ${first}!` : `Welcome back, ${first}`}</h2>
@@ -45,6 +50,7 @@ export function DashHero({ onAgentPortal = false, tagline }: { onAgentPortal?: b
         <Link to="/data-bundles" className="dh-promo-cta">{xmas ? 'Gift data' : 'Buy data'} <IcArrow width={18} height={18} /></Link>
         <span className="dh-promo-dots" aria-hidden="true" />
       </div>
+      )}
       <div className={`dh-status ${online ? 'on' : 'off'}`}>
         <div className="dh-status-top">
           <span className="dh-status-title"><i aria-hidden="true" />{online ? 'System online' : 'Under maintenance'}</span>

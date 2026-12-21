@@ -447,3 +447,25 @@ export function OrderSpinCard({ reference, token }: { reference: string; token?:
     </div>
   );
 }
+
+/** Shown after a successful payment: a few-second looping explainer of Refer & earn, with the button to start. */
+export function ReferHowCard() {
+  const [i, setI] = useState(0);
+  useEffect(() => { const t = window.setInterval(() => setI((x) => (x + 1) % 3), 2400); return () => clearInterval(t); }, []);
+  const steps = [
+    { n: '1', t: 'Share your link', d: 'Send your invite link to a friend on WhatsApp.' },
+    { n: '2', t: 'They buy data', d: 'Your friend buys their first bundle with your link.' },
+    { n: '3', t: 'You both win', d: 'You each get money off your next bundle.' },
+  ];
+  return (
+    <div className="card how-card">
+      <div className="eyebrow">Refer &amp; earn</div>
+      <div className="how-stage" aria-live="off">
+        {steps.map((st, k) => <div key={st.n} className={`how-frame ${k === i ? 'on' : ''}`}><span className="how-big">{st.n}</span><b>{st.t}</b><span>{st.d}</span></div>)}
+      </div>
+      <div className="how-dots" aria-hidden="true">{steps.map((st, k) => <i key={st.n} className={k === i ? 'on' : ''} />)}</div>
+      <Link to="/rewards/refer" className="btn btn-yellow btn-block" style={{ marginTop: 10 }}>Refer &amp; earn</Link>
+      <Link to="/rewards/spin" className="btn btn-light btn-block" style={{ marginTop: 8 }}>Spin &amp; win</Link>
+    </div>
+  );
+}

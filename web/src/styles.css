@@ -2484,3 +2484,19 @@ html body .agent-hero .home-kicker { color: var(--aig-gold); } html body .agent-
 .agent-tool-ic{width:38px;height:38px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--tc) 14%,#fff);color:var(--tc);margin-bottom:4px}
 .agent-tool svg{color:inherit}
 .agent-tool:hover{border-color:var(--tc)}
+
+.dh-flyer{display:block;position:relative;border-radius:20px;overflow:hidden;background:linear-gradient(135deg,#0D4F38,#08331f);color:#fff;text-decoration:none;margin-bottom:12px}
+.dh-flyer img{display:block;width:100%;height:auto;max-height:420px;object-fit:cover}
+.dh-flyer-text{display:flex;flex-direction:column;gap:4px;padding:16px 18px}
+.dh-flyer.has-img .dh-flyer-text{background:linear-gradient(0deg,rgba(0,0,0,.72),rgba(0,0,0,0));position:absolute;left:0;right:0;bottom:0;padding-top:40px}
+.dh-flyer-text b{font-size:1.15rem}.dh-flyer-text span{opacity:.9;font-size:.92rem}
+.dh-flyer-text em{font-style:normal;font-weight:700;color:#FFC800;display:inline-flex;align-items:center;gap:6px;margin-top:4px}
+
+.how-card{text-align:center}
+.how-stage{position:relative;height:118px;margin:8px 0}
+.how-frame{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;opacity:0;transform:translateY(10px);transition:opacity .5s,transform .5s}
+.how-frame.on{opacity:1;transform:none}
+.how-big{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:#FFC800;color:#0D4F38;font-weight:800;font-size:1.3rem}
+.how-frame span:last-child{font-size:.9rem;opacity:.8;max-width:280px}
+.how-dots{display:flex;gap:6px;justify-content:center}.how-dots i{width:8px;height:8px;border-radius:50%;background:#cfd6d2}.how-dots i.on{background:#0D4F38;width:20px;border-radius:6px}
+@media (prefers-reduced-motion:reduce){.how-frame{transition:none}}

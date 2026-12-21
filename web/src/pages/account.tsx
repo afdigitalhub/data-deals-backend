@@ -19,7 +19,6 @@ const TABS = [
   { to: '/account/transactions', label: 'Wallet', also: '/account/deposit' },
   { to: '/account/orders', label: 'Orders' },
   { to: '/account/inbox', label: 'Inbox' },
-  { to: '/account/recipients', label: 'Saved numbers' },
   { to: '/account/tickets', label: 'Support tickets' },
   { to: '/account/profile', label: 'Profile & security' },
 ];
