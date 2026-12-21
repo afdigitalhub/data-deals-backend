@@ -109,6 +109,7 @@ export function BuyWidget({ initialMode = 'data' }: { initialMode?: Mode }) {
   useEffect(() => { loadProducts().catch(() => setLoadErr(true)); }, [loadProducts]);
 
   const normalized = normalizePhone(phone);
+  const check = useNumberCheck(mode === 'data' ? normalized : null, network);
   const suggested = config ? guessNetwork(phone, config.networks) : null;
   useEffect(() => {
     if (!manualNetwork && suggested) setNetwork(suggested);
