@@ -166,7 +166,7 @@ function ProductForm({ initial, suppliers, discountBps, onClose, onSaved }: { in
             <Field label="Display name (optional)" hint="Defaults to the size"><Input value={f.name} onChange={set('name')} /></Field>
             <Field label="Selling price (GHS)"><Input inputMode="decimal" value={f.price} onChange={set('price')} /></Field>
             <Field label="Customer service fee (GHS)"><Input inputMode="decimal" value={f.fee} onChange={set('fee')} /></Field>
-            <Field label="Agent price (GHS)" hint={`What agents and sub-agents pay you. Empty = automatic (customer price minus ${(discountBps / 100).toFixed(2)}%).`}><Input inputMode="decimal" value={f.agent_price} onChange={set('agent_price')} placeholder="Automatic" /></Field>
+            <Field label="Agent price (GHS)" hint={`What agents and resellers pay you. Empty = automatic (customer price minus ${(discountBps / 100).toFixed(2)}%).`}><Input inputMode="decimal" value={f.agent_price} onChange={set('agent_price')} placeholder="Automatic" /></Field>
             <Field label="Supplier cost (GHS)" hint="What you pay the supplier. Never shown to customers."><Input inputMode="decimal" value={f.cost} onChange={set('cost')} /></Field>
           </div>
         </>

@@ -63,7 +63,7 @@ function adminOrderRow(o: any, ctx: Ctx) {
     totalMinor: o.total_minor, paymentStatus: o.payment_source === 'wallet' ? 'wallet' : o.payment_status || 'none', supplierReference: o.supplier_reference, fulfilmentMode: o.fulfilment_mode,
     escalated: o.escalated, isTest: o.is_test, createdAt: o.created_at, deliveredAt: o.delivered_at ?? null, updatedAt: o.updated_at,
     cancelledBy: o.cancelled_at ? o.cancelled_by_name || 'Agent' : null, cancelledByRole: o.cancelled_by_role ?? null, cancelledAt: o.cancelled_at ?? null,
-    store: o.via_store ? o.store_name ?? 'Agent store' : null, discountMinor: Number(o.discount_minor ?? 0),
+    store: o.via_store ? o.store_name ?? 'Agent store' : null, sellerRole: o.via_store ? (o.store_is_reseller ? 'Reseller' : 'Agent') : null, parentStore: o.via_store && o.store_is_reseller ? o.parent_store ?? null : null, discountMinor: Number(o.discount_minor ?? 0),
   };
 }
 
@@ -179,16 +179,23 @@ export function registerAdminRoutes(r: Router) {
     const queue = ctx.query.get('queue');
     const includeTest = ctx.query.get('test') !== '0';
     const { from, to } = dateRange(ctx.query, 3650);
-    const rows = await q(`SELECT o.*, u.full_name AS customer_name, cu.full_name AS cancelled_by_name, st.store_name AS store_name,
+    // Who sold it: 'main' (the main website), 'store' (any agent or reseller store), or one agent / reseller by id.
+    const sellerRaw = ctx.query.get('seller') || '';
+    const sellerId = /^\d+$/.test(sellerRaw) ? Number(sellerRaw) : null;
+    const sellerMode = sellerRaw === 'main' || sellerRaw === 'store' ? sellerRaw : null;
+    const rows = await q(`SELECT o.*, u.full_name AS customer_name, cu.full_name AS cancelled_by_name, st.store_name AS store_name, (st.parent_agent_id IS NOT NULL) AS store_is_reseller, pst.store_name AS parent_store,
         (SELECT status FROM payments py WHERE py.order_id = o.id ORDER BY (py.status='success') DESC, py.id DESC LIMIT 1) AS payment_status,
         count(*) OVER()::int AS total
-      FROM orders o LEFT JOIN users u ON u.id = o.user_id LEFT JOIN users cu ON cu.id = o.cancelled_by_user_id LEFT JOIN agents st ON st.id = o.agent_id AND o.via_store
+      FROM orders o LEFT JOIN users u ON u.id = o.user_id LEFT JOIN users cu ON cu.id = o.cancelled_by_user_id LEFT JOIN agents st ON st.id = o.agent_id AND o.via_store LEFT JOIN agents pst ON pst.id = st.parent_agent_id
       WHERE ($1::text IS NULL OR o.status = $1) AND ($2::text IS NULL OR o.network_code = $2)
-        AND ($3::text IS NULL OR o.reference ILIKE '%' || $3 || '%' OR o.recipient_phone LIKE '%' || $3 || '%' OR o.contact_email ILIKE '%' || $3 || '%' OR o.supplier_reference ILIKE '%' || $3 || '%')
+        AND ($3::text IS NULL OR o.reference ILIKE '%' || $3 || '%' OR o.recipient_phone LIKE '%' || $3 || '%' OR o.contact_email ILIKE '%' || $3 || '%' OR o.supplier_reference ILIKE '%' || $3 || '%' OR st.store_name ILIKE '%' || $3 || '%')
+        AND ($10::text IS NULL OR ($10 = 'main' AND NOT o.via_store) OR ($10 = 'store' AND o.via_store))
+        AND ($11::bigint IS NULL OR (o.via_store AND o.agent_id = $11))
         AND ($4::text IS NULL OR ($4 = 'manual' AND o.status = 'queued' AND o.fulfilment_mode = 'manual') OR ($4 = 'review' AND o.status = 'needs_review') OR ($4 = 'escalated' AND o.escalated AND o.status NOT IN ('successful','refunded')) OR ($4 = 'cancelled' AND o.cancelled_at IS NOT NULL))
         AND o.created_at BETWEEN $5 AND $6 AND ($7 OR NOT o.is_test)
-      ORDER BY o.created_at ${queue ? 'ASC' : 'DESC'} LIMIT $8 OFFSET $9`, [status, network, search, queue || null, from, to, includeTest, limit, offset]);
-    return { orders: rows.map((o) => adminOrderRow(o, ctx)), page: pg, pageSize, total: rows[0]?.total ?? 0 };
+      ORDER BY o.created_at ${queue ? 'ASC' : 'DESC'} LIMIT $8 OFFSET $9`, [status, network, search, queue || null, from, to, includeTest, limit, offset, sellerMode, sellerId]);
+    const sellers = await q(`SELECT id, store_name, (parent_agent_id IS NOT NULL) AS reseller FROM agents WHERE slug IS NOT NULL AND status <> 'rejected' ORDER BY store_name`);
+    return { orders: rows.map((o) => adminOrderRow(o, ctx)), sellers: sellers.map((x: any) => ({ id: Number(x.id), name: x.store_name, reseller: !!x.reseller })), page: pg, pageSize, total: rows[0]?.total ?? 0 };
   });
 
   r.get('/api/admin/orders/:ref', requirePerm('orders.view'), async (ctx) => {
@@ -717,7 +724,7 @@ export function registerAdminRoutes(r: Router) {
     return adminAgentStatus(ctx, zId.parse(ctx.params.id), b.action, b.note);
   });
 
-  // Override what an agent did to a sub-agent: withdrawals hold, or bring a removed sub-agent back.
+  // Override what an agent did to a reseller: withdrawals hold, or bring a removed reseller back.
   r.post('/api/admin/agents/:id/controls', requirePerm('agents.manage'), async (ctx) => {
     const id = zId.parse(ctx.params.id);
     const b = z.object({ action: z.enum(['block_withdrawals', 'unblock_withdrawals', 'reinstate']), note: zText(300, 3) }).parse(ctx.body);
@@ -733,7 +740,7 @@ export function registerAdminRoutes(r: Router) {
     return { ok: true };
   });
 
-  // Sub-agent fees: what each paid, and the platform and agent shares.
+  // Reseller fees: what each paid, and the platform and agent shares.
   r.get('/api/admin/sub-fees', requirePerm('agents.manage'), async () => ({
     fees: await q(`SELECT f.reference, f.kind, f.amount_minor, f.platform_share_minor, f.agent_share_minor, f.paid_at, s.store_name AS subagent, p.store_name AS agent
       FROM agent_fee_payments f JOIN agents s ON s.id = f.agent_id LEFT JOIN agents p ON p.id = f.payee_agent_id
@@ -741,7 +748,7 @@ export function registerAdminRoutes(r: Router) {
     totals: await one(`SELECT COALESCE(sum(amount_minor),0)::bigint AS platform_minor, count(*)::int AS n FROM platform_ledger WHERE type = 'sub_fee_share'`),
   }));
 
-  // Admin: change an agent's or sub-agent's login email or store name; clear a forgotten withdrawal PIN.
+  // Admin: change an agent's or reseller's login email or store name; clear a forgotten withdrawal PIN.
   r.post('/api/admin/agents/:id/profile', requirePerm('agents.manage'), async (ctx) => {
     const id = zId.parse(ctx.params.id);
     const b = z.object({ email: z.string().trim().toLowerCase().email('Enter a valid email').optional(), store_name: zText(40, 3).optional(), clear_pin: z.boolean().optional() }).parse(ctx.body);

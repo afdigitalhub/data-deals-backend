@@ -43,9 +43,10 @@ export async function drainJobs(max = 100) {
 
 let timer: NodeJS.Timeout | null = null;
 let periodicTimer: NodeJS.Timeout | null = null;
+let fastTimer: NodeJS.Timeout | null = null;
 let busy = false;
 
-export function startWorker(periodic: () => Promise<void>) {
+export function startWorker(periodic: () => Promise<void>, fast?: () => Promise<void>) {
   const tick = async () => {
     if (busy) return;
     busy = true;
@@ -61,6 +62,14 @@ export function startWorker(periodic: () => Promise<void>) {
     } catch (e) { log.error('periodic tasks failed', { err: e }); }
   };
   periodicTimer = setInterval(every, 5 * 60_000);
+  if (fast) {
+    let fastBusy = false;
+    fastTimer = setInterval(async () => {
+      if (fastBusy) return;
+      fastBusy = true;
+      try { await fast(); } catch (e) { log.error('fast payment check failed', { err: e }); } finally { fastBusy = false; }
+    }, 60_000);
+  }
   setTimeout(every, 10_000).unref();
   log.info('worker started', { workerId });
 }
@@ -68,4 +77,5 @@ export function startWorker(periodic: () => Promise<void>) {
 export function stopWorker() {
   if (timer) clearInterval(timer);
   if (periodicTimer) clearInterval(periodicTimer);
+  if (fastTimer) clearInterval(fastTimer);
 }

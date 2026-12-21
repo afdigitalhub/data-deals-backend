@@ -42,7 +42,7 @@ export async function publicOrder(o: any) {
   const payment = await one(`SELECT channel, status, paid_at FROM payments WHERE order_id = $1 AND status = 'success' ORDER BY id LIMIT 1`, [o.id]);
   const refund = await one(`SELECT status, amount_minor, created_at, notes FROM refunds WHERE order_id = $1 ORDER BY id DESC LIMIT 1`, [o.id]);
   const cs = customerStatus(o.status);
-  const store = o.via_store && o.agent_id ? await one('SELECT store_name, slug FROM agents WHERE id = $1', [o.agent_id]) : null;
+  const store = o.via_store && o.agent_id ? await one('SELECT store_name, slug, whatsapp_group FROM agents WHERE id = $1', [o.agent_id]) : null;
   const eta = cs.status === 'sending' ? await estimateDelivery(o.network_code) : null;
   return {
     reference: o.reference, status: cs.status, statusLabel: cs.label, refundNote: cs.refundNote, kind: o.kind, network: o.network_code,
@@ -59,7 +59,7 @@ export async function publicOrder(o: any) {
     timeline: customerTimeline(events),
     refund: refund ? { status: refund.status, amountMinor: refund.amount_minor, requestedAt: refund.created_at, toWallet: o.payment_source === 'wallet' } : null,
     eta: eta ? { minutes: eta.minutes, text: eta.text, source: eta.source } : null,
-    store: store ? { name: store.store_name, slug: store.slug } : null,
+    store: store ? { name: store.store_name, slug: store.slug, whatsappGroup: store.whatsapp_group || null } : null,
   };
 }
 

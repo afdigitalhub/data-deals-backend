@@ -16,7 +16,7 @@ import { sendWithdrawCode, setWithdrawPin, verifyWithdrawAuth, withdrawSecurityS
 import { getSetting } from '../services/settings.js';
 import { customerStatus } from '../services/status.js';
 import { estimateAll } from '../services/eta.js';
-import { agentCancelOrder } from '../services/orders.js';
+import { agentCancelOrder, agentVerifyPayment } from '../services/orders.js';
 import {
   agentBalance, agentBySlug, agentByUser, applyAgent, normalizeCode, promoUses, storeQuote, confirmFeePayment, leaderboard, payAgentFee, requestWithdrawal, transferProfitToWallet, slugOk, storeClosedReason, storePrices, type AgentRow,
   subFeeFor, splitSubFee, sendSubagentReset,
@@ -34,7 +34,7 @@ function storeView(a: AgentRow) {
 
 function agentView(a: AgentRow, extra: Record<string, unknown> = {}) {
   return {
-    id: Number(a.id), status: a.status, storeName: a.store_name, slug: a.slug, whatsapp: a.whatsapp, whatsappGroup: a.whatsapp_group || null, freeClaimEnabled: a.free_claim_enabled !== false, logo: a.logo_data, storeOpen: a.store_open, spinEnabled: a.spin_enabled !== false, isSubAgent: !!a.parent_agent_id,
+    id: Number(a.id), status: a.status, storeName: a.store_name, slug: a.slug, whatsapp: a.whatsapp, whatsappGroup: a.whatsapp_group || null, freeClaimEnabled: a.free_claim_enabled !== false, logo: a.logo_data, storeOpen: a.store_open, spinEnabled: a.spin_enabled !== false, inviteEnabled: a.invite_enabled !== false, isSubAgent: !!a.parent_agent_id,
     plan: a.plan, feeMinor: Number(a.fee_minor), paidUntil: a.paid_until, closedReason: storeClosedReason(a), recruitFeeMinor: Number(a.recruit_fee_minor),
     maxSubagents: a.max_subagents, autoApproveSubagents: a.auto_approve_subagents, referralCode: a.referral_code, createdAt: a.created_at, ...extra,
   };
@@ -53,7 +53,7 @@ export function registerAgentRoutes(r: Router) {
     const a = await agentBySlug(String(ctx.params.slug));
     if (!a || ['pending', 'pending_payment', 'rejected'].includes(a.status)) throw notFound('This store does not exist');
     let joinSlug = a.slug;
-    if (a.parent_agent_id) joinSlug = null; // sub-agents cannot recruit, so their store has no reseller invitation
+    if (a.parent_agent_id) joinSlug = null; // resellers cannot recruit, so their store has no reseller invitation
     const view = { ...storeView(a), joinSlug, freeData: (await freeAvailable(a.slug || undefined)).enabled };
     if (view.closedReason) return { store: view, products: [], eta: { enabled: false, networks: {} } };
     const own = !!ctx.user && Number(a.user_id) === ctx.user.id;
@@ -61,7 +61,7 @@ export function registerAgentRoutes(r: Router) {
     const eta = await estimateAll();
     return {
       store: { ...view, ownStore: own },
-      products: prices.map((p) => ({ id: p.productId, network: p.network, name: p.name, dataMb: p.dataMb, validity: p.validity, category: p.category, priceMinor: p.sellMinor, ...(own ? { yourCostMinor: p.costMinor } : {}) })),
+      products: prices.map((p) => ({ id: p.productId, network: p.network, name: p.name, dataMb: p.dataMb, validity: p.validity, category: p.category, priceMinor: own ? p.costMinor : p.sellMinor, ...(own ? { yourCostMinor: p.costMinor, customerPriceMinor: p.sellMinor } : {}) })),
       eta: { enabled: eta.enabled, networks: Object.fromEntries(Object.entries(eta.networks).map(([k, v]) => [k, { minutes: v!.minutes, text: v!.text, source: v!.source }])) },
     };
   });
@@ -100,7 +100,7 @@ export function registerAgentRoutes(r: Router) {
     const b = z.object({ pay_with: z.enum(['wallet', 'mobile_money', 'card']) }).parse(ctx.body);
     if (a.status === 'pending_payment') return { payment: await payAgentFee(ctx, a, a.parent_agent_id ? 'sub_registration' : 'signup', b.pay_with) };
     if (a.plan === 'sub_monthly') {
-      // Monthly sub-agent fee: the current amount set by their agent, split with the platform.
+      // Monthly reseller fee: the current amount set by their agent, split with the platform.
       const parent = (await one<AgentRow>('SELECT * FROM agents WHERE id = $1', [a.parent_agent_id]))!;
       const fee = subFeeFor(parent, await getSetting('agents'));
       await q('UPDATE agents SET fee_minor = $2 WHERE id = $1', [a.id, fee]);
@@ -162,14 +162,15 @@ export function registerAgentRoutes(r: Router) {
   const priceItems = z.object({ items: z.array(z.object({ product_id: z.number().int().positive(), price_minor: zMoney.nullable() })).min(1).max(300) });
   async function savePrices(ctx: Ctx, table: 'agent_prices' | 'agent_sub_prices') {
     const a = await requireAgent(ctx);
-    if (table === 'agent_sub_prices' && a.parent_agent_id) throw forbidden('Sub-agents cannot have sub-agents');
+    if (table === 'agent_sub_prices' && a.parent_agent_id) throw forbidden('Resellers cannot have resellers');
     const b = priceItems.parse(ctx.body);
     const prices = new Map((await storePrices(a)).map((p) => [p.productId, p]));
     const errors: Record<string, string> = {};
     for (const it of b.items) {
       const p = prices.get(it.product_id);
       if (!p) { errors[String(it.product_id)] = 'This bundle is not on sale'; continue; }
-      if (it.price_minor !== null && it.price_minor < p.costMinor) errors[String(it.product_id)] = `Must be at least your cost, ${formatGhs(p.costMinor)}`;
+      const floor = table === 'agent_sub_prices' ? p.subFloorMinor ?? p.costMinor : p.costMinor;
+      if (it.price_minor !== null && it.price_minor < floor) errors[String(it.product_id)] = table === 'agent_sub_prices' ? `Must be at least your own store price, ${formatGhs(floor)}` : `Must be at least your cost, ${formatGhs(floor)}`;
     }
     if (Object.keys(errors).length) throw new HttpError(400, 'Some prices are below your cost price. Fix them and save again.', 'below_cost', errors);
     await tx(async (db) => {
@@ -188,12 +189,13 @@ export function registerAgentRoutes(r: Router) {
     const a = await requireAgent(ctx);
     const b = z.object({ target: z.enum(['sell', 'sub']).default('sell'), mode: z.enum(['fixed', 'percent']), value: z.number().min(0).max(100_000) }).parse(ctx.body);
     if (b.mode === 'percent' && b.value > 500) throw new HttpError(400, 'Use a markup of at most 500%');
-    if (b.target === 'sub' && a.parent_agent_id) throw forbidden('Sub-agents cannot have sub-agents');
+    if (b.target === 'sub' && a.parent_agent_id) throw forbidden('Resellers cannot have resellers');
     const table = b.target === 'sub' ? 'agent_sub_prices' : 'agent_prices';
     const prices = await storePrices(a);
     await tx(async (db) => {
       for (const p of prices) {
-        const price = b.mode === 'fixed' ? p.costMinor + Math.round(b.value * 100) : p.costMinor + Math.round((p.costMinor * b.value) / 100);
+        const base = b.target === 'sub' ? p.subFloorMinor ?? p.costMinor : p.costMinor;
+        const price = b.mode === 'fixed' ? base + Math.round(b.value * 100) : base + Math.round((base * b.value) / 100);
         await db.query(`INSERT INTO ${table} (agent_id, product_id, price_minor) VALUES ($1,$2,$3) ON CONFLICT (agent_id, product_id) DO UPDATE SET price_minor = EXCLUDED.price_minor, updated_at = now()`, [a.id, p.productId, price]);
       }
     });
@@ -206,18 +208,18 @@ export function registerAgentRoutes(r: Router) {
     const { limit, offset, page: pg, pageSize } = page(ctx.query, 20);
     const f = ctx.query.get('status') || '';
     const statusSql: Record<string, string> = {
-      delivered: `status = 'successful'`, sending: `status IN ('paid','queued','processing')`, registering: `status = 'needs_review'`, failed: `status IN ('failed','refund_pending','refunded')`,
+      delivered: `status = 'successful'`, sending: `status IN ('paid','queued','processing')`, registering: `status = 'needs_review'`, failed: `status IN ('failed','refund_pending','refunded')`, unpaid: `status IN ('pending_payment','expired','payment_failed')`,
     };
     const rawQ = (ctx.query.get('q') || '').trim();
     const byRef = /[a-zA-Z]/.test(rawQ) ? rawQ.toUpperCase().replace(/[^A-Z0-9]/g, '') || null : null;
     const search = byRef ? null : rawQ.replace(/\D/g, '') || null;
     const rows = await q(`SELECT o.*, count(*) OVER()::int AS total,
         EXISTS (SELECT 1 FROM delivery_attempts d WHERE d.order_id = o.id AND d.status IN ('sending','pending','unknown')) AS unresolved
-      FROM orders o WHERE o.agent_id = $1 AND o.via_store AND o.status NOT IN ('pending_payment','expired','payment_failed')
+      FROM orders o WHERE o.agent_id = $1 AND o.via_store AND ($7 OR o.status NOT IN ('pending_payment','expired','payment_failed'))
         ${statusSql[f] ? `AND ${statusSql[f]}` : ''} AND ($2::text IS NULL OR o.recipient_phone LIKE '%' || $2 || '%' OR o.contact_phone LIKE '%' || $2 || '%')
         AND ($5::text IS NULL OR o.reference LIKE '%' || $5 || '%')
         AND ($6::text IS NULL OR o.network_code = $6)
-      ORDER BY o.created_at DESC LIMIT $3 OFFSET $4`, [a.id, search, limit, offset, byRef, ['MTN', 'AT', 'TELECEL'].includes(ctx.query.get('network') || '') ? ctx.query.get('network') : null]);
+      ORDER BY o.created_at DESC LIMIT $3 OFFSET $4`, [a.id, search, limit, offset, byRef, ['MTN', 'AT', 'TELECEL'].includes(ctx.query.get('network') || '') ? ctx.query.get('network') : null, f === '' || f === 'unpaid']);
     return { orders: rows.map(agentOrderRow), page: pg, pageSize, total: rows[0]?.total ?? 0 };
   });
 
@@ -226,6 +228,11 @@ export function registerAgentRoutes(r: Router) {
     const b = z.object({ reason: zText(300, 5) }).parse(ctx.body);
     await agentCancelOrder(ctx, String(ctx.params.ref).toUpperCase(), b.reason);
     return { ok: true };
+  });
+
+  r.post('/api/agent/orders/:ref/verify-payment', requireUser, rateLimit('agent-verify', 60, 60 * 60_000), async (ctx) => {
+    const a = await requireAgent(ctx);
+    return agentVerifyPayment(ctx, a.id, String(ctx.params.ref).toUpperCase());
   });
 
   // ---------- Portal: customers ----------
@@ -244,13 +251,13 @@ export function registerAgentRoutes(r: Router) {
   });
 
 
-  // ---------- Portal: messages to sub-agents and customers (in-app notification) ----------
+  // ---------- Portal: messages to resellers and customers (in-app notification) ----------
   r.post('/api/agent/message', requireUser, rateLimit('agent-msg', 20, 60 * 60_000), async (ctx) => {
     const a = await requireAgent(ctx);
     const b = z.object({ audience: z.enum(['subagents', 'subagent', 'customers', 'customer']), target: z.string().trim().max(120).optional(), title: zText(80, 2), body: zText(500, 2) }).parse(ctx.body);
     let ids: number[] = [];
     if (b.audience.startsWith('subagent')) {
-      if (a.parent_agent_id) throw forbidden('Sub-agents cannot message a team');
+      if (a.parent_agent_id) throw forbidden('Resellers cannot message a team');
       const rows = await q(`SELECT s.user_id FROM agents s WHERE s.parent_agent_id = $1 AND s.status = 'active' AND s.removed_at IS NULL AND ($2::bigint IS NULL OR s.id = $2)`, [a.id, b.audience === 'subagent' ? (Number(b.target) || 0) : null]);
       ids = rows.map((x) => Number(x.user_id));
     } else {
@@ -360,22 +367,22 @@ export function registerAgentRoutes(r: Router) {
   // ---------- Portal: store settings ----------
   r.patch('/api/agent/store', requireUser, async (ctx) => {
     const a = await requireAgent(ctx);
-    const b = z.object({ store_name: zStoreName, whatsapp: zPhone, store_open: z.boolean(), logo: zLogo.optional(), spin_enabled: z.boolean().optional(), whatsapp_group: z.string().trim().max(200).regex(/^(https:\/\/(chat\.whatsapp\.com|whatsapp\.com\/channel)\/[A-Za-z0-9_\-?=&./]+)?$/, 'Paste a WhatsApp group or channel link (https://chat.whatsapp.com/...)').optional() }).parse(ctx.body);
+    const b = z.object({ store_name: zStoreName, whatsapp: zPhone, store_open: z.boolean(), logo: zLogo.optional(), spin_enabled: z.boolean().optional(), invite_enabled: z.boolean().optional(), whatsapp_group: z.string().trim().max(200).regex(/^(https:\/\/(chat\.whatsapp\.com|whatsapp\.com\/channel)\/[A-Za-z0-9_\-?=&./]+)?$/, 'Paste a WhatsApp group or channel link (https://chat.whatsapp.com/...)').optional() }).parse(ctx.body);
     if (b.logo) {
       // Check the real file type, not just what the data: URL claims (no SVG, no scripts).
       const bytes = Buffer.from(b.logo.split(',')[1] || '', 'base64');
       const real = bytes[0] === 0x89 && bytes[1] === 0x50 ? 'png' : bytes[0] === 0xff && bytes[1] === 0xd8 ? 'jpeg' : bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP' ? 'webp' : null;
       if (!real || !b.logo.startsWith(`data:image/${real};`)) throw new HttpError(400, 'That file is not a real PNG, JPG or WebP picture', 'bad_image');
     }
-    await q(`UPDATE agents SET store_name = $2, whatsapp = $3, store_open = $4, logo_data = CASE WHEN $5::boolean THEN $6 ELSE logo_data END, spin_enabled = COALESCE($7, spin_enabled), whatsapp_group = CASE WHEN $8::boolean THEN NULLIF($9,'') ELSE whatsapp_group END, updated_at = now() WHERE id = $1`,
-      [a.id, b.store_name, b.whatsapp, b.store_open, b.logo !== undefined, b.logo ?? null, b.spin_enabled ?? null, b.whatsapp_group !== undefined, b.whatsapp_group ?? '']);
+    await q(`UPDATE agents SET store_name = $2, whatsapp = $3, store_open = $4, logo_data = CASE WHEN $5::boolean THEN $6 ELSE logo_data END, spin_enabled = COALESCE($7, spin_enabled), whatsapp_group = CASE WHEN $8::boolean THEN NULLIF($9,'') ELSE whatsapp_group END, invite_enabled = COALESCE($10, invite_enabled), updated_at = now() WHERE id = $1`,
+      [a.id, b.store_name, b.whatsapp, b.store_open, b.logo !== undefined, b.logo ?? null, b.spin_enabled ?? null, b.whatsapp_group !== undefined, b.whatsapp_group ?? '', b.invite_enabled ?? null]);
     return { agent: agentView((await agentByUser(ctx.user!.id))!) };
   });
 
-  // ---------- Portal: sub-agents (top-level agents only) ----------
+  // ---------- Portal: resellers (top-level agents only) ----------
   async function requireRecruiter(ctx: Ctx) {
     const a = await requireAgent(ctx);
-    if (a.parent_agent_id) throw forbidden('Sub-agents cannot recruit sub-agents');
+    if (a.parent_agent_id) throw forbidden('Resellers cannot recruit resellers');
     return a;
   }
   r.get('/api/agent/subagents', requireUser, async (ctx) => {
@@ -419,12 +426,12 @@ export function registerAgentRoutes(r: Router) {
     await audit(ctx, 'agent.recruitment', 'agent', a.id, { fee: a.recruit_fee_minor, plan: a.recruit_plan }, b);
     return { ok: true, split: splitSubFee(b.recruit_fee_minor, Number(st?.sub_fee_platform_bps ?? 3000)) };
   });
-  // What one of my sub-agents has been doing: their recent orders and what I earned from them.
+  // What one of my resellers has been doing: their recent orders and what I earned from them.
   r.get('/api/agent/subagents/:id/activity', requireUser, async (ctx) => {
     const a = await requireRecruiter(ctx);
     const id = Number(ctx.params.id) || 0;
     const s = await one<any>('SELECT s.id, s.store_name, s.slug, s.status, s.created_at, u.full_name, u.phone, u.email FROM agents s JOIN users u ON u.id = s.user_id WHERE s.id = $1 AND s.parent_agent_id = $2', [id, a.id]);
-    if (!s) throw notFound('Sub-agent not found');
+    if (!s) throw notFound('Reseller not found');
     const [orders, earned] = await Promise.all([
       q(`SELECT o.* FROM orders o WHERE o.agent_id = $1 AND o.via_store ORDER BY o.id DESC LIMIT 25`, [id]),
       q(`SELECT l.type, l.amount_minor, l.created_at, l.note FROM agent_ledger l LEFT JOIN orders o ON o.id = l.order_id WHERE l.agent_id = $1 AND l.type IN ('sub_profit','sub_fee') AND (o.agent_id = $2 OR l.type = 'sub_fee') ORDER BY l.id DESC LIMIT 15`, [a.id, id]),
@@ -438,15 +445,15 @@ export function registerAgentRoutes(r: Router) {
     const id = Number(ctx.params.id) || 0;
     if (action === 'reset_password') {
       const s = await one<AgentRow & { email: string; full_name: string }>('SELECT a.*, u.email, u.full_name FROM agents a JOIN users u ON u.id = a.user_id WHERE a.id = $1 AND a.parent_agent_id = $2', [id, a.id]);
-      if (!s) throw notFound('Sub-agent not found');
+      if (!s) throw notFound('Reseller not found');
       const sent = await sendSubagentReset(ctx, s);
       await audit(ctx, 'subagent.reset_password', 'agent', s.id, null, { by_agent: a.id, sent });
       return { ok: true, sent };
     }
     await tx(async (db) => {
       const s = await one<AgentRow>('SELECT * FROM agents WHERE id = $1 AND parent_agent_id = $2 FOR NO KEY UPDATE', [id, a.id], db);
-      if (!s) throw notFound('Sub-agent not found');
-      if (s.removed_at) throw conflict('This sub-agent was removed');
+      if (!s) throw notFound('Reseller not found');
+      if (s.removed_at) throw conflict('This reseller was removed');
       if (action === 'block_withdrawals' || action === 'unblock_withdrawals') {
         await db.query('UPDATE agents SET withdrawals_blocked = $2, updated_at = now() WHERE id = $1', [s.id, action === 'block_withdrawals']);
       } else if (action === 'remove') {
@@ -455,7 +462,7 @@ export function registerAgentRoutes(r: Router) {
         await notify({ userId: Number(s.user_id), type: 'agent', title: 'Your store was closed by your agent', body: `${a.store_name} removed you from their team. Your order history stays, and you can still withdraw what you earned.` }, db);
       } else {
         const from: Record<string, string[]> = { approve: ['pending'], reject: ['pending', 'pending_payment'], pause: ['active'], restore: ['paused'] };
-        if (!from[action].includes(s.status)) throw conflict(`This sub-agent is ${s.status.replace('_', ' ')}`);
+        if (!from[action].includes(s.status)) throw conflict(`This reseller is ${s.status.replace('_', ' ')}`);
         const to = action === 'approve' || action === 'restore' ? 'active' : action === 'reject' ? 'rejected' : 'paused';
         await db.query(`UPDATE agents SET status = $2, approved_at = CASE WHEN $2 = 'active' AND approved_at IS NULL THEN now() ELSE approved_at END, status_note = CASE WHEN $2 = 'paused' THEN 'Paused by their agent' ELSE status_note END, updated_at = now() WHERE id = $1`, [s.id, to]);
       }
@@ -463,7 +470,7 @@ export function registerAgentRoutes(r: Router) {
     });
     return { ok: true };
   });
-  // Add a sub-agent by hand: the person must already have an AIG Data Solution account.
+  // Add a reseller by hand: the person must already have an AIG Data Solution account.
   r.post('/api/agent/subagents', requireUser, async (ctx) => {
     const a = await requireRecruiter(ctx);
     if (a.status !== 'active') throw conflict('Your agent account is not active yet');
@@ -472,7 +479,7 @@ export function registerAgentRoutes(r: Router) {
     if (!u) throw new HttpError(404, 'No customer account uses that email. Ask them to create an account first.', 'no_account', { email: 'No account with this email' });
     const created = await tx(async (db) => {
       const n = await one<{ n: number }>(`SELECT count(*)::int AS n FROM agents WHERE parent_agent_id = $1 AND status <> 'rejected'`, [a.id], db);
-      if (n!.n >= a.max_subagents) throw conflict('You have reached your maximum number of sub-agents');
+      if (n!.n >= a.max_subagents) throw conflict('You have reached your maximum number of resellers');
       if (await one('SELECT 1 FROM agents WHERE user_id = $1', [u.id], db)) throw conflict('This person is already an agent');
       if (await agentBySlug(b.slug, db)) throw new HttpError(409, 'That store link is taken', 'slug_taken', { slug: 'That store link is taken' });
       const row = await one(`INSERT INTO agents (user_id, name, phone, referral_code, store_name, slug, whatsapp, parent_agent_id, plan, status, approved_at)
@@ -510,7 +517,7 @@ export function registerAgentRoutes(r: Router) {
   r.post('/api/agent/promos', requireUser, async (ctx) => {
     const a = await requireAgent(ctx);
     const b = promoBody.parse(ctx.body);
-    if (b.audience === 'subagents' && a.parent_agent_id) throw forbidden('Sub-agents cannot make team codes');
+    if (b.audience === 'subagents' && a.parent_agent_id) throw forbidden('Resellers cannot make team codes');
     const value = Math.round(b.value * 100); // percent -> basis points; GHS -> pesewas
     try {
       const row = await one(`INSERT INTO store_promos (agent_id, code, kind, value, max_uses, expires_at, active, audience) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`, [a.id, b.code, b.kind, value, b.max_uses ?? null, b.expires_at ?? null, b.active, b.audience]);
@@ -540,7 +547,7 @@ function agentOrderRow(o: any) {
   return {
     reference: o.reference, status: cs.status, statusLabel: cs.label, refundNote: cs.refundNote, network: o.network_code, product: o.product_snapshot?.name, dataMb: o.product_snapshot?.data_mb ?? null,
     recipientPhone: o.recipient_phone, totalMinor: Number(o.total_minor), profitMinor: Number(o.agent_profit_minor), createdAt: o.created_at, deliveredAt: o.delivered_at ?? null,
-    cancelled: !!o.cancelled_at, canCancel: o.status === 'needs_review' && o.unresolved === false,
+    cancelled: !!o.cancelled_at, canVerify: ['pending_payment', 'payment_failed', 'expired'].includes(o.status), canCancel: o.status === 'needs_review' && o.unresolved === false,
   };
 }
 

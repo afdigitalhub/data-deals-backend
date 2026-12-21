@@ -140,7 +140,7 @@ export function BundleCard({ p, onBuy }: { p: Product; onBuy?: () => void }) {
       {chip && <span className="bcard-chip">{chip}</span>}
       <div className="bcard-bottom">
         <b className="bcard-price">{ghs((p.priceMinor || 0) + p.feeMinor)}</b>
-        {(p as any).yourCostMinor != null && <span className="tiny muted bcard-own">You pay {ghs((p as any).yourCostMinor)}</span>}
+        {(p as any).yourCostMinor != null && <span className="tiny muted bcard-own">Customers pay {ghs((p as any).customerPriceMinor ?? (p as any).yourCostMinor)}</span>}
         <button className="btn btn-yellow btn-sm" onClick={onBuy || (() => navigate(`/data-bundles?network=${p.network}&buy=${p.id}`))} aria-label={`Buy ${p.dataMb ? dataSize(p.dataMb) : p.name} for ${ghs((p.priceMinor || 0) + p.feeMinor)}`}>Buy</button>
       </div>
     </div>

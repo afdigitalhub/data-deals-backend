@@ -1,10 +1,10 @@
 // Spin & win after payment: one spin per qualifying paid order, for guests and account holders, on the main site
-// and on every agent and sub-agent store. The spin belongs to the ORDER (whoever holds its receipt link), not to a
+// and on every agent and reseller store. The spin belongs to the ORDER (whoever holds its receipt link), not to a
 // login. The prize is decided on the server, exactly once (spins.order_id is unique), inside one transaction.
 import { one, q, tx, type Queryable } from '../db/pool.js';
 import { HttpError, conflict } from '../http/core.js';
 import { log } from '../lib/log.js';
-import { creditReward, newCode, pickPrize, reverseReward, rewardsSettings, type Prize } from './rewards.js';
+import { creditReward, customersOnly, isAgentUser, newCode, pickPrize, reverseReward, rewardsSettings, type Prize } from './rewards.js';
 import { walletBalance } from './wallet.js';
 import { generateCodes } from './freecodes.js';
 import { storePrices, type AgentRow } from './agents.js';
@@ -14,7 +14,7 @@ const SPIN_DAYS = 14;
 
 /**
  * Spins earned by counting delivered qualifying orders: one spin for every N of them (admin: N for customers, and
- * for agents and sub-agents who count their store's delivered orders). Guests are counted by phone number.
+ * for agents and resellers who count their store's delivered orders). Guests are counted by phone number.
  * `pendingOrder` lets the order just paid count towards the next spin before it is delivered.
  */
 export async function spinAllowance(who: { userId?: number | null; phone?: string | null }, db?: Queryable, pendingOrder?: any) {
@@ -50,6 +50,7 @@ export async function orderSpinStatus(order: any, db?: Queryable) {
   const prizes = s.prizes.map((p: Prize) => ({ id: p.id, label: p.label, kind: p.kind }));
   const done = await one('SELECT * FROM spins WHERE order_id = $1', [order.id], db);
   if (done) return { state: 'spun' as const, prizes, result: await presentSpin(done, db) };
+  if (s.customers_only && order.user_id && await isAgentUser(Number(order.user_id), db)) return { state: 'unavailable' as const, reason: 'agent_buyer', prizes, minOrderMinor: s.min_order_minor };
   const promo = await promoForOrder(order, db);
   if (promo) {
     let why: string | null = null;
@@ -110,7 +111,9 @@ export async function spinOrder(orderId: number) {
     if (st.state !== 'ready') throw conflict(st.state === 'progress' ? `${st.progress!.need} more order${st.progress!.need === 1 ? '' : 's'} to your next spin.` : REASON_TEXT[st.reason!] || 'This order cannot be spun', 'no_spin');
 
     const spent = Number((await one(`SELECT COALESCE(sum(cost_minor), 0)::bigint AS c FROM spins WHERE day = (now() AT TIME ZONE 'Africa/Accra')::date`, [], db))!.c);
-    let prize = pickPrize(s.prizes);
+    // A store only gives prizes its owner has paid for (their own spin budget). Without one, the customer gets "Try again".
+    const storeNoBudget = !!(s.customers_only && order.via_store && order.agent_id);
+    let prize = storeNoBudget ? (s.prizes.find((p: Prize) => p.kind === 'none') ?? pickPrize(s.prizes)) : pickPrize(s.prizes);
     let product: any = null;
     let value = prize.kind === 'wallet' ? prize.value : 0;
     if (prize.kind === 'free_bundle') {
@@ -119,7 +122,7 @@ export async function spinOrder(orderId: number) {
     }
     // Who pays: the store owner (switch on, cash prize, store sale) up to that sale's profit; the platform the rest.
     let agentShare = 0; let chargeMethod: 'profit' | 'ledger' | null = null;
-    if (s.charge_store && order.via_store && order.agent_id && prize.kind === 'wallet' && Number.isFinite(value)) {
+    if (!s.customers_only && s.charge_store && order.via_store && order.agent_id && prize.kind === 'wallet' && Number.isFinite(value)) {
       const credited = await one<{ amt: number }>(`SELECT COALESCE(sum(amount_minor), 0)::bigint AS amt FROM agent_ledger WHERE order_id = $1 AND agent_id = $2 AND type = 'sale_profit'`, [order.id, order.agent_id], db);
       if (Number(credited!.amt) > 0) {
         const bal = Number((await one(`SELECT COALESCE(sum(amount_minor), 0)::bigint AS b FROM agent_ledger WHERE agent_id = $1`, [order.agent_id], db))!.b);
@@ -177,7 +180,7 @@ async function chargeStore(db: Queryable, order: any, spinId: number, share: num
 export const REASON_TEXT: Record<string, string> = {
   off: 'Spin & win is switched off right now.', order_failed: 'This order failed, so it has no spin.', not_paid: 'Spin after your payment is confirmed.',
   below_minimum: 'This order is below the minimum for a spin.', too_old: 'Spins are only for orders paid in the last 14 days.', bulk: 'Bulk orders do not include spins.',
-  store_off: 'This store does not run Spin & win.', daily_limit: 'You have used all your spins for today. Come back tomorrow.',
+  store_off: 'This store does not run Spin & win.', agent_buyer: 'Spin & win is for customers. Your own customers win when they buy from your store.', daily_limit: 'You have used all your spins for today. Come back tomorrow.',
 };
 
 // ---------- Using and voiding guest prizes ----------

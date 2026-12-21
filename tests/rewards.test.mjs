@@ -144,7 +144,7 @@ test('invite a friend: first-time buyers only, credit applied at the sharer\'s n
   assert.equal((await sql('SELECT status FROM invite_rewards WHERE id = $1', [ir.id]))[0].status, 'used');
   assert.equal((await new Client().post('/api/checkout/quote', { product_id: product.id, recipient_phone: '0559990001' })).data.quote.totalMinor, 1000, 'used once');
 
-  // Account version, and a store sale whose profit cannot cover it all: the platform covers the rest.
+  // Account version, and a store sale whose profit is small: the store pays only what it earned, the platform adds nothing.
   const acc = await customer('Inviter Account');
   await credit(acc, 3000);
   const ao = await buy(acc, { payment_method: 'wallet' });
@@ -154,9 +154,9 @@ test('invite a friend: first-time buyers only, credit applied at the sharer\'s n
   const g = await buy(new Client(), { recipient_phone: '0559990003', invite_token: tok2, store_slug: 'akosua-data' });
   await payOrder(g.data.reference); await deliver(g.data.reference);
   const [ir2] = await sql('SELECT * FROM invite_rewards WHERE sharer_phone = $1', [acc.phone]);
-  assert.equal(Number(ir2.agent_covered_minor), 50); assert.equal(Number(ir2.platform_covered_minor), 50);
+  assert.equal(Number(ir2.agent_covered_minor), 50); assert.equal(Number(ir2.platform_covered_minor), 0); assert.equal(Number(ir2.amount_minor), 50);
   const aq = await acc.post('/api/checkout/quote', { product_id: product.id, recipient_phone: '0241234511' });
-  assert.equal(aq.data.quote.totalMinor, 900, 'credit follows the account phone');
+  assert.equal(aq.data.quote.totalMinor, 950, 'credit follows the account phone');
 });
 
 test('platform promo codes: network, minimum order, eligibility, limits, expiry and no stacking with store codes', async () => {

@@ -38,7 +38,7 @@ export async function resolveAudience(a: Audience): Promise<{ label: string; rec
       break;
     case 'all_agents':
     case 'all_subagents':
-      label = a.type === 'all_agents' ? 'All agents' : 'All sub-agents';
+      label = a.type === 'all_agents' ? 'All agents' : 'All resellers';
       rows = await q(`SELECT u.id AS user_id, COALESCE(NULLIF(a.phone,''), u.phone) AS phone, COALESCE(a.store_name, u.full_name) AS name, ${P}
         FROM agents a JOIN users u ON u.id = a.user_id
         WHERE a.status IN ('active','paused') AND u.status = 'active' AND (a.parent_agent_id IS ${a.type === 'all_agents' ? '' : 'NOT '}NULL)`);

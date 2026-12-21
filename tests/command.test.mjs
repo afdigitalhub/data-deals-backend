@@ -113,7 +113,7 @@ test('money: gross sales, platform profit formula, fee share and comparison on s
   assert.equal(res.data.charts.stores.find((s) => s.store === 'Cmd Store').salesMinor, 1100);
   assert.ok(r3);
 
-  // Sub-agent joining fee: only the platform share counts as fee income.
+  // Reseller joining fee: only the platform share counts as fee income.
   await a.patch('/api/agent/recruitment', { recruit_fee_minor: 1000, recruit_plan: 'one_time', max_subagents: 5, auto_approve: true });
   const sub = await customer('Fee Sub');
   await owner.post(`/api/admin/customers/${sub.id}/wallet`, { amount_minor: 2000, reason: 'Test credit for the fee' });

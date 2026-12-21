@@ -3,7 +3,7 @@ import { migrate } from './db/migrate.js';
 import { pool } from './db/pool.js';
 import { createApp } from './app.js';
 import { startWorker, stopWorker } from './services/jobs.js';
-import { periodicTasks } from './services/orders.js';
+import { periodicTasks, reconcileOpenPayments } from './services/orders.js';
 import { log } from './lib/log.js';
 
 async function main() {
@@ -18,7 +18,7 @@ async function main() {
   server.headersTimeout = 66_000;
   server.requestTimeout = 60_000;
   server.listen(config.port, () => log.info('AIG Data Solution running', { port: config.port, env: config.nodeEnv, payments: paymentsMode(), baseUrl: config.publicBaseUrl }));
-  if (config.workerEnabled) startWorker(periodicTasks);
+  if (config.workerEnabled) startWorker(periodicTasks, reconcileOpenPayments);
 
   const shutdown = (sig: string) => {
     log.info('shutting down', { sig });

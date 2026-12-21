@@ -18,7 +18,7 @@ import {
 } from '../services/rewards.js';
 
 export function registerRewardRoutes(r: Router) {
-  // ---------- Customers, agents and sub-agents ----------
+  // ---------- Customers, agents and resellers ----------
   r.get('/api/rewards/referral', requireUser, async (ctx) => ({ referral: await referralSummary(ctx.user!.id), link: `${config.publicBaseUrl}/register?ref=` }));
   r.post('/api/rewards/referral/choice', requireUser, async (ctx) => {
     const b = z.object({ choice: z.enum(['commission', 'discount']) }).parse(ctx.body);
@@ -47,9 +47,10 @@ export function registerRewardRoutes(r: Router) {
     if (!s?.invite?.enabled || ['pending_payment', 'payment_failed', 'expired'].includes(o.status)) return { invite: null };
     const phone = o.contact_phone || o.recipient_phone;
     const token = await inviteTokenFor(phone, o.user_id ?? null);
-    const store = o.via_store && o.agent_id ? await one('SELECT slug FROM agents WHERE id = $1', [o.agent_id]) : null;
+    const store = o.via_store && o.agent_id ? await one('SELECT slug, invite_enabled FROM agents WHERE id = $1', [o.agent_id]) : null;
+    if (store && store.invite_enabled === false) return { invite: null }; // the store owner switched invites off
     const link = `${config.publicBaseUrl}/i/${token}${store?.slug ? `?store=${store.slug}` : ''}`;
-    return { invite: { token, link, amountMinor: s.invite.amount_minor } };
+    return { invite: { token, link, amountMinor: s.invite.amount_minor, paidByStore: !!store } };
   });
 
   // ---------- Admin ----------

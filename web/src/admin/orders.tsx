@@ -24,6 +24,7 @@ export function OrdersPage({ queue }: { queue?: 'manual' | 'review' | 'cancelled
   usePageTitle(q2 === 'manual' ? 'Manual delivery queue' : q2 === 'review' ? 'Needs review' : q2 === 'cancelled' ? 'Cancelled by agents' : 'Orders');
   const [status, setStatus] = useState('');
   const [network, setNetwork] = useState('');
+  const [seller, setSeller] = useState('');
   const [q, setQ] = useState('');
   const [term, setTerm] = useState('');
   const [page, setPage] = useState(1);
@@ -33,6 +34,7 @@ export function OrdersPage({ queue }: { queue?: 'manual' | 'review' | 'cancelled
   const params = new URLSearchParams({ page: String(page) });
   if (status) params.set('status', status);
   if (network) params.set('network', network);
+  if (seller) params.set('seller', seller);
   if (term) params.set('q', term);
   if (q2) params.set('queue', q2);
   if (hideTest) params.set('test', '0');
@@ -54,10 +56,11 @@ export function OrdersPage({ queue }: { queue?: 'manual' | 'review' | 'cancelled
       {q2 === 'review' && <Alert kind="warn">These orders have an uncertain supplier result or a payment issue. Check with the supplier or Paystack before marking them delivered or failed. Never send them again blindly.</Alert>}
       <div className="toolbar" style={{ marginTop: 12 }}>
         <form style={{ display: 'contents' }} onSubmit={(e) => { e.preventDefault(); setTerm(q.trim()); setPage(1); }}>
-          <input className="input" placeholder="Search order number, phone, email or supplier ref" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search orders" />
+          <input className="input" placeholder="Search order number, phone, email, store or supplier ref" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search orders" />
         </form>
         {!q2 && <select className="select" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} aria-label="Status"><option value="">All statuses</option>{STATUSES.map((s) => <option key={s} value={s}>{s.replace(/_/g, ' ')}</option>)}</select>}
         <select className="select" value={network} onChange={(e) => { setNetwork(e.target.value); setPage(1); }} aria-label="Network"><option value="">All networks</option><option value="MTN">MTN</option><option value="TELECEL">Telecel</option><option value="AT">AT</option></select>
+        <select className="select" value={seller} onChange={(e) => { setSeller(e.target.value); setPage(1); }} aria-label="Sold by"><option value="">Sold by: everyone</option><option value="main">Main website only</option><option value="store">All agent and reseller stores</option>{(data?.sellers || []).map((x: any) => <option key={x.id} value={String(x.id)}>{x.reseller ? 'Reseller' : 'Agent'}: {x.name}</option>)}</select>
         <label className="check small" style={{ alignItems: 'center' }}><input type="checkbox" checked={hideTest} onChange={(e) => setHideTest(e.target.checked)} />Hide test</label>
       </div>
       {error && <Alert>{error}</Alert>}
@@ -65,7 +68,7 @@ export function OrdersPage({ queue }: { queue?: 'manual' | 'review' | 'cancelled
       {!data ? <Loading /> : data.orders.length === 0 ? <div className="panel empty">{q2 ? 'Nothing waiting here.' : 'No orders match.'}</div> : (
         <div className="table-wrap">
           <table className="table">
-            <thead><tr>{canBulk && <th style={{ width: 36 }}><input type="checkbox" aria-label="Select all on this page" checked={data.orders.length > 0 && data.orders.every((o: any) => sel.has(o.reference))} onChange={(e) => { const n = new Set(sel); data.orders.forEach((o: any) => (e.target.checked ? n.add(o.reference) : n.delete(o.reference))); setSel(n); }} /></th>}<th>Reference</th><th>Customer</th><th>Recipient</th><th>Network</th><th>Product</th><th>Store</th><th className="num">Paid</th><th>Payment</th><th>Delivery</th><th>Supplier ref</th><th>Placed</th><th>Delivered</th><th>Updated</th></tr></thead>
+            <thead><tr>{canBulk && <th style={{ width: 36 }}><input type="checkbox" aria-label="Select all on this page" checked={data.orders.length > 0 && data.orders.every((o: any) => sel.has(o.reference))} onChange={(e) => { const n = new Set(sel); data.orders.forEach((o: any) => (e.target.checked ? n.add(o.reference) : n.delete(o.reference))); setSel(n); }} /></th>}<th>Reference</th><th>Customer</th><th>Recipient</th><th>Network</th><th>Product</th><th>Sold by</th><th className="num">Paid</th><th>Payment</th><th>Delivery</th><th>Supplier ref</th><th>Placed</th><th>Delivered</th><th>Updated</th></tr></thead>
             <tbody>{data.orders.map((o: any) => (
               <tr key={o.reference} className={`clickable ${sel.has(o.reference) ? 'selected' : ''}`} onClick={() => navigate(`/admin/orders/${o.reference}`)}>
                 {canBulk && <td onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`Select ${o.reference}`} checked={sel.has(o.reference)} onChange={(e) => tog(o.reference, e.target.checked)} /></td>}
@@ -74,7 +77,7 @@ export function OrdersPage({ queue }: { queue?: 'manual' | 'review' | 'cancelled
                 <td className="nowrap">{o.recipientPhone}</td>
                 <td><NetworkBadge code={o.network} size="sm" /></td>
                 <td>{o.product}</td>
-                <td className="small">{o.store || <span className="muted">Main site</span>}</td>
+                <td className="small">{o.store ? <><b>{o.store}</b><div className="tiny muted">{o.sellerRole}{o.parentStore ? ` of ${o.parentStore}` : ''}</div></> : <span className="muted">Main site</span>}</td>
                 <td className="num nowrap">{ghs(o.totalMinor)}</td>
                 <td><StatusPill status={o.paymentStatus === 'none' ? 'initialized' : o.paymentStatus} label={o.paymentStatus === 'none' ? 'None' : o.paymentStatus === 'wallet' ? 'Wallet' : undefined} /></td>
                 <td><StatusPill status={o.status} /></td>

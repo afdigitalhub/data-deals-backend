@@ -145,13 +145,9 @@ const SLICE_INK = ['#FFD94D', '#08352A', '#FFF4C2', '#0D4F38'];
 /** Slice colour index, never repeating the first colour on the last slice. */
 const sliceIdx = (i: number, n: number) => (i === n - 1 && n > 1 && i % 4 === 0 ? 1 : i % 4);
 
-/** Short words that fit on a slice. */
-function shortLabel(p: { label: string; kind?: string }) {
-  if (p.kind === 'wallet') return p.label.replace(/\s*wallet credit$/i, '');
-  if (p.kind === 'percent_off') { const m = p.label.match(/\d+%/); return m ? `${m[0]} off` : p.label; }
-  if (p.kind === 'free_bundle') { const m = p.label.match(/\d+\s?GB/i); return m ? `Free ${m[0].replace(' ', '')}` : 'Free bundle'; }
-  return p.label.length > 12 ? p.label.slice(0, 12) : p.label;
-}
+/** The wheel shows animals, never the prizes, so nobody can read what each slice is worth. */
+const ANIMALS = ['🦁', '🐘', '🦒', '🐢', '🦋', '🐬', '🦉', '🐆', '🦜', '🐼', '🦊', '🐧'];
+const shortLabel = (_p: { label: string; kind?: string }, i = 0) => ANIMALS[i % ANIMALS.length];
 
 function Wheel({ prizes, rotation, spinning }: { prizes: { id: string; label: string; kind?: string }[]; rotation: number; spinning: boolean }) {
   const n = prizes.length; const R = 150; const C = 160; const step = 360 / n;
@@ -170,7 +166,7 @@ function Wheel({ prizes, rotation, spinning }: { prizes: { id: string; label: st
           return (
             <g key={p.id}>
               <path d={`M${C},${C} L${x1},${y1} A${R},${R} 0 ${step > 180 ? 1 : 0} 1 ${x2},${y2} Z`} fill={SLICE_FILLS[sliceIdx(i, n)]} stroke="#08352A" strokeWidth="1.25" />
-              <text x={tx} y={ty} fill={SLICE_INK[sliceIdx(i, n)]} fontSize={n > 8 ? 11 : 14} fontWeight={700} letterSpacing="0.2" fontFamily="'Plus Jakarta Sans', system-ui, sans-serif" textAnchor="middle" dominantBaseline="middle" transform={`rotate(${rot} ${tx} ${ty})`}>{shortLabel(p)}</text>
+              <text x={tx} y={ty} fill={SLICE_INK[sliceIdx(i, n)]} fontSize={n > 8 ? 22 : 28} fontWeight={700} letterSpacing="0.2" fontFamily="'Plus Jakarta Sans', system-ui, sans-serif" textAnchor="middle" dominantBaseline="middle" transform={`rotate(${rot} ${tx} ${ty})`}>{shortLabel(p, i)}</text>
             </g>
           );
         })}
@@ -352,18 +348,41 @@ export function InviteLanding({ token }: { token: string }) {
   return <SiteLayout><Loading text="Opening your friend's invite…" /></SiteLayout>;
 }
 
-/** After a paid order: share an invite link and earn a credit when a first-time buyer uses it. */
+/** A small friendly picture for the invite card: two friends, a gift and a coin. */
+function InviteArt() {
+  return (
+    <svg viewBox="0 0 320 150" className="invite-art" role="img" aria-label="Two friends sharing a gift">
+      <defs>
+        <linearGradient id="ia-bg" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stopColor="#0D4F38" /><stop offset="1" stopColor="#127a56" /></linearGradient>
+        <radialGradient id="ia-glow" cx=".5" cy=".4" r=".6"><stop offset="0" stopColor="#FFE14D" stopOpacity=".55" /><stop offset="1" stopColor="#FFE14D" stopOpacity="0" /></radialGradient>
+      </defs>
+      <rect width="320" height="150" rx="16" fill="url(#ia-bg)" />
+      <circle cx="160" cy="70" r="70" fill="url(#ia-glow)" />
+      <g fill="#FFC800"><circle cx="38" cy="28" r="4" /><circle cx="286" cy="38" r="3" /><circle cx="262" cy="118" r="4" /><circle cx="52" cy="112" r="3" /></g>
+      <g transform="translate(70 40)"><circle cx="26" cy="22" r="16" fill="#FFD9B0" /><path d="M6 78c0-20 9-32 20-32s20 12 20 32z" fill="#FFC800" /><path d="M10 18c2-12 12-16 18-14 8 2 12 10 10 16-6-6-18-8-28-2z" fill="#3b2415" /></g>
+      <g transform="translate(204 40)"><circle cx="26" cy="22" r="16" fill="#C98B5B" /><path d="M6 78c0-20 9-32 20-32s20 12 20 32z" fill="#fff" /><path d="M10 20c0-12 8-18 17-18s15 6 15 16c-6-6-20-8-32 2z" fill="#1d1208" /></g>
+      <g transform="translate(130 52)"><rect x="0" y="22" width="60" height="42" rx="6" fill="#FFC800" /><rect x="0" y="22" width="60" height="12" rx="4" fill="#FFE14D" /><rect x="26" y="22" width="8" height="42" fill="#d99a00" /><path d="M30 22c-14-18-28-8-18 0zM30 22c14-18 28-8 18 0z" fill="#fff" stroke="#d99a00" strokeWidth="2" /></g>
+      <g transform="translate(238 18)"><circle r="18" fill="#FFE14D" stroke="#d99a00" strokeWidth="3" /><text y="6" textAnchor="middle" fontSize="16" fontWeight="800" fill="#7a5600" fontFamily="system-ui, sans-serif">GH₵</text></g>
+    </svg>
+  );
+}
+
+/** After a paid order: share an invite link and earn a discount when a first-time buyer uses it. */
 export function InviteCard({ reference, token }: { reference: string; token?: string }) {
-  const [inv, setInv] = useState<{ link: string; amountMinor: number } | null>(null);
+  const [inv, setInv] = useState<{ link: string; amountMinor: number; paidByStore?: boolean } | null>(null);
   useEffect(() => { get(`/api/orders/${encodeURIComponent(reference)}/invite${token ? `?t=${encodeURIComponent(token)}` : ''}`).then((r) => setInv(r.invite)).catch(() => {}); }, [reference, token]);
-  const text = useMemo(() => (inv ? `I buy my data on AIG Data Solution. It's quick and cheap. Try it here: ${inv.link}` : ''), [inv]);
+  const text = useMemo(() => (inv ? `I buy my data here. It's quick and cheap. Try it with my link: ${inv.link}` : ''), [inv]);
   if (!inv) return null;
   return (
-    <div className="card invite-card">
-      <div className="claim-top"><span className="claim-ic" aria-hidden="true"><IcGift /></span><div><b>Invite a friend, get {ghs(inv.amountMinor)} off</b><div className="small muted">When someone buys data for the first time with your link, your next order is {ghs(inv.amountMinor)} cheaper.</div></div></div>
-      <div className="row" style={{ marginTop: 12, flexWrap: 'nowrap' }}>
-        <a className="btn btn-whatsapp" style={{ flex: 1 }} href={wa(text)} target="_blank" rel="noopener"><IcWhatsApp width={18} height={18} />Share on WhatsApp</a>
-        <CopyButton text={inv.link} label="Copy link" />
+    <div className="card invite-card" style={{ padding: 0, overflow: 'hidden' }}>
+      <InviteArt />
+      <div style={{ padding: 16 }}>
+        <b style={{ fontSize: '1.1rem' }}>Invite a friend, get {inv.paidByStore ? 'up to ' : ''}{ghs(inv.amountMinor)} off</b>
+        <div className="small muted" style={{ marginTop: 4 }}>When your friend buys data for the first time with your link, your next order is cheaper by {inv.paidByStore ? 'up to ' : ''}{ghs(inv.amountMinor)}. The discount is applied for you automatically.</div>
+        <div className="row" style={{ marginTop: 12, flexWrap: 'nowrap' }}>
+          <a className="btn btn-whatsapp" style={{ flex: 1 }} href={wa(text)} target="_blank" rel="noopener"><IcWhatsApp width={18} height={18} />Share on WhatsApp</a>
+          <CopyButton text={inv.link} label="Copy link" />
+        </div>
       </div>
     </div>
   );

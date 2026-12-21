@@ -4,6 +4,7 @@ import { rememberOrder, useApp } from '../lib/app-state';
 import { validityText, NETWORK_META, dataSize, dateTime, ghs, normalizePhone, randomKey } from '../lib/format';
 import { Link, navigate, useLocation, usePageTitle } from '../lib/router';
 import { SiteLayout, ChannelCard } from '../components/layout';
+import { useChannelOverride } from '../components/ChannelFab';
 import { NotifyCard } from '../components/NotifyCard';
 import { Alert, CopyButton, Empty, Field, Input, Loading, NetworkBadge, Spinner, StatusPill, errMsg, fieldErr } from '../components/ui';
 import { IcAlert, IcBack, IcCard, IcCheck, IcClock, IcLock, IcPhone, IcRefund, IcWallet } from '../components/icons';
@@ -154,12 +155,7 @@ export function CheckoutPage() {
                   </label>
                 ))}
               </div>
-              {storeSlug && <div style={{ marginTop: 12 }}><Field label="Your Mobile Money number" hint="The number you will pay from. It can be different from the number receiving the data."><Input inputMode="tel" value={payer} onChange={(e) => setPayer(e.target.value)} placeholder="0241234567" /></Field></div>}
-              {storeSlug && <ol className="tiny muted" style={{ margin: '10px 0 0', paddingLeft: 18, lineHeight: 1.6 }}>
-                <li>Tap Pay and enter the Mobile Money number you are paying with.</li>
-                <li>Approve the prompt on your phone with your MoMo PIN. This verifies your payment.</li>
-                <li>{check && eta?.enabled && eta.networks[network] ? <>Your data arrives {eta.networks[network].text ? `in about ${eta.networks[network].text}` : 'shortly'}.</> : 'Your data is sent to the number above as soon as payment is verified.'}</li>
-              </ol>}
+              {storeSlug && <p className="small" style={{ margin: '12px 0 0' }}>{check && eta?.enabled && eta.networks[network] ? <>Your data arrives {eta.networks[network].text ? `in about ${eta.networks[network].text}` : 'shortly'} after you pay.</> : 'Your data is sent to the number above as soon as payment is confirmed.'} You will enter your Mobile Money number once, on Paystack.</p>}
               <p className="tiny muted" style={{ margin: '10px 0 0' }}>{method === 'wallet' ? 'The amount is taken from your AIG Data Solution wallet straight away. If the order fails, it goes back into your wallet.' : "You'll confirm the payment on Paystack's secure page. AIG Data Solution never sees your Mobile Money PIN or card details."}</p>
             </div>
 
@@ -210,7 +206,7 @@ interface Order {
   reference: string; status: string; statusLabel: string; kind: string; network: string; product: any; recipientPhone: string; faceValueMinor: number | null;
   priceMinor: number; feeMinor: number; totalMinor: number; currency: string; isTest: boolean; createdAt: string; paidAt: string | null; deliveredAt: string | null;
   paymentChannel: string | null; contactEmail: string; timeline: { status: string; label: string; at: string }[]; refund: { status: string; amountMinor: number; toWallet?: boolean } | null;
-  refundNote: string | null; eta: { minutes: number; text: string } | null; paymentSource?: string; store?: { name: string; slug: string } | null; discountMinor?: number; discounts?: { label: string; minor: number }[];
+  refundNote: string | null; eta: { minutes: number; text: string } | null; paymentSource?: string; store?: { name: string; slug: string; whatsappGroup?: string | null } | null; discountMinor?: number; discounts?: { label: string; minor: number }[];
 }
 // Customer statuses: pending_payment, payment_failed, expired, then only sending, registering, delivered, failed.
 const LIVE = ['pending_payment', 'sending', 'registering'];
@@ -224,6 +220,7 @@ export function OrderPage({ reference }: { reference: string }) {
   const token = search.get('t') || '';
   const justPaid = search.get('paid') === '1';
   const [order, setOrder] = useState<Order | null>(null);
+  useChannelOverride(order && order.store ? order.store.whatsappGroup || '' : undefined);
   const [error, setError] = useState<string | null>(null);
   const [retrying, setRetrying] = useState(false);
   const started = useRef(Date.now());
@@ -297,7 +294,7 @@ export function OrderPage({ reference }: { reference: string }) {
         {['sending', 'registering', 'delivered'].includes(s) && <div style={{ marginTop: 16 }}><ReferHowCard /></div>}
         {IN_DELIVERY.includes(s) && <div style={{ marginTop: 16 }}><NotifyCard variant="order" orderReference={order.reference} orderToken={token || undefined} /></div>}
         {s === 'delivered' && <div style={{ marginTop: 16 }}><NotifyCard variant="dashboard" /></div>}
-        {s !== 'pending_payment' && <div style={{ marginTop: 16 }}><ChannelCard waiting={IN_DELIVERY.includes(s)} /></div>}
+        {s !== 'pending_payment' && <div style={{ marginTop: 16 }}><ChannelCard waiting={IN_DELIVERY.includes(s)} {...(order.store ? { url: order.store.whatsappGroup || null, name: order.store.name } : {})} /></div>}
 
         <div className="card receipt" style={{ marginTop: 16 }} id="receipt">
           <div className="row between" style={{ marginBottom: 12 }}><h2 style={{ fontSize: '1.15rem', margin: 0 }}>Receipt</h2><button className="btn btn-light btn-sm" onClick={() => window.print()}>Print / save</button></div>

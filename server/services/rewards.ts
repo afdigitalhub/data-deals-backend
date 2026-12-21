@@ -18,7 +18,20 @@ const today = `date_trunc('day', now() AT TIME ZONE 'Africa/Accra') AT TIME ZONE
 const weekStart = `(date_trunc('week', (now() AT TIME ZONE 'Africa/Accra') + interval '1 day') - interval '1 day') AT TIME ZONE 'Africa/Accra'`;
 const PAID = `('paid','queued','processing','needs_review','successful','failed','refund_pending','refunded')`;
 
-export async function rewardsSettings() { return (await getSetting('rewards'))!; }
+// "Customers only" mode: Spin & win gives customers discounts and free data, never cash. Wallet-credit prizes are dropped here, wherever they came from.
+export async function rewardsSettings() {
+  const r = (await getSetting('rewards'))!;
+  if (!r.spin.customers_only) return r;
+  const kept: Prize[] = r.spin.prizes.filter((p: Prize) => p.kind !== 'wallet');
+  if (!kept.some((p) => p.kind === 'none')) return r;
+  if (kept.reduce((a, p) => a + p.weight, 0) <= 0) kept.forEach((p) => { if (p.kind === 'none') p.weight = 1; });
+  return { ...r, spin: { ...r.spin, prizes: kept } };
+}
+export async function customersOnly() { return !!(await rewardsSettings()).spin.customers_only; }
+/** Agents and resellers do not win from the wheel: it is for their customers. */
+export async function isAgentUser(userId: number, db?: Queryable) {
+  return !!(await one('SELECT 1 AS x FROM agents WHERE user_id = $1', [userId], db));
+}
 
 /** Credits a reward to a wallet exactly once (reward_ref is unique). Returns false if it was already credited. */
 export async function creditReward(db: Queryable, userId: number, amountMinor: number, ref: string, note: string) {
@@ -215,8 +228,16 @@ async function inviteOnDelivered(db: Queryable, order: any) {
   if (!token || phones.includes(token.phone)) return;
   const seen = await one(`SELECT 1 FROM orders WHERE id <> $1 AND status IN ${PAID} AND (recipient_phone = ANY($2) OR contact_phone = ANY($2)) LIMIT 1`, [order.id, phones], db);
   if (seen) return; // not a first-time buyer
-  const amount = s.invite.amount_minor;
-  const agentShare = order.via_store ? Math.min(amount, Math.max(0, Number(order.agent_profit_minor))) : 0;
+  // On a store, the store owner pays from their profit on this sale (and only if they left invites on). On the main site the platform pays.
+  let amount = s.invite.amount_minor;
+  let agentShare = 0;
+  if (order.via_store && order.agent_id) {
+    const ag = await one('SELECT invite_enabled FROM agents WHERE id = $1', [order.agent_id], db);
+    if (ag && ag.invite_enabled === false) return;
+    agentShare = Math.min(amount, Math.max(0, Number(order.agent_profit_minor)));
+    if (agentShare <= 0) return;
+    amount = agentShare;
+  }
   const ins = await one(`INSERT INTO invite_rewards (token_id, sharer_phone, new_buyer_phone, order_id, amount_minor, agent_id, agent_covered_minor, platform_covered_minor)
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT DO NOTHING RETURNING id`,
     [token.id, token.phone, order.recipient_phone, order.id, amount, order.via_store ? order.agent_id : null, agentShare, amount - agentShare], db);
@@ -364,6 +385,7 @@ export async function spin(userId: number) {
   if (!s.enabled) throw conflict('Spin & win is switched off right now');
   return tx(async (db) => {
     await lockWallet(db, userId); // one spin at a time per customer
+    if ((await customersOnly()) && await isAgentUser(userId, db)) throw new HttpError(409, 'Spin & win is for customers. Your own customers win when they buy from your store.', 'no_spins');
     const st = await spinStatus(userId, db);
     if (st.available <= 0) throw new HttpError(409, st.usedToday >= s.max_per_day ? 'You have used all your spins for today. Come back tomorrow.' : s.mode === 'per_order' ? 'Buy a bundle to earn your next spin.' : 'You have had your spin for today.', 'no_spins');
     // Daily budget: once today's paid-out value reaches the cap, only prizes that cost nothing can be won.

@@ -66,7 +66,7 @@ const includeTest = () => paymentsMode() !== 'live';
 // ---------- Money ----------
 /**
  * Totals for one window.
- * Platform profit = delivered sales − supplier cost − agent and sub-agent profit on those sales − reward cash credited to
+ * Platform profit = delivered sales − supplier cost − agent and reseller profit on those sales − reward cash credited to
  * wallets (spin prizes, referral commission). Discounts are already taken out of the sale price, so they are not taken twice.
  */
 export async function periodTotals(from: Date, to: Date) {
@@ -233,7 +233,7 @@ export async function feed(opts: { types?: FeedType[]; before?: Date | null; lim
       FROM wallet_deposits d JOIN users u ON u.id = d.user_id WHERE d.status = 'success' AND ${o('d.paid_at')} AND ($3 OR NOT d.is_test) ORDER BY d.paid_at DESC LIMIT $2)`);
   if (want.has('withdrawal')) parts.push(`(SELECT 'withdrawal', w.id::text, w.created_at, a.id::text, w.amount_minor, w.momo_number, w.momo_network, w.status, a.store_name, a.name
       FROM agent_withdrawals w JOIN agents a ON a.id = w.agent_id WHERE ${o('w.created_at')} ORDER BY w.created_at DESC LIMIT $2)`);
-  if (want.has('agent_signup')) parts.push(`(SELECT 'agent_signup', a.id::text, a.created_at, a.id::text, NULL::bigint, a.phone, NULL, a.status, a.store_name, a.name || CASE WHEN a.parent_agent_id IS NOT NULL THEN ' (sub-agent of ' || COALESCE(p.store_name, 'an agent') || ')' ELSE '' END
+  if (want.has('agent_signup')) parts.push(`(SELECT 'agent_signup', a.id::text, a.created_at, a.id::text, NULL::bigint, a.phone, NULL, a.status, a.store_name, a.name || CASE WHEN a.parent_agent_id IS NOT NULL THEN ' (reseller of ' || COALESCE(p.store_name, 'an agent') || ')' ELSE '' END
       FROM agents a LEFT JOIN agents p ON p.id = a.parent_agent_id WHERE ${o('a.created_at')} ORDER BY a.created_at DESC LIMIT $2)`);
   if (want.has('sub_fee')) parts.push(`(SELECT 'sub_fee', f.id::text, f.paid_at, f.agent_id::text, f.amount_minor, NULL, NULL, f.kind, a.store_name, COALESCE(f.platform_share_minor, 0)::text
       FROM agent_fee_payments f JOIN agents a ON a.id = f.agent_id WHERE f.status = 'success' AND ${o('f.paid_at')} AND ($3 OR NOT f.is_test) ORDER BY f.paid_at DESC LIMIT $2)`);
@@ -254,9 +254,9 @@ const ACTION_WORDS: Record<string, string> = {
   'withdrawal.paid': 'paid a withdrawal', 'withdrawal.rejected': 'rejected a withdrawal', 'settings.update': 'changed settings', 'routing.update': 'changed supplier routing',
   'promo.create': 'created a promo code', 'agent.approve': 'approved an agent', 'agent.reject': 'rejected an agent application', 'agent.pause': 'paused an agent store', 'agent.restore': 'restored an agent store',
   'wallet.adjust': 'adjusted a wallet', 'product.update': 'updated a product', 'product.create': 'added a product', 'message.send': 'sent a message', 'team.invite_accepted': 'joined the team',
-  'referral.flag': 'flagged a referral', 'agent.recruitment': 'changed sub-agent recruiting', 'agent.block_withdrawals': 'held withdrawals', 'agent.unblock_withdrawals': 'allowed withdrawals', 'agent.reinstate': 'brought back a sub-agent',
-  'subagent.pause': 'suspended a sub-agent', 'subagent.restore': 'restored a sub-agent', 'subagent.remove': 'removed a sub-agent', 'subagent.approve': 'approved a sub-agent',
-  'subagent.block_withdrawals': 'held a sub-agent\'s withdrawals', 'subagent.unblock_withdrawals': 'allowed a sub-agent\'s withdrawals', 'subagent.reset_password': 'sent a sub-agent a password reset',
+  'referral.flag': 'flagged a referral', 'agent.recruitment': 'changed reseller recruiting', 'agent.block_withdrawals': 'held withdrawals', 'agent.unblock_withdrawals': 'allowed withdrawals', 'agent.reinstate': 'brought back a reseller',
+  'subagent.pause': 'suspended a reseller', 'subagent.restore': 'restored a reseller', 'subagent.remove': 'removed a reseller', 'subagent.approve': 'approved a reseller',
+  'subagent.block_withdrawals': 'held a reseller\'s withdrawals', 'subagent.unblock_withdrawals': 'allowed a reseller\'s withdrawals', 'subagent.reset_password': 'sent a reseller a password reset',
 };
 const ENTITY_WORDS: Record<string, string> = { agent: 'Agent', user: 'User', promo_code: 'Promo', product: 'Product', setting: 'Setting', agent_withdrawal: 'Withdrawal', report: 'Report', supplier: 'Supplier' };
 function feedItem(r: any, opts: { showMoney: boolean; reveal: boolean }) {
@@ -270,8 +270,8 @@ function feedItem(r: any, opts: { showMoney: boolean; reveal: boolean }) {
     case 'refund': return { ...base, title: `Refund ${r.what}`, detail: '', ref: r.ref, link: `/admin/orders/${r.ref}` };
     case 'topup': return { ...base, title: 'Wallet top-up', detail: [r.who, r.what].filter(Boolean).join(' · '), ref: r.ref, link: null };
     case 'withdrawal': return { ...base, title: 'Withdrawal request', detail: [r.store || r.who, r.what === 'requested' ? 'waiting' : r.what].filter(Boolean).join(' · '), ref: null, link: `/admin/agents?tab=withdrawals` };
-    case 'agent_signup': return { ...base, title: r.who?.includes('(sub-agent of') ? 'New sub-agent' : 'New agent', detail: [r.store, r.who].filter(Boolean).join(' · '), ref: null, link: `/admin/agents/${r.ref}` };
-    case 'sub_fee': return { ...base, title: r.what === 'signup' || r.what === 'renewal' ? 'Agent fee paid' : 'Sub-agent fee paid', detail: [r.store, opts.showMoney && (r.what === 'sub_registration' || r.what === 'sub_renewal') ? `platform share ${(Number(r.who) / 100).toFixed(2)}` : null].filter(Boolean).join(' · '), ref: null, link: `/admin/agents/${r.ref}` };
+    case 'agent_signup': return { ...base, title: r.who?.includes('(reseller of') ? 'New reseller' : 'New agent', detail: [r.store, r.who].filter(Boolean).join(' · '), ref: null, link: `/admin/agents/${r.ref}` };
+    case 'sub_fee': return { ...base, title: r.what === 'signup' || r.what === 'renewal' ? 'Agent fee paid' : 'Reseller fee paid', detail: [r.store, opts.showMoney && (r.what === 'sub_registration' || r.what === 'sub_renewal') ? `platform share ${(Number(r.who) / 100).toFixed(2)}` : null].filter(Boolean).join(' · '), ref: null, link: `/admin/agents/${r.ref}` };
     case 'promo_claim': return { ...base, title: `Code ${r.ref} claimed`, detail: [r.who, r.what === 'agent' ? 'agent' : 'customer'].filter(Boolean).join(' · '), ref: r.ref, link: '/admin/rewards' };
     case 'spin_win': return { ...base, title: `Spin win: ${r.what}`, detail: r.who || 'guest', ref: r.ref, link: r.ref ? `/admin/orders/${r.ref}` : '/admin/rewards' };
     default: {
@@ -338,7 +338,7 @@ export async function exportRows(from: Date, to: Date, reveal: boolean) {
       FROM wallet_deposits d JOIN users u ON u.id = d.user_id WHERE d.status = 'success' AND d.paid_at >= $1 AND d.paid_at < $2 AND ($3 OR NOT d.is_test)
       UNION ALL SELECT r.created_at, 'Refund', o.reference, r.reason, o.network_code, NULL, o.recipient_phone, r.status, -r.amount_minor, NULL, NULL
       FROM refunds r JOIN orders o ON o.id = r.order_id WHERE r.created_at >= $1 AND r.created_at < $2 AND ($3 OR NOT o.is_test)
-      UNION ALL SELECT f.paid_at, CASE WHEN f.kind LIKE 'sub_%' THEN 'Sub-agent fee' ELSE 'Agent fee' END, f.reference, f.kind, NULL, a.store_name, NULL, f.status, f.amount_minor, NULL, f.agent_share_minor
+      UNION ALL SELECT f.paid_at, CASE WHEN f.kind LIKE 'sub_%' THEN 'Reseller fee' ELSE 'Agent fee' END, f.reference, f.kind, NULL, a.store_name, NULL, f.status, f.amount_minor, NULL, f.agent_share_minor
       FROM agent_fee_payments f JOIN agents a ON a.id = f.agent_id WHERE f.status = 'success' AND f.paid_at >= $1 AND f.paid_at < $2 AND ($3 OR NOT f.is_test)
       UNION ALL SELECT w.created_at, 'Withdrawal', 'W' || w.id, w.momo_network, NULL, a.store_name, w.momo_number, w.status, -w.amount_minor, NULL, NULL
       FROM agent_withdrawals w JOIN agents a ON a.id = w.agent_id WHERE w.created_at >= $1 AND w.created_at < $2

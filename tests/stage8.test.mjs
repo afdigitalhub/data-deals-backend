@@ -1,5 +1,5 @@
-// Stage 8: spin every N orders, "Claim a code" campaign codes, the floating claim button, agent control over sub-agents,
-// team promo codes, and the sub-agent fee range with the platform / agent split.
+// Stage 8: spin every N orders, "Claim a code" campaign codes, the floating claim button, agent control over resellers,
+// team promo codes, and the reseller fee range with the platform / agent split.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { start, stop, sql, Client, makeOwner, liveDataProduct, payOrder, checkout, newKey, mod } from './helpers.mjs';
@@ -271,8 +271,8 @@ test('floating claim button: only with an open campaign; signed-in users only if
   await setRewards({ claim_button: { enabled: true } });
 });
 
-// ---------------- 4. Agent promo codes still work, and team codes for sub-agents ----------------
-test('agent store codes still work beside claimed codes; team codes give sub-agents a discount out of the agent profit only', async () => {
+// ---------------- 4. Agent promo codes still work, and team codes for resellers ----------------
+test('agent store codes still work beside claimed codes; team codes give resellers a discount out of the agent profit only', async () => {
   const lead = await agentStore('team-promo');
   assert.equal((await lead.post('/api/agent/promos', { code: 'STORE5', kind: 'percent', value: 5 })).status, 201);
   assert.equal((await lead.post('/api/agent/promos', { code: 'TEAM50P', kind: 'fixed', value: 0.5, audience: 'subagents' })).status, 201);
@@ -288,7 +288,7 @@ test('agent store codes still work beside claimed codes; team codes give sub-age
   const ap = await sub.post('/api/agent/apply', { store_name: 'Team Sub', whatsapp: sub.phone, slug: 'team-sub', parent_slug: 'team-promo', pay_with: 'wallet' });
   assert.equal(ap.status, 201, JSON.stringify(ap.data));
   assert.equal((await sub.post('/api/agent/promos', { code: 'NOPE1', kind: 'fixed', value: 1, audience: 'subagents' })).status, 403);
-  // The sub-agent buys at their cost (9.00) with the team code: 0.50 off, taken from the lead's 1.00 team profit.
+  // The reseller buys at their cost (9.00) with the team code: 0.50 off, taken from the lead's 1.00 team profit.
   const o = await sub.post('/api/checkout/orders', { idempotency_key: newKey(), product_id: product.id, network_code: 'MTN', recipient_phone: '0244840001', store_slug: 'team-sub', promo_code: 'TEAM50P', payment_method: 'wallet' });
   assert.equal(o.status, 200, JSON.stringify(o.data));
   assert.equal(o.data.totalMinor, 850);
@@ -303,8 +303,8 @@ test('agent store codes still work beside claimed codes; team codes give sub-age
   assert.ok(labels.includes('Store promo STORE5') && labels.includes('Code BESIDE'), JSON.stringify(labels));
 });
 
-// ---------------- 5 & 6. Sub-agent controls, fee range and split ----------------
-test('sub-agent fee: inside the admin range only, split 30/70 into both ledgers exactly once; monthly option', async () => {
+// ---------------- 5 & 6. Reseller controls, fee range and split ----------------
+test('reseller fee: inside the admin range only, split 30/70 into both ledgers exactly once; monthly option', async () => {
   await setAgents({ sub_fee_min_minor: 1000, sub_fee_max_minor: 8000, sub_fee_platform_bps: 3000 });
   const lead = await agentStore('fee-lead');
   const set = (fee, plan = 'one_time') => lead.patch('/api/agent/recruitment', { recruit_fee_minor: fee, recruit_plan: plan, max_subagents: 10, auto_approve: true });
@@ -340,7 +340,7 @@ test('sub-agent fee: inside the admin range only, split 30/70 into both ledgers 
   assert.equal((await set(0)).status, 200, 'free is possible once the admin sets the minimum to 0');
   assert.equal((await owner.put('/api/admin/settings/agents', { ...(await owner.get('/api/admin/settings')).data.settings.agents, sub_fee_min_minor: 3000, sub_fee_max_minor: 2000 })).status, 400, 'max below min');
 
-  // Monthly: the sub-agent store lapses without the monthly payment, and each renewal is split again.
+  // Monthly: the reseller store lapses without the monthly payment, and each renewal is split again.
   await setAgents({ sub_fee_min_minor: 1000, sub_fee_max_minor: 8000, sub_fee_platform_bps: 3000 });
   assert.equal((await set(1000, 'monthly')).status, 200);
   const m = await customer('Monthly Sub');
@@ -354,7 +354,7 @@ test('sub-agent fee: inside the admin range only, split 30/70 into both ledgers 
   assert.deepEqual(shares.map((s) => [s.kind, s.ag, s.pf]), [['sub_registration', 700, 300], ['sub_renewal', 700, 300]]);
 });
 
-test('sub-agent controls: suspend, block withdrawals (enforced), reset password (never exposed), remove; admin can override; all audited', async () => {
+test('reseller controls: suspend, block withdrawals (enforced), reset password (never exposed), remove; admin can override; all audited', async () => {
   await setAgents({ sub_fee_min_minor: 1000, sub_fee_max_minor: 8000, sub_fee_platform_bps: 3000, min_withdrawal_minor: 100 });
   const lead = await agentStore('ctl-lead');
   assert.equal((await lead.patch('/api/agent/recruitment', { recruit_fee_minor: 1000, recruit_plan: 'one_time', max_subagents: 10, auto_approve: true })).status, 200);
@@ -363,7 +363,7 @@ test('sub-agent controls: suspend, block withdrawals (enforced), reset password 
   const ap = await sub.post('/api/agent/apply', { store_name: 'Ctl Sub', whatsapp: sub.phone, slug: 'ctl-sub', parent_slug: 'ctl-lead', pay_with: 'wallet' });
   const id = ap.data.agent.id;
   const act = (a, c = lead) => c.post(`/api/agent/subagents/${id}/${a}`);
-  // Give the sub-agent some earnings.
+  // Give the reseller some earnings.
   const o = await new Client().post('/api/checkout/orders', { idempotency_key: newKey(), product_id: product.id, network_code: 'MTN', recipient_phone: '0244850001', email: 'g@example.com', store_slug: 'ctl-sub' });
   await payOrder(o.data.reference); await deliver(o.data.reference);
   assert.equal((await sql('SELECT COALESCE(sum(amount_minor),0)::int AS b FROM agent_ledger WHERE agent_id = $1', [id]))[0].b > 0, true);
@@ -398,7 +398,7 @@ test('sub-agent controls: suspend, block withdrawals (enforced), reset password 
   assert.deepEqual(Object.keys(rs.data).sort(), ['ok', 'sent']);
   assert.ok(!/token|password|reset-password/i.test(JSON.stringify(rs.data).replace('"sent"', '')));
 
-  // Another agent cannot touch this sub-agent.
+  // Another agent cannot touch this reseller.
   const other = await agentStore('ctl-other');
   assert.equal((await act('pause', other)).status, 404);
 
@@ -408,7 +408,7 @@ test('sub-agent controls: suspend, block withdrawals (enforced), reset password 
   assert.equal((await sql('SELECT count(*)::int AS n FROM orders WHERE agent_id = $1', [id]))[0].n, 1, 'order history is kept');
   assert.equal((await sub.post('/api/agent/withdrawals', { ...wd, amount_minor: 100 })).status, 201, 'earnings remain payable');
   assert.equal((await lead.get('/api/agent/subagents')).data.subagents[0].status, 'removed');
-  assert.equal((await act('restore')).status, 409, 'a removed sub-agent cannot be restored by the agent');
+  assert.equal((await act('restore')).status, 409, 'a removed reseller cannot be restored by the agent');
   assert.equal((await owner.post(`/api/admin/agents/${id}/controls`, { action: 'reinstate', note: 'Brought back by the owner' })).status, 200);
   assert.equal(await storeState(), null);
 

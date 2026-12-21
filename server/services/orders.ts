@@ -8,7 +8,7 @@ import { paymentProvider, PaymentUnavailable } from '../payments/provider.js';
 import { adapterFor, isAdapterReady, type DeliveryRequest, type DeliveryResult } from '../suppliers/adapters.js';
 import { enqueue, registerJob } from './jobs.js';
 import { alertAdmins, notify } from './notify.js';
-import { scheduleDailyPush } from './push.js';
+import { queueUserPush, scheduleDailyPush } from './push.js';
 import { scheduleOwnerReport } from './report.js';
 import { getSetting } from './settings.js';
 import { audit } from './audit.js';
@@ -54,8 +54,42 @@ export async function transition(db: Queryable, order: { id: number; status: Ord
   if (!res.rowCount) throw new HttpError(409, 'Order was updated by someone else. Refresh and try again.', 'stale');
   await addEvent(db, order.id, eventType, message, actor, data, order.status, to);
   order.status = to;
+  if (to === 'paid') await notifyOrderPlaced(db, order.id).catch((e) => log.warn('order placed notice failed', { err: e }));
   // Money is going back: any unused Spin & win prize this order won is voided.
   if (to === 'refund_pending' || to === 'refunded') await voidSpinFromOrder(db, order);
+}
+
+/** The order is paid: tell the customer it is placed, and the store owner (agent or reseller) that they have a new sale. */
+async function notifyOrderPlaced(db: Queryable, orderId: number) {
+  const o = await one('SELECT * FROM orders WHERE id = $1', [orderId], db);
+  if (!o) return;
+  const what = `${o.product_snapshot?.name ?? 'Order'} to ${o.recipient_phone}`;
+  await notify({ userId: o.user_id, email: null, orderId: o.id, type: 'order_placed', title: `Order received: ${what}`, body: `We got your payment of ${formatGhs(o.total_minor)}. We are sending it now. Reference: ${o.reference}` }, db);
+  if (o.via_store && o.agent_id) {
+    const ag = await one('SELECT user_id FROM agents WHERE id = $1', [o.agent_id], db);
+    if (ag && Number(ag.user_id) !== Number(o.user_id)) {
+      const title = `New order: ${what}`;
+      const body = `A customer paid ${formatGhs(o.total_minor)} in your store. Reference: ${o.reference}`;
+      await notify({ userId: Number(ag.user_id), type: 'store_order', title, body }, db);
+      await queueUserPush([Number(ag.user_id)], { title: '🛒 ' + title, body, tag: `store-order-${o.reference}` }, `push-store-placed:${o.id}`);
+    }
+  }
+}
+
+/** The order was delivered: tell the store owner (and the agent above a reseller) what they earned. */
+async function notifyStoreDelivered(db: Queryable, o: any) {
+  if (!o.via_store || !o.agent_id) return;
+  const what = `${o.product_snapshot?.name ?? 'Order'} to ${o.recipient_phone}`;
+  const tell = async (agentId: number, profit: number, who: string) => {
+    const ag = await one('SELECT user_id FROM agents WHERE id = $1', [agentId], db);
+    if (!ag || Number(ag.user_id) === Number(o.user_id)) return;
+    const title = `Delivered: ${what}`;
+    const body = profit > 0 ? `${who} Delivered. You earned ${formatGhs(profit)}. Reference: ${o.reference}` : `${who} Delivered. Reference: ${o.reference}`;
+    await notify({ userId: Number(ag.user_id), type: 'store_delivered', title, body }, db);
+    await queueUserPush([Number(ag.user_id)], { title: '✅ ' + title, body, tag: `store-delivered-${o.reference}` }, `push-store-delivered:${o.id}:${agentId}`);
+  };
+  await tell(Number(o.agent_id), Number(o.agent_profit_minor) || 0, 'A sale in your store.');
+  if (o.parent_agent_id) await tell(Number(o.parent_agent_id), Number(o.parent_profit_minor) || 0, 'A sale by one of your resellers.');
 }
 
 export async function addEvent(db: Queryable, orderId: number, eventType: string, message: string, actor: Actor, data?: unknown, from?: string | null, to?: string | null) {
@@ -100,7 +134,7 @@ export async function priceOrder(ctx: Ctx, input: PriceInput, db?: Queryable, lo
   let storeCode: string | undefined; const platformCodes: string[] = [];
   const storeAgent = input.storeSlug ? await agentBySlug(input.storeSlug, db) : null;
   for (const c of codes) {
-    // A store's own codes, or (for a sub-agent's store) a code their agent made for the team.
+    // A store's own codes, or (for a reseller's store) a code their agent made for the team.
     if (storeAgent && !storeCode && await one(`SELECT 1 FROM store_promos WHERE code = $2 AND ((agent_id = $1 AND audience = 'customers') OR (agent_id = $3 AND audience = 'subagents')) LIMIT 1`,
       [storeAgent.id, c, storeAgent.parent_agent_id ?? 0], db)) storeCode = c;
     else platformCodes.push(c);
@@ -534,6 +568,7 @@ async function onDelivered(db: Queryable, order: any) {
       [order.agent_id, order.id, order.agent_commission_minor, `Commission for ${order.reference}`]);
   }
   await notify({ userId: order.user_id, email: order.contact_email, orderId: order.id, type: 'order_delivered', title: `Delivered: ${order.product_snapshot?.name} to ${order.recipient_phone}`, body: `Your ${order.product_snapshot?.name} to ${order.recipient_phone} was delivered. Reference: ${order.reference}` }, db);
+  await notifyStoreDelivered(db, order).catch((e) => log.warn('store delivered notice failed', { err: e }));
 }
 
 export async function checkDelivery(attemptId: number, n: number) {
@@ -563,9 +598,8 @@ export async function checkDelivery(attemptId: number, n: number) {
 
 // ---------- Periodic housekeeping ----------
 export async function periodicTasks() {
-  // 1) Payments still "initialized" after 5 minutes: ask Paystack directly (covers missed or delayed webhooks).
-  const stale = await q(`SELECT provider_reference FROM payments WHERE status = 'initialized' AND created_at < now() - interval '5 minutes' AND created_at > now() - interval '3 days' AND (verified_at IS NULL OR verified_at < now() - interval '4 minutes') ORDER BY id LIMIT 50`);
-  for (const p of stale) { try { await confirmPayment(p.provider_reference, 'reconcile'); } catch (e) { log.warn('reconcile failed', { ref: p.provider_reference, err: e }); } }
+  // 1) Payments still "initialized": ask Paystack directly (covers missed or delayed webhooks, bad networks).
+  await reconcileOpenPayments();
   // 1b) Wallet top-ups still open after 5 minutes: same check.
   await reconcileDeposits().catch((e) => log.warn('deposit reconcile failed', { err: e }));
   await reconcileFeePayments().catch((e) => log.warn('fee reconcile failed', { err: e }));
@@ -715,6 +749,24 @@ export async function adminEscalate(ctx: Ctx, reference: string, note: string) {
   });
 }
 
+/** Asks Paystack about every payment that is still open after 90 seconds. If the money arrived (bad network, missed webhook) the order is marked paid and sending starts by itself. */
+export async function reconcileOpenPayments() {
+  const stale = await q(`SELECT provider_reference FROM payments WHERE status = 'initialized' AND created_at < now() - interval '90 seconds' AND created_at > now() - interval '3 days' AND (verified_at IS NULL OR verified_at < now() - interval '60 seconds') ORDER BY id LIMIT 50`);
+  for (const p of stale) { try { await confirmPayment(p.provider_reference, 'reconcile'); } catch (e) { log.warn('reconcile failed', { ref: p.provider_reference, err: e }); } }
+}
+
+/** Store owner / reseller / parent agent presses "Check payment" on one of their own unpaid orders. */
+export async function agentVerifyPayment(ctx: Ctx, agentId: number, reference: string) {
+  const o = await one('SELECT * FROM orders WHERE reference = $1 AND agent_id = $2 AND via_store', [reference, agentId]);
+  if (!o) throw notFound('Order not found');
+  if (!['pending_payment', 'payment_failed', 'expired'].includes(o.status)) return { status: o.status, result: 'already_paid' };
+  const pays = await q(`SELECT provider_reference FROM payments WHERE order_id = $1 AND status IN ('initialized','abandoned','failed') ORDER BY id DESC LIMIT 5`, [o.id]);
+  let result = 'no_payment_started';
+  for (const p of pays) { result = await confirmPayment(p.provider_reference, 'verify'); if (result === 'confirmed') break; }
+  const fresh = await one('SELECT status FROM orders WHERE id = $1', [o.id]);
+  return { status: fresh!.status, result };
+}
+
 export async function adminReconcile(ctx: Ctx, reference: string) {
   const o = await one('SELECT * FROM orders WHERE reference = $1', [reference]);
   if (!o) throw notFound('Order not found');
@@ -857,12 +909,12 @@ async function cancelHeld(ctx: Ctx, reference: string, role: CancelRole, who: st
   return res;
 }
 
-/** An agent or sub-agent cancels a held order from their own store. */
+/** An agent or reseller cancels a held order from their own store. */
 export async function agentCancelOrder(ctx: Ctx, reference: string, reason: string) {
   const agent = await agentByUser(ctx.user!.id);
   if (!agent) throw new HttpError(403, 'This is for agents only', 'forbidden');
   const role: CancelRole = agent.parent_agent_id ? 'sub_agent' : 'agent';
-  await cancelHeld(ctx, reference, role, `${role === 'sub_agent' ? 'sub-agent' : 'agent'} ${agent.store_name} (${ctx.user!.full_name})`, reason,
+  await cancelHeld(ctx, reference, role, `${role === 'sub_agent' ? 'reseller' : 'agent'} ${agent.store_name} (${ctx.user!.full_name})`, reason,
     (o) => Number(o.agent_id) === Number(agent.id) && !!o.via_store);
 }
 

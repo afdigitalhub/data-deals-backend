@@ -117,7 +117,7 @@ test('monthly plan: store closes when the subscription lapses and opens again af
   await setAgents({ plan: 'free', fee_minor: 0, auto_approve: false });
 });
 
-test('store pricing: never below cost; markup to all; sub-agent prices never below the agent cost', async () => {
+test('store pricing: never below cost; markup to all; reseller prices never below the agent cost', async () => {
   const a = await activeAgent('price-shop', 'Fiifi');
   const p = (await a.get('/api/agent/products')).data.products.find((x) => x.productId === product.id);
   assert.equal(p.costMinor, 800);
@@ -134,7 +134,7 @@ test('store pricing: never below cost; markup to all; sub-agent prices never bel
   assert.equal((await new Client().get('/api/store/price-shop')).data.products.find((x) => x.id === product.id).priceMinor, 1000);
 });
 
-test('profit split: sub-agent and parent agent are credited on delivery, exactly once; the registration fee goes to the agent', async () => {
+test('profit split: reseller and parent agent are credited on delivery, exactly once; the registration fee goes to the agent', async () => {
   const parent = await activeAgent('team-lead', 'Kofi');
   assert.equal((await parent.patch('/api/agent/recruitment', { recruit_fee_minor: 1000, max_subagents: 5, auto_approve: false })).status, 200);
   assert.equal((await parent.put('/api/agent/sub-prices', { items: [{ product_id: product.id, price_minor: 850 }] })).status, 200);
@@ -149,7 +149,7 @@ test('profit split: sub-agent and parent agent are credited on delivery, exactly
   assert.equal(await walletBal(sub), 1000);
   assert.deepEqual(await ledger(parent.agentId), [{ type: 'sub_fee', amt: 700 }]);
   assert.equal((await parent.post(`/api/agent/subagents/${ap.data.agent.id}/approve`)).status, 200);
-  assert.equal((await sub.post('/api/agent/subagents', { email: 'x@example.com', store_name: 'Nope Store', slug: 'nope-store' })).status, 403, 'sub-agents cannot recruit');
+  assert.equal((await sub.post('/api/agent/subagents', { email: 'x@example.com', store_name: 'Nope Store', slug: 'nope-store' })).status, 403, 'resellers cannot recruit');
   assert.equal((await new Client().get('/api/join/abena-sub')).status, 404);
 
   const sp = (await sub.get('/api/agent/products')).data.products.find((x) => x.productId === product.id);
@@ -253,6 +253,67 @@ test('withdrawals: minimum, cannot exceed available earnings, and concurrent req
   await assert.rejects(sql(`INSERT INTO agent_ledger (agent_id, type, amount_minor, note) VALUES ($1,'withdrawal',-1500,'x')`, [a.agentId]), /Insufficient agent balance/);
   const [wd] = await sql(`SELECT id FROM agent_withdrawals WHERE agent_id = $1`, [a.agentId]);
   assert.equal((await owner.post(`/api/admin/withdrawals/${wd.id}`, { action: 'paid', payout_reference: 'MOMO-12345' })).status, 200);
+});
+
+test('reseller price floor is the agent store price; orders stay private to each store; admin can filter by seller', async () => {
+  const parent = await activeAgent('floor-lead', 'Nana');
+  assert.equal((await parent.put('/api/agent/prices', { items: [{ product_id: product.id, price_minor: 1000 }] })).status, 200); // admin 8.00 + 2.00 added
+  const below = await parent.put('/api/agent/sub-prices', { items: [{ product_id: product.id, price_minor: 900 }] });
+  assert.equal(below.status, 400, 'below the agent own store price');
+  assert.equal((await parent.put('/api/agent/sub-prices', { items: [{ product_id: product.id, price_minor: 1100 }] })).status, 200);
+  const mk = await parent.post('/api/agent/markup', { target: 'sub', mode: 'fixed', value: 0.5 });
+  assert.equal(mk.data.products.find((x) => x.productId === product.id).subPriceMinor, 1050, 'markup starts from the store price');
+  const sub = await customer('Kojo');
+  await credit(sub, 5000);
+  await parent.patch('/api/agent/recruitment', { recruit_fee_minor: 0, max_subagents: 5, auto_approve: true });
+  const ap = await sub.post('/api/agent/apply', { store_name: 'Kojo Data', whatsapp: '0241112233', slug: 'kojo-reseller', parent_slug: 'floor-lead', pay_with: 'wallet' });
+  assert.equal(ap.status, 201, JSON.stringify(ap.data));
+  if (ap.data.agent.status === 'pending') assert.equal((await parent.post(`/api/agent/subagents/${ap.data.agent.id}/approve`)).status, 200);
+  const sp = (await sub.get('/api/agent/products')).data.products.find((x) => x.productId === product.id);
+  assert.equal(sp.costMinor, 1050, 'reseller cost = what the agent charges resellers');
+  assert.equal(sp.parentCostMinor, 800);
+  // raise the agent store price above the reseller price: the reseller cost follows
+  assert.equal((await parent.put('/api/agent/prices', { items: [{ product_id: product.id, price_minor: 1200 }] })).status, 200);
+  assert.equal((await sub.get('/api/agent/products')).data.products.find((x) => x.productId === product.id).costMinor, 1200);
+
+  const ra = await storeBuy(new Client(), 'floor-lead', { recipient_phone: '0241234580' });
+  const rb = await storeBuy(new Client(), 'kojo-reseller', { recipient_phone: '0241234581' });
+  assert.equal(ra.status, 200, JSON.stringify(ra.data)); assert.equal(rb.status, 200, JSON.stringify(rb.data));
+  await payOrder(ra.data.reference); await payOrder(rb.data.reference);
+  const pa = (await parent.get('/api/agent/orders')).data.orders.map((o) => o.reference);
+  const sb = (await sub.get('/api/agent/orders')).data.orders.map((o) => o.reference);
+  assert.ok(pa.includes(ra.data.reference) && !pa.includes(rb.data.reference), 'an agent sees only orders from his own store');
+  assert.ok(sb.includes(rb.data.reference) && !sb.includes(ra.data.reference));
+  assert.equal((await parent.get('/api/agent/orders?q=0241234581')).data.orders.length, 0, 'search never reaches another store');
+  const all = (await owner.get('/api/admin/orders?seller=store')).data;
+  assert.ok(all.orders.some((o) => o.reference === rb.data.reference && o.sellerRole === 'Reseller' && o.parentStore === 'Nana Data'));
+  const one = (await owner.get(`/api/admin/orders?seller=${ap.data.agent.id}`)).data.orders.map((o) => o.reference);
+  assert.deepEqual(one, [rb.data.reference]);
+  assert.ok(all.sellers.some((x) => x.name === 'Kojo Data' && x.reseller));
+  // public tracking finds store orders
+  const tr = await new Client().post('/api/orders/track', { reference: rb.data.reference, phone: '0241234581' });
+  assert.equal(tr.status, 200, 'the main track page finds store orders too');
+});
+
+test('spin & win: no cash prizes, stores without a spin budget give Try again, agents do not win', async () => {
+  const cur = (await owner.get('/api/admin/settings')).data.settings.rewards;
+  assert.equal((await owner.put('/api/admin/settings/rewards', { ...cur, spin: { ...cur.spin, enabled: true, min_order_minor: 0, customers_only: true } })).status, 200);
+  await activeAgent('spin-shop', 'Akos');
+  const o = await storeBuy(new Client(), 'spin-shop', { recipient_phone: '0241234590' });
+  await payOrder(o.data.reference);
+  await deliver(o.data.reference);
+  const tok = encodeURIComponent(o.data.accessToken);
+  const spun = await new Client().post(`/api/orders/${o.data.reference}/spin?t=${tok}`, {});
+  assert.equal(spun.status, 200, JSON.stringify(spun.data));
+  assert.equal(spun.data.result.kind, 'none', 'a store with no spin budget gives Try again, never a prize');
+  // an agent buying (here the store owner on the main site) does not spin
+  const ag = await activeAgent('spin-shop2', 'Esinam');
+  const mine = await ag.post('/api/checkout/orders', { idempotency_key: newKey(), product_id: product.id, network_code: 'MTN', recipient_phone: '0241234591', payment_method: 'mobile_money' });
+  await payOrder(mine.data.reference);
+  const st = await ag.get(`/api/orders/${mine.data.reference}/spin`);
+  assert.equal(st.data.spin.state, 'unavailable');
+  assert.equal(st.data.spin.reason, 'agent_buyer');
+  assert.equal((await owner.put('/api/admin/settings/rewards', { ...cur, spin: { ...cur.spin, customers_only: false } })).status, 200);
 });
 
 test('profit can be moved to the agent wallet: exact amounts, no overdraw, concurrent safe', async () => {
@@ -360,4 +421,29 @@ test('withdrawal PIN locks after 5 wrong tries; admin can change an agent email 
   assert.equal((await owner.post(`/api/admin/agents/${id}/profile`, { store_name: 'Pinny New Name', email: 'pinny.new@example.com', clear_pin: true })).status, 200);
   assert.equal((await a.get('/api/agent/withdraw-security')).data.hasPin, false);
   assert.equal((await owner.post(`/api/admin/agents/${id}/profile`, { email: 'pinny.new@example.com' })).status, 200, 'same email is fine');
+});
+
+test('missed Paystack webhook: the background check pays the order, and the store owner can press Check payment', async () => {
+  const a = await activeAgent('verify-shop', 'Efua');
+  const other = await activeAgent('verify-other', 'Kojo');
+  // 1) Customer paid but the webhook never arrived: the background job finds it.
+  const o1 = await storeBuy(new Client(), 'verify-shop', { recipient_phone: '0241234571' });
+  assert.equal(await orderStatus(o1.data.reference), 'pending_payment');
+  const l1 = (await a.get('/api/agent/orders?status=unpaid')).data.orders.find((x) => x.reference === o1.data.reference);
+  assert.equal(l1.canVerify, true, 'unpaid order is flagged to the store owner');
+  await payOrder(o1.data.reference, { webhook: false });
+  await sql(`UPDATE payments SET created_at = now() - interval '3 minutes' WHERE order_id = (SELECT id FROM orders WHERE reference = $1)`, [o1.data.reference]);
+  await mod.orders.reconcileOpenPayments();
+  await mod.jobs.drainJobs();
+  assert.notEqual(await orderStatus(o1.data.reference), 'pending_payment', 'paid and sending without anyone pressing anything');
+  // 2) The owner presses Check payment; other agents cannot.
+  const o2 = await storeBuy(new Client(), 'verify-shop', { recipient_phone: '0241234572' });
+  assert.equal((await other.post(`/api/agent/orders/${o2.data.reference}/verify-payment`, {})).status, 404);
+  const none = await a.post(`/api/agent/orders/${o2.data.reference}/verify-payment`, {});
+  assert.equal(none.status, 200);
+  assert.equal(none.data.status, 'pending_payment');
+  await payOrder(o2.data.reference, { webhook: false });
+  const yes = await a.post(`/api/agent/orders/${o2.data.reference}/verify-payment`, {});
+  assert.equal(yes.data.result, 'confirmed');
+  assert.notEqual(await orderStatus(o2.data.reference), 'pending_payment');
 });

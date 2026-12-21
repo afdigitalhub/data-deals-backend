@@ -15,7 +15,7 @@ import { getSetting } from './settings.js';
 import { insufficient, lockWallet } from './wallet.js';
 import { freeStoreProgress } from './rewards.js';
 
-// Agent stores and sub-agents.
+// Agent stores and resellers.
 // Money rules (same as the wallet): agent earnings live in the append-only agent_ledger; every debit locks the
 // agent row first and a database trigger refuses any debit that would take earnings below zero. Profit is only
 // credited when an order is delivered, exactly once per order and agent (unique index), never for test orders
@@ -30,7 +30,7 @@ export const slugOk = (s: string) => /^[a-z0-9](?:[a-z0-9-]{1,28}[a-z0-9])$/.tes
 
 export type AgentRow = {
   id: number; user_id: number; name: string; phone: string; referral_code: string; status: string; store_name: string | null; slug: string | null;
-  whatsapp: string | null; whatsapp_group?: string | null; free_claim_enabled?: boolean; logo_data: string | null; store_open: boolean; spin_enabled?: boolean; withdrawals_blocked?: boolean; removed_at?: Date | null; recruit_plan?: string; parent_agent_id: number | null; plan: string; fee_minor: number; paid_until: Date | null;
+  whatsapp: string | null; whatsapp_group?: string | null; free_claim_enabled?: boolean; logo_data: string | null; store_open: boolean; spin_enabled?: boolean; invite_enabled?: boolean; withdrawals_blocked?: boolean; removed_at?: Date | null; recruit_plan?: string; parent_agent_id: number | null; plan: string; fee_minor: number; paid_until: Date | null;
   recruit_fee_minor: number; max_subagents: number; auto_approve_subagents: boolean; created_at: Date;
 };
 
@@ -53,13 +53,13 @@ export async function agentBySlug(slug: string, db?: Queryable): Promise<AgentRo
 // ---------- Prices ----------
 export interface StorePrice {
   productId: number; network: string; name: string; dataMb: number | null; validity: string | null; category: string;
-  retailMinor: number; costMinor: number; parentCostMinor: number | null; sellMinor: number; subPriceMinor: number | null; customSell: boolean; customSub: boolean;
+  retailMinor: number; costMinor: number; parentCostMinor: number | null; sellMinor: number; subPriceMinor: number | null; subFloorMinor: number | null; customSell: boolean; customSub: boolean;
 }
 
 /**
  * Prices for every live data bundle as seen by one agent:
  * - top-level agent cost = admin agent price, or retail minus the default agent discount
- * - sub-agent cost = the parent's sub-agent price (never below the parent's cost), or the parent's cost
+ * - reseller cost = the agent's reseller price (never below the agent's own store price), or that store price
  * - selling price = the agent's own price (never below cost), or retail (never below cost)
  */
 export async function storePrices(agent: AgentRow, db?: Queryable): Promise<StorePrice[]> {
@@ -67,10 +67,11 @@ export async function storePrices(agent: AgentRow, db?: Queryable): Promise<Stor
   const bps = s?.default_discount_bps ?? 500;
   const topId = agent.parent_agent_id ?? agent.id;
   const rows = await q(`SELECT p.id, p.network_code, p.name, p.data_mb, p.validity_label, p.category, (p.price_minor + p.fee_minor)::bigint AS retail, n.sort_order,
-        tc.price_minor AS admin_cost, sp_parent.price_minor AS parent_sub_price, mine.price_minor AS my_sell, my_sub.price_minor AS my_sub_price
+        tc.price_minor AS admin_cost, par_sell.price_minor AS parent_sell, sp_parent.price_minor AS parent_sub_price, mine.price_minor AS my_sell, my_sub.price_minor AS my_sub_price
       FROM products p JOIN networks n ON n.code = p.network_code AND n.is_active
       LEFT JOIN agent_cost_prices tc ON tc.product_id = p.id
       LEFT JOIN agent_sub_prices sp_parent ON sp_parent.agent_id = $1 AND sp_parent.product_id = p.id AND $3
+      LEFT JOIN agent_prices par_sell ON par_sell.agent_id = $1 AND par_sell.product_id = p.id
       LEFT JOIN agent_prices mine ON mine.agent_id = $2 AND mine.product_id = p.id
       LEFT JOIN agent_sub_prices my_sub ON my_sub.agent_id = $2 AND my_sub.product_id = p.id
       WHERE p.status = 'live' AND p.kind = 'data'
@@ -79,12 +80,15 @@ export async function storePrices(agent: AgentRow, db?: Queryable): Promise<Stor
     const retail = Number(r.retail);
     const topCost = r.admin_cost !== null ? Number(r.admin_cost) : retail - bpsOf(retail, bps);
     const isSub = !!agent.parent_agent_id;
-    const cost = isSub ? Math.max(topCost, r.parent_sub_price !== null ? Number(r.parent_sub_price) : topCost) : topCost;
+    // A reseller's cost is the agent's own store price (admin price plus what the agent added), never below it.
+    const parentFloor = Math.max(topCost, r.parent_sell !== null ? Number(r.parent_sell) : topCost);
+    const cost = isSub ? Math.max(parentFloor, r.parent_sub_price !== null ? Number(r.parent_sub_price) : parentFloor) : topCost;
     const sell = Math.max(cost, r.my_sell !== null ? Number(r.my_sell) : retail);
-    const subPrice = isSub ? null : Math.max(cost, r.my_sub_price !== null ? Number(r.my_sub_price) : cost);
+    const ownFloor = Math.max(topCost, r.my_sell !== null ? Number(r.my_sell) : topCost);
+    const subPrice = isSub ? null : Math.max(ownFloor, r.my_sub_price !== null ? Number(r.my_sub_price) : ownFloor);
     return {
       productId: Number(r.id), network: r.network_code, name: r.name, dataMb: r.data_mb, validity: r.validity_label, category: r.category,
-      retailMinor: retail, costMinor: cost, parentCostMinor: isSub ? topCost : null, sellMinor: sell, subPriceMinor: subPrice,
+      retailMinor: retail, costMinor: cost, parentCostMinor: isSub ? topCost : null, sellMinor: sell, subPriceMinor: subPrice, subFloorMinor: isSub ? null : ownFloor,
       customSell: r.my_sell !== null, customSub: r.my_sub_price !== null,
     };
   });
@@ -116,7 +120,7 @@ export async function promoFor(agent: AgentRow, price: StorePrice, code: string,
   return { promo, discountMinor: discount };
 }
 
-/** A code an agent made for their sub-agents. Capped at the agent's own profit on the sale, so the platform price is never cut. */
+/** A code an agent made for their resellers. Capped at the agent's own profit on the sale, so the platform price is never cut. */
 export async function teamPromoFor(parentId: number, price: StorePrice, parentProfit: number, code: string, db?: Queryable) {
   const c = normalizeCode(code);
   const promo = await one(`SELECT * FROM store_promos WHERE agent_id = $1 AND code = $2 AND audience = 'subagents'`, [parentId, c], db);
@@ -141,7 +145,7 @@ export async function storeQuote(slug: string, productId: number, buyerUserId: n
   const ownPurchase = buyerUserId !== null && Number(agent.user_id) === buyerUserId;
   const parentProfit = agent.parent_agent_id && price.parentCostMinor !== null ? price.costMinor - price.parentCostMinor : 0;
   if (ownPurchase && promoCode && agent.parent_agent_id) {
-    // A sub-agent buying at cost with a code from their agent: the discount comes out of the agent's team profit only.
+    // A reseller buying at cost with a code from their agent: the discount comes out of the agent's team profit only.
     const team = await teamPromoFor(Number(agent.parent_agent_id), price, parentProfit, promoCode, db);
     const total = price.costMinor - team.discountMinor;
     return {
@@ -170,7 +174,7 @@ export async function creditStoreProfit(db: Queryable, order: any) {
   if (order.parent_agent_id && Number(order.parent_profit_minor) > 0) rows.push([Number(order.parent_agent_id), 'sub_profit', Number(order.parent_profit_minor)]);
   for (const [agentId, type, amount] of rows) {
     await db.query(`INSERT INTO agent_ledger (agent_id, order_id, type, amount_minor, note) VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`,
-      [agentId, order.id, type, amount, `${type === 'sale_profit' ? 'Profit' : 'Sub-agent profit'} on ${order.reference}`]);
+      [agentId, order.id, type, amount, `${type === 'sale_profit' ? 'Profit' : 'Reseller profit'} on ${order.reference}`]);
   }
 }
 
@@ -220,7 +224,7 @@ export async function applyAgent(ctx: Ctx, input: ApplyInput) {
       const n = await one<{ n: number }>(`SELECT count(*)::int AS n FROM agents WHERE parent_agent_id = $1 AND status NOT IN ('rejected')`, [parent.id], db);
       if (n!.n >= parent.max_subagents) throw conflict('This team is full right now. Ask the agent to make room.', 'team_full');
     }
-    // Sub-agents pay the fee their agent set, kept inside the range the admin allows.
+    // Resellers pay the fee their agent set, kept inside the range the admin allows.
     let fee = parent ? subFeeFor(parent, s) : s.plan === 'free' ? 0 : s.fee_minor;
     const plan = parent ? ((parent as any).recruit_plan === 'monthly' ? 'sub_monthly' : 'sub') : s.plan;
     // Refer & earn reward: enough referral sales opens a store free once (the first fee is waived).
@@ -259,16 +263,16 @@ export async function applyAgent(ctx: Ctx, input: ApplyInput) {
   if (created.status === 'active' && !created.parent_agent_id) alertAdmins('New agent', `${created.store_name} (${created.slug}) joined as an agent.`);
   if (created.parent_agent_id) {
     const par = await one<{ user_id: number }>('SELECT user_id FROM agents WHERE id = $1', [created.parent_agent_id]);
-    if (par) await notify({ userId: Number(par.user_id), type: 'subagent_applied', title: created.status === 'active' ? 'New sub-agent joined your team' : 'New sub-agent waiting for your approval', body: `${created.store_name} (${created.slug}) ${created.status === 'active' ? 'joined' : 'applied to join'} your team.${created.status === 'active' ? '' : ' Open Sub-agents to approve.'}` }).catch(() => {});
+    if (par) await notify({ userId: Number(par.user_id), type: 'subagent_applied', title: created.status === 'active' ? 'New reseller joined your team' : 'New reseller waiting for your approval', body: `${created.store_name} (${created.slug}) ${created.status === 'active' ? 'joined' : 'applied to join'} your team.${created.status === 'active' ? '' : ' Open Resellers to approve.'}` }).catch(() => {});
   }
-  if (created.status === 'pending' && !created.parent_agent_id) alertAdmins('Agent waiting for approval', `${created.store_name} (${created.slug}) applied${created.parent_agent_id ? ' as a sub-agent' : ''}.`);
+  if (created.status === 'pending' && !created.parent_agent_id) alertAdmins('Agent waiting for approval', `${created.store_name} (${created.slug}) applied${created.parent_agent_id ? ' as a reseller' : ''}.`);
   let payment: { reference: string; authorizationUrl: string | null; paid: boolean } | null = null;
   if (created.status === 'pending_payment') payment = await payAgentFee(ctx, created, created.parent_agent_id ? 'sub_registration' : 'signup', input.payWith ?? 'mobile_money');
   const fresh = (await one<AgentRow>('SELECT * FROM agents WHERE id = $1', [created.id]))!;
   return { agent: fresh, payment };
 }
 
-/** The sub-agent fee an agent charges, kept inside the admin's range. */
+/** The reseller fee an agent charges, kept inside the admin's range. */
 export function subFeeFor(parent: AgentRow, s: any): number {
   const min = Number(s?.sub_fee_min_minor ?? 1000); const max = Number(s?.sub_fee_max_minor ?? 8000);
   return Math.min(max, Math.max(min, Number(parent.recruit_fee_minor)));
@@ -292,7 +296,7 @@ export async function payAgentFee(ctx: Ctx, agent: AgentRow, kind: 'signup' | 'r
       const pay = (await insertFeePayment(db, agent, kind, 'wallet', amount, payee, isTest))!;
       await db.query(`UPDATE agent_fee_payments SET status = 'success', paid_at = now(), verified_at = now(), channel = 'wallet' WHERE id = $1`, [pay.id]);
       await db.query(`INSERT INTO wallet_ledger (user_id, type, amount_minor, fee_payment_id, note) VALUES ($1,'agent_fee',$2,$3,$4)`,
-        [ctx.user!.id, -amount, pay.id, `${kind === 'renewal' ? 'Store renewal' : kind === 'sub_registration' ? 'Sub-agent registration fee' : kind === 'sub_renewal' ? 'Sub-agent monthly fee' : 'Agent sign-up fee'} ${pay.reference}`]);
+        [ctx.user!.id, -amount, pay.id, `${kind === 'renewal' ? 'Store renewal' : kind === 'sub_registration' ? 'Reseller registration fee' : kind === 'sub_renewal' ? 'Reseller monthly fee' : 'Agent sign-up fee'} ${pay.reference}`]);
       await applyFeeEffects(db, { ...pay, status: 'success' });
       return pay.reference as string;
     });
@@ -344,7 +348,7 @@ async function applyFeeEffects(db: Queryable, pay: any) {
   }
   if (sets.length) await db.query(`UPDATE agents SET ${sets.join(', ')}, updated_at = now() WHERE id = $1`, [agent.id]);
   if ((pay.kind === 'sub_registration' || pay.kind === 'sub_renewal') && pay.payee_agent_id) {
-    // Split every sub-agent fee: the platform's share (default 30%) and the agent's share (default 70%), exactly once.
+    // Split every reseller fee: the platform's share (default 30%) and the agent's share (default 70%), exactly once.
     const { agentShare, platformShare } = splitSubFee(Number(pay.amount_minor), s?.sub_fee_platform_bps ?? 3000);
     const label = `${pay.kind === 'sub_renewal' ? 'Monthly fee' : 'Registration fee'} from ${agent.store_name || agent.name}`;
     const ins = await db.query(`INSERT INTO platform_ledger (type, amount_minor, fee_payment_id, agent_id, note) VALUES ('sub_fee_share',$1,$2,$3,$4) ON CONFLICT DO NOTHING`,
@@ -405,7 +409,7 @@ export async function requestWithdrawal(agentId: number, input: { amountMinor: n
   return tx(async (db) => {
     const a = await lockAgent(db, agentId);
     if ((a as any).withdrawals_blocked) throw new HttpError(403, 'Withdrawals are on hold for this account. Please talk to your agent or AIG Data support.', 'withdrawals_blocked');
-    // Removed sub-agents can still take out what they earned.
+    // Removed resellers can still take out what they earned.
     if (a.status !== 'active' && !(a as any).removed_at) throw conflict('Withdrawals are available once your agent account is active');
     const bal = await agentBalance(agentId, db);
     if (bal < input.amountMinor) throw new HttpError(409, `You can withdraw up to ${formatGhs(Math.max(0, bal))}`, 'insufficient_balance');
@@ -454,7 +458,7 @@ export async function adminAgentStatus(ctx: Ctx, agentId: number, action: 'appro
 export async function adminAgentPlan(ctx: Ctx, agentId: number, input: { plan: 'free' | 'one_time' | 'monthly'; feeMinor: number; paidUntil?: string | null }) {
   return tx(async (db) => {
     const a = await lockAgent(db, agentId);
-    if (a.parent_agent_id) throw conflict('Sub-agents are on their agent\'s plan');
+    if (a.parent_agent_id) throw conflict('Resellers are on their agent\'s plan');
     await db.query(`UPDATE agents SET plan = $2, fee_minor = $3, paid_until = CASE WHEN $4::boolean THEN $5::timestamptz ELSE paid_until END, updated_at = now() WHERE id = $1`,
       [a.id, input.plan, input.feeMinor, input.paidUntil !== undefined, input.paidUntil ?? null]);
     await audit(ctx, 'agent.plan', 'agent', a.id, { plan: a.plan, fee_minor: a.fee_minor, paid_until: a.paid_until }, input, db);
@@ -481,7 +485,7 @@ export async function leaderboard(viewerAgentId: number | null, limit = 20) {
 }
 
 /**
- * An agent asks for a sub-agent's password to be reset. The link goes straight to the sub-agent (email, or SMS when
+ * An agent asks for a reseller's password to be reset. The link goes straight to the reseller (email, or SMS when
  * connected). The agent never sees the link, a code or a password.
  */
 export async function sendSubagentReset(_ctx: Ctx, s: { user_id: number; email: string; full_name: string; phone: string; whatsapp: string | null }): Promise<'email' | 'sms' | 'not_sent'> {

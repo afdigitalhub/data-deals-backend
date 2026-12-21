@@ -72,7 +72,7 @@ export const settingSchemas = {
     // Agent cost price when no per-bundle agent price is set: retail minus this % (basis points).
     default_discount_bps: z.number().int().min(0).max(9000).default(500),
     leaderboard_enabled: z.boolean().default(true),
-    // Sub-agent fee that agents may charge, and the platform's share of every such fee (basis points; rest to the agent).
+    // Reseller fee that agents may charge, and the platform's share of every such fee (basis points; rest to the agent).
     sub_fee_min_minor: z.number().int().min(0).max(1_000_000).default(1000),
     sub_fee_max_minor: z.number().int().min(0).max(1_000_000).default(8000),
     sub_fee_platform_bps: z.number().int().min(0).max(10_000).default(3000),
@@ -83,7 +83,7 @@ export const settingSchemas = {
     free_min_orders_customer: z.number().int().min(0).max(1000).default(0),
     free_min_orders_agent: z.number().int().min(0).max(1000).default(0),
   }).refine((v) => v.plan === 'free' || v.fee_minor >= 100, { message: 'Set a fee of at least GHS 1.00 for a paid plan', path: ['fee_minor'] })
-    .refine((v) => v.sub_fee_max_minor >= v.sub_fee_min_minor, { message: 'The highest sub-agent fee must be at least the lowest', path: ['sub_fee_max_minor'] }),
+    .refine((v) => v.sub_fee_max_minor >= v.sub_fee_min_minor, { message: 'The highest reseller fee must be at least the lowest', path: ['sub_fee_max_minor'] }),
   wallet: z.object({
     enabled: z.boolean(),
     min_deposit_minor: z.number().int().min(100, 'Minimum deposit cannot be below GHS 1.00').max(1_000_000),
@@ -111,6 +111,8 @@ export const settingSchemas = {
       daily_budget_minor: z.number().int().min(0).max(100_000_000),
       // Store orders: charge cash prizes to the store owner's profit on that sale (never below zero; platform pays the rest).
       charge_store: z.boolean().default(false),
+      // Customers only: no cash prizes, stores give prizes only from their own spin budget, agents and resellers never win.
+      customers_only: z.boolean().default(false),
       // One spin for every N delivered qualifying orders (1 = every order). Agents count their store orders.
       customer_every: z.number().int().min(1, 'At least 1').max(100).default(1),
       agent_every: z.number().int().min(1, 'At least 1').max(500).default(1),

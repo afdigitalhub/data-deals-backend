@@ -1554,7 +1554,7 @@ p, li { text-wrap: pretty; }
 @media (max-width: 640px) { .mq-edit-row { grid-template-columns: 22px 1fr auto; } .mq-edit-btns { grid-column: 2 / -1; } }
 
 /* ===================================================================
-   Stage 8: Claim a code, spin progress, sub-agent team controls
+   Stage 8: Claim a code, spin progress, reseller team controls
    =================================================================== */
 /* Floating "Claim code" pill: gold, with a gift mark and a slow shine. Left on phones (chat sits on the right). */
 .claim-fab { position: fixed; left: 14px; bottom: calc(86px + env(safe-area-inset-bottom)); z-index: 46; animation: claim-in .45s cubic-bezier(.2,.8,.2,1) both; }
@@ -1626,7 +1626,7 @@ p, li { text-wrap: pretty; }
 .spin-prog p { margin: 10px 0 0; }
 .ospin.is-progress .ospin-head { margin-bottom: 2px; }
 
-/* Agent: sub-agents page */
+/* Agent: resellers page */
 .sub-summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 12px; }
 .sub-summary div { padding: 12px; border-radius: var(--r-sm); background: var(--surface); border: 1px solid var(--line); display: grid; gap: 1px; min-width: 0; }
 .sub-summary span { font-size: var(--fs-caption); font-weight: 700; color: var(--muted); }
@@ -2458,7 +2458,7 @@ html body .agent-hero .home-kicker { color: var(--aig-gold); } html body .agent-
 
 .role-pill { display: inline-block; font-weight: 800; font-size: 11px; letter-spacing: .04em; text-transform: uppercase; padding: 2px 8px; border-radius: 999px; margin-right: 4px; }
 .role-pill.is-agent { background: #0D4F38; color: #fff; }
-.role-pill.is-sub { background: #FFC800; color: #1a1a1a; }
+.role-pill.is-sub { background: #1D4ED8; color: #fff; }
 
 .bcard-bottom { flex-wrap: wrap; }
 .bcard-own { flex-basis: 100%; order: 3; font-weight: 700; color: #0D4F38; }
@@ -2524,3 +2524,13 @@ html body .agent-hero .home-kicker { color: var(--aig-gold); } html body .agent-
 
 .welcome-strip { text-align: center; font-size: 1rem; line-height: 1.35; padding: 10px 14px; word-break: break-word; }
 
+
+/* Agents and resellers look different: green and gold for agents, deep blue for resellers. */
+.role-banner{display:flex;flex-direction:column;gap:2px;padding:10px 14px;border-radius:14px;margin:0 0 12px;border:1px solid var(--line)}
+.role-banner b{font:800 1rem var(--font-display)}
+.role-banner span{font-size:.82rem;opacity:.8}
+.role-banner.is-agent-role{background:linear-gradient(90deg,rgba(13,79,56,.10),rgba(255,200,0,.14));border-left:4px solid #0D4F38}
+.role-banner.is-reseller{background:linear-gradient(90deg,rgba(29,78,216,.10),rgba(56,189,248,.14));border-left:4px solid #1D4ED8}
+.agent-layout.is-reseller .agent-top{border-top:4px solid #1D4ED8}
+.agent-layout.is-reseller .wal-card.agent-earn{background:linear-gradient(135deg,#0b2a66,#1D4ED8)!important;color:#fff}
+.agent-layout.is-reseller .net-tab.active,.agent-layout.is-reseller .agent-tabs a.active{border-color:#1D4ED8}
