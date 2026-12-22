@@ -656,7 +656,7 @@ export async function checkSlowSuppliers() {
     const last = lastSlowAlert.get(Number(r.id)) ?? 0;
     if (Date.now() - last < 60 * 60_000) continue;
     lastSlowAlert.set(Number(r.id), Date.now());
-    await alertAdmins(`${r.name} is slow`, `${r.n} order${r.n === 1 ? '' : 's'} sent to ${r.name} ${r.n === 1 ? 'has' : 'have'} not been delivered for over ${SLOW_AFTER_MINUTES} minutes (oldest ${r.oldest} min). Check the supplier, or send new orders to another supplier in Suppliers & routing.`);
+    await alertAdmins(`${r.name} is slow`, `${r.n} order${r.n === 1 ? '' : 's'} sent to ${r.name} ${r.n === 1 ? 'has' : 'have'} not been delivered for over ${SLOW_AFTER_MINUTES} minutes (oldest ${r.oldest} min). Check the supplier, or send new orders to another supplier in Suppliers & routing. You can also post a Delivery alert in Admin, Settings, so customers know.`);
   }
 }
 
