@@ -139,7 +139,7 @@ createRoot(document.getElementById('root')!).render(
 {
   const splash = document.getElementById('splash');
   // Agent store pages keep their own look: the splash there shows the logo only.
-  if (splash && location.pathname.startsWith('/store/')) splash.querySelectorAll('.sp-name,.sp-tag').forEach((el) => el.remove());
+  if (splash && location.pathname.startsWith('/store/')) splash.querySelectorAll('.sp-name,.sp-tag,.sp-more').forEach((el) => el.remove());
   if (splash) {
     // Opens fast: the logo shows only briefly (about 1 second at most) and never delays the app.
     const wait = Math.max(0, 1000 - performance.now());
