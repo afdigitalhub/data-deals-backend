@@ -9,20 +9,22 @@ import { Pager, Panel, useLoad } from './common';
 import { ReasonAction } from './orders';
 
 export function CustomersPage() {
-  usePageTitle('Customers');
+  usePageTitle('All accounts');
+  const [kind, setKind] = useState('');
   const [q, setQ] = useState('');
   const [term, setTerm] = useState('');
   const [page, setPage] = useState(1);
-  const { data, error } = useLoad<any>(`/api/admin/customers?page=${page}${term ? `&q=${encodeURIComponent(term)}` : ''}`);
+  const { data, error } = useLoad<any>(`/api/admin/customers?page=${page}${kind ? `&kind=${kind}` : ''}${term ? `&q=${encodeURIComponent(term)}` : ''}`);
   return (
     <>
-      <div className="admin-head"><h1>Customers</h1></div>
-      <form className="toolbar" onSubmit={(e) => { e.preventDefault(); setTerm(q.trim()); setPage(1); }}><input className="input" placeholder="Search name, email or phone" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search customers" /><button className="btn btn-dark btn-sm">Search</button></form>
+      <div className="admin-head"><h1>All accounts</h1></div>
+      <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>{[['', 'Everyone'], ['customer', 'Customers'], ['agent', 'Agents'], ['subagent', 'Sub-agents'], ['suspended', 'Suspended']].map(([k, l]) => <button key={k} type="button" className={`btn btn-sm ${kind === k ? 'btn-dark' : 'btn-light'}`} onClick={() => { setKind(k); setPage(1); }}>{l}</button>)}</div>
+      <form className="toolbar" onSubmit={(e) => { e.preventDefault(); setTerm(q.trim()); setPage(1); }}><input className="input" placeholder="Search name, email, phone or store" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search customers" /><button className="btn btn-dark btn-sm">Search</button></form>
       {error && <Alert>{error}</Alert>}
-      {!data ? <Loading /> : data.customers.length === 0 ? <div className="panel empty">No customers yet.</div> : (
+      {!data ? <Loading /> : data.customers.length === 0 ? <div className="panel empty">No accounts here.</div> : (
         <div className="table-wrap"><table className="table">
-          <thead><tr><th>Name</th><th>Email</th><th>Phone</th><th className="num">Paid orders</th><th className="num">Delivered spend</th><th className="num">Wallet</th><th>Status</th><th>Joined</th></tr></thead>
-          <tbody>{data.customers.map((c: any) => <tr key={c.id} className="clickable" onClick={() => navigate(`/admin/customers/${c.id}`)}><td><b>{c.full_name}</b></td><td>{c.email}</td><td>{c.phone}</td><td className="num">{c.paid_orders}</td><td className="num">{ghs(c.spent)}</td><td className="num">{ghs(Number(c.wallet_minor || 0))}</td><td><StatusPill status={c.status} /></td><td className="small">{dateTime(c.created_at)}</td></tr>)}</tbody>
+          <thead><tr><th>Name</th><th>Type</th><th>Email</th><th>Phone</th><th className="num">Paid orders</th><th className="num">Delivered spend</th><th className="num">Wallet</th><th>Status</th><th>Joined</th></tr></thead>
+          <tbody>{data.customers.map((c: any) => <tr key={c.id} className="clickable" onClick={() => navigate(`/admin/customers/${c.id}`)}><td><b>{c.full_name}</b>{c.store_name && <div className="tiny muted">{c.store_name}</div>}</td><td><span className="small">{c.kind}</span></td><td>{c.email}</td><td>{c.phone}</td><td className="num">{c.paid_orders}</td><td className="num">{ghs(c.spent)}</td><td className="num">{ghs(Number(c.wallet_minor || 0))}</td><td><StatusPill status={c.status} /></td><td className="small">{dateTime(c.created_at)}</td></tr>)}</tbody>
         </table></div>
       )}
       {data && <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />}
@@ -35,7 +37,7 @@ export function CustomerDetailPage({ id }: { id: string }) {
   const { user } = useApp();
   const canRestrict = !!user?.permissions.includes('customers.restrict');
   const { data, error, reload } = useLoad<any>(`/api/admin/customers/${id}`);
-  const [act, setAct] = useState<null | 'restrict' | 'wallet'>(null);
+  const [act, setAct] = useState<null | 'restrict' | 'wallet' | 'delete'>(null);
   const [link, setLink] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   if (error) return <Alert>{error}</Alert>;
@@ -43,15 +45,16 @@ export function CustomerDetailPage({ id }: { id: string }) {
   const c = data.customer;
   return (
     <>
-      <button className="btn btn-ghost btn-sm" onClick={() => navigate('/admin/customers')} style={{ paddingLeft: 0 }}><IcBack width={18} height={18} />Customers</button>
-      <div className="admin-head"><div><h1>{c.full_name}</h1><div className="row small" style={{ gap: 8, marginTop: 4 }}><StatusPill status={c.status} /><span className="muted">Joined {dateTime(c.created_at)} · last login {c.last_login_at ? timeAgo(c.last_login_at) : 'never'}</span></div></div>
+      <button className="btn btn-ghost btn-sm" onClick={() => navigate('/admin/customers')} style={{ paddingLeft: 0 }}><IcBack width={18} height={18} />All accounts</button>
+      <div className="admin-head"><div><h1>{c.full_name}</h1><div className="row small" style={{ gap: 8, marginTop: 4 }}><StatusPill status={c.status} />{data.agent && <span className="small"><b>{data.agent.parent_agent_id ? 'Sub-agent' : 'Agent'}</b> · {data.agent.store_name} ({data.agent.status})</span>}<span className="muted">Joined {dateTime(c.created_at)} · last login {c.last_login_at ? timeAgo(c.last_login_at) : 'never'}</span></div></div>
         {canRestrict && <div className="row">
-          {c.status === 'active' ? <button className="btn btn-light btn-sm" onClick={() => setAct('restrict')}>Restrict account</button> : <button className="btn btn-dark btn-sm" onClick={async () => { try { await post(`/api/admin/customers/${id}/restore`); setMsg('Account restored'); reload(); } catch (e) { setMsg(errMsg(e)); } }}>Restore account</button>}
+          {c.status === 'active' ? <button className="btn btn-light btn-sm" onClick={() => setAct('restrict')}>Suspend account</button> : <button className="btn btn-dark btn-sm" onClick={async () => { try { await post(`/api/admin/customers/${id}/restore`); setMsg('Account reactivated'); reload(); } catch (e) { setMsg(errMsg(e)); } }}>Reactivate account</button>}
           <button className="btn btn-light btn-sm" onClick={async () => { try { const r = await post(`/api/admin/customers/${id}/reset-link`); setLink(r.link); } catch (e) { setMsg(errMsg(e)); } }}>Create password reset link</button>
+          {data.canDelete && c.role === 'customer' && <button className="btn btn-light btn-sm" style={{ color: '#b42318' }} onClick={() => setAct('delete')}>Delete account</button>}
         </div>}
       </div>
       {msg && <div style={{ marginBottom: 12 }}><Alert kind="info">{msg}</Alert></div>}
-      {c.status === 'restricted' && <div style={{ marginBottom: 12 }}><Alert kind="warn">Restricted: {c.restricted_reason}</Alert></div>}
+      {c.status === 'restricted' && <div style={{ marginBottom: 12 }}><Alert kind="warn">Suspended: {c.restricted_reason}</Alert></div>}
       {link && <div style={{ marginBottom: 12 }}><Alert kind="info"><b>One-time reset link (valid 24 hours).</b> Send it only to the customer, privately — it lets whoever opens it set a new password.<div className="row" style={{ marginTop: 8 }}><span className="mono tiny" style={{ wordBreak: 'break-all' }}>{link}</span><CopyButton text={link} /></div></Alert></div>}
       <div className="grid-2" style={{ gap: 16, alignItems: 'start' }}>
         <Panel title="Details"><dl className="kv"><dt>Email</dt><dd>{c.email}</dd><dt>Phone</dt><dd>{c.phone || '—'}</dd><dt>Role</dt><dd style={{ textTransform: 'capitalize' }}>{c.role}</dd></dl></Panel>
@@ -66,7 +69,8 @@ export function CustomerDetailPage({ id }: { id: string }) {
       </Panel>
       <Panel title="Support tickets">{data.tickets.length === 0 ? <div className="small muted">None.</div> : data.tickets.map((t: any) => <Link key={t.reference} to={`/admin/support/${t.reference}`} className="list-row"><span className="mono small">{t.reference}</span><span style={{ flex: 1 }}>{t.subject}</span><StatusPill status={t.status} /></Link>)}</Panel>
       {act === 'wallet' && <AdjustWallet id={id} balance={data.wallet.balanceMinor} name={c.full_name} onClose={() => setAct(null)} onDone={(m) => { setAct(null); setMsg(m); reload(); }} />}
-      {act === 'restrict' && <ReasonAction title="Restrict this account" label="Reason (recorded permanently)" confirmLabel="Restrict and sign out" onClose={() => setAct(null)} body={<p className="small">The customer will be signed out and blocked from logging in or buying while signed in.</p>} run={(reason) => post(`/api/admin/customers/${id}/restrict`, { reason })} onDone={() => { setAct(null); setMsg('Account restricted'); reload(); }} />}
+      {act === 'restrict' && <ReasonAction title="Suspend this account" label="Reason (recorded permanently)" confirmLabel="Suspend and sign out" onClose={() => setAct(null)} body={<p className="small">The person will be signed out and cannot log in or buy until you reactivate the account. If it is an agent, the store also stops.</p>} run={(reason) => post(`/api/admin/customers/${id}/restrict`, { reason })} onDone={() => { setAct(null); setMsg('Account suspended'); reload(); }} />}
+      {act === 'delete' && <ReasonAction title="Delete this account" label="Reason (recorded permanently)" confirmLabel="Delete for good" onClose={() => setAct(null)} body={<p className="small"><b>This cannot be undone.</b> The person's name, email and phone are wiped and they can never log in again. Their order and money history stays in your records as "Deleted account". If you only want to stop them for now, use Suspend instead. Deleting is refused while there is wallet money, profit balance, a waiting order or withdrawal, or sub-agents.</p>} run={(reason) => post(`/api/admin/customers/${id}/delete`, { reason, confirm: 'DELETE' })} onDone={() => { navigate('/admin/customers'); }} />}
     </>
   );
 }
@@ -140,7 +144,7 @@ export function TeamPage() {
     <>
       <div className="admin-head"><h1>Team</h1></div>
       <Panel title="Members">
-        <div className="table-wrap" style={{ border: 0 }}><table className="table"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Last login</th><th></th></tr></thead>
+        <div className="table-wrap" style={{ border: 0 }}><table className="table"><thead><tr><th>Name</th><th>Type</th><th>Email</th><th>Role</th><th>Status</th><th>Last login</th><th></th></tr></thead>
           <tbody>{data.members.map((m: any) => <tr key={m.id}><td><b>{m.full_name}</b></td><td>{m.email}</td><td style={{ textTransform: 'capitalize' }}>{m.role}</td><td><StatusPill status={m.status} /></td><td className="small">{m.last_login_at ? timeAgo(m.last_login_at) : 'Never'}</td>
             <td>{m.id !== user?.id && <select className="select" style={{ minHeight: 34, width: 'auto', fontSize: '.85rem' }} value={m.role} onChange={async (e) => { if (!confirm(`Change ${m.full_name}'s role to ${e.target.value}? They will be signed out.`)) return; try { await post(`/api/admin/team/${m.id}/role`, { role: e.target.value }); reload(); } catch (e2) { alert(errMsg(e2)); } }} aria-label="Role"><option value="support">Support</option><option value="admin">Admin</option><option value="owner">Owner</option><option value="customer">Remove access</option></select>}</td></tr>)}</tbody></table></div>
         <p className="tiny muted">Owners can do everything, including managing the team. Admins run daily operations (orders, products, refunds, settings). Support can view orders and answer tickets, with customer contact details partly hidden.</p>

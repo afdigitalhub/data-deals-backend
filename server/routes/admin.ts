@@ -399,14 +399,21 @@ export function registerAdminRoutes(r: Router) {
   r.get('/api/admin/customers', requirePerm('customers.view'), async (ctx) => {
     const { limit, offset, page: pg, pageSize } = page(ctx.query, 25);
     const search = (ctx.query.get('q') || '').trim() || null;
+    const kind = ['customer', 'agent', 'subagent', 'suspended'].includes(ctx.query.get('kind') || '') ? ctx.query.get('kind')! : null;
     const full = can(ctx.user, 'customers.restrict');
     const rows = await q(`SELECT u.id, u.full_name, u.email, u.phone, u.status, u.created_at, u.last_login_at,
+        ag.id AS agent_id, ag.status AS agent_status, ag.store_name,
+        CASE WHEN ag.id IS NULL THEN 'Customer' WHEN ag.parent_agent_id IS NOT NULL THEN 'Sub-agent' ELSE 'Agent' END AS kind,
         (SELECT count(*)::int FROM orders o WHERE o.user_id = u.id AND o.status IN ${MONEY_IN}) AS paid_orders,
         (SELECT COALESCE(sum(total_minor),0)::bigint FROM orders o WHERE o.user_id = u.id AND o.status = 'successful') AS spent,
         (SELECT COALESCE(sum(amount_minor),0)::bigint FROM wallet_ledger l WHERE l.user_id = u.id) AS wallet_minor,
         count(*) OVER()::int AS total
-      FROM users u WHERE u.role = 'customer' AND ($1::text IS NULL OR u.full_name ILIKE '%' || $1 || '%' OR u.email ILIKE '%' || $1 || '%' OR u.phone LIKE '%' || $1 || '%')
-      ORDER BY u.created_at DESC LIMIT $2 OFFSET $3`, [search, limit, offset]);
+      FROM users u LEFT JOIN agents ag ON ag.user_id = u.id
+      WHERE u.role = 'customer' AND u.email NOT LIKE 'deleted-%@deleted.invalid'
+        AND ($1::text IS NULL OR u.full_name ILIKE '%' || $1 || '%' OR u.email ILIKE '%' || $1 || '%' OR u.phone LIKE '%' || $1 || '%' OR ag.store_name ILIKE '%' || $1 || '%')
+        AND ($4::text IS NULL OR ($4 = 'customer' AND ag.id IS NULL) OR ($4 = 'agent' AND ag.id IS NOT NULL AND ag.parent_agent_id IS NULL)
+             OR ($4 = 'subagent' AND ag.parent_agent_id IS NOT NULL) OR ($4 = 'suspended' AND u.status = 'restricted'))
+      ORDER BY u.created_at DESC LIMIT $2 OFFSET $3`, [search, limit, offset, kind]);
     return { customers: rows.map((c) => ({ ...c, email: full ? c.email : maskEmail(c.email), phone: full ? c.phone : maskPhone(c.phone) })), page: pg, pageSize, total: rows[0]?.total ?? 0 };
   });
 
@@ -414,6 +421,7 @@ export function registerAdminRoutes(r: Router) {
     const id = zId.parse(ctx.params.id);
     const u = await one(`SELECT id, full_name, email, phone, role, status, restricted_reason, created_at, last_login_at FROM users WHERE id = $1`, [id]);
     if (!u) throw notFound('Customer not found');
+    const agent = await one(`SELECT a.id, a.store_name, a.slug, a.status, a.parent_agent_id, p.store_name AS parent_store FROM agents a LEFT JOIN agents p ON p.id = a.parent_agent_id WHERE a.user_id = $1`, [id]);
     const orders = await q(`SELECT o.*, NULL AS customer_name, (SELECT status FROM payments py WHERE py.order_id = o.id ORDER BY (py.status='success') DESC, py.id DESC LIMIT 1) AS payment_status FROM orders o WHERE o.user_id = $1 ORDER BY o.created_at DESC LIMIT 50`, [id]);
     const tickets = await q(`SELECT reference, subject, status, created_at FROM support_tickets WHERE user_id = $1 ORDER BY id DESC LIMIT 50`, [id]);
     const actions = await q(`SELECT a.action, a.after_data, a.created_at, x.full_name AS actor FROM audit_logs a LEFT JOIN users x ON x.id = a.actor_user_id WHERE a.entity_type = 'user' AND a.entity_id = $1 ORDER BY a.id DESC LIMIT 50`, [String(id)]);
@@ -423,7 +431,7 @@ export function registerAdminRoutes(r: Router) {
       WHERE l.user_id = $1 ORDER BY l.id DESC LIMIT 100`, [id]);
     const deposits = await q(`SELECT reference, amount_minor, status, channel, created_at, paid_at FROM wallet_deposits WHERE user_id = $1 AND status <> 'success' ORDER BY id DESC LIMIT 20`, [id]);
     return {
-      customer: { ...u, email: full ? u.email : maskEmail(u.email), phone: full ? u.phone : maskPhone(u.phone) }, orders: orders.map((o) => adminOrderRow(o, ctx)), tickets, actions,
+      customer: { ...u, email: full ? u.email : maskEmail(u.email), phone: full ? u.phone : maskPhone(u.phone) }, agent, canDelete: can(ctx.user, 'team.manage'), orders: orders.map((o) => adminOrderRow(o, ctx)), tickets, actions,
       wallet: { balanceMinor: await walletBalance(id), ledger, openDeposits: deposits, canAdjust: can(ctx.user, 'refunds.manage') },
     };
   });
@@ -465,6 +473,7 @@ export function registerAdminRoutes(r: Router) {
         if (owners!.n <= 1) throw conflict('You cannot restrict the last active owner');
       }
       await db.query(`UPDATE users SET status = 'restricted', restricted_reason = $2, updated_at = now() WHERE id = $1`, [id, b.reason]);
+      await db.query(`UPDATE agents SET status = 'suspended', updated_at = now() WHERE user_id = $1 AND status IN ('active','paused')`, [id]);
       await revokeAllSessions(id, null, db);
       await audit(ctx, 'user.restrict', 'user', id, { status: u.status }, { status: 'restricted', reason: b.reason }, db);
     });
@@ -478,7 +487,41 @@ export function registerAdminRoutes(r: Router) {
       if (!u) throw notFound('User not found');
       if (u.role !== 'customer' && !can(ctx.user, 'team.manage')) throw forbidden('Only owners can restore team members');
       await db.query(`UPDATE users SET status = 'active', restricted_reason = NULL, updated_at = now() WHERE id = $1`, [id]);
+      await db.query(`UPDATE agents SET status = 'active', updated_at = now() WHERE user_id = $1 AND status = 'suspended'`, [id]);
       await audit(ctx, 'user.restore', 'user', id, { status: u.status }, { status: 'active' }, db);
+    });
+    return { ok: true };
+  });
+
+  // Close an account for good: the person can never sign in again and their personal details are wiped.
+  // Money and order history is kept (it is the shop's record), shown as "Deleted account".
+  r.post('/api/admin/customers/:id/delete', requirePerm('team.manage'), async (ctx) => {
+    const id = zId.parse(ctx.params.id);
+    const b = z.object({ confirm: z.literal('DELETE'), reason: note }).parse(ctx.body);
+    await tx(async (db) => {
+      const u = await one('SELECT * FROM users WHERE id = $1 FOR UPDATE', [id], db);
+      if (!u) throw notFound('Account not found');
+      if (u.role !== 'customer') throw forbidden('Team members are removed from the Team page');
+      if (u.id === ctx.user!.id) throw conflict('You cannot delete your own account');
+      const bal = await walletBalance(id);
+      if (bal !== 0) throw conflict(`This account still has ${(bal / 100).toFixed(2)} GHS in its wallet. Clear it (refund or adjust) first.`);
+      const open = await one<{ n: number }>(`SELECT count(*)::int AS n FROM orders WHERE user_id = $1 AND status IN ('paid','queued','processing','needs_review','refund_pending')`, [id], db);
+      if (open!.n > 0) throw conflict(`This account has ${open!.n} order(s) still being handled. Finish them first.`);
+      const ag = await one<{ id: number }>('SELECT id FROM agents WHERE user_id = $1 FOR UPDATE', [id], db);
+      if (ag) {
+        const ab = await agentBalance(ag.id, db);
+        if (ab !== 0) throw conflict(`This agent still has ${(ab / 100).toFixed(2)} GHS profit balance. Pay out or adjust it first.`);
+        const wd = await one<{ n: number }>(`SELECT count(*)::int AS n FROM agent_withdrawals WHERE agent_id = $1 AND status = 'requested'`, [ag.id], db);
+        if (wd!.n > 0) throw conflict('This agent has a withdrawal waiting. Pay or reject it first.');
+        const subs = await one<{ n: number }>(`SELECT count(*)::int AS n FROM agents WHERE parent_agent_id = $1 AND status IN ('active','pending','paused','suspended','pending_payment')`, [ag.id], db);
+        if (subs!.n > 0) throw conflict('This agent still has sub-agents. Delete or move them first.');
+        await db.query(`UPDATE agents SET status = 'rejected', name = 'Deleted account', phone = '', store_name = 'Closed store', slug = 'closed-' || id, updated_at = now() WHERE id = $1`, [ag.id]);
+      }
+      await db.query(`UPDATE users SET full_name = 'Deleted account', email = $2, phone = NULL, password_hash = $3, status = 'restricted', restricted_reason = $4, updated_at = now() WHERE id = $1`,
+        [id, `deleted-${id}@deleted.invalid`, 'x:' + randomToken(24), 'Deleted: ' + b.reason]);
+      await db.query('DELETE FROM push_subscriptions WHERE user_id = $1', [id]);
+      await revokeAllSessions(id, null, db);
+      await audit(ctx, 'user.delete', 'user', id, { name: u.full_name, was_agent: !!ag }, { reason: b.reason }, db);
     });
     return { ok: true };
   });

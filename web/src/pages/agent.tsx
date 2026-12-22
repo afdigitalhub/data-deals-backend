@@ -907,7 +907,7 @@ export function AgentSubagents() {
       <div className="sub-summary">
         <div><span>Team</span><b>{d ? team.filter((s) => s.status === 'active').length : '—'}</b><em>active</em></div>
         <div><span>Applications</span><b>{d ? waiting : '—'}</b><em>waiting</em></div>
-        <div className="is-earn"><span>You earned</span><b>{d ? ghs(earned) : '—'}</b><em>sales and fees</em></div>
+        <div className="is-earn"><span>You earned</span><b>{d ? ghs(earned) : '—'}</b><em>from your resellers' sales and fees</em></div>
       </div>
       <div className="card recruit-card">
         <b>Your recruitment link</b>
