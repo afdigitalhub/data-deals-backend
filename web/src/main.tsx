@@ -135,14 +135,29 @@ createRoot(document.getElementById('root')!).render(
   <RouterProvider><AppProvider><App /><UpdateBar /></AppProvider></RouterProvider>,
 );
 
-// Opening screen (the app logo in index.html): stays at least a moment so it never flashes, then fades away.
+// Opening screen (the brand in index.html): stays long enough to read, then fades away. It also shows again when the app
+// is brought back after being away for a while (a phone keeps the app alive in the background, so it would not reload).
 {
+  const SHOW_MS = 1700;
   const splash = document.getElementById('splash');
-  if (splash) {
-    // Opens fast: the logo shows only briefly (about 1.3 seconds at most) and never delays the app.
-    const wait = Math.max(0, 1300 - performance.now());
-    window.setTimeout(() => { splash.classList.add('hide'); window.setTimeout(() => splash.remove(), 700); }, wait);
-  }
+  const markup = splash ? splash.outerHTML : '';
+  const hideAfter = (el: HTMLElement, ms: number) => window.setTimeout(() => { el.classList.add('hide'); window.setTimeout(() => el.remove(), 700); }, ms);
+  if (splash) hideAfter(splash, Math.max(0, SHOW_MS - performance.now()));
+  let leftAt = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') { leftAt = Date.now(); return; }
+    const away = leftAt ? Date.now() - leftAt : 0;
+    leftAt = 0;
+    // Not on agent pages (their own brand) and not in the staff area.
+    if (!markup || away < 30_000 || document.getElementById('splash') || document.documentElement.classList.contains('no-splash') || document.querySelector('meta[name="dd-ab"]')) return;
+    if (/^\/(store|join|g|agent)(\/|$)/.test(location.pathname)) return;
+    const wrap = document.createElement('div');
+    wrap.innerHTML = markup;
+    const el = wrap.firstElementChild as HTMLElement | null;
+    if (!el) return;
+    document.body.appendChild(el);
+    hideAfter(el, 1300);
+  });
 }
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
