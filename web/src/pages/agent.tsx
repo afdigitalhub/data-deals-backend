@@ -523,7 +523,7 @@ function AgentOrderTable({ orders, onCancel, onVerified }: { orders: any[]; onCa
 function AgentOrderCards({ orders, onCancel, onVerified }: { orders: any[]; onCancel?: (o: any) => void; onVerified?: () => void }) {
   return (
     <div className="ocard-list">{orders.map((o) => (
-      <OrderCard key={o.reference} o={{ reference: o.reference, network: o.network, product: o.dataMb ? dataSize(o.dataMb) : o.product, status: o.status, statusLabel: o.statusLabel, totalMinor: o.totalMinor, phone: o.recipientPhone, createdAt: o.createdAt, deliveredAt: o.deliveredAt, payRef: o.payRef, paidAt: o.paidAt, note: [o.cancelled ? 'Cancelled by you' : '', o.refundNote || ''].filter(Boolean).join(' · ') || null } as OrderCardData}>
+      <OrderCard key={o.reference} o={{ reference: o.reference, network: o.network, product: o.dataMb ? dataSize(o.dataMb) : o.product, status: o.status, statusLabel: o.statusLabel, totalMinor: o.totalMinor, phone: o.recipientPhone, createdAt: o.createdAt, deliveredAt: o.deliveredAt, paidAt: o.paidAt, note: [o.cancelled ? 'Cancelled by you' : '', o.refundNote || ''].filter(Boolean).join(' · ') || null } as OrderCardData}>
         {o.status === 'delivered' && o.profitMinor > 0 && <div className="ocard-line"><span className="ocard-label">Profit</span><b style={{ color: 'var(--success)' }}>+{ghs(o.profitMinor)}</b></div>}
         <VerifyPay order={o} onDone={onVerified} />
         {onCancel && o.canCancel && <button className="btn btn-light btn-sm" onClick={() => onCancel(o)}>Cancel for refund</button>}

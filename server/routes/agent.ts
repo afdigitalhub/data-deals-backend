@@ -614,7 +614,7 @@ function agentOrderRow(o: any) {
   const cs = customerStatus(o.status);
   return {
     reference: o.reference, status: cs.status, statusLabel: cs.label, refundNote: cs.refundNote, network: o.network_code, product: o.product_snapshot?.name, dataMb: o.product_snapshot?.data_mb ?? null,
-    recipientPhone: o.recipient_phone, totalMinor: Number(o.total_minor), profitMinor: Number(o.agent_profit_minor), createdAt: o.created_at, deliveredAt: o.delivered_at ?? null, paidAt: o.paid_at ?? null, payRef: o.pay_ref ?? null,
+    recipientPhone: o.recipient_phone, totalMinor: Number(o.total_minor), profitMinor: Number(o.agent_profit_minor), createdAt: o.created_at, deliveredAt: o.delivered_at ?? null, paidAt: o.paid_at ?? null,
     cancelled: !!o.cancelled_at, canVerify: ['pending_payment', 'payment_failed', 'expired'].includes(o.status), canCancel: o.status === 'needs_review' && o.unresolved === false,
   };
 }

@@ -136,7 +136,7 @@ export async function liveDelivery(network: string): Promise<LiveDelivery | null
     [net, includeTest, sup]);
   // Only fresh orders from the supplier that is switched on. Old ones (yesterday, hours ago) are never shown: with none, the card shows just the headline.
   const r = await stats('3 hours');
-  const useRecent = s.use_recent && r && r.n >= 1 && r.median !== null;
+  const useRecent = s.use_recent && r && r.n >= 3 && r.median !== null; // one odd late order must not set the headline
   const medMin = useRecent ? Math.max(1, Math.ceil(Number(r!.median) / 60)) : typed;
   const recentMin = r && r.n2 >= 3 && r.median2 !== null ? Math.ceil(Number(r.median2) / 60) : null;
   const slowByTime = recentMin !== null && recentMin > typed * 2 && recentMin - typed >= 15;
