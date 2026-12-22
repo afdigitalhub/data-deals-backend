@@ -66,7 +66,7 @@ export function ChannelFab({ url: own }: { url?: string | null } = {}) {
         <IcWhatsApp width={30} height={30} />
         {!seen && <i className="chan-dot" aria-hidden="true">!</i>}
       </a>
-      <span className="chan-pill" aria-hidden="true">🔔 {label}</span>
+      <span className="chan-pill" aria-hidden="true">{label}</span>
     </div>
   );
 }
