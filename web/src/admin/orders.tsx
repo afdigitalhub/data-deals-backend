@@ -44,6 +44,9 @@ export function OrdersPage({ queue }: { queue?: 'manual' | 'review' | 'cancelled
   const canBulk = !!user?.permissions.includes('orders.fulfil');
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [act, setAct] = useState<BulkAction | null>(null);
+  const sendOpts = useLoad<any>(canBulk ? '/api/admin/send-options' : null);
+  const liveSups: any[] = canBulk ? (sendOpts.data?.suppliers || []).filter((x: any) => x.isEnabled) : [];
+  const [quick, setQuick] = useState<{ ref: string; supplier: any } | null>(null);
   const [res, setRes] = useState<any>(null);
   const tog = (ref: string, on: boolean) => { const n = new Set(sel); if (on) n.add(ref); else n.delete(ref); setSel(n); };
   return (
@@ -70,7 +73,9 @@ export function OrdersPage({ queue }: { queue?: 'manual' | 'review' | 'cancelled
         <>
         <div className="only-narrow ocard-list">{data.orders.map((o: any) => (
           <OrderCard key={o.reference} onOpen={() => navigate(`/admin/orders/${o.reference}`)} check={canBulk ? { checked: sel.has(o.reference), onChange: (on) => tog(o.reference, on) } : undefined}
-            o={{ reference: o.reference, network: o.network, product: o.product, status: o.status, totalMinor: o.totalMinor, phone: o.recipientPhone, createdAt: o.createdAt, deliveredAt: o.deliveredAt, supplierReference: o.supplierReference, payRef: o.payRef, paidAt: o.paidAt, gb: o.gb, soldBy: o.store ? `${o.store} (${o.sellerRole || 'store'})` : 'Main site', note: o.cancelledBy ? `Cancelled by ${o.cancelledBy}` : null } as OrderCardData} />
+            o={{ reference: o.reference, network: o.network, product: o.product, status: o.status, totalMinor: o.totalMinor, phone: o.recipientPhone, createdAt: o.createdAt, deliveredAt: o.deliveredAt, supplierReference: o.supplierReference, payRef: o.payRef, paidAt: o.paidAt, gb: o.gb, soldBy: o.store ? `${o.store} (${o.sellerRole || 'store'})` : 'Main site', note: o.cancelledBy ? `Cancelled by ${o.cancelledBy}` : null } as OrderCardData}>
+            {canBulk && liveSups.length > 0 && ['needs_review', 'queued', 'failed', 'paid'].includes(o.status) && <QuickSend ref0={o.reference} sups={liveSups} onPick={(sp) => setQuick({ ref: o.reference, supplier: sp })} />}
+          </OrderCard>
         ))}</div>
         <div className="table-wrap only-wide">
           <table className="table">
@@ -98,8 +103,9 @@ export function OrdersPage({ queue }: { queue?: 'manual' | 'review' | 'cancelled
         </>
       )}
       {data && <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />}
-      <BulkBar count={sel.size} onClear={() => setSel(new Set())} onAction={setAct} actions={['sending', 'registering', 'delivered', 'failed']} />
-      {act && <OrderActionModal refs={[...sel]} action={act} onClose={() => setAct(null)} onDone={(r) => { setRes(r); setAct(null); setSel(new Set()); reload(); }} />}
+      <BulkBar count={sel.size} onClear={() => setSel(new Set())} onAction={setAct} actions={liveSups.length ? ['send_to', 'sending', 'registering', 'delivered', 'failed'] : ['sending', 'registering', 'delivered', 'failed']} />
+      {act && <OrderActionModal refs={[...sel]} action={act} suppliers={liveSups} onClose={() => setAct(null)} onDone={(r) => { setRes(r); setAct(null); setSel(new Set()); reload(); }} />}
+      {quick && <OrderActionModal refs={[quick.ref]} action="send_to" suppliers={[quick.supplier]} onClose={() => setQuick(null)} onDone={(r) => { setRes(r); setQuick(null); reload(); }} />}
     </>
   );
 }
@@ -324,5 +330,18 @@ function MessageCustomer({ reference, onClose }: { reference: string; onClose: (
         }}>{busy ? <Spinner /> : 'Send message'}</button>
       </div>
     </Modal>
+  );
+}
+
+/** On an order that needs attention: choose the supplier right on the card and send it. */
+function QuickSend({ ref0, sups, onPick }: { ref0: string; sups: any[]; onPick: (s: any) => void }) {
+  const [id, setId] = useState(String(sups[0].id));
+  return (
+    <div className="row" style={{ gap: 8, marginTop: 10, alignItems: 'center' }} onClick={(e) => e.stopPropagation()} data-ref={ref0}>
+      <select className="select" style={{ flex: 1 }} value={id} onChange={(e) => setId(e.target.value)} aria-label="Choose a supplier">
+        {sups.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+      </select>
+      <button type="button" className="btn btn-yellow btn-sm" onClick={() => onPick(sups.find((x) => String(x.id) === id) || sups[0])}>Send</button>
+    </div>
   );
 }
