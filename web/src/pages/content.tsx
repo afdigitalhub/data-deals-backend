@@ -17,28 +17,28 @@ export function HowItWorksPage() {
       <div className="container page-head"><div className="eyebrow">How it works</div><h1>From checkout to delivered</h1></div>
       <div className="container prose" style={{ paddingBottom: 40 }}>
         <div className="steps" style={{ marginTop: 12 }}>
-          <div className="s"><div><b>Choose the network and number.</b><br /><span className="muted">Select MTN, Telecel or AT and type the number to top up. We suggest the network from the number, but numbers can be moved between networks, so please confirm it.</span></div></div>
-          <div className="s"><div><b>Pick a bundle or airtime amount.</b><br /><span className="muted">You see the full price, including any service fee, before you pay.</span></div></div>
-          <div className="s"><div><b>Pay on Paystack's secure page.</b><br /><span className="muted">Choose Mobile Money (MTN MoMo, Telecel Cash, AT Money) or card. Paystack processes the payment; we never see your PIN or card number.</span></div></div>
-          <div className="s"><div><b>We confirm your payment with Paystack.</b><br /><span className="muted">Your order is only marked paid after our server verifies it directly with Paystack.</span></div></div>
-          <div className="s"><div><b>We deliver and you track it live.</b><br /><span className="muted">Your order page shows each step — paid, queued, delivering, delivered — and gives you a receipt.</span></div></div>
+          <div className="s"><div><b>Choose the network and number.</b><br /><span className="muted">Select MTN, Telecel or AT and type the number. We suggest the network from the number. Numbers can move between networks, so please confirm it.</span></div></div>
+          <div className="s"><div><b>Pick a bundle or airtime amount.</b><br /><span className="muted">You see the full price, fees included, before you pay.</span></div></div>
+          <div className="s"><div><b>Pay on Paystack's secure page.</b><br /><span className="muted">Use Mobile Money (MTN MoMo, Telecel Cash, AT Money) or a card. We never see your PIN or card number.</span></div></div>
+          <div className="s"><div><b>We confirm your payment with Paystack.</b><br /><span className="muted">We mark an order paid only after Paystack confirms it to our server.</span></div></div>
+          <div className="s"><div><b>We deliver. You track it live.</b><br /><span className="muted">Your order page shows each step: paid, queued, delivering, delivered. You also get a receipt.</span></div></div>
         </div>
         <h2>What if something goes wrong?</h2>
-        <p>If a delivery fails, your payment is safe. Our team will either retry the delivery or refund you in line with our <Link to="/refund-policy" className="link">refund policy</Link>. If we're unsure whether a top-up arrived, we check with our supplier first — so you're never charged twice or refunded for something you received.</p>
-        <div className="row" style={{ marginTop: 20 }}><Link to="/" className="btn btn-dark">Buy now</Link><Link to="/support" className="btn btn-outline">Questions? Visit support</Link></div>
+        <p>If a delivery fails, your money is safe. We retry the delivery or refund you under our <Link to="/refund-policy" className="link">refund policy</Link>. If we are not sure a top-up arrived, we check with our supplier first. You are never charged twice.</p>
+        <div className="row" style={{ marginTop: 20 }}><Link to="/" className="btn btn-dark">Buy now</Link><Link to="/support" className="btn btn-outline">Need help?</Link></div>
       </div>
     </SiteLayout>
   );
 }
 
 const FAQ: [string, ReactNode][] = [
-  ['How long does delivery take?', 'Most orders are delivered shortly after payment is confirmed. Your order page updates live, and you can keep the link to check later.'],
-  ['Which payment methods can I use?', 'Mobile Money (MTN MoMo, Telecel Cash, AT Money) and Visa/Mastercard cards, processed securely by Paystack.'],
-  ['Can I buy for someone else?', 'Yes. Just enter their number at checkout. Logged-in customers can save numbers they use often.'],
-  ['I paid but my order still says "Awaiting payment".', 'Stay on the order page for a minute — we check with Paystack automatically. If it still does not update, report it with your order reference and we will verify it.'],
-  ['I entered the wrong number. Can you reverse it?', 'Unfortunately telecom top-ups sent to a valid number cannot be reversed. Please double-check the number before paying.'],
-  ['My order failed. Will I get my money back?', <>Yes. If we cannot deliver, we retry or refund you. See our <Link to="/refund-policy" className="link">refund policy</Link>.</>],
-  ['Do I need an account?', 'No. You can buy as a guest with an email for your receipt. An account lets you see all your orders and save numbers.'],
+  ['How long does delivery take?', 'Most orders arrive within minutes of payment. Your order page updates live. Keep the link to check later.'],
+  ['Which payment methods can I use?', 'Mobile Money (MTN MoMo, Telecel Cash, AT Money) and Visa or Mastercard, through Paystack.'],
+  ['Can I buy for someone else?', 'Yes. Enter their number at checkout. With an account you can save numbers.'],
+  ['I paid but my order still says "Awaiting payment".', 'Stay on the order page for a minute. We check with Paystack automatically. If it does not update, send us your order reference and we will check it.'],
+  ['I entered the wrong number. Can you reverse it?', 'Top-ups sent to a valid number cannot be reversed. Check the number before you pay.'],
+  ['My order failed. Will I get my money back?', <>Yes. If we cannot deliver, we retry or refund you. Read our <Link to="/refund-policy" className="link">refund policy</Link>.</>],
+  ['Do I need an account?', 'No. Buy as a guest and add an email for your receipt. An account keeps all your orders and numbers.'],
 ];
 
 export function SupportPage() {
@@ -93,7 +93,7 @@ function SupportForm({ defaultOrder, orderToken, defaultType }: { defaultOrder: 
   };
   if (done) return (
     <div className="card">
-      <Alert kind="success">Thanks — we've received your request. Your ticket number is <b className="mono">{done.reference}</b>.</Alert>
+      <Alert kind="success">We got your request. Your ticket number is <b className="mono">{done.reference}</b>.</Alert>
       <p className="small muted" style={{ marginTop: 12 }}>Keep this link to read our reply and add more details:</p>
       <Link to={`/ticket/${done.reference}?t=${done.accessToken}`} className="btn btn-dark btn-block">Open my ticket</Link>
     </div>
@@ -113,7 +113,7 @@ function SupportForm({ defaultOrder, orderToken, defaultType }: { defaultOrder: 
       </Field>
       {needsOrder && <Field label="Order reference" error={fieldErr(err, 'order_reference')} hint="Starts with AIG. It is on your receipt"><Input value={f.order_reference} onChange={set('order_reference')} placeholder="AIG…" style={{ textTransform: 'uppercase' }} /></Field>}
       <Field label="Subject" error={fieldErr(err, 'subject')}><Input value={f.subject} onChange={set('subject')} maxLength={150} /></Field>
-      <Field label="Message" error={fieldErr(err, 'message')}><Textarea value={f.message} onChange={set('message')} maxLength={4000} placeholder="Tell us what happened. Include the phone number and time if it's about a payment." /></Field>
+      <Field label="Message" error={fieldErr(err, 'message')}><Textarea value={f.message} onChange={set('message')} maxLength={4000} placeholder="What happened? For a payment, add the phone number and time." /></Field>
       <Field label="Phone (optional)" error={fieldErr(err, 'phone')}><Input inputMode="tel" value={f.phone} onChange={set('phone')} /></Field>
       {err && !Object.keys((err as any).details || {}).length ? <div style={{ marginBottom: 12 }}><Alert>{errMsg(err)}</Alert></div> : null}
       <button className="btn btn-dark btn-block btn-lg" disabled={busy}>{busy ? <Spinner /> : 'Send request'}</button>

@@ -31,7 +31,7 @@ export function FreeDataButton({ storeSlug, floating = false }: { storeSlug?: st
       {open && (
         <div className="fc-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}>
           <div className="fc-card" role="dialog" aria-modal="true" aria-label="Claim free data">
-            <div className="fc-head"><div><h3>Claim Free Data</h3><p>Type the code — no paste allowed</p></div><button type="button" className="fc-x" onClick={close} aria-label="Close"><IcX /></button></div>
+            <div className="fc-head"><div><h3>Claim Free Data</h3><p>Type the code. Pasting is off.</p></div><button type="button" className="fc-x" onClick={close} aria-label="Close"><IcX /></button></div>
             {won ? (
               <div className="fc-win" role="status">
                 <div className="fc-party" aria-hidden="true">🎉</div>

@@ -31,7 +31,7 @@ export function PromoCarousel() {
     },
     {
       key: 'anyone', tone: 'orange', badge: '📱 Send data',
-      title: <>Buy for <em>anyone</em></>, sub: 'Mum, your guy, your babe — just type their number.', cta: 'Send data now',
+      title: <>Buy for <em>anyone</em></>, sub: 'Mum, a friend, your partner. Just type their number.', cta: 'Send data now',
       art: <span className="promo-art-ic">📲</span>, go: toBuy,
     },
     {

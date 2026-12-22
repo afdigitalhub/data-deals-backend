@@ -41,7 +41,7 @@ function HeroPhoto({ w, h, fetchPriority }: { w: number; h: number; fetchPriorit
 }
 
 export function HomePage() {
-  usePageTitle('AIG Data Solution — Cheap data bundles for MTN, AirtelTigo and Telecel');
+  usePageTitle('AIG Data Solution | Cheap data for MTN, AirtelTigo and Telecel');
   const { user, userLoaded, products, loadProducts, config } = useApp();
   const hp = config?.homepage;
   useEffect(() => { loadProducts().catch(() => {}); }, [loadProducts]);
@@ -99,9 +99,9 @@ export function HomePage() {
           <div className="home-photo">
             <HeroPhoto w={780} h={975} fetchPriority="high" />
             <div className="home-caption">
-              <p className="home-caption-kicker">From Wa, for all of Ghana</p>
-              <h2>Your bundle lands before your tea cools.</h2>
-              <p>Pick the network, type the number, pay with MoMo. We handle the rest.</p>
+              <p className="home-caption-kicker">Built in Wa, for all of Ghana</p>
+              <h2>Three steps. Done in minutes.</h2>
+              <p>No account needed. Every order is tracked live.</p>
             </div>
             <ul className="slip-stack" aria-label="How buying works">
               <li className="slip slip-1">Pick your network</li>
@@ -115,8 +115,8 @@ export function HomePage() {
       </section>
       <section className="container home-lady-card" data-tilt="5">
         <div>
-          <h2>Data and airtime, delivered in minutes</h2>
-          <p>MTN, AirtelTigo and Telecel. Pay with Mobile Money or card.</p>
+          <h2>Data and airtime in minutes</h2>
+          <p>MTN, AirtelTigo and Telecel. Pay with MoMo or card.</p>
           <a href="/data-bundles" className="btn btn-dark">See all bundles</a>
         </div>
       </section>
@@ -151,7 +151,7 @@ export function HomePage() {
 
       <section className="home-sec">
         <div className="container">
-          <div className="home-sec-head"><div><h2>Popular bundles</h2><p className="home-sec-sub">The bundles our customers buy most.</p></div><Link to="/data-bundles" className="link small">See all prices</Link></div>
+          <div className="home-sec-head"><div><h2>Popular bundles</h2><p className="home-sec-sub">What most customers buy.</p></div><Link to="/data-bundles" className="link small">See all prices</Link></div>
           {products === null ? <div className="bcard-grid">{[0, 1, 2].map((i) => <div key={i} className="skeleton" style={{ height: 84 }} />)}</div>
             : popular.length ? <div className="bcard-grid">{popular.map((p) => <BundleCard key={p.id} p={p} />)}</div>
             : <div className="card-soft"><Empty icon={<IcWifi />} title="Bundles are being set up">Prices will appear here as soon as they are approved for sale.</Empty></div>}
@@ -160,12 +160,12 @@ export function HomePage() {
 
       <section className="home-sec">
         <div className="container">
-          <div className="home-sec-head"><div><h2>Why customers stay</h2><p className="home-sec-sub">Fast delivery, clear prices and a real person to help.</p></div></div>
+          <div className="home-sec-head"><div><h2>Why buy here</h2><p className="home-sec-sub">Fast delivery, clear prices, a real person on support.</p></div></div>
           <div className="why-list">
-            <div><span className="why-n">01</span><b>Sent the moment you pay</b><p>Your order goes to the network as soon as payment is confirmed. No waiting for an agent to wake up.</p></div>
-            <div><span className="why-n">02</span><b>Pay the way you already do</b><p>MTN MoMo, Telecel Cash, AT Money or card.</p></div>
-            <div><span className="why-n">03</span><b>We check the number first</b><p>You are told before you pay if a number is new, so there are no surprises after.</p></div>
-            <div><span className="why-n">04</span><b>A person answers</b><p>If something goes wrong, chat or WhatsApp us and we sort it out.</p></div>
+            <div><span className="why-n">01</span><b>Sent when you pay</b><p>Your order goes to the network as soon as payment is confirmed.</p></div>
+            <div><span className="why-n">02</span><b>Pay your way</b><p>MTN MoMo, Telecel Cash, AT Money or card.</p></div>
+            <div><span className="why-n">03</span><b>We check the number first</b><p>If a number looks new, we tell you before you pay.</p></div>
+            <div><span className="why-n">04</span><b>A person answers</b><p>Something wrong? Chat or WhatsApp us and we fix it.</p></div>
           </div>
         </div>
       </section>
@@ -179,8 +179,8 @@ export function HomePage() {
         <div className="container">
           <div className="agent-cta">
             <div className="agent-cta-text">
-              <h2>Sell data and earn</h2>
-              <p>Open your own data store with your own link and your own prices. Your profit is paid to your Mobile Money.</p>
+              <h2>Sell data. Keep the profit.</h2>
+              <p>Open your own store with your own link and prices. Profit goes straight to your MoMo.</p>
             </div>
             <div className="agent-cta-actions">
               <Link to="/agent" className="btn btn-yellow">Open my store</Link>
@@ -192,7 +192,7 @@ export function HomePage() {
 
       <section className="home-sec home-sec-last">
         <div className="container home-account">
-          <div><h2>Keep your numbers and receipts</h2><p className="muted" style={{ margin: 0 }}>An account is optional. With one you get a wallet, saved numbers and all your orders in one place.</p></div>
+          <div><h2>Keep your numbers and receipts</h2><p className="muted" style={{ margin: 0 }}>An account is optional. It gives you a wallet, saved numbers and all your orders in one place.</p></div>
           <div className="row"><Link to="/register" className="btn btn-dark">Create free account</Link><Link to="/track" className="btn btn-outline">Track an order</Link></div>
         </div>
       </section>
@@ -218,7 +218,7 @@ export function BundleCard({ p, onBuy }: { p: Product; onBuy?: () => void }) {
 const NetworkName = ({ code }: { code: string }) => <>{code === 'AT' ? 'AirtelTigo' : NETWORK_META[code]?.name || code}</>;
 
 export function AirtimePage() {
-  usePageTitle('Buy Airtime Online — MTN, Telecel, AT');
+  usePageTitle('Buy Airtime Online | MTN, Telecel, AT');
   return (
     <SiteLayout>
       <div className="container page-head"><div className="eyebrow">Airtime</div><h1>Buy airtime for any network</h1><p className="muted" style={{ maxWidth: '52ch' }}>Top up yourself or someone else on MTN, Telecel or AT. Choose the amount, pay with Mobile Money or card, and follow the delivery live.</p></div>
@@ -230,7 +230,7 @@ export function AirtimePage() {
 }
 
 export function DataBundlesPage() {
-  usePageTitle('Data Bundles — MTN, Telecel, AT');
+  usePageTitle('Data Bundles | MTN, Telecel, AT');
   const { products, loadProducts, config } = useApp();
   const { search } = useLocation();
   const [network, setNetwork] = useState<string>(search.get('network') || 'MTN');

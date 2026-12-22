@@ -102,7 +102,7 @@ export function HowToBuyDemo() {
             ) : (
               <div className="demo-done">
                 <div className="demo-check"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg></div>
-                <b>Delivered!</b>
+                <b>Delivered</b>
                 <span>{pick ? `${size(pick.dataMb)} MTN` : 'Your bundle'} sent to {DEMO_NUMBER}</span>
               </div>
             )}

@@ -168,7 +168,7 @@ export function ChatWidget() {
                 {busy ? <Spinner /> : <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M3.4 20.4 21 12 3.4 3.6 3.3 10l12.4 2-12.4 2z" /></svg>}
               </button>
             </div>
-            <div className="chat-foot">Please never share your MoMo PIN or card details — AIG Data Solution will never ask for them.</div>
+            <div className="chat-foot">Never share your MoMo PIN or card details. We will never ask for them.</div>
           </form>
           </>)}
         </div>

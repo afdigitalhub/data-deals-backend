@@ -196,7 +196,7 @@ export function InviteAcceptPage({ token }: { token: string }) {
         {loadErr ? <Alert>{loadErr}</Alert> : !invite ? <Loading /> : (
           <>
             <h1 style={{ fontSize: '1.5rem' }}>Set up your {invite.role} account</h1>
-            <p className="muted small">Invite for <b>{invite.label}</b>. Choose your own password — nobody else will know it. This link works once.</p>
+            <p className="muted small">Invite for <b>{invite.label}</b>. Choose your own password. Nobody else will know it. This link works once.</p>
             <form onSubmit={submit} noValidate>
               <Field label="Full name" error={fieldErr(err, 'full_name')}><Input autoComplete="name" value={f.full_name} onChange={set('full_name')} /></Field>
               <Field label="Email" error={fieldErr(err, 'email')}><Input type="email" autoComplete="email" value={f.email} onChange={set('email')} /></Field>
