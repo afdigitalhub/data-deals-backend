@@ -28,7 +28,7 @@ const publicUser = (u: SessionUser) => ({ id: u.id, email: u.email, fullName: u.
 function publicProduct(p: any) {
   return {
     id: p.id, kind: p.kind, network: p.network_code, name: p.name, category: p.category, dataMb: p.data_mb, validity: p.validity_label,
-    priceMinor: p.price_minor, feeMinor: p.fee_minor, currency: p.currency,
+    priceMinor: p.price_minor, feeMinor: p.fee_minor, currency: p.currency, soldOut: !!p.sold_out,
     airtimeMinMinor: p.airtime_min_minor, airtimeMaxMinor: p.airtime_max_minor, airtimeFeeBps: p.airtime_fee_bps,
   };
 }

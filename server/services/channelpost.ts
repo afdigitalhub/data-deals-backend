@@ -15,7 +15,7 @@ interface Row { network_code: string; data_mb: number; total: number }
 
 async function prices(sizesGb: number[]): Promise<Map<string, Row[]>> {
   const rows = await q<Row>(`SELECT network_code, data_mb, (price_minor + fee_minor)::int AS total FROM products
-      WHERE kind = 'data' AND status = 'live' AND data_mb = ANY($1::int[]) ORDER BY network_code, data_mb`, [sizesGb.map((g) => g * 1024)]);
+      WHERE kind = 'data' AND status = 'live' AND NOT sold_out AND data_mb = ANY($1::int[]) ORDER BY network_code, data_mb`, [sizesGb.map((g) => g * 1024)]);
   const m = new Map<string, Row[]>();
   for (const r of rows) m.set(r.network_code, [...(m.get(r.network_code) || []), r]);
   return m;

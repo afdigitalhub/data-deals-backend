@@ -57,7 +57,7 @@ async function priceTable(ctx: Ctx, db?: Queryable) {
     const prices = await storePrices(agent!, db);
     return { agent: agent!, agentPrices: true, find: (net: string, mb: number) => { const p = prices.find((x) => x.network === net && x.dataMb === mb); return p ? { productId: p.productId, name: p.name, priceMinor: p.costMinor, cost: p } : null; } };
   }
-  const rows = await q<any>(`SELECT id, network_code, name, data_mb, price_minor, fee_minor FROM products WHERE status = 'live' AND kind = 'data'`, [], db);
+  const rows = await q<any>(`SELECT id, network_code, name, data_mb, price_minor, fee_minor FROM products WHERE status = 'live' AND NOT sold_out AND kind = 'data'`, [], db);
   return { agent: null, agentPrices: false, find: (net: string, mb: number) => { const p = rows.find((x) => x.network_code === net && Number(x.data_mb) === mb); return p ? { productId: Number(p.id), name: p.name as string, priceMinor: Number(p.price_minor) + Number(p.fee_minor), cost: null } : null; } };
 }
 

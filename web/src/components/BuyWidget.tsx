@@ -157,7 +157,7 @@ export function BuyWidget({ initialMode = 'data' }: { initialMode?: Mode }) {
           {products === null && !loadErr ? <div className="skeleton" style={{ height: 50, marginBottom: 16 }} /> : (
             <select id="buy-bundle" className="select" style={{ marginBottom: 16 }} value={productId} onChange={(e) => setProductId(e.target.value ? Number(e.target.value) : '')} disabled={!network || !!noneOnSale}>
               <option value="">{!network ? 'Select a network first' : noneOnSale ? 'No bundles on sale yet' : 'Select bundle'}</option>
-              {forNetwork.map((p) => <option key={p.id} value={p.id}>{productLabel(p)} — {ghs((p.priceMinor || 0) + p.feeMinor)}{p.category && p.category !== 'other' ? ` (${CATEGORY_LABEL[p.category]})` : ''}</option>)}
+              {forNetwork.map((p) => <option key={p.id} value={p.id} disabled={!!p.soldOut}>{productLabel(p)} — {p.soldOut ? 'Out of stock' : ghs((p.priceMinor || 0) + p.feeMinor)}{p.category && p.category !== 'other' ? ` (${CATEGORY_LABEL[p.category]})` : ''}</option>)}
             </select>
           )}
         </>

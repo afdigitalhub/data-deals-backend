@@ -117,7 +117,7 @@ export async function spinOrder(orderId: number) {
     let product: any = null;
     let value = prize.kind === 'wallet' ? prize.value : 0;
     if (prize.kind === 'free_bundle') {
-      product = await one(`SELECT id, price_minor, fee_minor, name FROM products WHERE status = 'live' AND kind = 'data' AND network_code = $1 AND data_mb = $2 ORDER BY price_minor LIMIT 1`, [prize.network ?? 'MTN', prize.data_mb ?? 1024], db);
+      product = await one(`SELECT id, price_minor, fee_minor, name FROM products WHERE status = 'live' AND NOT sold_out AND kind = 'data' AND network_code = $1 AND data_mb = $2 ORDER BY price_minor LIMIT 1`, [prize.network ?? 'MTN', prize.data_mb ?? 1024], db);
       value = product ? Number(product.price_minor) + Number(product.fee_minor) : Infinity;
     }
     // Who pays: the store owner (switch on, cash prize, store sale) up to that sale's profit; the platform the rest.
@@ -253,7 +253,7 @@ async function promoSpin(db: Queryable, order: any, promo: any) {
   let prize = pickPrize(promoPrizes(fresh) as any) as PromoPrize;
   let code: string | null = null; let cost = 0;
   if (prize.kind === 'free_bundle') {
-    const cands = await q<any>(`SELECT id, price_minor, fee_minor FROM products WHERE status = 'live' AND kind = 'data' AND network_code = $1 AND data_mb = $2 ORDER BY price_minor, id`, [prize.network ?? 'MTN', prize.data_mb ?? 1024], db);
+    const cands = await q<any>(`SELECT id, price_minor, fee_minor FROM products WHERE status = 'live' AND NOT sold_out AND kind = 'data' AND network_code = $1 AND data_mb = $2 ORDER BY price_minor, id`, [prize.network ?? 'MTN', prize.data_mb ?? 1024], db);
     const owner = (fresh.owner_agent_id ? await one<AgentRow>('SELECT * FROM agents WHERE id = $1', [fresh.owner_agent_id], db) : null) ?? null;
     let product: any = null; let unit = Infinity;
     if (owner) {
@@ -291,7 +291,7 @@ export async function startPromo(userId: number, ownerAgentId: number | null, in
   if (!input.prizes.length) throw new HttpError(400, 'Add at least one prize', 'no_prizes');
   const prizes: PromoPrize[] = [];
   for (const [i, p] of input.prizes.entries()) {
-    const prod = await one(`SELECT 1 FROM products WHERE status = 'live' AND kind = 'data' AND network_code = $1 AND data_mb = $2`, [p.network, Math.round(p.gb * 1024)]);
+    const prod = await one(`SELECT 1 FROM products WHERE status = 'live' AND NOT sold_out AND kind = 'data' AND network_code = $1 AND data_mb = $2`, [p.network, Math.round(p.gb * 1024)]);
     if (!prod) throw new HttpError(400, `${p.gb}GB ${p.network} is not a bundle we sell`, 'bad_prize');
     prizes.push({ id: `p${i}`, label: `${p.gb}GB ${p.network}`, kind: 'free_bundle', network: p.network, data_mb: Math.round(p.gb * 1024), weight: p.weight });
   }

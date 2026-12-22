@@ -12,6 +12,7 @@ import { useDelivery } from '../lib/delivery';
 import { ChannelCard } from '../components/layout';
 import { FlyerSlider } from '../components/FlyerSlider';
 import { Marquee } from '../components/Marquee';
+import { HeroTracker } from '../components/HeroTracker';
 import { HowToBuyDemo } from '../components/HowToBuyDemo';
 
 // Real photographs (Unsplash, hotlinked as their terms ask): three women and two men, changing every 4 seconds.
@@ -24,6 +25,13 @@ const REGULAR_PEOPLE = [
   { id: 'photo-1765648684671-db09402b2d48', alt: 'A woman smiling at her laptop' },
 ];
 const HERO_PEOPLE = REGULAR_PEOPLE;
+
+/** Headline with its last two words in gold. */
+function HeadlineText({ text }: { text: string }) {
+  const w = text.trim().split(/\s+/);
+  if (w.length < 3) return <>{text}</>;
+  return <>{w.slice(0, -2).join(' ')} <em>{w.slice(-2).join(' ')}</em></>;
+}
 
 function HeroPhoto({ w, h, fetchPriority }: { w: number; h: number; fetchPriority?: 'high' | 'low' }) {
   const [i, setI] = useState(0);
@@ -80,7 +88,7 @@ export function HomePage() {
     return () => cleanups.forEach((c) => c());
   }, []);
   const popular = useMemo(() => {
-    const data = (products || []).filter((p) => p.kind === 'data');
+    const data = (products || []).filter((p) => p.kind === 'data' && !p.soldOut);
     return ['MTN', 'AT', 'TELECEL'].flatMap((n) => data.filter((p) => p.network === n).slice(0, 2));
   }, [products]);
   return (
@@ -90,13 +98,10 @@ export function HomePage() {
         <div className="container home-hero-inner">
           <div className="home-hero-copy">
             <p className="home-kicker">{hp?.kicker ?? 'MTN · AirtelTigo · Telecel'}</p>
-            <h1>{hp?.headline || 'Buy cheap data in seconds'}</h1>
+            <h1 className="hero-h1"><HeadlineText text={hp?.headline || 'Buy cheap data in seconds'} /></h1>
             <p className="home-lead">{hp?.lead ?? 'Pay with Mobile Money or card. Most bundles arrive in minutes, and you can follow every order live.'}</p>
-            <dl className="home-facts">
-              <div><dt>Delivery</dt><dd>Usually within minutes</dd></div>
-              <div><dt>Payment</dt><dd>MoMo or card, secured by Paystack</dd></div>
-              <div><dt>Support</dt><dd>Chat or WhatsApp, every day</dd></div>
-            </dl>
+            <HeroTracker />
+            <p className="hero-trust"><span>MoMo or card, secured by Paystack</span><span>Chat or WhatsApp support, every day</span></p>
             <div className="home-free"><FreeDataButton /></div>
           </div>
           <figure className="home-lady" data-tilt="6"><HeroPhoto w={540} h={780} fetchPriority="high" /></figure>
@@ -207,14 +212,14 @@ export function HomePage() {
 export function BundleCard({ p, onBuy }: { p: Product; onBuy?: () => void }) {
   const chip = validityChip(p.validity, p.category);
   return (
-    <div className="bcard" data-net={p.network}>
+    <div className={`bcard${p.soldOut ? ' is-out' : ''}`} data-net={p.network}>
       <div className="bcard-top"><NetworkBadge code={p.network} size="sm" /><span className="bcard-net"><NetworkName code={p.network} /></span></div>
       <SizeText mb={p.dataMb} name={p.name} />
       {chip && <span className="bcard-chip">{chip}</span>}
       <div className="bcard-bottom">
         <b className="bcard-price">{ghs(((p as any).customerPriceMinor ?? p.priceMinor ?? 0) + p.feeMinor)}</b>
         {(p as any).yourCostMinor != null && <span className="tiny muted bcard-own">You pay {ghs((p as any).yourCostMinor)} (your cost)</span>}
-        <button className="btn btn-yellow btn-sm" onClick={onBuy || (() => navigate(`/data-bundles?network=${p.network}&buy=${p.id}`))} aria-label={`Buy ${p.dataMb ? dataSize(p.dataMb) : p.name} for ${ghs((p.priceMinor || 0) + p.feeMinor)}`}>Buy</button>
+        {p.soldOut ? <span className="bcard-out">Out of stock</span> : <button className="btn btn-yellow btn-sm" onClick={onBuy || (() => navigate(`/data-bundles?network=${p.network}&buy=${p.id}`))} aria-label={`Buy ${p.dataMb ? dataSize(p.dataMb) : p.name} for ${ghs((p.priceMinor || 0) + p.feeMinor)}`}>Buy</button>}
       </div>
     </div>
   );

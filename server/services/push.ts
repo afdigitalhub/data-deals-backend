@@ -83,7 +83,7 @@ export async function dailyMessage(now = new Date()): Promise<PushMessage> {
   const { hour, day } = accraNow(now);
   const g = greetingFor(hour);
   if (s?.custom_message) return { title: s.custom_title || `${g}! 👋`, body: s.custom_message, url: '/?utm_source=push&utm_medium=daily', tag: 'daily' };
-  const cheapest = await one(`SELECT min(price_minor + fee_minor)::bigint AS p FROM products WHERE status = 'live' AND kind = 'data'`);
+  const cheapest = await one(`SELECT min(price_minor + fee_minor)::bigint AS p FROM products WHERE status = 'live' AND NOT sold_out AND kind = 'data'`);
   const from = cheapest?.p ? ` from ${ghs(Number(cheapest.p))}` : '';
   const list: Array<[string, string]> = [
     [`${g}! 📶 Data finish?`, `Top up MTN, Telecel or AT in seconds${from}. Pay with MoMo.`],
@@ -110,7 +110,7 @@ export async function reminderFor(sub: any, now = new Date()): Promise<{ msg: Pu
   const mb = o.product_snapshot?.data_mb ?? null;
   const days = (now.getTime() - new Date(o.delivered_at).getTime()) / 86_400_000;
   if (days < reminderDays(mb) || days > 45) return null;
-  const p = await one(`SELECT id, price_minor, fee_minor, network_code FROM products WHERE id = $1 AND status = 'live'`, [o.product_id]);
+  const p = await one(`SELECT id, price_minor, fee_minor, network_code FROM products WHERE id = $1 AND status = 'live' AND NOT sold_out`, [o.product_id]);
   if (!p) return null;
   const { hour } = accraNow(now);
   const label = `${size(mb)} ${NET[o.network_code] || o.network_code}`.trim();

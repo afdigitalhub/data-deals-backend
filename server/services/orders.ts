@@ -133,6 +133,7 @@ export interface Quote { productId: number; kind: 'data' | 'airtime'; network: s
 export async function quote(productId: number, amountMinor: number | undefined, db: Queryable = pool): Promise<{ quote: Quote; product: any }> {
   const product = await one(`SELECT p.*, n.is_active AS network_active FROM products p JOIN networks n ON n.code = p.network_code WHERE p.id = $1`, [productId], db);
   if (!product || product.status !== 'live' || !product.network_active) throw new HttpError(404, 'This product is not available right now', 'product_unavailable');
+  if (product.sold_out) throw new HttpError(409, 'Sorry, this bundle is out of stock right now. Please choose another size.', 'out_of_stock');
   if (product.kind === 'data') {
     const fee = Number(product.fee_minor);
     return { product, quote: { productId: product.id, kind: 'data', network: product.network_code, name: product.name, faceValueMinor: null, priceMinor: product.price_minor, feeMinor: fee, totalMinor: product.price_minor + fee, expectedCostMinor: product.cost_minor, currency: product.currency } };

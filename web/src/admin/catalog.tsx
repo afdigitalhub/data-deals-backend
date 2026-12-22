@@ -21,6 +21,7 @@ export function ProductsPage() {
   if (error) return <Alert>{error}</Alert>;
   const list = (data?.products || []).filter((p: any) => (!net || p.network_code === net) && (!status || p.status === status));
   const drafts = (data?.products || []).filter((p: any) => p.status === 'draft').length;
+  const setStock = async (p: any, v: boolean) => { try { await post(`/api/admin/products/${p.id}/stock`, { sold_out: v }); reload(); } catch (e) { alert(errMsg(e)); } };
   const setStatusFor = async (p: any, s: string) => { try { await post(`/api/admin/products/${p.id}/status`, { status: s }); reload(); } catch (e) { alert(errMsg(e)); } };
   return (
     <>
@@ -48,11 +49,12 @@ export function ProductsPage() {
                   <td className="num">{air ? (p.airtime_cost_bps !== null ? `${(p.airtime_cost_bps / 100).toFixed(2)}% of value` : <span className="muted">Not set</span>) : p.cost_minor !== null ? ghs(p.cost_minor) : <span className="muted">Not set</span>}</td>
                   <td className="num">{air ? (p.airtime_cost_bps !== null ? `${((10000 + p.airtime_fee_bps - p.airtime_cost_bps) / 100).toFixed(2)}%` : '—') : margin !== null ? <span style={{ color: margin < 0 ? 'var(--danger)' : undefined }}>{ghs(margin)}</span> : '—'}</td>
                   <td className="small">{p.supplier_name ? `${p.supplier_name}${p.supplier_product_code ? ` (${p.supplier_product_code})` : ''}` : 'Manual'}{p.supplier_name && p.manual_fulfilment_allowed ? ' + manual' : ''}</td>
-                  <td><StatusPill status={p.status} /></td>
+                  <td><StatusPill status={p.status} />{p.sold_out && <span className="pill pill-warn" style={{ marginLeft: 6 }}>Out of stock</span>}</td>
                   <td className="nowrap">
                     {canManage && <>
                       <button className="btn btn-light btn-sm" onClick={() => setEditing(p)}>Edit</button>{' '}
                       {p.status !== 'live' ? <button className="btn btn-yellow btn-sm" onClick={() => setGolive(p)}>Go live</button> : <button className="btn btn-light btn-sm" onClick={() => setStatusFor(p, 'paused')}>Pause</button>}{' '}
+                      {!air && <><button className="btn btn-light btn-sm" onClick={() => setStock(p, !p.sold_out)}>{p.sold_out ? 'Back in stock' : 'Out of stock'}</button>{' '}</>}
                     </>}
                     <button className="btn btn-ghost btn-sm" onClick={() => setHistory(p)}>History</button>
                   </td>

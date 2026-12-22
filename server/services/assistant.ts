@@ -21,7 +21,7 @@ const gb = (mb: number) => (mb % 1024 === 0 ? `${mb / 1024}GB` : `${mb}MB`);
 
 async function liveProducts() {
   return q<{ network_code: string; data_mb: number; total: number }>(`SELECT network_code, data_mb, (price_minor + fee_minor)::int AS total FROM products
-      WHERE kind = 'data' AND status = 'live' AND data_mb IS NOT NULL ORDER BY network_code, data_mb`);
+      WHERE kind = 'data' AND status = 'live' AND NOT sold_out AND data_mb IS NOT NULL ORDER BY network_code, data_mb`);
 }
 
 async function facts(): Promise<Fact[]> {

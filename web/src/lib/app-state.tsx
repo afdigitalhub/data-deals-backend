@@ -21,7 +21,7 @@ export interface PublicConfig {
 }
 export interface Product {
   id: number; kind: 'data' | 'airtime'; network: string; name: string; category: string; dataMb: number | null; validity: string | null;
-  priceMinor: number | null; feeMinor: number; currency: string; airtimeMinMinor: number | null; airtimeMaxMinor: number | null; airtimeFeeBps: number;
+  priceMinor: number | null; feeMinor: number; currency: string; airtimeMinMinor: number | null; airtimeMaxMinor: number | null; airtimeFeeBps: number; soldOut?: boolean;
 }
 
 export interface MyAgent { id: number; status: string; storeName: string | null; slug: string | null; isSubAgent: boolean; parentName?: string | null; parentWhatsapp?: string | null; closedReason: string | null; lapsed?: boolean; plan: string; feeMinor: number; paidUntil: string | null; storeOpen: boolean; spinEnabled?: boolean; inviteEnabled?: boolean; whatsapp: string | null; whatsappGroup?: string | null; logo: string | null; recruitFeeMinor: number; maxSubagents: number; autoApproveSubagents: boolean }

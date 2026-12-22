@@ -59,7 +59,7 @@ export async function agentBySlug(slug: string, db?: Queryable): Promise<AgentRo
 // ---------- Prices ----------
 export interface StorePrice {
   productId: number; network: string; name: string; dataMb: number | null; validity: string | null; category: string;
-  retailMinor: number; costMinor: number; parentCostMinor: number | null; sellMinor: number; subPriceMinor: number | null; subFloorMinor: number | null; customSell: boolean; customSub: boolean;
+  retailMinor: number; costMinor: number; parentCostMinor: number | null; sellMinor: number; subPriceMinor: number | null; subFloorMinor: number | null; customSell: boolean; customSub: boolean; soldOut: boolean;
 }
 
 /**
@@ -72,7 +72,7 @@ export async function storePrices(agent: AgentRow, db?: Queryable): Promise<Stor
   const s = await getSetting('agents');
   const bps = s?.default_discount_bps ?? 500;
   const topId = agent.parent_agent_id ?? agent.id;
-  const rows = await q(`SELECT p.id, p.network_code, p.name, p.data_mb, p.validity_label, p.category, (p.price_minor + p.fee_minor)::bigint AS retail, n.sort_order,
+  const rows = await q(`SELECT p.id, p.network_code, p.name, p.sold_out, p.data_mb, p.validity_label, p.category, (p.price_minor + p.fee_minor)::bigint AS retail, n.sort_order,
         tc.price_minor AS admin_cost, par_sell.price_minor AS parent_sell, sp_parent.price_minor AS parent_sub_price, mine.price_minor AS my_sell, my_sub.price_minor AS my_sub_price
       FROM products p JOIN networks n ON n.code = p.network_code AND n.is_active
       LEFT JOIN agent_cost_prices tc ON tc.product_id = p.id
@@ -95,7 +95,7 @@ export async function storePrices(agent: AgentRow, db?: Queryable): Promise<Stor
     return {
       productId: Number(r.id), network: r.network_code, name: r.name, dataMb: r.data_mb, validity: r.validity_label, category: r.category,
       retailMinor: retail, costMinor: cost, parentCostMinor: isSub ? topCost : null, sellMinor: sell, subPriceMinor: subPrice, subFloorMinor: isSub ? null : ownFloor,
-      customSell: r.my_sell !== null, customSub: r.my_sub_price !== null,
+      customSell: r.my_sell !== null, customSub: r.my_sub_price !== null, soldOut: !!r.sold_out,
     };
   });
 }
@@ -148,6 +148,7 @@ export async function storeQuote(slug: string, productId: number, buyerUserId: n
   if (closed) throw new HttpError(409, 'This store is closed right now. You can still buy on the main AIG Data Solution website.', 'store_closed');
   const price = (await storePrices(agent, db)).find((p) => p.productId === productId);
   if (!price) throw new HttpError(404, 'This bundle is not sold in this store', 'product_unavailable');
+  if (price.soldOut) throw new HttpError(409, 'Sorry, this bundle is out of stock right now. Please choose another size.', 'out_of_stock');
   // The store owner buying from their own store pays the same store price as everyone and earns the profit like any sale.
   const ownPurchase = buyerUserId !== null && Number(agent.user_id) === buyerUserId;
   const parentProfit = agent.parent_agent_id && price.parentCostMinor !== null ? price.costMinor - price.parentCostMinor : 0;

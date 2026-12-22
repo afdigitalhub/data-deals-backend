@@ -23,6 +23,8 @@ import { clearEtaCache } from '../services/eta.js';
 import { adminAgentPlan, adminAgentStatus, agentBalance, leaderboard, storePrices, type AgentRow } from '../services/agents.js';
 import { getSetting, getSettings, putSetting, settingSchemas, type SettingKey } from '../services/settings.js';
 import { smsStatus } from '../services/messaging.js';
+import { smsProvider } from '../services/sms.js';
+import { queueUserPush } from '../services/push.js';
 
 const MONEY_IN = `('paid','queued','processing','successful','failed','needs_review','refund_pending','refunded')`;
 
@@ -149,6 +151,18 @@ export function registerAdminRoutes(r: Router) {
     return { product: row };
   });
 
+  r.post('/api/admin/products/:id/stock', requirePerm('products.manage'), async (ctx) => {
+    const id = zId.parse(ctx.params.id);
+    const { sold_out } = z.object({ sold_out: z.boolean() }).parse(ctx.body);
+    const row = await tx(async (db) => {
+      const before = await one('SELECT * FROM products WHERE id = $1 FOR UPDATE', [id], db);
+      if (!before) throw notFound('Product not found');
+      const after = await one('UPDATE products SET sold_out = $2, updated_by = $3, updated_at = now() WHERE id = $1 RETURNING *', [id, sold_out, ctx.user!.id], db);
+      await audit(ctx, sold_out ? 'product.out_of_stock' : 'product.back_in_stock', 'product', id, { sold_out: before.sold_out }, { sold_out }, db);
+      return after;
+    });
+    return { product: row };
+  });
   r.post('/api/admin/products/:id/status', requirePerm('products.manage'), async (ctx) => {
     const id = zId.parse(ctx.params.id);
     const { status, confirm_pricing } = z.object({ status: z.enum(['draft', 'live', 'paused']), confirm_pricing: z.boolean().optional() }).parse(ctx.body);
@@ -920,11 +934,40 @@ export function registerAdminRoutes(r: Router) {
     });
     if (agentUserId) {
       const text = b.action === 'processing' ? ['Withdrawal is being processed', `Your withdrawal of ${formatGhs(amount - fee)} is being paid now.`]
-        : b.action === 'paid' ? ['Withdrawal paid', `${formatGhs(amount - fee)} has been sent to your Mobile Money. Ref ${b.payout_reference}.`]
+        : b.action === 'paid' ? null
         : ['Withdrawal not paid', `Your withdrawal of ${formatGhs(amount)} was returned to your profit.${b.note ? ` ${b.note}` : ''}`];
-      notify({ userId: agentUserId, type: 'withdrawal', title: text[0], body: text[1] }).catch(() => {});
+      if (text) notify({ userId: agentUserId, type: 'withdrawal', title: text[0], body: text[1] }).catch(() => {});
     }
     return { ok: true };
+  });
+
+  // Payout receipt: one tap sends the agent an app notification, a phone push and a text message.
+  r.post('/api/admin/withdrawals/:id/receipt', requirePerm('agents.manage'), async (ctx) => {
+    const id = zId.parse(ctx.params.id);
+    const w = await one(`SELECT w.*, a.user_id AS agent_user_id, a.name AS agent_name, a.store_name, a.phone AS agent_phone,
+        COALESCE((SELECT sum(amount_minor) FROM agent_ledger l WHERE l.agent_id = a.id AND l.type IN ('sale_profit','sub_profit','sub_fee','profit_reversal')),0)::bigint AS earned_minor
+      FROM agent_withdrawals w JOIN agents a ON a.id = w.agent_id WHERE w.id = $1`, [id]);
+    if (!w) throw notFound('Withdrawal not found');
+    if (w.status !== 'paid') throw conflict('Mark the withdrawal as paid first');
+    const business = (w.store_name || w.agent_name || 'Agent').toString().slice(0, 40);
+    const paid = formatGhs(Number(w.amount_minor) - Number(w.fee_minor || 0));
+    const earned = formatGhs(Number(w.earned_minor));
+    const title = 'Payment sent to your Mobile Money';
+    const body = `${business}: you have earned ${earned} so far. ${paid} has been paid to ${w.momo_number}. Payment ID: ${w.payout_reference}.`;
+    if (w.agent_user_id) {
+      await notify({ userId: Number(w.agent_user_id), type: 'withdrawal', title, body });
+      queueUserPush([Number(w.agent_user_id)], { title: '💸 ' + title, body, tag: 'withdrawal' } as any, `wd-receipt-${id}-${Date.now()}`).catch(() => {});
+    }
+    const sms = await smsStatus();
+    let smsResult = 'not_connected';
+    const phone = w.agent_phone || w.momo_number;
+    if (sms.connected && phone) {
+      const r = await smsProvider(sms.provider).send([phone], `${body} AIG Data`, sms.senderId);
+      smsResult = r.ok ? 'sent' : 'failed';
+    }
+    await q('UPDATE agent_withdrawals SET receipt_sent_at = now(), receipt_sms = $2 WHERE id = $1', [id, smsResult]);
+    await audit(ctx, 'withdrawal.receipt', 'agent_withdrawal', id, null, { sms: smsResult });
+    return { ok: true, sms: smsResult };
   });
 
   // Staff session info (used by the dashboard shell)

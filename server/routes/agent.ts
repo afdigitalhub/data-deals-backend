@@ -63,7 +63,7 @@ export function registerAgentRoutes(r: Router) {
     const eta = await estimateAll();
     return {
       store: { ...view, ownStore: own },
-      products: prices.map((p) => ({ id: p.productId, network: p.network, name: p.name, dataMb: p.dataMb, validity: p.validity, category: p.category, priceMinor: p.sellMinor })),
+      products: prices.map((p) => ({ id: p.productId, network: p.network, name: p.name, dataMb: p.dataMb, validity: p.validity, category: p.category, priceMinor: p.sellMinor, soldOut: p.soldOut })),
       eta: { enabled: eta.enabled, networks: Object.fromEntries(Object.entries(eta.networks).map(([k, v]) => [k, { minutes: v!.minutes, text: v!.text, source: v!.source }])) },
     };
   });

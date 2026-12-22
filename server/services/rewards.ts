@@ -394,7 +394,7 @@ export async function spin(userId: number) {
     let product: any = null;
     let cost = prize.kind === 'wallet' ? prize.value : 0;
     if (prize.kind === 'free_bundle') {
-      product = await one(`SELECT id, price_minor, fee_minor, name FROM products WHERE status = 'live' AND kind = 'data' AND network_code = $1 AND data_mb = $2 ORDER BY price_minor LIMIT 1`, [prize.network ?? 'MTN', prize.data_mb ?? 1024], db);
+      product = await one(`SELECT id, price_minor, fee_minor, name FROM products WHERE status = 'live' AND NOT sold_out AND kind = 'data' AND network_code = $1 AND data_mb = $2 ORDER BY price_minor LIMIT 1`, [prize.network ?? 'MTN', prize.data_mb ?? 1024], db);
       cost = product ? Number(product.price_minor) + Number(product.fee_minor) : Infinity;
     }
     let capped = false;
