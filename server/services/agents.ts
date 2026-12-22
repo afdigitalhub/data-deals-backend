@@ -422,6 +422,10 @@ export function withdrawLimits(s: any, isSub: boolean) {
   return { min, max };
 }
 
+/** Service charge on a withdrawal, in basis points. 3% unless the owner changes it in Settings. */
+export function withdrawFeeBps(s: any): number { const v = s?.withdraw_fee_bps; return typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 300; }
+export const withdrawFee = (amountMinor: number, bps: number) => Math.round((amountMinor * bps) / 10000);
+
 export async function requestWithdrawal(agentId: number, input: { amountMinor: number; network: string; number: string; name: string }) {
   const s = await getSetting('agents');
   const who = await one<any>('SELECT parent_agent_id FROM agents WHERE id = $1', [agentId]);
@@ -435,11 +439,12 @@ export async function requestWithdrawal(agentId: number, input: { amountMinor: n
     if (a.status !== 'active' && !(a as any).removed_at) throw conflict('Withdrawals are available once your agent account is active');
     const bal = await agentBalance(agentId, db);
     if (bal < input.amountMinor) throw new HttpError(409, `You can withdraw up to ${formatGhs(Math.max(0, bal))}`, 'insufficient_balance');
-    const w = await one(`INSERT INTO agent_withdrawals (agent_id, amount_minor, momo_number, momo_network, momo_name) VALUES ($1,$2,$3,$4,$5) RETURNING id`,
-      [agentId, input.amountMinor, input.number, input.network, input.name], db);
+    const fee = withdrawFee(input.amountMinor, withdrawFeeBps(s));
+    const w = await one(`INSERT INTO agent_withdrawals (agent_id, amount_minor, fee_minor, momo_number, momo_network, momo_name) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
+      [agentId, input.amountMinor, fee, input.number, input.network, input.name], db);
     await db.query(`INSERT INTO agent_ledger (agent_id, withdrawal_id, type, amount_minor, note) VALUES ($1,$2,'withdrawal',$3,'Withdrawal request')`, [agentId, w.id, -input.amountMinor]);
-    alertAdmins('Agent withdrawal request', `${a.store_name || a.name} asked to withdraw ${formatGhs(input.amountMinor)} to ${input.network} ${input.number}.`);
-    return { id: Number(w.id), balanceMinor: bal - input.amountMinor };
+    alertAdmins('Agent withdrawal request', `${a.store_name || a.name} asked to withdraw ${formatGhs(input.amountMinor)}. Send ${formatGhs(input.amountMinor - fee)} (after the ${formatGhs(fee)} service charge) to ${input.network} ${input.number}.`);
+    return { id: Number(w.id), balanceMinor: bal - input.amountMinor, feeMinor: fee, netMinor: input.amountMinor - fee };
   });
 }
 

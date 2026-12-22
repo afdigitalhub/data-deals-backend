@@ -252,6 +252,9 @@ test('withdrawals: minimum, cannot exceed available earnings, and concurrent req
   assert.equal((await a.get('/api/agent/withdrawals')).data.availableMinor, 1000);
   await assert.rejects(sql(`INSERT INTO agent_ledger (agent_id, type, amount_minor, note) VALUES ($1,'withdrawal',-1500,'x')`, [a.agentId]), /Insufficient agent balance/);
   const [wd] = await sql(`SELECT id FROM agent_withdrawals WHERE agent_id = $1`, [a.agentId]);
+  const [fw] = await sql(`SELECT amount_minor, fee_minor FROM agent_withdrawals WHERE id = $1`, [wd.id]);
+  assert.equal(Number(fw.amount_minor), 2000); assert.equal(Number(fw.fee_minor), 60, '3% service charge kept on GHS 20.00');
+  const wl = (await a.get('/api/agent/withdrawals')).data; assert.equal(wl.feeBps, 300); assert.equal(Number(wl.withdrawals[0].fee_minor), 60);
   assert.equal((await owner.post(`/api/admin/withdrawals/${wd.id}`, { action: 'paid', payout_reference: 'MOMO-12345' })).status, 200);
 });
 

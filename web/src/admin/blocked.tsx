@@ -28,6 +28,7 @@ export function BlockedNumbersPage() {
         <>
           <div className="toolbar" style={{ alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
             <label className="check small"><input type="checkbox" checked={allOn} onChange={(e) => setSel(e.target.checked ? new Set(items.map((i) => i.id)) : new Set())} />Select all ({items.length})</label>
+            <button className="btn btn-yellow btn-sm" onClick={() => { const all = [...new Set(items.map((i) => i.phone))]; copy(all.join('\n'), `all ${all.length} number${all.length === 1 ? '' : 's'}`); }}>Copy all numbers ({new Set(items.map((i) => i.phone)).size})</button>
             <button className="btn btn-dark btn-sm" disabled={!picked.length} onClick={() => copy(picked.map((i) => i.phone).join('\n'), `${picked.length} number${picked.length === 1 ? '' : 's'}`)}>Copy numbers{picked.length ? ` (${picked.length})` : ''}</button>
             <button className="btn btn-light btn-sm" disabled={!picked.length} onClick={() => copy(picked.map(detail).join('\n\n'), 'all details')}>Copy all details</button>
             {note && <span className="small" style={{ color: 'var(--success)', fontWeight: 700 }}>{note}</span>}

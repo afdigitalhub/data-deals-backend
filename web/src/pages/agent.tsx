@@ -753,6 +753,11 @@ export function AgentWithdrawals({ embedded }: { embedded?: boolean } = {}) {
         try { await post('/api/agent/withdrawals', { amount_minor: cedis(f.amount), network: f.network, number: f.number, name: f.name, pin: auth.pin || undefined, code: auth.code || undefined }); setAuth({ pin: '', code: '' }); setMsg('Request sent. We pay withdrawals to Mobile Money by hand, usually within 24 hours.'); setF({ ...f, amount: '' }); load(); } catch (e2) { setErr(e2); } finally { setBusy(false); }
       }}>
         <Field label="Amount" error={fieldErr(err, 'amount_minor')} hint={d ? `Minimum ${ghs(d.minWithdrawalMinor)}${d.maxWithdrawalMinor ? `, maximum ${ghs(d.maxWithdrawalMinor)} at once` : ''}` : undefined}><div className="prefix-input"><span>GHS</span><input inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value.replace(/[^\d.]/g, '') })} placeholder="0.00" /></div></Field>
+        {d && d.feeBps > 0 && (() => { const amt = cedis(f.amount); const fee = Math.round(amt * d.feeBps / 10000); return (
+          <div className="wd-preview" role="status">
+            <div><span>Service charge ({d.feeBps / 100}%)</span><b>{amt > 0 ? `− ${ghs(fee)}` : 'taken from each withdrawal'}</b></div>
+            {amt > 0 && <div className="wd-get"><span>You will receive</span><b>{ghs(Math.max(0, amt - fee))}</b></div>}
+          </div>); })()}
         <div className="grid-2" style={{ gap: 0 }}>
           <Field label="Mobile Money network"><Select value={f.network} onChange={(e) => setF({ ...f, network: e.target.value })}><option value="MTN">MTN MoMo</option><option value="TELECEL">Telecel Cash</option><option value="AT">AT Money</option></Select></Field>
           <Field label="Mobile Money number" error={fieldErr(err, 'number')}><Input inputMode="tel" value={f.number} onChange={(e) => setF({ ...f, number: e.target.value })} /></Field>
@@ -770,7 +775,7 @@ export function AgentWithdrawals({ embedded }: { embedded?: boolean } = {}) {
         {sec && !sec.hasPin && !sec.emailReady && <Alert kind="info">Set a withdrawal PIN below before you withdraw.</Alert>}
         {msg && <div style={{ marginBottom: 12 }}><Alert kind="success">{msg}</Alert></div>}
         {err && !fieldErr(err, 'number') && !fieldErr(err, 'name') && !fieldErr(err, 'pin') && !fieldErr(err, 'code') ? <div style={{ marginBottom: 12 }}><Alert>{errMsg(err)}</Alert></div> : null}
-        <button className="btn btn-yellow btn-block btn-lg" disabled={busy || !f.amount}>{busy ? <Spinner /> : f.amount ? `Withdraw ${ghs(cedis(f.amount))}` : 'Withdraw'}</button>
+        <button className="btn btn-yellow btn-block btn-lg" disabled={busy || !f.amount}>{busy ? <Spinner /> : f.amount ? `Withdraw ${ghs(cedis(f.amount))}${d && d.feeBps > 0 ? ` · you get ${ghs(Math.max(0, cedis(f.amount) - Math.round(cedis(f.amount) * d.feeBps / 10000)))}` : ''}` : 'Withdraw'}</button>
       </form>
       <h3 style={{ marginTop: 20 }}>Withdrawal PIN</h3>
       <form className="card" noValidate onSubmit={async (e) => {
@@ -788,7 +793,7 @@ export function AgentWithdrawals({ embedded }: { embedded?: boolean } = {}) {
       <div className="card" style={{ paddingTop: 4, paddingBottom: 4 }}>
         {!d ? <Loading /> : d.withdrawals.length === 0 ? <Empty icon={<IcWallet />} title="No withdrawals yet" /> : d.withdrawals.map((w: any) => (
           <div key={w.id} className="list-row">
-            <div style={{ flex: 1, minWidth: 0 }}><b>{ghs(w.amount_minor)}</b><div className="tiny muted">{w.momo_network ? `${w.momo_network} ` : ''}{w.momo_number}{w.momo_name ? ` · ${w.momo_name}` : ''} · {dateTime(w.created_at)}</div>{w.payout_reference && <div className="tiny muted">Paid, ref {w.payout_reference}</div>}{w.status === 'rejected' && w.note && <div className="tiny muted">{w.note}</div>}</div>
+            <div style={{ flex: 1, minWidth: 0 }}><b>{ghs(w.amount_minor - (w.fee_minor || 0))}</b>{w.fee_minor > 0 && <span className="tiny muted"> after {ghs(w.fee_minor)} service charge (asked {ghs(w.amount_minor)})</span>}<div className="tiny muted">{w.momo_network ? `${w.momo_network} ` : ''}{w.momo_number}{w.momo_name ? ` · ${w.momo_name}` : ''} · {dateTime(w.created_at)}</div>{w.payout_reference && <div className="tiny muted">Paid, ref {w.payout_reference}</div>}{w.status === 'rejected' && w.note && <div className="tiny muted">{w.note}</div>}</div>
             <StatusPill status={w.status === 'requested' ? 'pending' : w.status} label={w.status === 'requested' ? 'Waiting' : w.status === 'paid' ? 'Paid' : 'Rejected, returned'} />
           </div>
         ))}

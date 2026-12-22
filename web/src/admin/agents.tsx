@@ -45,7 +45,7 @@ export function AgentsPage() {
         <Panel title="Withdrawal requests">
           {!d ? <Loading /> : d.withdrawals.length === 0 ? <div className="small muted">None yet.</div> : d.withdrawals.map((w: any) => (
             <div key={w.id} className="list-row" style={{ flexWrap: 'wrap' }}>
-              <div style={{ flex: 1, minWidth: 200 }}><b>{ghs(w.amount_minor)}</b> to {w.momo_network ? `${w.momo_network} ` : ''}{w.momo_number}{w.momo_name ? ` (${w.momo_name})` : ''}<div className="tiny muted">{w.store_name || w.agent_name} · {dateTime(w.created_at)}{w.payout_reference ? ` · paid, ref ${w.payout_reference}` : ''}</div></div>
+              <div style={{ flex: 1, minWidth: 200 }}><b>{ghs(w.amount_minor - (w.fee_minor || 0))}</b>{w.fee_minor > 0 && <span className="tiny muted"> (asked {ghs(w.amount_minor)}, service charge {ghs(w.fee_minor)} kept)</span>} to {w.momo_network ? `${w.momo_network} ` : ''}{w.momo_number}{w.momo_name ? ` (${w.momo_name})` : ''}<div className="tiny muted">{w.store_name || w.agent_name} · {dateTime(w.created_at)}{w.payout_reference ? ` · paid, ref ${w.payout_reference}` : ''}</div></div>
               {w.status === 'requested' ? <div className="row" style={{ gap: 8 }}><button className="btn btn-dark btn-sm" onClick={() => setPay(w)}>Mark paid</button><button className="btn btn-light btn-sm" onClick={() => setReject(w)}>Reject</button></div> : <StatusPill status={w.status} />}
             </div>
           ))}
@@ -101,7 +101,7 @@ function PayModal({ w, onClose, onDone }: { w: any; onClose: () => void; onDone:
   const [err, setErr] = useState<string | null>(null);
   return (
     <Modal title="Record withdrawal payment" onClose={onClose}>
-      <p style={{ marginTop: 0 }}>Send <b>{ghs(w.amount_minor)}</b> to <b>{w.momo_network} {w.momo_number}</b>{w.momo_name ? ` (${w.momo_name})` : ''} by Mobile Money first, then enter the transaction ID here.</p>
+      <p style={{ marginTop: 0 }}>Send <b>{ghs(w.amount_minor - (w.fee_minor || 0))}</b>{w.fee_minor > 0 && <> (they asked for {ghs(w.amount_minor)}; the {ghs(w.fee_minor)} service charge stays with you)</>} to <b>{w.momo_network} {w.momo_number}</b>{w.momo_name ? ` (${w.momo_name})` : ''} by Mobile Money first, then enter the transaction ID here.</p>
       <Field label="Mobile Money transaction ID"><Input value={ref} onChange={(e) => setRef(e.target.value)} /></Field>
       {err && <div style={{ marginBottom: 12 }}><Alert>{err}</Alert></div>}
       <button className="btn btn-dark btn-block" disabled={ref.trim().length < 3} onClick={async () => { try { await post(`/api/admin/withdrawals/${w.id}`, { action: 'paid', payout_reference: ref }); onDone(); } catch (e) { setErr(errMsg(e)); } }}>Mark as paid</button>

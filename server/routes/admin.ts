@@ -740,7 +740,7 @@ export function registerAdminRoutes(r: Router) {
       q(`SELECT l.id, l.type, l.amount_minor, l.note, l.created_at, o.reference AS order_reference FROM agent_ledger l LEFT JOIN orders o ON o.id = l.order_id WHERE l.agent_id = $1 ORDER BY l.id DESC LIMIT 100`, [id]),
       q(`SELECT reference, kind, method, amount_minor, agent_share_minor, platform_share_minor, status, created_at, paid_at FROM agent_fee_payments WHERE agent_id = $1 ORDER BY id DESC LIMIT 20`, [id]),
       q(`SELECT reference, status, total_minor, agent_profit_minor, recipient_phone, created_at FROM orders WHERE agent_id = $1 AND via_store ORDER BY id DESC LIMIT 20`, [id]),
-      q(`SELECT id, amount_minor, momo_network, momo_number, momo_name, status, payout_reference, created_at FROM agent_withdrawals WHERE agent_id = $1 ORDER BY id DESC LIMIT 20`, [id]),
+      q(`SELECT id, amount_minor, fee_minor, momo_network, momo_number, momo_name, status, payout_reference, created_at FROM agent_withdrawals WHERE agent_id = $1 ORDER BY id DESC LIMIT 20`, [id]),
     ]);
     const history = await q(`SELECT a.action, a.after_data, a.created_at, u.full_name AS actor FROM audit_logs a LEFT JOIN users u ON u.id = a.actor_user_id WHERE a.entity_type = 'agent' AND a.entity_id = $1 ORDER BY a.id DESC LIMIT 30`, [String(id)]);
     return { agent: { ...a, logo_data: undefined, hasLogo: !!a.logo_data }, parent, subagents: subs, ledger, fees, orders, withdrawals, history, balanceMinor: await agentBalance(id) };

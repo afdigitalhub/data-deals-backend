@@ -135,7 +135,7 @@ export function registerControlRoutes(r: Router) {
   r.post('/api/admin/suppliers', requirePerm('suppliers.manage'), async (ctx) => {
     const b = z.object({
       name: zText(60, 2),
-      type: z.enum(['datamart', 'remadata', 'datasika', 'databosshub']),
+      type: z.enum(['datamart', 'remadata', 'datasika', 'databosshub', 'ecube']),
       env_prefix: z.string().trim().toUpperCase().regex(/^[A-Z][A-Z0-9_]{1,30}$/, 'Use capital letters, numbers and _ (e.g. DATAMART2)').nullable().optional(),
     }).parse(ctx.body);
     const existing = await q<{ adapter: string }>('SELECT adapter FROM suppliers');

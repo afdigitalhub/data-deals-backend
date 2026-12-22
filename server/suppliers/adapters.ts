@@ -605,11 +605,129 @@ function makeDatabosshub(prefix: string | null): SupplierAdapter {
   };
 }
 
+/**
+ * E-Cube Tech Solutions (developer API, data bundles). From the supplier's own documents:
+ *  POST /create_order  { phoneNumber, network: "mtn"|"telecel"|"at", capacity: <whole GB>, idempotencyKey }  -> 201 { success, data: { reference, orderStatus, isCompleted, price, duplicate } }
+ *  GET  /order-status/:reference                    -> { success, data: { orderStatus: pending | processing | completed | failed, isCompleted } }  (failed = wallet refunded)
+ *  GET  /developer/data-packages?network=mtn        -> { success, data: [{ capacity, mb, price, network, pricePerGB }] }
+ * The idempotency key is our attempt id, so a repeat of the same attempt can never charge twice. The documents show no
+ * balance call, so "Check connection" reads the package list (spends nothing).
+ */
+const EC_DEFAULT_BASE = 'https://e-cubetechsolutions.com/api';
+const EC_TIMEOUT_MS = 30_000;
+const EC_NET: Record<string, string> = { MTN: 'mtn', TELECEL: 'telecel', AT: 'at' };
+const ecEnv = (prefix: string | null) => {
+  const p = prefix || 'ECUBE'; const e = process.env;
+  return { apiKey: e[`${p}_API_KEY`] || '', baseUrl: (e[`${p}_API_BASE_URL`] || EC_DEFAULT_BASE).replace(/\/+$/, ''), keyName: `${p}_API_KEY` };
+};
+async function ecCall(env: { apiKey: string; baseUrl: string }, method: 'GET' | 'POST', path: string, body?: unknown): Promise<{ http: number; json: any }> {
+  const headers: Record<string, string> = { 'X-API-Key': env.apiKey, Accept: 'application/json' };
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const res = await fetch(env.baseUrl + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(EC_TIMEOUT_MS) });
+  const text = await res.text();
+  let json: any = null;
+  try { json = text ? JSON.parse(text) : null; } catch { json = null; }
+  return { http: res.status, json };
+}
+const ecMsg = (json: any, http: number) => (json && (json.message || json.error || json.data?.message)) ? String(json.message || json.error || json.data?.message).slice(0, 200) : `HTTP ${http}`;
+
+export function interpretEcubeOrder(http: number, json: any): DeliveryResult {
+  const msg = ecMsg(json, http);
+  const d = (json && typeof json.data === 'object' && json.data) || {};
+  const sref = d.reference ? String(d.reference) : null;
+  const st = String(d.orderStatus ?? d.status ?? '').toLowerCase();
+  const low = http === 402 || /insufficient|low\s+balance|not\s+enough/i.test(msg);
+  if (http >= 200 && http < 300) {
+    if (json?.success === false) return { outcome: 'failed', lowBalance: low, message: `E-Cube refused the order (nothing was sent): ${msg}` };
+    if (!sref) return { outcome: 'unknown', message: `E-Cube gave an unexpected reply (${msg})` };
+    const costMinor = toMinor(d.price ?? null);
+    if (d.isCompleted === true || st === 'completed') return { outcome: 'success', supplierReference: sref, costMinor, message: 'E-Cube: delivered' };
+    if (st === 'failed') return { outcome: 'failed', supplierReference: sref, message: 'E-Cube: order failed (their wallet charge is refunded)' };
+    return { outcome: 'pending', supplierReference: sref, costMinor, message: `E-Cube accepted the order (status: ${st || 'processing'}). Waiting for delivery.` };
+  }
+  // Server trouble or a timeout: the bundle MAY have gone through. Never guess, never retry automatically.
+  if (http >= 500 || http === 408 || http === 409 || http === 0) return { outcome: 'unknown', message: `E-Cube: ${msg}` };
+  return { outcome: 'failed', lowBalance: low, message: `E-Cube refused the order (nothing was charged): ${msg}` };
+}
+
+export function interpretEcubeStatus(http: number, json: any, ref: string | null): DeliveryResult {
+  if (http >= 500 || http === 0) return { outcome: 'unknown', supplierReference: ref, message: `E-Cube status check failed (HTTP ${http})` };
+  if (http === 404) return { outcome: 'pending', supplierReference: ref, message: 'E-Cube has not listed this order yet' };
+  if (http >= 400 || !json) return { outcome: 'pending', supplierReference: ref, message: `E-Cube status unclear (${ecMsg(json, http)})` };
+  const d = (json && typeof json.data === 'object' && json.data) || {};
+  const st = String(d.orderStatus ?? d.status ?? '').toLowerCase();
+  const sref = String(d.reference ?? ref ?? '') || null;
+  if (d.isCompleted === true || st === 'completed') return { outcome: 'success', supplierReference: sref, costMinor: toMinor(d.price ?? null), message: 'E-Cube: delivered', deliveredAt: supplierTime(d) };
+  if (st === 'failed') return { outcome: 'failed', supplierReference: sref, message: 'E-Cube: order failed (refunded)' };
+  return { outcome: 'pending', supplierReference: sref, message: `E-Cube: ${st || 'processing'}` };
+}
+
+const ecWhole = (req: DeliveryRequest): number | null => { const g = datamartCapacity(req); return g && Number.isInteger(Number(g)) ? Number(g) : null; };
+const ecCatalog = new Map<string, { at: number; items: any[] }>();
+async function ecPackages(env: { apiKey: string; baseUrl: string }, net: string): Promise<{ http: number; items: any[] }> {
+  const k = `${env.baseUrl}|${net}`; const hit = ecCatalog.get(k);
+  if (hit && Date.now() - hit.at < 5 * 60_000) return { http: 200, items: hit.items };
+  const { http, json } = await ecCall(env, 'GET', `/developer/data-packages?network=${net}`);
+  const items = Array.isArray(json?.data) ? json.data : [];
+  if (items.length) ecCatalog.set(k, { at: Date.now(), items });
+  return { http, items };
+}
+
+function makeEcube(prefix: string | null): SupplierAdapter {
+  const env = () => ecEnv(prefix);
+  return {
+    code: prefix ? `ecube:${prefix}` : 'ecube',
+    automated: true,
+    missingConfig() { const e = env(); return e.apiKey ? [] : [e.keyName]; },
+    unsupported(req) {
+      if (!EC_NET[req.network]) return `E-Cube does not support network ${req.network}`;
+      if (req.kind !== 'data') return 'E-Cube is only connected for data bundles';
+      if (!ecWhole(req)) return 'E-Cube sells whole GB bundles. Set the bundle size in GB (1, 2, 5...) as the supplier product code';
+      return null;
+    },
+    async testConnection() {
+      const e = env();
+      if (!e.apiKey) return { ok: false, message: `${e.keyName} is not set in Render yet.` };
+      // Read-only package list. Places no order and spends nothing.
+      const { http, json } = await ecCall(e, 'GET', '/developer/data-packages?network=mtn');
+      const msg = ecMsg(json, http);
+      if (http === 401 || http === 403) return { ok: false, message: `E-Cube rejected the API key (${msg}). Check the key in Render.` };
+      if (http >= 200 && http < 300 && json?.success !== false) return { ok: true, message: 'Connected to E-Cube (key accepted). Their documents show no wallet balance, so none is shown here.', balanceMinor: null };
+      return { ok: false, message: `E-Cube replied unexpectedly: ${msg}` };
+    },
+    async priceList() {
+      const e = env();
+      if (!e.apiKey) return { ok: false, message: `${e.keyName} is not set yet.`, items: [] };
+      const out: SupplierPrice[] = [];
+      for (const [net, name] of Object.entries(EC_NET)) {
+        const { items } = await ecPackages(e, name);
+        for (const i of items) { const gb = Number(i.capacity); const p = toMinor(i.price); if (gb > 0 && p != null) out.push({ network: net, gb, priceMinor: p, label: `${gb}GB` }); }
+      }
+      return out.length ? { ok: true, message: 'Your E-Cube prices', items: out } : { ok: false, message: 'E-Cube did not return a price list. Check the key.', items: [] };
+    },
+    async checkStatus(_req, supplierReference) {
+      if (!supplierReference) return { outcome: 'unknown', message: 'No E-Cube reference recorded for this attempt' };
+      const { http, json } = await ecCall(env(), 'GET', `/order-status/${encodeURIComponent(supplierReference)}`);
+      return interpretEcubeStatus(http, json, supplierReference);
+    },
+    async deliver(req) {
+      const e = env();
+      if (this.unsupported!(req)) return { outcome: 'failed', message: 'Not sent: product is not set up for E-Cube' };
+      const capacity = ecWhole(req)!; const net = EC_NET[req.network];
+      const pk = await ecPackages(e, net);
+      if (pk.items.length && !pk.items.some((i) => Number(i.capacity) === capacity)) return { outcome: 'failed', message: `Not sent: E-Cube has no ${capacity}GB bundle for ${req.network}` };
+      const { http, json } = await ecCall(e, 'POST', '/create_order', { phoneNumber: req.recipient, network: net, capacity, idempotencyKey: `aig-${req.requestId}` });
+      return { ...interpretEcubeOrder(http, json), raw: { http, reference: json?.data?.reference ?? null, status: json?.data?.orderStatus ?? null } };
+    },
+  };
+}
+
 /** The connection types an admin can add (up to MAX_API_SUPPLIERS API connections in total). */
 export const ADAPTER_TYPES = [
   { type: 'datamart', name: 'DataMart GH', envHint: 'DATAMART_API_KEY (first account) or <PREFIX>_API_KEY for another account' },
   { type: 'remadata', name: 'RemaData', envHint: 'REMADATA_API_KEY and REMADATA_API_BASE_URL, plus their API documentation' },
   { type: 'datasika', name: 'Data Sika', envHint: 'DATASIKA_API_KEY (first account) or <PREFIX>_API_KEY for another account' },
+  { type: 'ecube', name: 'E-Cube Tech Solutions', envHint: 'ECUBE_API_KEY (first account) or <PREFIX>_API_KEY for another account' },
   { type: 'databosshub', name: 'DataBossHub', envHint: 'DATABOSSHUB_API_KEY (first account) or <PREFIX>_API_KEY for another account' },
 ] as const;
 export const MAX_API_SUPPLIERS = 4;
@@ -626,7 +744,7 @@ export function adapterFor(key: string): SupplierAdapter | null {
   const [type, prefix = null] = key.split(':');
   if (prefix !== null && !/^[A-Z][A-Z0-9_]{1,30}$/.test(prefix)) return null;
   const a = type === 'manual' ? manual : type === 'sandbox' ? sandbox : type === 'remadata' ? remadata
-    : type === 'datamart' ? makeDatamart(prefix) : type === 'datasika' ? makeDatasika(prefix) : type === 'databosshub' ? makeDatabosshub(prefix) : null;
+    : type === 'datamart' ? makeDatamart(prefix) : type === 'datasika' ? makeDatasika(prefix) : type === 'databosshub' ? makeDatabosshub(prefix) : type === 'ecube' ? makeEcube(prefix) : null;
   if (a) cache.set(key, a);
   return a;
 }

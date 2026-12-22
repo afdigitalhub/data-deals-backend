@@ -68,6 +68,8 @@ export const settingSchemas = {
     // 0 = no upper limit on one withdrawal request.
     max_withdrawal_minor: z.number().int().min(0).max(100_000_000).default(0),
     // Resellers can have their own limits. 0 or empty = same as agents.
+    // Service charge kept on every agent and reseller withdrawal, in basis points (300 = 3%). Not set = 3%.
+    withdraw_fee_bps: z.number().int().min(0).max(2000).optional(),
     sub_min_withdrawal_minor: z.number().int().min(0).max(10_000_000).optional(),
     sub_max_withdrawal_minor: z.number().int().min(0).max(100_000_000).optional(),
     // Announcement banners the owner writes for agents and resellers (shown at the top of their dashboards).

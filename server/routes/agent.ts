@@ -19,7 +19,7 @@ import { estimateAll } from '../services/eta.js';
 import { agentCancelOrder, agentVerifyPayment } from '../services/orders.js';
 import {
   agentBalance, agentBySlug, agentByUser, applyAgent, normalizeCode, promoUses, storeQuote, confirmFeePayment, leaderboard, payAgentFee, requestWithdrawal, transferProfitToWallet, slugOk, storeClosedReason, storePrices, type AgentRow,
-  subFeeFor, splitSubFee, sendSubagentReset, withdrawLimits,
+  subFeeFor, splitSubFee, sendSubagentReset, withdrawLimits, withdrawFeeBps,
 } from '../services/agents.js';
 
 const zSlug = z.string().trim().toLowerCase().min(3, 'Use at least 3 characters').max(30, 'Use at most 30 characters').refine(slugOk, 'Use letters, numbers and single dashes only');
@@ -351,8 +351,8 @@ export function registerAgentRoutes(r: Router) {
   r.get('/api/agent/withdrawals', requireUser, async (ctx) => {
     const a = await requireAgent(ctx);
     const s = await getSetting('agents');
-    const list = await q(`SELECT id, amount_minor, momo_number, momo_network, momo_name, status, payout_reference, note, created_at, processed_at FROM agent_withdrawals WHERE agent_id = $1 ORDER BY id DESC LIMIT 50`, [a.id]);
-    return { availableMinor: await agentBalance(Number(a.id)), minWithdrawalMinor: withdrawLimits(s, !!a.parent_agent_id).min, maxWithdrawalMinor: withdrawLimits(s, !!a.parent_agent_id).max, withdrawals: list };
+    const list = await q(`SELECT id, amount_minor, fee_minor, momo_number, momo_network, momo_name, status, payout_reference, note, created_at, processed_at FROM agent_withdrawals WHERE agent_id = $1 ORDER BY id DESC LIMIT 50`, [a.id]);
+    return { availableMinor: await agentBalance(Number(a.id)), feeBps: withdrawFeeBps(s), minWithdrawalMinor: withdrawLimits(s, !!a.parent_agent_id).min, maxWithdrawalMinor: withdrawLimits(s, !!a.parent_agent_id).max, withdrawals: list };
   });
   // Profit summary and history for the Profit & withdrawals page.
   r.get('/api/agent/profit', requireUser, async (ctx) => {
