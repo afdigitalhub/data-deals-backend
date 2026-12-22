@@ -11,6 +11,7 @@ import { ClaimNudge } from '../components/Claim';
 import { DashHero, OrderTiles } from '../components/DashHero';
 import { MembershipSection, SecurityLinkCard } from './membership';
 import { twiGreeting } from '../lib/greeting';
+import { OrderCard, copyToClipboard, orderDetailsText, type OrderCardData } from '../components/OrderCard';
 import { Alert, CopyButton, Empty, Field, Input, Loading, NetworkBadge, Select, Spinner, StatusPill, errMsg, fieldErr } from '../components/ui';
 import { IcGift, IcSpin, IcTag, IcTrophy, IcAlert as IcAlert2, IcArrow, IcCart, IcArrowDown, IcArrowUp, IcBookmark, IcBox, IcCard, IcChat, IcClock, IcDeposit, IcList, IcPhone, IcPlus, IcReceipt, IcTrash, IcWallet, IcWifi } from '../components/icons';
 
@@ -294,24 +295,27 @@ export function RewardsRow() {
   );
 }
 
+/** Agents and resellers see their own purchases as cards: copy buttons, "Copy all details", select several and copy together. */
 function OrderTable({ orders }: { orders: OrderRow[] }) {
+  const [hideTest, setHideTest] = useState(false);
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const [done, setDone] = useState(false);
+  const shown = hideTest ? orders.filter((o) => !o.isTest) : orders;
+  const cardOf = (o: OrderRow): OrderCardData => ({ reference: o.reference, network: o.network, product: productText(o), status: o.status, statusLabel: o.statusLabel, totalMinor: o.totalMinor, phone: o.recipientPhone, createdAt: o.createdAt, deliveredAt: (o as any).deliveredAt ?? null, note: o.refundNote || (o.isTest ? 'Test order' : null) });
+  const picked = shown.filter((o) => sel.has(o.reference));
+  const tog = (r: string, on: boolean) => setSel((p) => { const n = new Set(p); if (on) n.add(r); else n.delete(r); return n; });
   return (
-    <div className="table-wrap">
-      <table className="table">
-        <thead><tr><th>Network</th><th>Product</th><th>Number</th><th className="num">Paid</th><th>Status</th><th>Bought</th><th>Delivered</th><th>Order</th></tr></thead>
-        <tbody>{orders.map((o) => (
-          <tr key={o.reference} className="clickable" onClick={() => navigate(`/order/${o.reference}`)}>
-            <td><NetworkBadge code={o.network} size="sm" /></td>
-            <td>{productText(o)}</td>
-            <td className="nowrap">{o.recipientPhone}</td>
-            <td className="num nowrap">{ghs(o.totalMinor)}</td>
-            <td><StatusPill status={o.status} label={o.statusLabel} />{o.refundNote && <div className="tiny muted">{o.refundNote}</div>}</td>
-            <td className="nowrap small">{dateTime(o.createdAt)}</td>
-            <td className="nowrap small">{(o as any).deliveredAt ? <b style={{ color: 'var(--success)' }}>{dateTime((o as any).deliveredAt)}</b> : <span className="muted">—</span>}</td>
-            <td className="mono nowrap">{o.reference} {o.isTest && <span className="tag-test">TEST</span>}</td>
-          </tr>
-        ))}</tbody>
-      </table>
+    <div>
+      <div className="row between" style={{ marginBottom: 12, gap: 10, flexWrap: 'wrap' }}>
+        <label className="check small" style={{ alignItems: 'center' }}><input type="checkbox" checked={hideTest} onChange={(e) => setHideTest(e.target.checked)} />Hide test</label>
+        <div className="row" style={{ gap: 8 }}>
+          <button type="button" className="btn btn-light btn-sm" onClick={() => setSel(picked.length === shown.length ? new Set() : new Set(shown.map((o) => o.reference)))}>{picked.length === shown.length && shown.length > 0 ? 'Clear' : 'Select all'}</button>
+          <button type="button" className="btn btn-dark btn-sm" disabled={!picked.length} onClick={async () => { if (await copyToClipboard(picked.map((o) => orderDetailsText(cardOf(o))).join('\n\n'))) { setDone(true); setTimeout(() => setDone(false), 1600); } }}>{done ? 'Copied' : `Copy selected${picked.length ? ` (${picked.length})` : ''}`}</button>
+        </div>
+      </div>
+      <div className="ocard-list">{shown.map((o) => (
+        <OrderCard key={o.reference} o={cardOf(o)} onOpen={() => navigate(`/order/${o.reference}`)} check={{ checked: sel.has(o.reference), onChange: (on) => tog(o.reference, on) }} />
+      ))}</div>
     </div>
   );
 }
@@ -341,7 +345,7 @@ export function AccountOrders() {
           <select className="select" value={network} onChange={(e) => { setNetwork(e.target.value); setPg(1); }} aria-label="Network"><option value="">All networks</option><option value="MTN">MTN</option><option value="AT">AirtelTigo</option><option value="TELECEL">Telecel</option></select>
         </div>
       )}
-      <div className="card">
+      <div className={isAgent ? '' : 'card'}>
         {!data ? <Loading /> : data.orders.length ? (isAgent ? <OrderTable orders={data.orders} /> : <OrderList orders={data.orders} />) : <Empty icon={<IcList />} title="No orders on this account yet" />}
         {data && data.total > data.pageSize && (
           <div className="row between" style={{ marginTop: 12 }}>
