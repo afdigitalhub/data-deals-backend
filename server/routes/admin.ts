@@ -13,6 +13,7 @@ import { audit } from '../services/audit.js';
 import { alertAdmins, emailConfigured } from '../services/notify.js';
 import { adminClearWithdrawPin } from '../services/withdrawsecurity.js';
 import { dailyReport, isoDay } from '../services/report.js';
+import { audit as booksAudit } from '../services/books.js';
 import {
   STATUS_LABEL, adminEscalate, adminMarkFailed, adminReconcile, adminRecordDelivery, adminRefund, adminRetry, adminSetRegistering, type OrderStatus,
   orderRecord,
@@ -346,6 +347,25 @@ export function registerAdminRoutes(r: Router) {
       return { network: i.network, label: i.label, gb: i.gb, costMinor: i.priceMinor, retailMinor: mine ? Number(mine.retail) : null, marginMinor: mine ? Number(mine.retail) - i.priceMinor : null };
     }).sort((x: any, y: any) => x.network.localeCompare(y.network) || (x.gb ?? 0) - (y.gb ?? 0));
     return { ok: res.ok, message: res.message, items };
+  });
+  // The owner's daily/weekly audit: money in, what each supplier store used and has left, and profit.
+  r.get('/api/admin/books', requirePerm('analytics.view'), async (ctx) => {
+    const range = ctx.query.get('range') === 'week' ? 'week' : 'day';
+    return booksAudit(range, ctx.query.get('day') || isoDay(new Date()), { liveBalances: ctx.query.get('live') === '1' });
+  });
+  r.post('/api/admin/books/topups', requirePerm('suppliers.manage'), async (ctx) => {
+    const b = z.object({ supplier_id: zId, amount: z.number().positive().max(1_000_000), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), note: z.string().trim().max(200).optional() }).parse(ctx.body);
+    if (!(await one('SELECT 1 FROM suppliers WHERE id = $1', [b.supplier_id]))) throw notFound('Supplier not found');
+    const row = await one(`INSERT INTO supplier_topups (supplier_id, amount_minor, topped_up_at, note, created_by) VALUES ($1, $2, COALESCE($3::date, CURRENT_DATE) + (now()::time), $4, $5) RETURNING id`,
+      [b.supplier_id, Math.round(b.amount * 100), b.date ?? null, b.note || null, ctx.user?.id ?? null]);
+    await audit(ctx, 'supplier.topup', 'supplier', b.supplier_id, null, { amountMinor: Math.round(b.amount * 100) });
+    return { ok: true, id: Number(row.id) };
+  });
+  r.delete('/api/admin/books/topups/:id', requirePerm('suppliers.manage'), async (ctx) => {
+    const id = zId.parse(ctx.params.id);
+    await q('DELETE FROM supplier_topups WHERE id = $1', [id]);
+    await audit(ctx, 'supplier.topup_removed', 'supplier_topup', id, null, null);
+    return { ok: true };
   });
   r.post('/api/admin/suppliers/:id/test', requirePerm('suppliers.manage'), async (ctx) => {
     const s = await one('SELECT * FROM suppliers WHERE id = $1', [zId.parse(ctx.params.id)]);
