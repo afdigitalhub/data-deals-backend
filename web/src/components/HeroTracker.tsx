@@ -50,7 +50,7 @@ export function HeroTracker({ inApp = false }: { inApp?: boolean }) {
         })}
       </ul>
       <form className="htrack-form" onSubmit={go}>
-        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Order number or phone number" aria-label="Order number or phone number" autoCapitalize="characters" autoComplete="off" />
+        <input value={text} onChange={(e) => { setText(e.target.value); if (!e.target.value.trim()) { setFound(null); setErr(null); } }} placeholder="Order number or phone number" aria-label="Order number or phone number" autoCapitalize="characters" autoComplete="off" />
         <button type="submit" disabled={busy}>{busy ? '…' : 'Track'}</button>
       </form>
       {err && <p className="htrack-err" role="alert">{err}</p>}
