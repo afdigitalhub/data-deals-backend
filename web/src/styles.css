@@ -3096,3 +3096,15 @@ html body .mq-item::after { content: ''; display: inline-block; width: 6px; heig
 .logo .lb-dots .mtn { background: #FFCC00; } .logo .lb-dots .tel { background: #E4002B; } .logo .lb-dots .at { background: #1E6FD9; }
 .logo .logo-words { display: grid; line-height: 1.05; }
 .logo .logo-tag { font-size: .6rem; letter-spacing: .16em; text-transform: uppercase; color: #C9962E; font-weight: 700; margin-top: 3px; }
+
+/* Tracker: tap a network to see its exact delivery times */
+.htrack-rows li { display: block; }
+.htrack-pick { all: unset; box-sizing: border-box; width: 100%; display: grid; grid-template-columns: 112px 1fr 96px; align-items: center; gap: 10px; padding: 6px 8px; margin: 0 -8px; border-radius: 12px; cursor: pointer; color: #F4F1E8; font-weight: 650; font-size: .88rem; }
+.htrack-pick:focus-visible { outline: 2px solid #F5D98B; }
+.htrack-rows li.on .htrack-pick { background: rgba(255,255,255,.1); box-shadow: inset 0 0 0 1px rgba(245,217,139,.5); }
+.htrack-detail { margin-top: 10px; padding: 12px; border-radius: 14px; background: rgba(0,0,0,.2); border: 1px solid rgba(255,255,255,.12); color: #F4F1E8; display: grid; gap: 8px; font-size: .84rem; }
+.htrack-detail-head { display: grid; gap: 2px; } .htrack-detail-head > b { font-family: 'Bricolage Grotesque', var(--font-display); font-size: .98rem; color: #fff; } .htrack-detail-head span b { color: #F5D98B; }
+.htrack-detail.slow .htrack-detail-head span b { color: #F0A55C; }
+.htrack-detail-lane { display: grid; gap: 1px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,.1); } .htrack-detail-lane b { color: #9BE8B9; } .htrack-detail-lane em { font-style: normal; font-size: .74rem; opacity: .7; font-family: var(--font-mono, monospace); } .htrack-detail-lane span { opacity: .8; font-size: .78rem; }
+.htrack-detail-flight, .htrack-detail-checked { font-size: .76rem; opacity: .75; }
+@media (max-width: 420px) { .htrack-pick { grid-template-columns: 92px 1fr 96px; gap: 6px; font-size: .82rem; } }

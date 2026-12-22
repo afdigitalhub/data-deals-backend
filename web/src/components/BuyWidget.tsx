@@ -5,7 +5,7 @@ import { CATEGORY_LABEL, NETWORK_META, cedisToMinor, dataSize, ghs, guessNetwork
 import { navigate } from '../lib/router';
 import { Alert, NetworkBadge, NoChargeNote, Spinner } from './ui';
 import { useDelivery, useEta, useNumberCheck } from '../lib/delivery';
-import { DeliveryCard, EtaLine, NumberStatusNote } from './delivery';
+import { EtaLine, NumberStatusNote } from './delivery';
 import { IcContacts, IcPhone, IcWifi } from './icons';
 
 export type Mode = 'airtime' | 'data';
@@ -147,7 +147,6 @@ export function BuyWidget({ initialMode = 'data' }: { initialMode?: Mode }) {
       </div>
       <p className="step-label">1. Select network</p>
       <NetworkPicker value={network} onChange={(c) => { setNetwork(c); setManualNetwork(true); }} />
-      {mode === 'data' && <DeliveryCard network={network || 'MTN'} info={delivery} />}
       <label className="step-label" htmlFor="buy-phone" style={{ display: 'block' }}>2. Enter phone number</label>
       <div style={{ marginBottom: 16 }}><PhoneInput id="buy-phone" value={phone} onChange={setPhone} network={network} /></div>
 
