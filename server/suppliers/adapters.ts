@@ -301,12 +301,18 @@ export function interpretDatasikaBuy(http: number, json: any): DeliveryResult {
   return { outcome: 'unknown', message: `Data Sika gave an unexpected reply (${msg})` };
 }
 
+let dsKeysLogged = 0;
 export function interpretDatasikaStatus(http: number, json: any, ref: string | null): DeliveryResult {
   if (http >= 500 || http === 0) return { outcome: 'unknown', supplierReference: ref, message: `Data Sika status check failed (HTTP ${http})` };
   if (http >= 400 || !json) return { outcome: 'pending', supplierReference: ref, message: `Data Sika status unclear (${dsMsg(json, http)})` };
   const st = String(json.status || '').toLowerCase();
   const sref = String(json.order_id || ref || '') || null;
-  if (st === 'delivered' || st === 'completed') return { outcome: 'success', supplierReference: sref, costMinor: toMinor(json.amount_charged), message: 'Data Sika: delivered' };
+  if (st === 'delivered' || st === 'completed') {
+    const at = supplierTime(json);
+    // Field NAMES only (never values), to learn which time fields Data Sika sends so the tracker can match its own card.
+    if (dsKeysLogged < 6) { dsKeysLogged++; log.info('datasika status fields', { keys: Object.keys(json).slice(0, 40), hasTime: !!at }); }
+    return { outcome: 'success', supplierReference: sref, costMinor: toMinor(json.amount_charged), message: 'Data Sika: delivered', deliveredAt: at };
+  }
   if (st === 'failed' || st === 'refunded' || st === 'refund_processing') return { outcome: 'failed', supplierReference: sref, message: `Data Sika: order ${st}` };
   return { outcome: 'pending', supplierReference: sref, message: `Data Sika: ${st || 'processing'}` };
 }
