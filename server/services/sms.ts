@@ -67,7 +67,13 @@ const sailup: SmsProvider = {
   async send(phones, message, sender) {
     if (!this.connected()) return { ok: false, message: 'Sailup is not connected' };
     try {
-      const { http, json } = await post('https://api.sailup.io/v1/sms/', { Authorization: `Bearer ${process.env.SAILUP_API_KEY}` }, { from: sender, to: phones, body: message });
+      const url = 'https://api.sailup.io/v1/sms/';
+      const auth = { Authorization: `Bearer ${process.env.SAILUP_API_KEY}` };
+      let { http, json } = await post(url, auth, { from: sender, to: phones, body: message });
+      // The sender name must be registered with Sailup. If it is not yet, send with the project's default sender instead.
+      if (!(http >= 200 && http < 300) && http >= 400 && http < 500 && http !== 401 && http !== 402 && http !== 429) {
+        ({ http, json } = await post(url, auth, { to: phones, body: message }));
+      }
       const ok = http >= 200 && http < 300;
       const why = json?.message || json?.error?.message || json?.detail || (typeof json?.error === 'string' ? json.error : '');
       return { ok, message: ok ? 'Sent' : `Sailup: ${why || `HTTP ${http}`}` };
