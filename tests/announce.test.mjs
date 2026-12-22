@@ -68,3 +68,16 @@ test('blocked numbers are recorded for the admin, once per try, and only the adm
   await checkout(new Client(), product, { recipient_phone: '0241999001' });
   assert.equal((await owner.get('/api/admin/blocked-numbers')).data.items[0].attempts, 2);
 });
+
+test('unverified numbers are still saved when the block is switched off (marked let through)', async () => {
+  numbers.setSupplierNumberCheck(async (phone) => (phone === '0241999003' ? 'not_verified' : null));
+  await sql(`INSERT INTO settings (key, value) VALUES ('limits', '{"block_unverified": false}') ON CONFLICT (key) DO UPDATE SET value = settings.value || '{"block_unverified": false}'::jsonb`);
+  (await import('../dist/server/services/settings.js')).clearSettingsCache();
+  const chk = await new Client().post('/api/checkout/recipient-check', { phone: '0241999003', network: 'MTN' });
+  assert.equal(chk.data.blocked, false);
+  const buy = await checkout(new Client(), product, { recipient_phone: '0241999003' });
+  assert.equal(buy.status, 200, JSON.stringify(buy.data));
+  const it = (await owner.get('/api/admin/blocked-numbers?q=999003')).data.items;
+  assert.equal(it.length, 1);
+  assert.equal(it[0].blocked, false);
+});

@@ -13,7 +13,7 @@ import { scheduleEndOfDayReport, scheduleOwnerReport } from './report.js';
 import { getSetting } from './settings.js';
 import { audit } from './audit.js';
 import { pollServiceOrders } from './serviceorders.js';
-import { UNVERIFIED_BLOCK_TEXT, checkNumber, numberBlocked, recordBlockedNumber } from './numbers.js';
+import { UNVERIFIED_BLOCK_TEXT, checkNumber, numberBlocked, recordBlockedNumber, supplierUnverified } from './numbers.js';
 import { creditRefund, debitForOrder, reconcileDeposits } from './wallet.js';
 import { reconcileServicePayments } from './storeservices.js';
 import { agentBySlug, agentByUser, creditStoreProfit, normalizeCode, promoUses, reconcileFeePayments, reverseStoreProfit, storeQuote, agentRenewalReminders } from './agents.js';
@@ -250,8 +250,11 @@ export async function createOrder(ctx: Ctx, input: CreateOrderInput) {
   if (maintenance?.enabled) throw new HttpError(503, maintenance.message || 'Purchases are paused for maintenance', 'maintenance');
   // Numbers the supplier says are not verified are not sold to (the owner can switch this off in Settings).
   const prod = await one('SELECT kind FROM products WHERE id = $1', [input.productId]);
-  if (prod?.kind === 'data' && input.recipientPhone && await numberBlocked(await checkNumber(input.recipientPhone, input.networkCode))) {
-    await recordBlockedNumber(input.recipientPhone, input.networkCode, 'checkout', input.storeSlug);
+  const numChk = prod?.kind === 'data' && input.recipientPhone ? await checkNumber(input.recipientPhone, input.networkCode) : null;
+  const numBlocked = numChk ? await numberBlocked(numChk) : false;
+  // Every number the supplier calls unverified is saved for the admin, whether we stop the sale or let it through.
+  if (numChk && supplierUnverified(numChk)) await recordBlockedNumber(input.recipientPhone!, input.networkCode, 'checkout', input.storeSlug, numBlocked);
+  if (numBlocked) {
     throw new HttpError(422, UNVERIFIED_BLOCK_TEXT, 'number_unverified', { recipient_phone: UNVERIFIED_BLOCK_TEXT });
   }
   // Agent store checkout offers Mobile Money only; a card request is turned into Mobile Money.
@@ -507,6 +510,7 @@ export async function fulfil(orderId: number, opts: { retry?: boolean } = {}) {
     if (order.status === 'paid' && order.kind === 'data' && (await getSetting('agents'))?.hold_unverified_numbers) {
       const chk = await checkNumber(order.recipient_phone, order.network_code);
       if (chk.status === 'not_verified') {
+        await recordBlockedNumber(order.recipient_phone, order.network_code, 'held', null, false);
         await transition(db, order, 'needs_review', { type: 'system' }, 'unverified_number', 'Unverified number: held for the admin to process or refund. It is not sent automatically.');
         return null;
       }

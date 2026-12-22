@@ -32,7 +32,7 @@ const NAV: { to: string; label: string; icon: ReactNode; perm: string; group?: s
   { to: '/admin/complaints', label: 'Report to supplier', icon: <IcLife />, perm: 'orders.view' },
   { to: '/admin/send', label: 'Send from a supplier', icon: <IcPlug />, perm: 'orders.fulfil' },
   { to: '/admin/holds', label: 'Hold list', icon: <IcLock />, perm: 'orders.view' },
-  { to: '/admin/blocked', label: 'Blocked numbers', icon: <IcAlert />, perm: 'orders.view' },
+  { to: '/admin/blocked', label: 'Unverified numbers', icon: <IcAlert />, perm: 'orders.view' },
   { to: '/admin/agents?tab=announce', label: 'Agent announcements', icon: <IcBell />, perm: 'agents.manage' },
   { to: '/admin/cancelled', label: 'Cancelled & refunds', icon: <IcRefund />, perm: 'orders.view' },
   { to: '/admin/customers', label: 'All accounts', icon: <IcUsers />, perm: 'customers.view' },

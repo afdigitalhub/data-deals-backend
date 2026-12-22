@@ -80,6 +80,9 @@ export async function registeredName(phone: string, network: string | null): Pro
   return name;
 }
 
+/** True when the supplier itself says the number is not verified (whether or not we block it). */
+export const supplierUnverified = (c: NumberCheck) => c.status === 'not_verified' && c.source === 'supplier';
+
 export const UNVERIFIED_BLOCK_TEXT = 'This number is not verified for data bundles yet, so we cannot take payment for it. Please check the number, or try again later.';
 /** True when the supplier says the number is not verified and the owner has not switched the block off (default on). */
 export async function numberBlocked(c: NumberCheck): Promise<boolean> {
@@ -92,13 +95,13 @@ export async function numberBlocked(c: NumberCheck): Promise<boolean> {
  * Keeps a record of a number we could not take payment for (not verified by the supplier), so the admin can see every one.
  * A number typed again within two minutes counts once. Never throws: a failed note must not stop a customer.
  */
-export async function recordBlockedNumber(phone: string, network: string | null, source: 'check' | 'checkout', storeSlug?: string | null) {
+export async function recordBlockedNumber(phone: string, network: string | null, source: 'check' | 'checkout' | 'held', storeSlug?: string | null, blocked = true) {
   try {
-    await q(`INSERT INTO blocked_numbers (phone, network_code, last_store_id, last_source)
-        VALUES ($1, $2, (SELECT id FROM agents WHERE slug = $3), $4)
+    await q(`INSERT INTO blocked_numbers (phone, network_code, last_store_id, last_source, blocked)
+        VALUES ($1, $2, (SELECT id FROM agents WHERE slug = $3), $4, $5)
         ON CONFLICT (phone, network_code) DO UPDATE SET
           attempts = blocked_numbers.attempts + CASE WHEN blocked_numbers.last_seen < now() - interval '2 minutes' THEN 1 ELSE 0 END,
-          last_seen = now(), last_source = EXCLUDED.last_source, last_store_id = COALESCE(EXCLUDED.last_store_id, blocked_numbers.last_store_id)`,
-      [phone, network || 'MTN', storeSlug ? storeSlug.toLowerCase() : null, source]);
+          last_seen = now(), last_source = EXCLUDED.last_source, blocked = EXCLUDED.blocked, last_store_id = COALESCE(EXCLUDED.last_store_id, blocked_numbers.last_store_id)`,
+      [phone, network || 'MTN', storeSlug ? storeSlug.toLowerCase() : null, source, blocked]);
   } catch { /* best effort */ }
 }

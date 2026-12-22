@@ -15,7 +15,7 @@ import { confirmPayment, createOrder, priceOrder, retryPayment } from '../servic
 import { attachReferral } from '../services/rewards.js';
 import { customerStatus, customerTimeline } from '../services/status.js';
 import { estimateAll, estimateDelivery } from '../services/eta.js';
-import { checkNumber, numberBlocked, recordBlockedNumber, registeredName } from '../services/numbers.js';
+import { checkNumber, numberBlocked, recordBlockedNumber, registeredName, supplierUnverified } from '../services/numbers.js';
 import { verifySecondFactor } from '../services/totp.js';
 import { assertNotLocked, clearFailedLogins, recordFailedLogin, recordStaffDevice } from '../services/security.js';
 import { storeQuote, phoneBelongsToAgent } from '../services/agents.js';
@@ -155,7 +155,7 @@ export function registerPublicRoutes(r: Router) {
     // The registered name is for signed-in people on the website only; guests and store links get the Verified badge alone.
     const name = ctx.user ? await registeredName(b.phone, b.network ?? null) : null;
     const blocked = await numberBlocked(c);
-    if (blocked) await recordBlockedNumber(c.phone, b.network ?? null, 'check');
+    if (supplierUnverified(c)) await recordBlockedNumber(c.phone, b.network ?? null, 'check', null, blocked);
     return { phone: c.phone, status: c.status, verified: c.status === 'verified', firstTime: c.status !== 'verified', blocked, ...(name ? { name } : {}) };
   });
 

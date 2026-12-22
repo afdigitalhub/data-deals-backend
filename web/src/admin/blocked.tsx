@@ -7,7 +7,7 @@ import { CopyAll, CopyRow, copyToClipboard } from '../components/OrderCard';
 import { useLoad } from './common';
 
 export function BlockedNumbersPage() {
-  usePageTitle('Blocked numbers');
+  usePageTitle('Unverified numbers');
   const [q, setQ] = useState('');
   const [term, setTerm] = useState('');
   const { data, error, reload, loading } = useLoad<any>(`/api/admin/blocked-numbers${term ? `?q=${encodeURIComponent(term)}` : ''}`);
@@ -20,8 +20,8 @@ export function BlockedNumbersPage() {
   const copy = async (text: string, what: string) => { setNote((await copyToClipboard(text)) ? `Copied ${what}.` : 'Could not copy. Try again.'); setTimeout(() => setNote(''), 2500); };
   return (
     <>
-      <div className="admin-head"><h1>Blocked numbers</h1><button className="btn btn-light btn-sm" onClick={reload}>{loading ? <Spinner /> : 'Refresh'}</button></div>
-      <p className="muted small" style={{ marginTop: -6 }}>Numbers the supplier says are not verified for data bundles, so we could not take payment. Tap a card to select it. Newest first.</p>
+      <div className="admin-head"><h1>Unverified numbers</h1><button className="btn btn-light btn-sm" onClick={reload}>{loading ? <Spinner /> : 'Refresh'}</button></div>
+      <p className="muted small" style={{ marginTop: -6 }}>Numbers the supplier says are not verified for data bundles, saved here every time, whether we stopped the sale or let it through. Tap a card to select it. Newest first.</p>
       <form className="search-row" onSubmit={(e) => { e.preventDefault(); setTerm(q.trim()); setSel(new Set()); }}><input className="input" placeholder="Search a phone number" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search a phone number" /><button className="btn btn-dark">Search</button></form>
       {error && <Alert>{error}</Alert>}
       {!data ? <Loading /> : items.length === 0 ? <div className="panel empty">No blocked numbers yet. They are recorded here when a customer tries to buy for a number the supplier has not verified.</div> : (
@@ -38,7 +38,7 @@ export function BlockedNumbersPage() {
               <header className="ocard-head">
                 <input type="checkbox" aria-label={`Select ${i.phone}`} checked={sel.has(i.id)} onClick={(e) => e.stopPropagation()} onChange={(e) => { const n = new Set(sel); if (e.target.checked) n.add(i.id); else n.delete(i.id); setSel(n); }} />
                 <NetworkBadge code={i.network} size="sm" />
-                <div className="ocard-title"><b>Not verified</b>{i.verifiedSince && <span className="pill pill-success">Verified since</span>}</div>
+                <div className="ocard-title"><b>Not verified</b>{!i.blocked && <span className="pill pill-warn">Let through</span>}{i.verifiedSince && <span className="pill pill-success">Verified since</span>}</div>
                 <b className="ocard-price">{i.attempts}×</b>
               </header>
               <CopyRow label="Phone" value={i.phone} />
