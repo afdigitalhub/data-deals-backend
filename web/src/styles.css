@@ -2502,15 +2502,18 @@ html body .agent-hero .home-kicker { color: var(--aig-gold); } html body .agent-
 @media (prefers-reduced-motion:reduce){.how-frame{transition:none}}
 
 /* Menu icons: a soft coloured tile per item */
-.drawer-item .di-ic { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; flex-shrink: 0; background: var(--t-bg); }
-.drawer-item .di-ic svg { width: 19px; height: 19px; color: var(--t-fg); }
-.di-ic[data-tone="green"] { --t-bg: rgba(13, 79, 56, .12); --t-fg: #0D7A55; }
-.di-ic[data-tone="gold"] { --t-bg: rgba(255, 200, 0, .22); --t-fg: #B07F00; }
-.di-ic[data-tone="blue"] { --t-bg: rgba(37, 99, 235, .13); --t-fg: #2563EB; }
-.di-ic[data-tone="violet"] { --t-bg: rgba(124, 58, 237, .13); --t-fg: #7C3AED; }
-.di-ic[data-tone="rose"] { --t-bg: rgba(225, 29, 72, .12); --t-fg: #E11D48; }
-.di-ic[data-tone="teal"] { --t-bg: rgba(13, 148, 136, .14); --t-fg: #0D9488; }
-.drawer-item.active .di-ic svg { color: var(--t-fg); }
+.drawer-item .di-ic { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 11px; flex-shrink: 0; background: linear-gradient(145deg, var(--t-a), var(--t-b)); box-shadow: 0 2px 5px var(--t-s); }
+.drawer-item .di-ic svg { width: 20px; height: 20px; color: #fff; }
+.di-ic[data-tone="green"] { --t-a: #1FA86A; --t-b: #127046; --t-s: rgba(18,112,70,.35); }
+.di-ic[data-tone="gold"] { --t-a: #E8A92C; --t-b: #C07F0E; --t-s: rgba(192,127,14,.35); }
+.di-ic[data-tone="blue"] { --t-a: #3D8FD6; --t-b: #2468A8; --t-s: rgba(36,104,168,.35); }
+.di-ic[data-tone="violet"] { --t-a: #9A62CE; --t-b: #7340A8; --t-s: rgba(115,64,168,.35); }
+.di-ic[data-tone="rose"] { --t-a: #E5565F; --t-b: #BF343F; --t-s: rgba(191,52,63,.35); }
+.di-ic[data-tone="teal"] { --t-a: #22AE9F; --t-b: #107C70; --t-s: rgba(16,124,112,.35); }
+.di-ic[data-tone="orange"] { --t-a: #F0824A; --t-b: #CC5A22; --t-s: rgba(204,90,34,.35); }
+/* Network items: the network's own colour as a solid round badge, no chip behind it */
+.drawer-item .di-ic:has(.net-dot) { background: none; box-shadow: none; }
+.drawer-item .di-ic .net-dot { width: 36px; height: 36px; font-size: .68rem; box-shadow: 0 2px 5px rgba(0,0,0,.25); border: 2px solid rgba(255,255,255,.85); }
 .drawer-item.is-soon .di-ic { opacity: .6; }
 
 .flyer-slider { position: relative; margin: 14px 0; }

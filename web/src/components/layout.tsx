@@ -8,6 +8,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Link, navigate, useLocation } from '../lib/router';
 import { useApp } from '../lib/app-state';
 import { Logo } from './ui';
+import { House, Dices, Store, Smartphone, Clock, Gift, Trophy, Tag, BadgeCheck, Wallet, PackageSearch, Truck, ShieldCheck, UserRound, Headphones, MessageCircle, Users, BellRing, PhoneCall, Zap, UserPlus, GraduationCap, MessageSquare, Ticket, ReceiptText, ScanSearch } from 'lucide-react';
 import { buildMenu, type MenuIcon } from '../lib/menu';
 import { IcChat, IcGift, IcHeadset, IcHome, IcList, IcLogout, IcMenu, IcPhone, IcReceipt, IcSpin, IcTag, IcTrophy, IcSettings, IcStore, IcTruck, IcUser, IcWallet, IcWhatsApp, IcWifi, IcX, IcClock, IcShield } from './icons';
 
@@ -22,10 +23,12 @@ const NAV = [
 
 type DrawerItem = { to: string; label: string; icon: ReactNode; external?: boolean; soon?: boolean };
 
+const L = { size: 20, strokeWidth: 2.2, absoluteStrokeWidth: false, 'aria-hidden': true } as const;
 const MENU_ICON: Record<MenuIcon, ReactNode> = {
-  home: <IcHome />, spin: <IcSpin />, store: <IcStore />, mtn: <NetDot code="MTN" />, at: <NetDot code="AT" />, telecel: <NetDot code="TELECEL" />,
-  phone: <IcPhone />, more: <IcClock />, gift: <IcGift />, trophy: <IcTrophy />, tag: <IcTag />, claim: <IcGift />, wallet: <IcWallet />, list: <IcList />,
-  truck: <IcTruck />, clock: <IcClock />, shield: <IcShield />, user: <IcUser />, help: <IcHeadset />, whatsapp: <IcWhatsApp />, team: <IcStore />,
+  home: <House {...L} />, spin: <Dices {...L} />, store: <Store {...L} />, mtn: <NetDot code="MTN" />, at: <NetDot code="AT" />, telecel: <NetDot code="TELECEL" />,
+  phone: <Smartphone {...L} />, more: <Clock {...L} />, gift: <Gift {...L} />, trophy: <Trophy {...L} />, tag: <Tag {...L} />, claim: <BadgeCheck {...L} />, wallet: <Wallet {...L} />, list: <PackageSearch {...L} />,
+  truck: <Truck {...L} />, clock: <Clock {...L} />, shield: <ShieldCheck {...L} />, user: <UserRound {...L} />, help: <Headphones {...L} />, whatsapp: <MessageCircle {...L} />, team: <Users {...L} />,
+  app: <Smartphone {...L} />, bell: <BellRing {...L} />, call: <PhoneCall {...L} />, bolt: <Zap {...L} />, adduser: <UserPlus {...L} />, grad: <GraduationCap {...L} />, users: <Users {...L} />, msg: <MessageSquare {...L} />, ticket: <Ticket {...L} />, receipt: <ReceiptText {...L} />, verify: <ScanSearch {...L} />,
 };
 
 /** The app menu (phone drawer), built from lib/menu so customers, agents and visitors see the right items. */
@@ -38,9 +41,14 @@ function useMenu(): { title: string; items: DrawerItem[] }[] {
 }
 
 /** A soft colour for each menu icon, so the list is easy to scan. Same item = same colour every time. */
-const TONES = ['green', 'gold', 'blue', 'violet', 'rose', 'teal'] as const;
-const TONE_BY_ROUTE: Record<string, (typeof TONES)[number]> = { '/mashup': 'gold', '/afa': 'violet', '/result-checkers': 'blue', '/electricity': 'gold', '/water': 'teal', '/rewards/spin': 'rose', '/account': 'green' };
-const toneOf = (to: string, label: string) => TONE_BY_ROUTE[to] ?? TONES[[...(to + label)].reduce((a, c) => a + c.charCodeAt(0), 0) % TONES.length];
+const TONES = ['green', 'gold', 'blue', 'violet', 'rose', 'teal', 'orange'] as const;
+const TONE_BY_LABEL: Record<string, (typeof TONES)[number]> = {
+  Dashboard: 'green', Home: 'green', 'Spin & win': 'rose', 'Get the app': 'blue', 'Phone notifications': 'orange', 'Buy airtime': 'teal',
+  'MTN MashUp': 'gold', 'AFA registration': 'violet', 'Result checkers': 'blue', 'Agent store': 'violet', Prices: 'gold', Resellers: 'teal', Customers: 'blue', Messages: 'green',
+  'Free data codes': 'rose', 'Profit & withdrawals': 'green', 'Refer & earn': 'rose', Leaderboard: 'gold', 'Promo codes': 'orange', 'Claim a code': 'violet',
+  Transactions: 'orange', Orders: 'gold', 'Track an order': 'teal', 'Verify a number': 'blue', 'Become an agent': 'violet', 'Security & two-step': 'green', Profile: 'blue', Support: 'teal', 'WhatsApp us': 'green',
+};
+const toneOf = (to: string, label: string) => TONE_BY_LABEL[label] ?? TONES[[...(to + label)].reduce((a, c) => a + c.charCodeAt(0), 0) % TONES.length];
 const IconTile = ({ to, label, children }: { to: string; label: string; children: ReactNode }) => <span className="di-ic" data-tone={toneOf(to, label)}>{children}</span>;
 
 function NetDot({ code }: { code: string }) {

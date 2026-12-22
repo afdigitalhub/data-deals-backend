@@ -1,6 +1,7 @@
 // The app menu as plain data (no React), so it can be tested: what customers, agents and visitors see, in order.
 export type MenuIcon = 'home' | 'spin' | 'store' | 'mtn' | 'at' | 'telecel' | 'phone' | 'more' | 'gift' | 'trophy' | 'tag' | 'claim'
-  | 'wallet' | 'list' | 'truck' | 'clock' | 'shield' | 'user' | 'help' | 'whatsapp' | 'team';
+  | 'wallet' | 'list' | 'truck' | 'clock' | 'shield' | 'user' | 'help' | 'whatsapp' | 'team'
+  | 'app' | 'bell' | 'call' | 'bolt' | 'adduser' | 'grad' | 'users' | 'msg' | 'ticket' | 'receipt' | 'verify';
 export interface MenuItem { to: string; label: string; icon: MenuIcon; external?: boolean; soon?: boolean }
 export interface MenuGroup { title: string; items: MenuItem[] }
 export interface MenuViewer { signedIn: boolean; isAgent: boolean; isSubAgent?: boolean; whatsapp?: string | null }
@@ -13,9 +14,9 @@ export const COMING_SOON: MenuItem[] = [
 ];
 /** Live now. Express stays above as Soon until its supplier guide arrives. */
 export const MORE_SERVICES: MenuItem[] = [
-  { to: '/mashup', label: 'MTN MashUp', icon: 'mtn' },
-  { to: '/afa', label: 'AFA registration', icon: 'user' },
-  { to: '/result-checkers', label: 'Result checkers', icon: 'list' },
+  { to: '/mashup', label: 'MTN MashUp', icon: 'bolt' },
+  { to: '/afa', label: 'AFA registration', icon: 'adduser' },
+  { to: '/result-checkers', label: 'Result checkers', icon: 'grad' },
 ];
 
 export function buildMenu(v: MenuViewer): MenuGroup[] {
@@ -24,38 +25,38 @@ export function buildMenu(v: MenuViewer): MenuGroup[] {
   g.push({ title: 'Main', items: [
     { to: v.signedIn ? '/account' : '/', label: v.signedIn ? 'Dashboard' : 'Home', icon: 'home' },
     { to: '/rewards/spin', label: 'Spin & win', icon: 'spin' },
-    { to: '/app', label: 'Get the app', icon: 'phone' },
-    { to: '/notifications', label: 'Phone notifications', icon: 'phone' },
+    { to: '/app', label: 'Get the app', icon: 'app' },
+    { to: '/notifications', label: 'Phone notifications', icon: 'bell' },
     ...(v.isAgent ? [{ to: '/agent', label: 'Agent store', icon: 'store' as const }] : []),
   ] });
   g.push({ title: 'Buy', items: [
     { to: '/data-bundles?network=MTN', label: 'MTN data', icon: 'mtn' },
     { to: '/data-bundles?network=AT', label: 'AirtelTigo data', icon: 'at' },
     { to: '/data-bundles?network=TELECEL', label: 'Telecel data', icon: 'telecel' },
-    { to: '/airtime', label: 'Buy airtime', icon: 'phone' },
+    { to: '/airtime', label: 'Buy airtime', icon: 'call' },
   ] });
   g.push({ title: 'More services', items: [...MORE_SERVICES, ...COMING_SOON] });
   if (v.isAgent) g.push({ title: 'My business', items: [
     { to: '/agent/products', label: 'Prices', icon: 'tag' },
-    ...(v.isSubAgent ? [] : [{ to: '/agent/subagents', label: 'Resellers', icon: 'team' as const }]),
-    { to: '/agent/customers', label: 'Customers', icon: 'user' },
-    { to: '/agent/messages', label: 'Messages', icon: 'phone' },
+    ...(v.isSubAgent ? [] : [{ to: '/agent/subagents', label: 'Resellers', icon: 'users' as const }]),
+    { to: '/agent/customers', label: 'Customers', icon: 'users' },
+    { to: '/agent/messages', label: 'Messages', icon: 'msg' },
     { to: '/agent/free', label: 'Free data codes', icon: 'gift' },
     { to: '/agent/profit', label: 'Profit & withdrawals', icon: 'wallet' },
   ] });
   g.push({ title: 'Rewards', items: [
     { to: '/rewards/refer', label: 'Refer & earn', icon: 'gift' },
     { to: '/rewards/leaderboard', label: 'Leaderboard', icon: 'trophy' },
-    { to: '/rewards/promos', label: 'Promo codes', icon: 'tag' },
+    { to: '/rewards/promos', label: 'Promo codes', icon: 'ticket' },
     { to: '/rewards/claim', label: 'Claim a code', icon: 'claim' },
   ] });
   g.push({ title: 'Money and orders', items: [
-    ...(v.signedIn ? [{ to: '/account/transactions', label: 'Transactions', icon: 'wallet' as const }] : []),
+    ...(v.signedIn ? [{ to: '/account/transactions', label: 'Transactions', icon: 'receipt' as const }] : []),
     { to: v.signedIn ? '/account/orders' : '/track', label: 'Orders', icon: 'list' },
     { to: '/track', label: 'Track an order', icon: 'truck' },
-    { to: '/number-check', label: 'Verify a number', icon: 'clock' },
+    { to: '/number-check', label: 'Verify a number', icon: 'verify' },
   ] });
-  if (!v.isAgent) g.push({ title: 'Earn', items: [{ to: '/agent', label: 'Become an agent', icon: 'team' }] });
+  if (!v.isAgent) g.push({ title: 'Earn', items: [{ to: '/agent', label: 'Become an agent', icon: 'store' }] });
   if (v.signedIn) g.push({ title: 'Account', items: [
     { to: '/account/security', label: 'Security & two-step', icon: 'shield' },
     { to: '/account/profile', label: 'Profile', icon: 'user' },
