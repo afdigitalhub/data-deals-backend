@@ -1,11 +1,13 @@
 // Floating "Join our channel" WhatsApp button on every page, with a small speech bubble that greets people when they arrive.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLocation } from '../lib/router';
 import { useApp } from '../lib/app-state';
 import { safeStorage } from '../lib/api';
 import { IcWhatsApp } from './icons';
 
 const KEY = 'aig-channel-joined';
+const POS_KEY = 'aig-channel-pos';
+const suppress = { current: false };
 
 // A store page (or the receipt of a store order) shows the store owner's own WhatsApp group, never the AIG Data one.
 let override: string | null | undefined;
@@ -30,21 +32,41 @@ export function ChannelFab({ url: own }: { url?: string | null } = {}) {
   // Resellers never see the AIG Data group, on their dashboard or anywhere else.
   const url = own !== undefined ? own : ov !== undefined ? (ov || null) : onStore || agent?.isSubAgent ? null : config?.business?.whatsappChannel;
   const [seen, setSeen] = useState(() => !!safeStorage().get(KEY));
-  const [bubble, setBubble] = useState(false);
-  useEffect(() => {
-    if (!url || seen) return;
-    const a = window.setTimeout(() => setBubble(true), 1800);
-    const b = window.setTimeout(() => setBubble(false), 9500);
-    return () => { clearTimeout(a); clearTimeout(b); };
-  }, [url, seen]);
+  // Hold the button and move it anywhere on the screen; it remembers where it was left.
+  const box = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ x: number; y: number } | null>(() => { try { const v = JSON.parse(safeStorage().get(POS_KEY) || 'null'); return v && Number.isFinite(v.x) && Number.isFinite(v.y) ? v : null; } catch { return null; } });
+  const drag = useRef<{ sx: number; sy: number; ox: number; oy: number; moved: boolean } | null>(null);
+  const clamp = (x: number, y: number) => { const w = box.current?.offsetWidth ?? 60, h = box.current?.offsetHeight ?? 60; return { x: Math.max(4, Math.min(window.innerWidth - w - 4, x)), y: Math.max(4, Math.min(window.innerHeight - h - 4, y)) }; };
+  useEffect(() => { const f = () => setPos((p) => (p ? clamp(p.x, p.y) : p)); window.addEventListener('resize', f); return () => window.removeEventListener('resize', f); }, []);
   if (!url) return null;
+  const down = (e: React.PointerEvent) => {
+    const r = box.current?.getBoundingClientRect(); if (!r) return;
+    const d = { sx: e.clientX, sy: e.clientY, ox: r.left, oy: r.top, moved: false };
+    drag.current = d;
+    // Window listeners, so a fast finger or mouse never loses the button.
+    const mv = (ev: PointerEvent) => {
+      if (!d.moved && Math.hypot(ev.clientX - d.sx, ev.clientY - d.sy) < 8) return;
+      d.moved = true;
+      setPos(clamp(d.ox + ev.clientX - d.sx, d.oy + ev.clientY - d.sy));
+    };
+    const end = () => {
+      window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', end); window.removeEventListener('pointercancel', end);
+      drag.current = null;
+      if (d.moved) { suppress.current = true; window.setTimeout(() => { suppress.current = false; }, 400); setPos((p) => { if (p) safeStorage().set(POS_KEY, JSON.stringify(p)); return p; }); }
+    };
+    window.addEventListener('pointermove', mv); window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end);
+  };
+  const onRight = !pos || pos.x + (box.current?.offsetWidth ?? 60) / 2 > window.innerWidth / 2;
+  const label = ov ? 'Join our WhatsApp group' : 'Join our WhatsApp channel';
   return (
-    <div className="chan-fab">
-      {bubble && <span className="chan-bubble" role="status">{ov ? 'Join our WhatsApp group' : 'Join our WhatsApp channel for more updates'}</span>}
-      <a href={url} target="_blank" rel="noopener noreferrer" className="chan-btn" aria-label="Join our WhatsApp channel" onClick={() => { safeStorage().set(KEY, '1'); setSeen(true); setBubble(false); }}>
+    <div ref={box} className={`chan-fab chan-drag${onRight ? ' on-right' : ''}${pos ? ' placed' : ''}`} style={pos ? { left: pos.x, top: pos.y, right: 'auto', bottom: 'auto' } : undefined}
+      onPointerDown={down}>
+      <a href={url} target="_blank" rel="noopener noreferrer" className="chan-btn" aria-label={label} draggable={false}
+        onClick={(e) => { if (suppress.current) { e.preventDefault(); return; } safeStorage().set(KEY, '1'); setSeen(true); }}>
         <IcWhatsApp width={30} height={30} />
         {!seen && <i className="chan-dot" aria-hidden="true">!</i>}
       </a>
+      <span className="chan-pill" aria-hidden="true">🔔 {label}</span>
     </div>
   );
 }

@@ -2722,3 +2722,11 @@ html body .agent-hero .home-kicker { color: var(--aig-gold); } html body .agent-
 .flyer-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
 .flyer-card { display: flex; flex-direction: column; gap: 8px; padding: 8px; border: 1px solid var(--line, #e6e3da); border-radius: 14px; background: var(--surface, #fff); }
 .flyer-card img { width: 100%; height: auto; border-radius: 10px; display: block; }
+
+/* WhatsApp channel button: icon + a green pill, hold it and move it anywhere */
+.chan-fab.chan-drag { flex-direction: row; align-items: center; gap: 8px; touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; }
+.chan-fab.chan-drag .chan-btn { flex: none; }
+.chan-pill { order: 2; background: linear-gradient(135deg, #1fbf63, #0fa24f); color: #fff; font-weight: 800; font-size: .92rem; padding: 10px 14px; border-radius: 16px; box-shadow: 0 8px 22px rgba(37,211,102,.4); white-space: nowrap; pointer-events: none; }
+.chan-fab.chan-drag.on-right .chan-pill { order: -1; }
+.chan-fab.chan-drag.placed { transition: none; }
+@media (max-width: 380px) { .chan-pill { font-size: .82rem; padding: 9px 11px; } }
