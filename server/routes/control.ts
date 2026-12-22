@@ -369,6 +369,13 @@ export function registerControlRoutes(r: Router) {
   });
 
   // ---------- Two-step verification (staff) ----------
+  // What the guard has noticed lately: who was blocked, why, and for how long.
+  r.get('/api/admin/security/events', requireStaff, async () => {
+    const events = await q(`SELECT id, ip, kind, reason, hours, created_at FROM security_events ORDER BY id DESC LIMIT 40`);
+    const active = await one(`SELECT count(*)::int AS n, count(*) FILTER (WHERE attack)::int AS attackers FROM banned_ips WHERE until > now()`);
+    const week = await one(`SELECT count(*)::int AS n FROM security_events WHERE created_at > now() - interval '7 days'`);
+    return { events, blockedNow: active?.n ?? 0, attackersNow: active?.attackers ?? 0, weekCount: week?.n ?? 0 };
+  });
   r.get('/api/admin/security', requireStaff, async (ctx) => {
     const me = await one('SELECT totp_enabled_at, (SELECT count(*)::int FROM backup_codes b WHERE b.user_id = users.id AND b.used_at IS NULL) AS backup_left FROM users WHERE id = $1', [ctx.user!.id]);
     const sec = await getSetting('security');

@@ -36,3 +36,35 @@ test('guessing passwords on several accounts gets the address blocked', async ()
     assert.equal((await get('/', ip)).status, 429);
   } finally { delete process.env.RATE_LIMITS; security.resetRateLimits(); }
 });
+test('attackers get a strong warning, hacking tools are caught by name, and blocks are remembered', async () => {
+  process.env.RATE_LIMITS = 'on'; security.resetRateLimits();
+  try {
+    const ip = '198.51.100.50';
+    const first = await get('/.env', ip);
+    assert.equal(first.status, 403);
+    assert.match(await first.text(), /SECURITY WARNING/);
+    const again = await get('/', ip);
+    assert.equal(again.status, 429);
+    assert.match(await again.text(), /Stop now/);
+    const tool = await fetch(base + '/', { headers: { 'x-forwarded-for': '198.51.100.51', 'user-agent': 'sqlmap/1.7' } });
+    assert.equal(tool.status, 403);
+    assert.match(await tool.text(), /SECURITY WARNING/);
+    await new Promise((r) => setTimeout(r, 300));
+    const { sql } = await import('./helpers.mjs');
+    const rows = await sql(`SELECT ip, attack FROM banned_ips WHERE ip IN ('198.51.100.50','198.51.100.51') ORDER BY ip`);
+    assert.equal(rows.length, 2); assert.ok(rows.every((r) => r.attack));
+    assert.ok((await sql(`SELECT 1 FROM security_events WHERE ip = '198.51.100.50'`)).length >= 1);
+  } finally { delete process.env.RATE_LIMITS; security.resetRateLimits(); }
+});
+test('someone hunting for pages that do not exist is blocked after sixty misses; a normal visitor with one typo is not', async () => {
+  process.env.RATE_LIMITS = 'on'; security.resetRateLimits();
+  try {
+    const ip = '198.51.100.60';
+    assert.equal((await get('/api/nothing-here-1', '198.51.100.61')).status, 404);
+    assert.equal((await get('/', '198.51.100.61')).status, 200);
+    for (let i = 0; i < 60; i++) await get('/api/nothing-here-' + i, ip);
+    const r = await get('/', ip);
+    assert.equal(r.status, 429);
+    assert.match(await r.text(), /SECURITY WARNING/);
+  } finally { delete process.env.RATE_LIMITS; security.resetRateLimits(); }
+});

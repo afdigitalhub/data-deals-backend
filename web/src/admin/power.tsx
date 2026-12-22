@@ -800,6 +800,25 @@ function ContactEditor({ initial, edit, onSaved }: { initial: any; edit: boolean
 // =====================================================================================
 export { TwoStepSetup, BackupCodes } from '../components/TwoStep';
 import { TwoStepSetup, BackupCodes } from '../components/TwoStep';
+function GuardPanel() {
+  const { data } = useLoad<any>('/api/admin/security/events');
+  if (!data) return null;
+  return (
+    <Panel title="Website guard" action={<StatusPill status={data.attackersNow ? 'warn' : 'success'} label={data.attackersNow ? `${data.attackersNow} blocked now` : 'All quiet'} />}>
+      <p className="small" style={{ marginTop: 0 }}>The website watches every visit. Hacking tools, scans for hidden pages, injection tries and password guessing are blocked automatically, and the person sees a strong warning. You get a phone alert each time. Blocks last a few hours up to a day and then lift by themselves.</p>
+      <div className="grid-3" style={{ marginBottom: 12 }}>
+        <div className="stat"><div className="stat-v">{data.blockedNow}</div><div className="stat-l">Blocked right now</div></div>
+        <div className="stat"><div className="stat-v">{data.attackersNow}</div><div className="stat-l">Of them, attackers</div></div>
+        <div className="stat"><div className="stat-v">{data.weekCount}</div><div className="stat-l">Blocks this week</div></div>
+      </div>
+      {data.events.length === 0 ? <p className="small muted" style={{ margin: 0 }}>Nothing suspicious so far.</p> : (
+        <div className="table-wrap"><table className="table"><thead><tr><th>When</th><th>Type</th><th>What happened</th><th>Address</th></tr></thead>
+          <tbody>{data.events.map((e: any) => <tr key={e.id}><td className="nowrap small">{dateTime(e.created_at)}</td><td>{e.kind === 'attack' ? <StatusPill status="failed" label="Attack" /> : <StatusPill status="warn" label="Too fast" />}</td><td className="small">{e.reason} · blocked {e.hours}h</td><td className="mono tiny">{e.ip}</td></tr>)}</tbody></table></div>
+      )}
+    </Panel>
+  );
+}
+
 export function SecurityPage() {
   usePageTitle('Security');
   const { user } = useApp();
@@ -814,6 +833,7 @@ export function SecurityPage() {
   return (
     <>
       <div className="admin-head"><h1>Security</h1></div>
+      <GuardPanel />
       <Panel title="Two-step verification" action={<StatusPill status={data.me.enabled ? 'success' : 'warn'} label={data.me.enabled ? 'On' : 'Off'} />}>
         {data.me.enabled ? (
           <>

@@ -1,6 +1,7 @@
 import type { ServerResponse } from 'node:http';
 import { config } from '../config.js';
 import { log } from '../lib/log.js';
+import { q } from '../db/pool.js';
 import { HttpError, type Ctx } from './core.js';
 
 export function securityHeaders(res: ServerResponse, opts: { html?: boolean; worker?: boolean } = {}) {
@@ -87,13 +88,15 @@ export function hit(key: string, max: number, windowMs: number) {
   }
 }
 
-export function resetRateLimits() { buckets.clear(); strikes.clear(); banned.clear(); guesses.clear(); }
+export function resetRateLimits() { buckets.clear(); strikes.clear(); banned.clear(); attackers.clear(); guesses.clear(); notFound.clear(); }
 
 // ---------- Automatic blocking of abusive addresses ----------
 // Every time an address runs into a rate limit, or sends a request our CSRF guard rejects, it earns a strike.
 // Six strikes in ten minutes and the address is shut out of the API for 30 minutes. Owners are told once.
 const strikes = new Map<string, { n: number; reset: number }>();
 const banned = new Map<string, number>();
+/** Addresses blocked for attacking (scanning, injection, password guessing), as opposed to just going too fast. They get the strong warning. */
+const attackers = new Set<string>();
 const STRIKE_LIMIT = 4;
 const STRIKE_WINDOW_MS = 10 * 60_000;
 const BAN_MS = 30 * 60_000;
@@ -103,16 +106,21 @@ setInterval(() => {
   const now = Date.now();
   for (const [k, v] of guesses) if (v.reset < now) guesses.delete(k);
   for (const [k, v] of strikes) if (v.reset < now) strikes.delete(k);
-  for (const [k, until] of banned) if (until < now) banned.delete(k);
+  for (const [k, until] of banned) if (until < now) { banned.delete(k); attackers.delete(k); }
+  for (const [k, v] of notFound) if (v.reset < now) notFound.delete(k);
 }, 60_000).unref();
 
 /** Blocks an address straight away. Alerts the owners (at most one phone alert per ten minutes per kind). */
-export function banNow(ip: string, reason: string, ms = BAN_MS, subject = 'Blocked a suspicious visitor') {
+export function banNow(ip: string, reason: string, ms = BAN_MS, subject = 'Blocked a suspicious visitor', attack = false) {
   if (exempt(ip) || banned.has(ip)) return;
   banned.set(ip, Date.now() + ms);
+  if (attack) attackers.add(ip);
   strikes.delete(ip);
   const hours = ms >= 3600_000 ? `${Math.round(ms / 3600_000)} hours` : `${Math.round(ms / 60_000)} minutes`;
   log.warn('visitor blocked', { ip, reason, hours });
+  // Remembered in the database: the block survives a restart, and the owners can see what happened.
+  q(`INSERT INTO banned_ips (ip, until, attack, reason) VALUES ($1, now() + make_interval(secs => $2), $3, $4) ON CONFLICT (ip) DO UPDATE SET until = EXCLUDED.until, attack = EXCLUDED.attack, reason = EXCLUDED.reason`, [ip, Math.round(ms / 1000), attack, reason.slice(0, 200)]).catch(() => {});
+  q(`INSERT INTO security_events (ip, kind, reason, hours) VALUES ($1, $2, $3, $4)`, [ip, attack ? 'attack' : 'abuse', reason.slice(0, 200), Math.max(1, Math.round(ms / 3600_000))]).catch(() => {});
   import('../services/notify.js').then((m) => m.alertAdmins(subject, `An address was blocked for ${hours} (${reason}). It lifts by itself.`)).catch(() => {});
 }
 
@@ -132,20 +140,56 @@ export function loginFailure(ip: string, email: string) {
   let g = guesses.get(ip);
   if (!g || g.reset < now) { g = { emails: new Set(), n: 0, reset: now + STRIKE_WINDOW_MS }; guesses.set(ip, g); }
   g.emails.add(email); g.n++;
-  if (g.emails.size >= 3 || g.n >= 12) { guesses.delete(ip); banNow(ip, 'password guessing', 60 * 60_000, 'Blocked a password-guessing attempt'); }
+  if (g.emails.size >= 3 || g.n >= 12) { guesses.delete(ip); banNow(ip, 'password guessing', 60 * 60_000, 'Blocked a password-guessing attempt', true); }
 }
 
 // Requests no real customer ever makes: scanners hunting for WordPress, .env files, database dumps, and injection or traversal payloads.
 const PROBE_PATH = /(\.env\b|\.git(\/|$)|\.svn|\.hg\/|wp-admin|wp-login|wp-content|wp-includes|xmlrpc|phpmyadmin|pma\/|phpunit|\.php\b|\.aspx?\b|\.jspx?\b|\.cgi\b|cgi-bin|\.bak\b|\.old\b|\.sql\b|\.swp|\.ini\b|etc\/passwd|etc\/shadow|proc\/self|actuator|boaform|hnap1|\.ds_store|id_rsa|\.aws\/|autodiscover|jenkins|manager\/html|\.well-known\/(?!acme|security))/i;
 const PROBE_PAYLOAD = /(\.\.[\/\\]|%00|<\s*script|javascript:|onerror\s*=|union(\s|\+|%20)+select|select(\s|\+|%20)+.+(\s|\+|%20)from(\s|\+|%20)|(\s|\+|%20)or(\s|\+|%20)+['"]?1['"]?\s*=\s*['"]?1|sleep\s*\(|benchmark\s*\(|\$\{jndi|;\s*--|\/\*!|base64_decode|\bexec\s*\(|\bwget\b|\bcurl\b\s)/i;
+// Well-known attack and scanning tools announce themselves in the browser name.
+const SCANNER_UA = /(sqlmap|nikto|nmap|masscan|nuclei|acunetix|netsparker|dirbuster|gobuster|wfuzz|ffuf|hydra|havij|burpcollaborator|zgrab|wpscan|openvas|nessus|w3af|arachni|jaeles|commix)/i;
 export function probeGuard(ctx: Ctx) {
   if (exempt(ctx.ip)) return;
   let url = ctx.req.url || '';
   for (let i = 0; i < 2; i++) { try { const d = decodeURIComponent(url); if (d === url) break; url = d; } catch { break; } }
+  const ua = String(ctx.req.headers['user-agent'] || '');
+  if (SCANNER_UA.test(ua)) { banNow(ctx.ip, `hacking tool (${ua.slice(0, 40)})`, 24 * 3600_000, 'Blocked a hacking tool', true); throw new HttpError(403, 'Forbidden', 'blocked'); }
   if (PROBE_PATH.test(ctx.path) || PROBE_PAYLOAD.test(url)) {
-    banNow(ctx.ip, `hacking probe on ${ctx.path.slice(0, 60)}`, 24 * 3600_000, 'Blocked a hacking attempt');
+    banNow(ctx.ip, `hacking probe on ${ctx.path.slice(0, 60)}`, 24 * 3600_000, 'Blocked a hacking attempt', true);
     throw new HttpError(403, 'Forbidden', 'blocked');
   }
+}
+
+/** Someone who keeps asking for things that do not exist is looking for a way in: sixty misses in five minutes (many customers can share one phone-network address, so the bar is high). */
+const notFound = new Map<string, { n: number; reset: number }>();
+export function missedPage(ip: string) {
+  if (exempt(ip) || banned.has(ip)) return;
+  const now = Date.now();
+  let m = notFound.get(ip);
+  if (!m || m.reset < now) { m = { n: 0, reset: now + 5 * 60_000 }; notFound.set(ip, m); }
+  if (++m.n >= 60) { notFound.delete(ip); banNow(ip, 'searching for hidden pages', 60 * 60_000, 'Blocked someone searching for hidden pages', true); }
+}
+
+/** What a blocked address is told. Attackers get a plain, strong warning; someone who only went too fast gets a gentle note. */
+export function blockedMessage(ip: string) {
+  if (!attackers.has(ip)) return 'Too many requests from your connection. Please try again later.';
+  return [
+    'SECURITY WARNING', '',
+    'Suspicious activity from your connection was detected by this website and has been recorded: your address, the time and what you tried.',
+    'Your access is now blocked.', '',
+    'This website is protected and monitored all day, every day. Attempts to scan it, break into it or abuse it are logged and can be reported to the authorities and to your internet provider.',
+    'Stop now. No one gets in here.', '',
+    'If you are a normal visitor and think this is a mistake, wait a few hours and try again, or contact the shop owner.',
+  ].join('\n');
+}
+
+/** After a restart: blocks that were still running come back. */
+export async function loadPersistedBans() {
+  try {
+    const rows = await q<{ ip: string; until: string; attack: boolean }>(`SELECT ip, until, attack FROM banned_ips WHERE until > now()`);
+    for (const r of rows) { banned.set(r.ip, new Date(r.until).getTime()); if (r.attack) attackers.add(r.ip); }
+    log.info('blocked addresses restored', { n: rows.length });
+  } catch (e) { log.warn('could not restore blocked addresses', { err: e instanceof Error ? e.message : String(e) }); }
 }
 
 /** Called first on every API request: a blocked address gets nothing. */
@@ -156,4 +200,4 @@ export function blockedGuard(ctx: Ctx) {
   throw new HttpError(429, 'Too many requests from your connection. Please try again later.', 'blocked');
 }
 
-export function resetBans() { strikes.clear(); banned.clear(); }
+export function resetBans() { strikes.clear(); banned.clear(); attackers.clear(); }

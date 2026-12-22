@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { config } from './config.js';
 import { HttpError, Router, createCtx, readBody, sendError } from './http/core.js';
-import { blockedGuard, csrfGuard, probeGuard, rateLimit, securityHeaders } from './http/security.js';
+import { blockedGuard, blockedMessage, csrfGuard, missedPage, probeGuard, rateLimit, securityHeaders } from './http/security.js';
 import { loadSession } from './auth/sessions.js';
 import { registerPublicRoutes } from './routes/public.js';
 import { registerAccountRoutes } from './routes/account.js';
@@ -53,7 +53,7 @@ export function createApp() {
       // Blocked addresses get nothing, on every page. Obvious hacking probes are blocked on the first try.
       if (!ctx.path.startsWith('/api/webhooks/')) {
         try { blockedGuard(ctx); probeGuard(ctx); }
-        catch (e) { res.writeHead(e instanceof HttpError && e.status === 429 ? 429 : 403, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' }); res.end('Blocked'); return; }
+        catch (e) { res.writeHead(e instanceof HttpError && e.status === 429 ? 429 : 403, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' }); res.end(blockedMessage(ctx.ip)); return; }
       }
       if (ctx.path.startsWith('/api/')) {
         securityHeaders(res);
@@ -68,7 +68,7 @@ export function createApp() {
           await enforceStaffTwoStep(ctx);
         }
         const m = router.match(ctx.method, ctx.path);
-        if (m === null) { ctx.json(404, { error: { message: 'Not found', code: 'not_found' } }); return; }
+        if (m === null) { missedPage(ctx.ip); ctx.json(404, { error: { message: 'Not found', code: 'not_found' } }); return; }
         if (m === 'method') { ctx.json(405, { error: { message: 'Method not allowed', code: 'method' } }); return; }
         ctx.params = m.params;
         // Safety net: every successful admin change is recorded (method and path only, never the body),

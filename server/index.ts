@@ -2,6 +2,7 @@ import { config, assertProductionConfig, paymentsMode } from './config.js';
 import { migrate } from './db/migrate.js';
 import { pool } from './db/pool.js';
 import { createApp } from './app.js';
+import { loadPersistedBans } from './http/security.js';
 import { startWorker, stopWorker } from './services/jobs.js';
 import { periodicTasks, reconcileOpenPayments } from './services/orders.js';
 import { log } from './lib/log.js';
@@ -13,6 +14,7 @@ async function main() {
     process.exit(1);
   }
   await migrate();
+  await loadPersistedBans();
   const server = createApp();
   server.keepAliveTimeout = 65_000;
   server.headersTimeout = 66_000;
