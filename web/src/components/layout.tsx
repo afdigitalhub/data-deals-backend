@@ -73,7 +73,8 @@ function storeMenu(b: StoreBrand): { title: string; items: DrawerItem[] }[] {
       { to: `/result-checkers${q}`, label: 'Result checkers', icon: <IcList /> },
       { to: `/mashup${q}`, label: 'MTN MashUp', icon: <NetDot code="MTN" /> },
     ] },
-    { title: 'Earn', items: [{ to: '/agent', label: 'Create account to sell with us', icon: <IcUser /> }] },
+    // Only a main agent's store link recruits; a reseller's store link has no such item.
+    ...(b.joinSlug ? [{ title: 'Earn', items: [{ to: `/join/${b.joinSlug}`, label: 'Create account to sell with us', icon: <IcUser /> }] }] : []),
     ...(wa ? [{ title: 'Help', items: [{ to: wa, label: `Chat with ${b.name}`, icon: <IcWhatsApp />, external: true }] }] : []),
   ];
 }
