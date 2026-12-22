@@ -1,3 +1,4 @@
+import { audit, auditLines } from './books.js';
 import { one, q } from '../db/pool.js';
 import { log } from '../lib/log.js';
 import { enqueue, registerJob } from './jobs.js';
@@ -176,12 +177,28 @@ registerJob('owner_eod', async (p) => {
     'Full figures are in Admin, Daily & weekly audit.',
   ].filter(Boolean);
   const title = `Closing audit, ${dayLabel(t.day)}`;
-  const body = [...lines, '', ...more].join('\n');
+  const daily = await audit('day', t.day).catch(() => null);
+  const body = [...lines, '', ...more, ...(daily ? ['', ...auditLines(daily)] : [])].join('\n');
   for (const id of ids) await q(`INSERT INTO notifications (user_id, order_id, type, title, body, channel, status) VALUES ($1, NULL, 'owner_report', $2, $3, 'in_app', 'sent')`, [id, title, body]);
   await queueUserPush(ids, { title, body: lines.slice(0, 4).join(' · '), url: '/admin', tag: 'owner-eod' }, `owner-eod-push:${t.day}`).catch((e) => log.warn('eod push failed', { err: e }));
   if (emailConfigured()) {
     const n = await getSetting('notifications');
     const to = new Set<string>([...owners.map((o: any) => String(o.email || '')).filter(Boolean), ...alertEmailList(n?.admin_alert_email)]);
     for (const e of to) await sendEmail(e, title, `${body}\n\nOpen your dashboard: /admin/books`);
+  }
+  // Every Sunday the week's figures (7 days ending today) go out as well.
+  if (new Date(String(p.day) + 'T12:00:00Z').getUTCDay() === 0) {
+    const wk = await audit('week', t.day).catch(() => null);
+    if (wk) {
+      const wTitle = `Weekly audit, ${dayLabel(wk.from)} to ${dayLabel(wk.to)}`;
+      const wBody = [`Delivered: ${wk.sales.count} orders, sales ${ghs(wk.sales.minor)}`, '', ...auditLines(wk)].join('\n');
+      for (const id of ids) await q(`INSERT INTO notifications (user_id, order_id, type, title, body, channel, status) VALUES ($1, NULL, 'owner_report', $2, $3, 'in_app', 'sent')`, [id, wTitle, wBody]);
+      await queueUserPush(ids, { title: wTitle, body: `Profit ${ghs(wk.sales.profitMinor)} · Received ${ghs(wk.received.totalMinor)} · Put into suppliers ${ghs(wk.supplierTotals.depositedMinor)}`, url: '/admin/books', tag: 'owner-weekly' }, `owner-weekly-push:${t.day}`).catch(() => {});
+      if (emailConfigured()) {
+        const n = await getSetting('notifications');
+        const to = new Set<string>([...owners.map((o: any) => String(o.email || '')).filter(Boolean), ...alertEmailList(n?.admin_alert_email)]);
+        for (const e of to) await sendEmail(e, wTitle, `${wBody}\n\nOpen your dashboard: /admin/books`);
+      }
+    }
   }
 });

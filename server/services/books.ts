@@ -89,7 +89,31 @@ export async function audit(range: 'day' | 'week', dayIso: string, opts: { liveB
     walletOrders: { n: Number(wal?.n ?? 0), minor: Number(wal?.amt ?? 0) },
     sales: { minor: sales, count: del.reduce((a: number, x: any) => a + Number(x.n), 0), costMinor: cost, profitMinor: sales - cost, noCost },
     suppliers,
+    supplierTotals: {
+      depositedMinor: suppliers.reduce((a, x) => a + x.topupsMinor, 0), usedMinor: suppliers.reduce((a, x) => a + x.usedMinor, 0),
+      salesMinor: suppliers.reduce((a, x) => a + x.salesMinor, 0), profitMinor: suppliers.reduce((a, x) => a + x.profitMinor, 0),
+    },
     days: perDay.map((r: any) => ({ day: isoDay(new Date(r.day)), receivedMinor: Number(r.received), salesMinor: Number(r.sales), costMinor: Number(r.cost), profitMinor: Number(r.sales) - Number(r.cost), delivered: Number(r.delivered) })),
     topups: topups.map((t: any) => ({ id: Number(t.id), amountMinor: Number(t.amount_minor), at: t.topped_up_at, note: t.note, supplier: t.supplier })),
   };
+}
+
+const money = (minor: number) => `GHS ${(minor / 100).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/** Plain-text lines for the owner's daily and weekly audit message: supplier deposits, profit, and money received. */
+export function auditLines(a: Awaited<ReturnType<typeof audit>>): string[] {
+  const t = a.supplierTotals;
+  return [
+    'MONEY PUT INTO SUPPLIERS',
+    ...a.suppliers.map((s) => `${s.name}: ${money(s.topupsMinor)}`),
+    `Total deposited: ${money(t.depositedMinor)}`,
+    '',
+    'PROFIT',
+    ...a.suppliers.map((s) => `${s.name}: ${money(s.profitMinor)} (${s.deliveredCount} delivered, sales ${money(s.salesMinor)}, cost ${money(s.usedMinor)})`),
+    `Total profit: ${money(a.sales.profitMinor)}`,
+    '',
+    'MONEY RECEIVED IN PAYMENT',
+    `Total received: ${money(a.received.totalMinor)} (${a.received.count} payments, Paystack fees ${money(a.received.feesMinor)})`,
+    ...a.suppliers.filter((s) => s.balanceMinor !== null).map((s) => `${s.name} balance left: ${money(s.balanceMinor as number)}`),
+  ];
 }

@@ -49,6 +49,18 @@ export function BooksPage() {
         <>
           <p className="small muted" style={{ marginTop: 0 }}>{range === 'week' ? 'The 7 days ending ' : ''}{period}. Ghana time. Test orders are never counted.</p>
 
+          <Panel title="Summary">
+            <p className="tiny muted" style={{ margin: '0 0 6px' }}>Money put into each supplier</p>
+            {data.suppliers.map((x: any) => <Row key={x.id} label={x.name} value={ghs(x.topupsMinor)} />)}
+            <Row strong label="Total deposited" value={ghs(data.supplierTotals.depositedMinor)} />
+            <p className="tiny muted" style={{ margin: '12px 0 6px' }}>Profit from each supplier</p>
+            {data.suppliers.map((x: any) => <Row key={x.id} label={x.name} value={ghs(x.profitMinor)} sub={`${x.deliveredCount} delivered`} />)}
+            <Row strong label="Total profit" value={ghs(s.profitMinor)} sub="Sales minus supplier cost" />
+            <p className="tiny muted" style={{ margin: '12px 0 6px' }}>Money received in payment</p>
+            <Row strong label="Total received" value={ghs(r.totalMinor)} sub={`${r.count} payment${r.count === 1 ? '' : 's'} through Paystack`} />
+            <p className="tiny muted" style={{ margin: '10px 0 0' }}>The daily audit is sent to you at about 11:45pm, and the weekly one every Sunday night, by notification and email.</p>
+          </Panel>
+
           <Panel title="1. Money the system received">
             <Row strong label="Total received" value={ghs(r.totalMinor)} sub={`${r.count} payment${r.count === 1 ? '' : 's'} through Paystack. Compare with your Paystack total.`} />
             <Row label="Orders delivered" value={ghs(r.delivered.minor)} sub={`${r.delivered.n} payment${r.delivered.n === 1 ? '' : 's'}`} />
