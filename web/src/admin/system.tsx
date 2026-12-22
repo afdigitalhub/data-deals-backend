@@ -145,6 +145,15 @@ function ReconTab() {
   );
 }
 
+/** Quick links at the top of Settings: tap one and the page scrolls to that box. */
+function JumpBar({ items }: { items: [string, string][] }) {
+  return (
+    <nav className="jump-bar" aria-label="Jump to a setting">
+      {items.map(([id, label]) => <button key={id} type="button" className="chip" onClick={() => document.getElementById(`jump-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>{label}</button>)}
+    </nav>
+  );
+}
+
 export function SettingsPage() {
   usePageTitle('Settings');
   const { user } = useApp();
@@ -157,7 +166,8 @@ export function SettingsPage() {
     <>
       <div className="admin-head"><h1>Settings</h1></div>
       {!canEdit && <div style={{ marginBottom: 12 }}><Alert kind="info">You can view settings but only admins and owners can change them.</Alert></div>}
-      {canEdit && <DeliveryAlert live={s.notice} onDone={reload} />}
+      <JumpBar items={[['alert', 'Delivery alert'], ['notice', 'Notice bar'], ['agents', 'Agents & fees'], ['limits', 'Limits'], ['maint', 'Maintenance'], ['notify', 'Notifications']]} />
+      {canEdit && <div id="jump-alert" className="jump-target"><DeliveryAlert live={s.notice} onDone={reload} /></div>}
       <Panel title="Integrations status">
         <dl className="kv">
           <dt>Payments (Paystack)</dt><dd>{i.payments.mode === 'live' ? <StatusPill status="connected" label="Live mode" /> : i.payments.mode === 'test' ? <StatusPill status="untested" label="Test mode" /> : i.payments.mode === 'fake' ? <StatusPill status="untested" label="Local simulator" /> : <StatusPill status="not_connected" label="Not configured" />}</dd>
@@ -219,6 +229,7 @@ export function SettingsPage() {
           </div>
         </>
       )} />}
+      <div id="jump-notice" className="jump-target" />
       {s.notice && <SettingForm k="notice" title="Notice bar for customers" value={s.notice} canEdit={canEdit} onSaved={reload} render={(v, set) => (
         <>
           <p className="small muted" style={{ marginTop: 0 }}>Shows a message at the top of every page and at checkout. Customers can still buy. Use it when a network is slow.</p>
@@ -232,12 +243,14 @@ export function SettingsPage() {
           <p className="tiny muted">Tap a button to fill the message, then press Save. Untick the box and Save to hide it.</p>
         </>
       )} />}
+      <div id="jump-maint" className="jump-target" />
       <SettingForm k="maintenance" title="Maintenance mode" value={s.maintenance} canEdit={canEdit} onSaved={reload} render={(v, set) => (
         <>
           <label className="check" style={{ marginBottom: 12 }}><input type="checkbox" checked={v.enabled} onChange={(e) => set({ ...v, enabled: e.target.checked })} /><span><b>Pause all new purchases</b> (the website stays visible and existing orders keep processing)</span></label>
           <Field label="Message shown to customers"><Textarea value={v.message} onChange={(e) => set({ ...v, message: e.target.value })} style={{ minHeight: 70 }} /></Field>
         </>
       )} />
+      <div id="jump-limits" className="jump-target" />
       <SettingForm k="limits" title="Purchase limits" value={s.limits} canEdit={canEdit} onSaved={reload} render={(v, set) => (
         <div className="grid-3">
           <Field label="Maximum order (GHS)"><Input inputMode="decimal" value={minorToCedis(v.max_order_minor)} onChange={(e) => set({ ...v, max_order_minor: cedisToMinor(e.target.value) || 0 })} /></Field>
@@ -250,6 +263,7 @@ export function SettingsPage() {
       <SettingForm k="policies" title="Refund policy" value={s.policies} canEdit={canEdit} onSaved={reload} render={(v, set) => (
         <Field label="Customers can request a refund within (days)" hint="Shown on the Refund Policy page"><Input inputMode="numeric" value={String(v.refund_window_days)} onChange={(e) => set({ ...v, refund_window_days: Number(e.target.value) || 0 })} /></Field>
       )} />
+      <div id="jump-notify" className="jump-target" />
       <SettingForm k="notifications" title="Notifications" value={s.notifications} canEdit={canEdit} onSaved={reload} render={(v, set) => (
         <>
           <label className="check" style={{ marginBottom: 10 }}><input type="checkbox" checked={v.email_enabled} onChange={(e) => set({ ...v, email_enabled: e.target.checked })} disabled={!i.email.configured} /><span>Email customers about delivered, failed and refunded orders {!i.email.configured && <span className="muted">(needs email set up first)</span>}</span></label>
@@ -270,6 +284,7 @@ export function SettingsPage() {
           <Field label="Custom message (optional)" hint="If set, everyone gets this instead of the rotating messages. Keep it short and honest; never promise prices that aren't on the site."><Textarea value={v.custom_message || ''} maxLength={180} onChange={(e) => set({ ...v, custom_message: e.target.value || null })} style={{ minHeight: 64 }} /></Field>
         </>
       )} />}
+      <div id="jump-agents" className="jump-target" />
       <SettingForm k="agents" title="Agents and subscriptions" value={s.agents} canEdit={canEdit} onSaved={reload} render={(v: any, set) => (
         <>
           <Switch checked={v.enabled} onChange={(on) => set({ ...v, enabled: on })} label="Agent programme is open" />
