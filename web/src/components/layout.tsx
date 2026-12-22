@@ -73,6 +73,7 @@ function storeMenu(b: StoreBrand): { title: string; items: DrawerItem[] }[] {
       { to: `/result-checkers${q}`, label: 'Result checkers', icon: <IcList /> },
       { to: `/mashup${q}`, label: 'MTN MashUp', icon: <NetDot code="MTN" /> },
     ] },
+    { title: 'Earn', items: [{ to: '/agent', label: 'Create account to sell with us', icon: <IcUser /> }] },
     ...(wa ? [{ title: 'Help', items: [{ to: wa, label: `Chat with ${b.name}`, icon: <IcWhatsApp />, external: true }] }] : []),
   ];
 }
