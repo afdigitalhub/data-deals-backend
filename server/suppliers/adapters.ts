@@ -413,11 +413,166 @@ export async function datasikaNumberCheck(phone: string): Promise<'verified' | '
   return null;
 }
 
+/**
+ * DataBossHub (reseller API v1, data bundles). Auth: X-API-KEY header. From the supplier's own documents:
+ *  GET  /balance                          wallet balance
+ *  GET  /bundles?network=<name>           price list (with the key you get your reseller prices)
+ *  POST /order  { network, data_plan, beneficiary }   network is "Express(MTN)", "AT" or "Telecel"; data_plan like "1GB"
+ *  GET  /order-status?reference=<ref>     one order
+ * The documents do not show the exact reply bodies, so every reply is read defensively and anything unclear becomes
+ * "pending" or "unknown" (never "delivered", never retried), which puts it in front of an admin instead of guessing.
+ * There is no idempotency key in the API, so a timeout is always "unknown" and is never sent twice automatically.
+ * Our MTN orders go to "Express(MTN)". The supplier's "MTN Unverified" line is filled by hand at their end, so it is not used.
+ */
+const DB_DEFAULT_BASE = 'https://bbhubportal.com/api/v1';
+const DB_TIMEOUT_MS = 30_000;
+const DB_NET: Record<string, string> = { MTN: 'Express(MTN)', TELECEL: 'Telecel', AT: 'AT' };
+const dbEnv = (prefix: string | null) => {
+  const p = prefix || 'DATABOSSHUB'; const e = process.env;
+  return { apiKey: e[`${p}_API_KEY`] || '', baseUrl: (e[`${p}_API_BASE_URL`] || DB_DEFAULT_BASE).replace(/\/+$/, ''), keyName: `${p}_API_KEY` };
+};
+async function dbCall(env: { apiKey: string; baseUrl: string }, method: 'GET' | 'POST', path: string, body?: unknown): Promise<{ http: number; json: any }> {
+  const headers: Record<string, string> = { 'X-API-KEY': env.apiKey, Accept: 'application/json' };
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const res = await fetch(env.baseUrl + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(DB_TIMEOUT_MS) });
+  const text = await res.text();
+  let json: any = null;
+  try { json = text ? JSON.parse(text) : null; } catch { json = null; }
+  return { http: res.status, json };
+}
+const dbMsg = (json: any, http: number) => (json && (json.message || json.error || json.detail)) ? String(json.message || json.error || json.detail).slice(0, 200) : `HTTP ${http}`;
+const dbBody = (json: any) => (json && typeof json.data === 'object' && json.data && !Array.isArray(json.data) ? json.data : json) ?? {};
+const dbDone = ['delivered', 'completed', 'complete', 'success', 'successful'];
+const dbBad = ['failed', 'refunded', 'cancelled', 'canceled', 'rejected', 'error'];
+
+export function interpretDatabosshubOrder(http: number, json: any): DeliveryResult {
+  const msg = dbMsg(json, http);
+  const d = dbBody(json);
+  const ref = d.reference ?? d.order_reference ?? d.order_id ?? d.id ?? null;
+  const sref = ref !== null && ref !== undefined && String(ref) ? String(ref) : null;
+  const st = String(d.status ?? json?.status ?? '').toLowerCase();
+  const low = http === 402 || /insufficient|low\s+balance|not\s+enough/i.test(msg);
+  if (http >= 200 && http < 300) {
+    if (json?.success === false || (!sref && dbBad.includes(st))) return { outcome: 'failed', lowBalance: low, message: `DataBossHub refused the order (nothing was sent): ${msg}` };
+    if (!sref) return { outcome: 'unknown', message: `DataBossHub gave an unexpected reply (${msg})` };
+    const costMinor = toMinor(d.price ?? d.amount ?? d.cost ?? null);
+    if (dbDone.includes(st)) return { outcome: 'success', supplierReference: sref, costMinor, message: 'DataBossHub: delivered' };
+    if (dbBad.includes(st)) return { outcome: 'failed', supplierReference: sref, message: `DataBossHub: order ${st}` };
+    return { outcome: 'pending', supplierReference: sref, costMinor, message: `DataBossHub accepted the order (status: ${st || 'pending'}). Waiting for delivery.` };
+  }
+  // Server trouble, timeouts, "already in progress": the bundle MAY have gone through. Never guess, never retry automatically.
+  if (http >= 500 || http === 408 || http === 409 || http === 0) return { outcome: 'unknown', message: `DataBossHub: ${msg}` };
+  return { outcome: 'failed', lowBalance: low, message: `DataBossHub refused the order (nothing was charged): ${msg}` };
+}
+
+export function interpretDatabosshubStatus(http: number, json: any, ref: string | null): DeliveryResult {
+  if (http >= 500 || http === 0) return { outcome: 'unknown', supplierReference: ref, message: `DataBossHub status check failed (HTTP ${http})` };
+  if (http === 404) return { outcome: 'pending', supplierReference: ref, message: 'DataBossHub has not listed this order yet' };
+  if (http >= 400 || !json) return { outcome: 'pending', supplierReference: ref, message: `DataBossHub status unclear (${dbMsg(json, http)})` };
+  let d = dbBody(json);
+  if (Array.isArray(d)) d = d.find((x: any) => String(x?.reference ?? '') === ref) ?? d[0] ?? {};
+  if (d.order && typeof d.order === 'object') d = d.order;
+  const st = String(d.status ?? '').toLowerCase();
+  const sref = String(d.reference ?? ref ?? '') || null;
+  if (dbDone.includes(st)) return { outcome: 'success', supplierReference: sref, costMinor: toMinor(d.price ?? d.amount ?? null), message: 'DataBossHub: delivered', deliveredAt: supplierTime(d) };
+  if (dbBad.includes(st)) return { outcome: 'failed', supplierReference: sref, message: `DataBossHub: order ${st}` };
+  return { outcome: 'pending', supplierReference: sref, message: `DataBossHub: ${st || 'processing'}` };
+}
+
+function dbItems(json: any): any[] {
+  const c = [json, json?.data, json?.bundles, json?.items, json?.data?.bundles, json?.data?.items, json?.packages];
+  return (c.find((x) => Array.isArray(x)) as any[] | undefined) ?? [];
+}
+function dbPlanName(i: any): string { return String(i?.data_plan ?? i?.plan ?? i?.name ?? i?.size ?? i?.bundle ?? '').trim(); }
+function dbGb(i: any): number | null {
+  const m = dbPlanName(i).match(/(\d+(?:\.\d+)?)\s*(gb|mb)/i);
+  if (!m) return null;
+  const n = Number(m[1]);
+  return m[2].toLowerCase() === 'mb' ? n / 1024 : n;
+}
+
+const dbCatalog = new Map<string, { at: number; items: any[] }>();
+async function dbCatalogFor(env: { apiKey: string; baseUrl: string }, netName: string): Promise<any[]> {
+  const k = `${env.baseUrl}|${netName}`;
+  const hit = dbCatalog.get(k);
+  if (hit && Date.now() - hit.at < 5 * 60_000) return hit.items;
+  const { json } = await dbCall(env, 'GET', `/bundles?network=${encodeURIComponent(netName)}`);
+  const items = dbItems(json);
+  if (items.length) dbCatalog.set(k, { at: Date.now(), items });
+  return items;
+}
+const dbIsExactPlan = (code: string) => !!code && !/^\d+(\.\d+)?\s*(gb)?$/i.test(code);
+/** The exact plan text DataBossHub expects. A product code that is not just a number is used as typed (e.g. "1GB"). */
+async function dbPlan(env: { apiKey: string; baseUrl: string }, req: DeliveryRequest): Promise<string | null> {
+  const code = (req.productCode || '').trim();
+  if (dbIsExactPlan(code)) return code;
+  const gb = datamartCapacity(req);
+  if (!gb) return null;
+  const items = await dbCatalogFor(env, DB_NET[req.network]);
+  if (!items.length) return `${gb}GB`; // list not readable: fall back to the documented format; the supplier refuses it if it is wrong
+  const m = items.filter((i) => dbGb(i) === Number(gb) && dbPlanName(i));
+  return m.length ? dbPlanName(m[0]) : null;
+}
+
+function makeDatabosshub(prefix: string | null): SupplierAdapter {
+  const env = () => dbEnv(prefix);
+  return {
+    code: prefix ? `databosshub:${prefix}` : 'databosshub',
+    automated: true,
+    missingConfig() { const e = env(); return e.apiKey ? [] : [e.keyName]; },
+    unsupported(req) {
+      if (!DB_NET[req.network]) return `DataBossHub does not support network ${req.network}`;
+      if (req.kind !== 'data') return 'DataBossHub is only connected for data bundles';
+      if (!dbIsExactPlan((req.productCode || '').trim()) && !datamartCapacity(req)) return 'Set the bundle size in GB (e.g. 1, 2, 5) as the supplier product code';
+      return null;
+    },
+    async testConnection() {
+      const e = env();
+      if (!e.apiKey) return { ok: false, message: `${e.keyName} is not set in Render yet.` };
+      // Read-only wallet check. Places no order and spends nothing.
+      const { http, json } = await dbCall(e, 'GET', '/balance');
+      const msg = dbMsg(json, http);
+      if (http === 401 || http === 403) return { ok: false, message: `DataBossHub rejected the API key (${msg}). Check the key in Render.` };
+      if (http >= 200 && http < 300 && json) {
+        const d = dbBody(json);
+        const bal = toMinor(d.balance ?? d.wallet_balance ?? d.available_balance ?? d.wallet ?? null);
+        return { ok: true, message: bal == null ? 'Connected to DataBossHub (key accepted).' : `Connected to DataBossHub. Wallet balance: GHS ${(bal / 100).toFixed(2)}`, balanceMinor: bal };
+      }
+      return { ok: false, message: `DataBossHub replied unexpectedly: ${msg}` };
+    },
+    async priceList() {
+      const e = env();
+      if (!e.apiKey) return { ok: false, message: `${e.keyName} is not set yet.`, items: [] };
+      const out: SupplierPrice[] = [];
+      for (const [net, name] of Object.entries(DB_NET)) {
+        const { json } = await dbCall(e, 'GET', `/bundles?network=${encodeURIComponent(name)}`);
+        for (const i of dbItems(json)) { const gb = dbGb(i); const p = toMinor(i.price ?? i.reseller_price ?? i.amount ?? null); if (gb && p != null) out.push({ network: net, gb, priceMinor: p, label: dbPlanName(i) }); }
+      }
+      return out.length ? { ok: true, message: 'Your DataBossHub prices', items: out } : { ok: false, message: 'DataBossHub did not return a readable price list. Send a screenshot of the Bundles reply and I will fix this.', items: [] };
+    },
+    async checkStatus(_req, supplierReference) {
+      if (!supplierReference) return { outcome: 'unknown', message: 'No DataBossHub reference recorded for this attempt' };
+      const { http, json } = await dbCall(env(), 'GET', `/order-status?reference=${encodeURIComponent(supplierReference)}`);
+      return interpretDatabosshubStatus(http, json, supplierReference);
+    },
+    async deliver(req) {
+      const e = env();
+      if (this.unsupported!(req)) return { outcome: 'failed', message: 'Not sent: product is not set up for DataBossHub' };
+      const plan = await dbPlan(e, req);
+      if (!plan) return { outcome: 'failed', message: 'Not sent: no matching DataBossHub bundle for this network and size' };
+      const { http, json } = await dbCall(e, 'POST', '/order', { network: DB_NET[req.network], data_plan: plan, beneficiary: req.recipient });
+      const d = dbBody(json);
+      return { ...interpretDatabosshubOrder(http, json), raw: { http, reference: d?.reference ?? null, status: d?.status ?? json?.status ?? null } };
+    },
+  };
+}
+
 /** The connection types an admin can add (up to MAX_API_SUPPLIERS API connections in total). */
 export const ADAPTER_TYPES = [
   { type: 'datamart', name: 'DataMart GH', envHint: 'DATAMART_API_KEY (first account) or <PREFIX>_API_KEY for another account' },
   { type: 'remadata', name: 'RemaData', envHint: 'REMADATA_API_KEY and REMADATA_API_BASE_URL, plus their API documentation' },
   { type: 'datasika', name: 'Data Sika', envHint: 'DATASIKA_API_KEY (first account) or <PREFIX>_API_KEY for another account' },
+  { type: 'databosshub', name: 'DataBossHub', envHint: 'DATABOSSHUB_API_KEY (first account) or <PREFIX>_API_KEY for another account' },
 ] as const;
 export const MAX_API_SUPPLIERS = 4;
 export const isApiAdapter = (key: string) => !['manual', 'sandbox'].includes(key.split(':')[0]);
@@ -433,7 +588,7 @@ export function adapterFor(key: string): SupplierAdapter | null {
   const [type, prefix = null] = key.split(':');
   if (prefix !== null && !/^[A-Z][A-Z0-9_]{1,30}$/.test(prefix)) return null;
   const a = type === 'manual' ? manual : type === 'sandbox' ? sandbox : type === 'remadata' ? remadata
-    : type === 'datamart' ? makeDatamart(prefix) : type === 'datasika' ? makeDatasika(prefix) : null;
+    : type === 'datamart' ? makeDatamart(prefix) : type === 'datasika' ? makeDatasika(prefix) : type === 'databosshub' ? makeDatabosshub(prefix) : null;
   if (a) cache.set(key, a);
   return a;
 }
