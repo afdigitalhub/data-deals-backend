@@ -213,7 +213,7 @@ export const settingSchemas = {
   }),
   pages: z.object({ about: pageText, terms: pageText, privacy: pageText, refund_policy: pageText, faq: pageText }),
   messaging: z.object({
-    sms_provider: z.enum(['arkesel', 'mnotify']),
+    sms_provider: z.enum(['arkesel', 'mnotify', 'sailup']),
     sender_id: z.string().trim().regex(/^[A-Za-z0-9 ]{3,11}$/, 'Sender ID: 3 to 11 letters or numbers'),
     sms_unit_cost_minor: z.number().int().min(0).max(1000),
   }),

@@ -6,7 +6,7 @@ import { log } from '../lib/log.js';
  * database or the admin screens. With no key set, the provider reports "Not connected" and nothing is sent.
  */
 export interface SmsProvider {
-  code: 'arkesel' | 'mnotify';
+  code: 'arkesel' | 'mnotify' | 'sailup';
   name: string;
   envKey: string;
   connected(): boolean;
@@ -60,7 +60,25 @@ const mnotify: SmsProvider = {
   },
 };
 
-export const SMS_PROVIDERS: Record<SmsProvider['code'], SmsProvider> = { arkesel, mnotify };
+/** Sailup: POST https://api.sailup.io/v1/sms/ with "Authorization: Bearer KEY" and { from, to[], body }. Replies 202 when queued. */
+const sailup: SmsProvider = {
+  code: 'sailup', name: 'Sailup', envKey: 'SAILUP_API_KEY',
+  connected: () => !!process.env.SAILUP_API_KEY && !config.isTest,
+  async send(phones, message, sender) {
+    if (!this.connected()) return { ok: false, message: 'Sailup is not connected' };
+    try {
+      const { http, json } = await post('https://api.sailup.io/v1/sms/', { Authorization: `Bearer ${process.env.SAILUP_API_KEY}` }, { from: sender, to: phones, body: message });
+      const ok = http >= 200 && http < 300;
+      const why = json?.message || json?.error?.message || json?.detail || (typeof json?.error === 'string' ? json.error : '');
+      return { ok, message: ok ? 'Sent' : `Sailup: ${why || `HTTP ${http}`}` };
+    } catch (e) {
+      log.warn('sailup send failed', { err: e instanceof Error ? e.message : String(e) });
+      return { ok: false, message: 'Sailup could not be reached' };
+    }
+  },
+};
+
+export const SMS_PROVIDERS: Record<SmsProvider['code'], SmsProvider> = { arkesel, mnotify, sailup };
 export const smsProvider = (code: string) => SMS_PROVIDERS[code as SmsProvider['code']] ?? arkesel;
 
 /** GSM-7 messages fit 160 characters (153 per part when split); anything else (e.g. emoji, ₵) 70 / 67. */

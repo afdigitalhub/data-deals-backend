@@ -4,7 +4,7 @@ import { conflict, type Ctx } from '../http/core.js';
 import { audit } from './audit.js';
 import { queueUserPush } from './push.js';
 import { getSetting } from './settings.js';
-import { smsParts, smsProvider, waLink } from './sms.js';
+import { SMS_PROVIDERS, smsParts, smsProvider, waLink } from './sms.js';
 
 /** Who a message goes to. Every audience is resolved on the server; the admin never uploads a list. */
 export const zAudience = z.discriminatedUnion('type', [
@@ -115,7 +115,9 @@ export function applyOptOut(kind: 'promo' | 'service', list: Recipient[]) {
 
 export async function smsStatus() {
   const m = await getSetting('messaging');
-  const p = smsProvider(m?.sms_provider || 'arkesel');
+  const pref = smsProvider(m?.sms_provider || 'arkesel');
+  // Use the chosen company when its key is set, otherwise whichever company has a key.
+  const p = pref.connected() ? pref : (Object.values(SMS_PROVIDERS).find((x) => x.connected()) ?? pref);
   return { provider: p.code, name: p.name, envKey: p.envKey, connected: p.connected(), senderId: m?.sender_id || 'AIGDATA', unitCostMinor: m?.sms_unit_cost_minor ?? 0 };
 }
 
