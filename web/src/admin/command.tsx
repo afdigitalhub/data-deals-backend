@@ -1,6 +1,8 @@
 // Founder / CEO command center: the landing page of the admin for the owner and admins.
 // Money at a glance with comparison, charts (hand-built SVG), live activity, who is online, health and quick actions.
 // Support staff get the same page without money: health, activity (no amounts) and people.
+import { PeopleRotor, OFFICE, XMAS } from '../components/PeopleRotor';
+import { isChristmas } from '../lib/greeting';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { get, post, put, safeStorage } from '../lib/api';
 import { useApp } from '../lib/app-state';
@@ -467,6 +469,7 @@ export function CommandCenter() {
 
   const first = (user?.fullName || '').split(' ')[0];
   const c = sum?.current; const ch = sum?.change; const nw = sum?.now; const charts = sum?.charts;
+  const xmas = isChristmas();
   const cmp = sum?.period?.compareLabel || '';
   const margin = c && c.deliveredSalesMinor ? Math.round((c.platformProfitMinor / c.deliveredSalesMinor) * 1000) / 10 : null;
   const outcome = charts?.outcome;
@@ -478,15 +481,18 @@ export function CommandCenter() {
     <div className="cc">
       <ChannelPostCard />
       {canMoney && range === 'today' && c && <Milestone delivered={Number(c.delivered || 0)} name={first} />}
-      <header className="cc-head">
+      <section className="cc-banner" aria-label="Welcome">
+        <div className="cc-banner-photo"><PeopleRotor people={xmas ? [XMAS[0], OFFICE.suit, XMAS[1], OFFICE.laptop, XMAS[2]] : [OFFICE.suit, OFFICE.laptop]} w={900} h={560} priority /></div>
         <div className="cc-title">
-          <p className="cc-eyebrow">Command center</p>
-          <h1>{greeting()}, {first}</h1>
+          <p className="cc-eyebrow">{xmas ? 'Afehyia pa · Command center' : 'Command center'}</p>
+          <h1>{xmas ? 'Merry Christmas' : greeting()}<span className="cm">,</span> {first}</h1>
           <p className="cc-sub">
             {new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
             <span className="cc-live"><i aria-hidden="true" />Live{updated ? ` · updated ${relTime(new Date(updated), now) === 'just now' ? 'just now' : relTime(new Date(updated), now)}` : ''}</span>
           </p>
         </div>
+      </section>
+      <header className="cc-head cc-head-controls">
         <div className="cc-controls">
           {canMoney && <div className="cc-seg cc-range" role="tablist" aria-label="Period">{RANGES.map(([k, l]) => <button key={k} role="tab" aria-selected={range === k} className={range === k ? 'active' : ''} onClick={() => setRange(k)}>{l}</button>)}</div>}
           <div className="cc-controls-row">

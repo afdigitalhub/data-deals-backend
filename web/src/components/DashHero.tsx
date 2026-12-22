@@ -3,15 +3,14 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useApp } from '../lib/app-state';
 import { Link } from '../lib/router';
 import { FlyerSlider } from './FlyerSlider';
-import { PeopleRotor, PEOPLE } from './PeopleRotor';
-import { twiGreeting } from '../lib/greeting';
+import { PeopleRotor, PEOPLE, XMAS } from './PeopleRotor';
+import { twiGreeting, isChristmas } from '../lib/greeting';
 import { COMING_SOON, MORE_SERVICES, quickActions } from '../lib/menu';
 import { Modal } from './ui';
 import { IcArrow, IcBolt, IcBox, IcClock, IcDeposit, IcGift, IcHeadset, IcList, IcPhone, IcReceipt, IcShield, IcStore, IcTruck, IcUser } from './icons';
 
 const QA_ICON: Record<string, ReactNode> = { deposit: <IcDeposit />, list: <IcList />, receipt: <IcReceipt />, stack: <IcBox />, store: <IcStore /> };
 
-const isChristmas = (d = new Date()) => (d.getMonth() === 11 && d.getDate() >= 15) || (d.getMonth() === 0 && d.getDate() <= 2);
 const accraClock = () => { const p = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, timeZone: 'Africa/Accra' }).formatToParts(new Date()); const g = (t: string) => p.find((x) => x.type === t)?.value ?? '00'; return { hm: `${g('hour')}:${g('minute')}`, s: g('second') }; };
 
 export function DashHero({ onAgentPortal = false, tagline }: { onAgentPortal?: boolean; tagline?: string }) {
@@ -34,12 +33,12 @@ export function DashHero({ onAgentPortal = false, tagline }: { onAgentPortal?: b
     <section className="dh" aria-label="Welcome">
       <div className="dw">
         <div className="dw-photo">
-          <PeopleRotor people={xmas ? [PEOPLE.family, PEOPLE.woman1, PEOPLE.man, PEOPLE.woman2] : [PEOPLE.woman1, PEOPLE.man, PEOPLE.woman2]} w={720} h={640} priority />
+          <PeopleRotor people={xmas ? XMAS : [PEOPLE.woman1, PEOPLE.man, PEOPLE.woman2]} w={720} h={640} priority />
           <span className="dw-role"><IcShield width={14} height={14} />{role}</span>
         </div>
         <div className="dw-body">
           <p className="dw-kicker">{xmas ? `Afehyia pa · ${g.en}` : `${g.twi} · ${g.en}`}</p>
-          <h1 className="dw-h">{`${xmas ? 'Merry Christmas' : g.en}, ${first}.`}</h1>
+          <h1 className="dw-h">{xmas ? 'Merry Christmas' : g.en}<span className="cm">,</span> {first}.</h1>
           <p className="dw-p">{xmas ? 'Sending data home for the holidays? It takes seconds.' : tagline || 'Top up in seconds. Follow every order live.'}</p>
           <Link to="/data-bundles" className="dw-cta">{xmas ? 'Gift data' : 'Buy data'} <IcArrow width={18} height={18} /></Link>
         </div>

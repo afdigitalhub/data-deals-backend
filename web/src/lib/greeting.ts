@@ -13,3 +13,6 @@ export const TWI_LINES = [
   { twi: 'Nyame nhyira wo!', en: 'God bless you!' },
 ];
 export const dailyTwiLine = (d = new Date()) => TWI_LINES[d.getDate() % TWI_LINES.length];
+
+/** 15 December to 2 January. */
+export const isChristmas = (d = new Date()) => (d.getMonth() === 11 && d.getDate() >= 15) || (d.getMonth() === 0 && d.getDate() <= 2);

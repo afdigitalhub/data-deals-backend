@@ -8,6 +8,15 @@ export const PEOPLE = {
   woman2: { id: 'photo-1768244016593-8ca75b15bc92', alt: 'A woman smiling, phone in hand' },
   family: { id: 'photo-1767163339439-029738a955b8', alt: 'A family by the Christmas tree' },
 };
+export const XMAS = [
+  { id: 'photo-1640351677410-1e1ca1ba33a4', alt: 'A woman in a Santa hat, smiling' },
+  { id: 'photo-1797330075274-9f1d88b89156', alt: 'Two people in Santa hats opening a gift' },
+  { id: 'photo-1797330075293-16bc0fbb9367', alt: 'A family in matching pyjamas by the Christmas tree' },
+];
+export const OFFICE = {
+  suit: { id: 'photo-1688120248420-3219fdb979b1', alt: 'A man sitting in an office chair' },
+  laptop: { id: 'photo-1630659508738-74252299fa4d', alt: 'A man working on a laptop in an office' },
+};
 export type Person = { id: string; alt: string };
 
 export function PeopleRotor({ people, w, h, priority, fallback }: { people: Person[]; w: number; h: number; priority?: boolean; fallback?: string }) {

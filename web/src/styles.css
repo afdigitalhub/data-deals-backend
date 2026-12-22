@@ -2933,3 +2933,19 @@ html body .dw-h { margin: 0 0 10px; font-family: var(--font-display); font-weigh
 .dw-cta { display: inline-flex; align-items: center; gap: 8px; padding: 13px 20px; border-radius: 12px; background: var(--aig-gold); color: #1d1503; font-weight: 700; text-decoration: none; box-shadow: 0 5px 0 #7A5A20; }
 .dw-cta:active { transform: translateY(3px); box-shadow: 0 2px 0 #7A5A20; }
 @media (min-width: 760px) { .dw { display: grid; grid-template-columns: 1fr 1fr; } .dw-photo { height: auto; min-height: 340px; } .dw-photo::after { inset: 0 0 0 auto; width: 40%; height: auto; background: linear-gradient(to right, rgba(26,90,60,0), var(--aig-green)); } .dw-body { margin: 0; padding: 32px 28px; align-self: center; } }
+
+/* Admin welcome banner: office photo on the right, greeting on forest green */
+.cc-banner { position: relative; overflow: hidden; border-radius: 22px; background: var(--aig-green); color: #F4EEDF; padding: 26px 24px; min-height: 190px; display: flex; flex-direction: column; justify-content: flex-end; margin-bottom: 14px; box-shadow: 0 14px 34px rgba(17,56,38,.22); }
+.cc-banner-photo { position: absolute; inset: 0 0 0 38%; }
+.cc-banner-photo::before { content: ""; position: absolute; inset: 0; z-index: 2; background: linear-gradient(to right, var(--aig-green) 0%, rgba(26,90,60,.55) 45%, rgba(26,90,60,.1) 100%); pointer-events: none; }
+.cc-banner-photo .hero-rotor { border-radius: 0; }
+.cc-banner-photo .hero-rotor > img { object-position: 50% 30%; }
+.cc-banner .cc-title { position: relative; z-index: 3; }
+.cc-banner .cc-eyebrow { color: var(--aig-gold-2); margin: 0 0 6px; font-weight: 600; letter-spacing: .02em; text-transform: none; font-size: .88rem; }
+html body .cc-banner h1 { margin: 0 0 6px; color: #FBF7EC; font-family: var(--font-display); font-weight: 600; font-size: clamp(1.9rem, 7vw, 2.6rem); letter-spacing: -0.035em; line-height: 1; }
+.cc-banner .cc-sub { margin: 0; color: rgba(244,238,223,.82); }
+.cc-banner .cc-live { color: #BFE8CF; }
+html body .cc-banner h1, html body .dw-h { font-feature-settings: normal; font-kerning: normal; }
+.cc-head-controls { justify-content: flex-end; }
+@media (max-width: 640px) { .cc-banner { min-height: 220px; } .cc-banner-photo { inset: 0; } .cc-banner-photo::before { background: linear-gradient(to top, var(--aig-green) 8%, rgba(26,90,60,.55) 55%, rgba(26,90,60,.15) 100%); } }
+.cm { margin-left: -.16em; }
