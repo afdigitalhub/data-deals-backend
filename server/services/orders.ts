@@ -645,6 +645,9 @@ export async function periodicTasks() {
 
 const SLOW_AFTER_MINUTES = 15;
 const lastSlowAlert = new Map<number, number>();
+/** Suppliers we told the admins were slow: when one is back to fast deliveries, the admins hear about that too. */
+const slowSince = new Map<number, number>();
+const FAST_WITHIN_MINUTES = 10;
 /** Tells the admins when a supplier (DataMart, Data Sika...) has orders it accepted but has not delivered for too long. */
 export async function checkSlowSuppliers() {
   const rows = await q<{ id: number; name: string; n: number; oldest: number }>(`
@@ -656,7 +659,20 @@ export async function checkSlowSuppliers() {
     const last = lastSlowAlert.get(Number(r.id)) ?? 0;
     if (Date.now() - last < 60 * 60_000) continue;
     lastSlowAlert.set(Number(r.id), Date.now());
+    slowSince.set(Number(r.id), Date.now());
     await alertAdmins(`${r.name} is slow`, `${r.n} order${r.n === 1 ? '' : 's'} sent to ${r.name} ${r.n === 1 ? 'has' : 'have'} not been delivered for over ${SLOW_AFTER_MINUTES} minutes (oldest ${r.oldest} min). Check the supplier, or send new orders to another supplier in Suppliers & routing. You can also post a Delivery alert in Admin, Settings, so customers know.`);
+  }
+  // Back to fast: a supplier we flagged as slow, with nothing waiting too long, whose latest delivery came in quickly.
+  const slowIds = new Set(rows.map((r) => Number(r.id)));
+  for (const [sid, since] of [...slowSince]) {
+    if (slowIds.has(sid)) continue;
+    const d = await one<{ minutes: number; name: string }>(`SELECT (extract(epoch FROM o.delivered_at - o.paid_at) / 60)::int AS minutes, s.name
+        FROM orders o JOIN suppliers s ON s.id = o.supplier_id
+        WHERE o.supplier_id = $1 AND o.status = 'delivered' AND o.delivered_at > to_timestamp($2) AND o.paid_at IS NOT NULL AND NOT o.is_test
+        ORDER BY o.delivered_at DESC LIMIT 1`, [sid, since / 1000]);
+    if (Date.now() - since > 6 * 3600_000) slowSince.delete(sid);
+    if (!d) continue;
+    if (Number(d.minutes) <= FAST_WITHIN_MINUTES) { slowSince.delete(sid); await alertAdmins(`${d.name} is fast again`, `Deliveries through ${d.name} are quick again: the latest order arrived in ${d.minutes} min. You can post a "Fast delivery" notice in Admin, Settings, so customers know.`); }
   }
 }
 
