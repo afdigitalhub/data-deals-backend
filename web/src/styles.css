@@ -2773,3 +2773,29 @@ h2, h3 { font-weight: 650; }
 .mq-still { display: flex; flex-wrap: nowrap; gap: 28px; overflow-x: auto; scrollbar-width: none; padding: 0 16px; margin: 0; max-width: none; height: 52px; align-items: center; }
 .mq-still::-webkit-scrollbar { display: none; }
 .mq-still li { flex: none; white-space: nowrap; }
+
+/* ===== Premium pass 2: confident hierarchy, large soft cards, clear navigation ===== */
+.home-sec { padding: 36px 0 4px; }
+.home-sec-head { align-items: flex-end; margin-bottom: 18px; }
+.home-sec-head h2 { font-size: clamp(1.5rem, 5.4vw, 1.9rem); font-weight: 700; letter-spacing: -0.028em; line-height: 1.12; }
+.home-sec-sub { margin: 6px 0 0; color: var(--muted); font-size: 1rem; line-height: 1.4; font-weight: 400; }
+.home-sec-head .link { white-space: nowrap; font-weight: 600; }
+
+/* Large soft hero card with a white pill button */
+html body .home-lady-card { border-radius: 24px; box-shadow: 0 2px 4px rgba(16,24,32,.06), 0 22px 44px rgba(16,24,32,.14); }
+.home-lady-card h2 { font-weight: 700; letter-spacing: -0.025em; }
+.home-lady-card .btn.btn-dark, .home-lady-card .btn { background: #fff; color: #0C2A1F; border-radius: 14px; min-height: 46px; padding: 0 22px; font-weight: 700; box-shadow: 0 2px 8px rgba(16,24,32,.12); }
+
+.card, .card-elev, .dash-card { border-radius: 20px; }
+.net-pick-tile, .bcard[data-net] { border-radius: 18px; }
+
+/* Bottom navigation: quiet line icons, the current page sits in a filled circle */
+.bottom-nav { border-top: 1px solid color-mix(in srgb, var(--ink) 8%, transparent); box-shadow: 0 -8px 24px rgba(16,24,32,.05); }
+.bottom-nav a { font-weight: 600; color: var(--muted-2, #8A8E96); gap: 3px; }
+.bottom-nav .dot { width: 46px; height: 32px; padding: 0; border-radius: 16px; background: transparent; }
+.bottom-nav a.active { color: var(--ink); font-weight: 700; }
+.bottom-nav a.active .dot { background: var(--aig-green, #0D4F38); color: #fff; }
+.bottom-nav a.active .dot svg { color: #fff; stroke: currentColor; }
+@media (prefers-color-scheme: dark) { .bottom-nav a.active { color: #fff; } .bottom-nav a.active .dot { background: #1E6B4E; color: #fff; } }
+.home-lady-card .btn, .home-lady-card .btn.btn-dark { border-color: transparent; }
+@media (max-width: 979px) { html body .home-lady-card { width: auto; max-width: none; margin-left: 16px; margin-right: 16px; padding: 0; } }

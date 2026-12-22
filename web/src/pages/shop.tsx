@@ -99,7 +99,7 @@ export function HomePage() {
 
       <section className="home-sec">
         <div className="container">
-          <div className="home-sec-head"><h2>Choose your network</h2></div>
+          <div className="home-sec-head"><div><h2>Choose your network</h2><p className="home-sec-sub">Pick a network to see every bundle and price.</p></div></div>
           <div className="net-pick">
             {[{ code: 'MTN', name: 'MTN', sub: 'Non-expiry bundles' }, { code: 'AT', name: 'AirtelTigo', sub: 'AT data bundles' }, { code: 'TELECEL', name: 'Telecel', sub: 'Data bundles' }].map((n) => (
               <Link key={n.code} to={`/data-bundles?network=${n.code}`} className="net-pick-tile" data-tilt="10">
@@ -112,7 +112,7 @@ export function HomePage() {
 
       <section className="home-sec">
         <div className="container">
-          <div className="home-sec-head"><h2>Popular bundles</h2><Link to="/data-bundles" className="link small">See all prices</Link></div>
+          <div className="home-sec-head"><div><h2>Popular bundles</h2><p className="home-sec-sub">The bundles our customers buy most.</p></div><Link to="/data-bundles" className="link small">See all prices</Link></div>
           {products === null ? <div className="bcard-grid">{[0, 1, 2].map((i) => <div key={i} className="skeleton" style={{ height: 84 }} />)}</div>
             : popular.length ? <div className="bcard-grid">{popular.map((p) => <BundleCard key={p.id} p={p} />)}</div>
             : <div className="card-soft"><Empty icon={<IcWifi />} title="Bundles are being set up">Prices will appear here as soon as they are approved for sale.</Empty></div>}
@@ -121,7 +121,7 @@ export function HomePage() {
 
       <section className="home-sec">
         <div className="container">
-          <div className="home-sec-head"><h2>Why customers stay</h2></div>
+          <div className="home-sec-head"><div><h2>Why customers stay</h2><p className="home-sec-sub">Fast delivery, clear prices and a real person to help.</p></div></div>
           <div className="why-list">
             <div><span className="why-n">01</span><b>Sent the moment you pay</b><p>Your order goes to the network as soon as payment is confirmed. No waiting for an agent to wake up.</p></div>
             <div><span className="why-n">02</span><b>Pay the way you already do</b><p>MTN MoMo, Telecel Cash, AT Money or card.</p></div>
