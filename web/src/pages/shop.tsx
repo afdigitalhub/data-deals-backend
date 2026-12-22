@@ -13,14 +13,19 @@ import { ChannelCard } from '../components/layout';
 import { FlyerSlider } from '../components/FlyerSlider';
 import { Marquee } from '../components/Marquee';
 import { HowToBuyDemo } from '../components/HowToBuyDemo';
+import { XMAS } from '../components/PeopleRotor';
+import { isChristmas } from '../lib/greeting';
 
 // Real photographs (Unsplash, hotlinked as their terms ask): two women and one man, changing every 4 seconds.
 // If one cannot load it is skipped; if the first cannot load the old picture shows instead.
-const HERO_PEOPLE = [
+const REGULAR_PEOPLE = [
   { id: 'photo-1768244016569-1b4553623961', alt: 'A woman laughing at her phone' },
   { id: 'photo-1642165835095-528b68f00663', alt: 'A man smiling at his phone' },
   { id: 'photo-1768244016593-8ca75b15bc92', alt: 'A woman smiling, phone in hand' },
 ];
+// 15 December to 2 January: people in Santa hats and Christmas clothes.
+const HERO_PEOPLE = isChristmas() ? XMAS : REGULAR_PEOPLE;
+
 function HeroPhoto({ w, h, fetchPriority }: { w: number; h: number; fetchPriority?: 'high' | 'low' }) {
   const [i, setI] = useState(0);
   const [bad, setBad] = useState<number[]>([]);
@@ -99,7 +104,7 @@ export function HomePage() {
           <div className="home-photo">
             <HeroPhoto w={780} h={975} fetchPriority="high" />
             <div className="home-caption">
-              <p className="home-caption-kicker">Built in Wa, for all of Ghana</p>
+              <p className="home-caption-kicker">{isChristmas() ? 'Afehyia pa from Wa' : 'Built in Wa, for all of Ghana'}</p>
               <h2>Three steps. Done in minutes.</h2>
               <p>No account needed. Every order is tracked live.</p>
             </div>
