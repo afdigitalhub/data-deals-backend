@@ -6,7 +6,7 @@ import { navigate } from '../lib/router';
 import { Alert, Field, Input, Modal, Spinner, errMsg, fieldErr } from './ui';
 import { IcGift } from './icons';
 
-export function FreeDataButton({ storeSlug }: { storeSlug?: string }) {
+export function FreeDataButton({ storeSlug, floating = false }: { storeSlug?: string; floating?: boolean }) {
   const [on, setOn] = useState(false);
   const [open, setOpen] = useState(false);
   const [code, setCode] = useState('');
@@ -24,7 +24,8 @@ export function FreeDataButton({ storeSlug }: { storeSlug?: string }) {
   };
   return (
     <>
-      <button type="button" className="free-data-btn" onClick={() => setOpen(true)}><IcGift width={20} height={20} /><span>FREE DATA</span></button>
+      <button type="button" className="free-data-btn" onClick={() => setOpen(true)}><IcGift width={20} height={20} /><span>FREE DATA</span><i className="free-live" aria-hidden="true">LIVE</i></button>
+      {floating && <button type="button" className="free-fab" aria-label="Claim free data" onClick={() => setOpen(true)}><IcGift width={22} height={22} /><span>FREE</span></button>}
       {open && (
         <Modal title="Claim free data" onClose={() => setOpen(false)}>
           <form noValidate onSubmit={submit}>

@@ -67,6 +67,11 @@ export const settingSchemas = {
     min_withdrawal_minor: z.number().int().min(100).max(10_000_000),
     // 0 = no upper limit on one withdrawal request.
     max_withdrawal_minor: z.number().int().min(0).max(100_000_000).default(0),
+    // Resellers can have their own limits. 0 or empty = same as agents.
+    sub_min_withdrawal_minor: z.number().int().min(0).max(10_000_000).optional(),
+    sub_max_withdrawal_minor: z.number().int().min(0).max(100_000_000).optional(),
+    // false = withdrawals need only the PIN (no emailed code). Default on.
+    withdraw_email_code: z.boolean().optional(),
     // Agent subscription: free (instant or admin-approved), a one-time fee, or a monthly fee.
     plan: z.enum(['free', 'one_time', 'monthly']).default('free'),
     fee_minor: z.number().int().min(0).max(10_000_000).default(0),

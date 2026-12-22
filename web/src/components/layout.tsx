@@ -2,6 +2,7 @@ import { ChatWidget } from './ChatWidget';
 import { ClaimFab } from './Claim';
 import { ChannelFab } from './ChannelFab';
 import { getStoreJoin } from '../lib/storejoin';
+import { useStoreBrand, type StoreBrand } from '../lib/storebrand';
 import { InstallBanner } from './InstallBanner';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, navigate, useLocation } from '../lib/router';
@@ -48,11 +49,40 @@ function NetDot({ code }: { code: string }) {
 
 import { ThemeToggle } from './ThemeToggle';
 
+/** The store's own mark in the header: its logo (or first letter) and its name. No AIG Data wording. */
+function StoreMark({ brand, light = false }: { brand: StoreBrand; light?: boolean }) {
+  return (
+    <Link to={`/store/${brand.slug}`} className="logo store-logo" style={light ? { color: '#fff' } : undefined} aria-label={`${brand.name} home`}>
+      {brand.name ? (brand.logo ? <img src={brand.logo} alt="" className="store-logo-img" /> : <span className="store-logo-letter" aria-hidden="true">{brand.name.trim().charAt(0).toUpperCase() || 'S'}</span>) : null}
+      <span className="store-logo-name">{brand.name}</span>
+    </Link>
+  );
+}
+
+/** What a visitor of a store link sees in the menu: buying and services only. No logins, accounts or other pages. */
+function storeMenu(b: StoreBrand): { title: string; items: DrawerItem[] }[] {
+  const q = `?store=${encodeURIComponent(b.slug)}`;
+  const wa = b.whatsapp ? `https://wa.me/233${String(b.whatsapp).replace(/\D/g, '').replace(/^233/, '').replace(/^0/, '')}` : null;
+  return [
+    { title: 'Shop', items: [
+      { to: `/store/${b.slug}`, label: 'Buy data', icon: <IcWifi /> },
+      { to: `/track${q}`, label: 'Track an order', icon: <IcTruck /> },
+    ] },
+    { title: 'Packages', items: [
+      { to: `/afa${q}`, label: 'AFA registration', icon: <IcUser /> },
+      { to: `/result-checkers${q}`, label: 'Result checkers', icon: <IcList /> },
+      { to: `/mashup${q}`, label: 'MTN MashUp', icon: <NetDot code="MTN" /> },
+    ] },
+    ...(wa ? [{ title: 'Help', items: [{ to: wa, label: `Chat with ${b.name}`, icon: <IcWhatsApp />, external: true }] }] : []),
+  ];
+}
+
 export function Header({ onYellow = false }: { onYellow?: boolean }) {
   const { path } = useLocation();
   const { user, config, logout } = useApp();
   const [open, setOpen] = useState(false);
   const menu = useMenu();
+  const brand = useStoreBrand();
   useEffect(() => setOpen(false), [path]);
   useEffect(() => {
     if (!open) return;
@@ -70,13 +100,13 @@ export function Header({ onYellow = false }: { onYellow?: boolean }) {
       <header className="site-header app-header on-yellow" data-home={onYellow || undefined}>
         <div className="container inner">
           <button className="icon-btn drawer-btn" aria-label="Open menu" aria-expanded={open} onClick={() => setOpen(true)}><IcMenu /></button>
-          <Logo />
-          <nav className="nav" aria-label="Main">
+          {brand ? <StoreMark brand={brand} /> : <Logo />}
+          {!brand && <nav className="nav" aria-label="Main">
             {NAV.map((n) => <Link key={n.to} to={n.to} className={path === n.to ? 'active' : ''}>{n.label}</Link>)}
-          </nav>
+          </nav>}
           <div className="header-actions">
             <ThemeToggle />
-            {user ? (
+            {brand ? null : user ? (
               <>
                 {isStaff && <Link to="/admin" className="btn btn-outline btn-sm desktop-only">Admin</Link>}
                 <Link to="/account" className="btn btn-dark desktop-only">Dashboard</Link>
@@ -96,10 +126,10 @@ export function Header({ onYellow = false }: { onYellow?: boolean }) {
           <div className="drawer-backdrop" onClick={() => setOpen(false)} />
           <nav className="drawer" aria-label="App menu">
             <div className="drawer-head">
-              <Logo light />
+              {brand ? <StoreMark brand={brand} light /> : <Logo light />}
               <button className="icon-btn drawer-close" aria-label="Close menu" onClick={() => setOpen(false)}><IcX /></button>
             </div>
-            {user ? (
+            {brand ? null : user ? (
               <Link to="/account" className="drawer-user">
                 <span className="drawer-av" aria-hidden="true">{(user.fullName || '?').trim().charAt(0).toUpperCase()}</span>
                 <span className="drawer-user-text"><b>{user.fullName}</b><span>{user.email}</span></span>
@@ -111,14 +141,22 @@ export function Header({ onYellow = false }: { onYellow?: boolean }) {
               </div>
             )}
             <div className="drawer-body">
-              {path.startsWith('/store/') && getStoreJoin() && (
+              {brand && storeMenu(brand).map((g) => (
+                <div key={g.title} className="drawer-group">
+                  <div className="drawer-label">{g.title}</div>
+                  {g.items.map((i) => i.external
+                    ? <a key={i.label} href={i.to} target="_blank" rel="noopener" className="drawer-item"><IconTile to={i.to} label={i.label}>{i.icon}</IconTile><span>{i.label}</span></a>
+                    : <Link key={i.label} to={i.to} className={`drawer-item ${path === i.to.split('?')[0] ? 'active' : ''}`}><IconTile to={i.to} label={i.label}>{i.icon}</IconTile><span>{i.label}</span></Link>)}
+                </div>
+              ))}
+              {!brand && path.startsWith('/store/') && getStoreJoin() && (
                 <div className="drawer-group">
                   <div className="drawer-label">Sell with us</div>
                   <Link to={`/join/${getStoreJoin()}`} className="drawer-item"><IcStore /><span>Become a reseller</span></Link>
                   <Link to="/login?next=/agent" className="drawer-item"><IcUser /><span>Reseller login</span></Link>
                 </div>
               )}
-              {menu.map((g) => (
+              {!brand && menu.map((g) => (
                 <div key={g.title} className="drawer-group">
                   <div className="drawer-label">{g.title}</div>
                   {g.items.map((i) => i.external
@@ -128,8 +166,8 @@ export function Header({ onYellow = false }: { onYellow?: boolean }) {
                       : <Link key={i.label} to={i.to} className={`drawer-item ${path === i.to && !i.to.includes('?') ? 'active' : ''}`}><IconTile to={i.to} label={i.label}>{i.icon}</IconTile><span>{i.label}</span></Link>)}
                 </div>
               ))}
-              {user && <div className="drawer-group"><button className="drawer-item" onClick={async () => { await logout(); setOpen(false); navigate('/'); }}><IcLogout /><span>Log out</span></button></div>}
-              {isStaff && <div className="drawer-group"><div className="drawer-label">Team</div><Link to="/admin" className="drawer-item"><IcSettings /><span>Admin dashboard</span></Link></div>}
+              {!brand && user && <div className="drawer-group"><button className="drawer-item" onClick={async () => { await logout(); setOpen(false); navigate('/'); }}><IcLogout /><span>Log out</span></button></div>}
+              {!brand && isStaff && <div className="drawer-group"><div className="drawer-label">Team</div><Link to="/admin" className="drawer-item"><IcSettings /><span>Admin dashboard</span></Link></div>}
             </div>
           </nav>
         </div>
@@ -184,6 +222,17 @@ export function Footer() {
 export function BottomNav() {
   const { path } = useLocation();
   const { user } = useApp();
+  const brand = useStoreBrand();
+  if (brand) {
+    const q = `?store=${encodeURIComponent(brand.slug)}`;
+    const si = [
+      { to: `/store/${brand.slug}`, label: 'Buy', icon: <IcWifi />, on: path.startsWith('/store/') || path.startsWith('/checkout') },
+      { to: `/track${q}`, label: 'Track', icon: <IcTruck />, on: path.startsWith('/track') },
+      { to: `/afa${q}`, label: 'AFA', icon: <IcUser />, on: path.startsWith('/afa') },
+      { to: `/result-checkers${q}`, label: 'Results', icon: <IcList />, on: path.startsWith('/result-checkers') },
+    ];
+    return <nav className="bottom-nav" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }} aria-label="Store navigation">{si.map((i) => <Link key={i.label} to={i.to} className={i.on ? 'active' : ''} aria-current={i.on ? 'page' : undefined}><span className="dot">{i.icon}</span>{i.label}</Link>)}</nav>;
+  }
   const items = [
     { to: user ? '/account' : '/', label: 'Home', icon: <IcHome />, on: (p: string) => p === '/' || p === '/account' },
     { to: '/data-bundles', label: 'Buy', icon: <IcWifi />, on: (p: string) => p.startsWith('/data-bundles') || p.startsWith('/airtime') || p.startsWith('/checkout') },
@@ -199,17 +248,18 @@ export function BottomNav() {
 }
 
 export function SiteLayout({ children, onYellow = false }: { children: ReactNode; onYellow?: boolean }) {
+  const brand = useStoreBrand();
   return (
     <div className="has-bottom-nav">
       <Header onYellow={onYellow} />
-      <GroupBanner />
-      <WelcomeStrip />
+      {!brand && <GroupBanner />}
+      {!brand && <WelcomeStrip />}
       <main id="main">{children}</main>
-      <Footer />
-      <InstallBanner />
+      {brand ? <footer className="store-foot tiny muted">{brand.name} · Pay safely with Mobile Money or card</footer> : <Footer />}
+      {!brand && <InstallBanner />}
       <ClaimFab />
       <ChannelFab />
-      <ChatWidget />
+      {!brand && <ChatWidget />}
       <BottomNav />
     </div>
   );

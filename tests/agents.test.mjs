@@ -495,3 +495,28 @@ test('the same number cannot get a second paid order inside the wait window; an 
     await owner.put('/api/admin/settings/limits', { ...cur, same_number_minutes: 0 });
   }
 });
+
+test('withdrawal limits: resellers can have their own; DataMart finish time is read; email code switch', async () => {
+  const ag = await import('../dist/server/services/agents.js');
+  const s = { min_withdrawal_minor: 1000, max_withdrawal_minor: 50000, sub_min_withdrawal_minor: 500, sub_max_withdrawal_minor: 0 };
+  assert.deepEqual(ag.withdrawLimits(s, false), { min: 1000, max: 50000 });
+  assert.deepEqual(ag.withdrawLimits(s, true), { min: 500, max: 50000 });
+  assert.deepEqual(ag.withdrawLimits({ min_withdrawal_minor: 1000 }, true), { min: 1000, max: 0 });
+  const r = mod.adapters.interpretDatamartStatus(200, { status: 'success', data: { orderStatus: 'completed', reference: 'X', price: 4.5, completedAt: '2026-12-21T22:10:00.000Z' } }, 'X');
+  assert.equal(r.outcome, 'success');
+  assert.equal(r.deliveredAt, '2026-12-21T22:10:00.000Z');
+  const a = await activeAgent('limitsag', 'Limits');
+  await setAgents({ withdraw_email_code: false });
+  try {
+    const c = await a.post('/api/agent/withdraw-code', {});
+    assert.equal(c.status, 503);
+    assert.equal((await a.get('/api/agent/withdraw-security')).data.emailReady, false);
+  } finally { await setAgents({ withdraw_email_code: true }); }
+  // A person with a paid order that is still on its way already counts as a customer (promo claims, free data).
+  const cl = await import('../dist/server/services/claims.js');
+  const o = await checkout(new Client(), product, { recipient_phone: '0245550101' });
+  assert.equal(o.status, 200);
+  await payOrder(o.data.reference);
+  assert.ok((await cl.phoneStanding('0245550101')).delivered >= 1);
+  assert.ok((await cl.phoneStanding('+233245550101')).delivered >= 1);
+});

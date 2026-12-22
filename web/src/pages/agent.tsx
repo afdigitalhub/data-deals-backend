@@ -5,6 +5,7 @@ import { SpinPromoManager } from '../components/SpinPromoManager';
 import { FreeCodesManager } from '../components/FreeCodesManager';
 import { FreeDataButton } from '../components/FreeData';
 import { setStoreJoin } from '../lib/storejoin';
+import { rememberStoreBrand } from '../lib/storebrand';
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { get, patch, post, put, safeStorage } from '../lib/api';
 import { useApp, type MyAgent } from '../lib/app-state';
@@ -666,6 +667,9 @@ export function AgentProfit() {
   );
 }
 
+// Defined outside the page so typing in a field never remounts it (that dropped focus after every digit).
+function WithdrawShell({ embedded, children }: { embedded?: boolean; children: ReactNode }) { return embedded ? <>{children}</> : <AgentShell title="Withdrawals">{children}</AgentShell>; }
+
 export function AgentWithdrawals({ embedded }: { embedded?: boolean } = {}) {
   const { user } = useApp();
   const [d, setD] = useState<any>(null);
@@ -678,13 +682,12 @@ export function AgentWithdrawals({ embedded }: { embedded?: boolean } = {}) {
   const [err, setErr] = useState<unknown>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const Shell = ({ children }: { children: ReactNode }) => embedded ? <>{children}</> : <AgentShell title="Withdrawals">{children}</AgentShell>;
   const load = () => get('/api/agent/withdrawals').then(setD).catch(() => {});
   const loadSec = () => get('/api/agent/withdraw-security').then(setSec).catch(() => {});
   useEffect(() => { load(); loadSec(); }, []);
   useEffect(() => { if (user) setF((cur) => ({ ...cur, number: cur.number || user.phone || '', name: cur.name || user.fullName || '' })); }, [user]);
   return (
-    <Shell>
+    <WithdrawShell embedded={embedded}>
       <h2 style={{ fontSize: embedded ? '1.2rem' : '1.5rem' }}>Withdraw</h2>
       <div className="bal-strip"><span className="small muted">Available to withdraw</span><b>{d ? ghs(d.availableMinor) : '—'}</b></div>
       <form className="card" noValidate onSubmit={async (e) => {
@@ -732,7 +735,7 @@ export function AgentWithdrawals({ embedded }: { embedded?: boolean } = {}) {
           </div>
         ))}
       </div>
-    </Shell>
+    </WithdrawShell>
   );
 }
 
@@ -1116,10 +1119,19 @@ export function StorePage({ slug }: { slug: string }) {
   const [phone, setPhone] = useState('');
   const [pick, setPick] = useState<number | null>(null);
   const [formErr, setFormErr] = useState<string | null>(null);
-  useEffect(() => { get(`/api/store/${encodeURIComponent(slug)}`).then((r) => { setStoreJoin(r.store?.joinSlug || null); setD(r); }).catch((e) => setErr(errMsg(e))); return () => setStoreJoin(null); }, [slug]);
+  useEffect(() => { get(`/api/store/${encodeURIComponent(slug)}`).then((r) => { setStoreJoin(r.store?.joinSlug || null); if (r.store) rememberStoreBrand(r.store); setD(r); }).catch((e) => setErr(errMsg(e))); return () => setStoreJoin(null); }, [slug]);
   usePageTitle(d?.store?.storeName || 'Store');
-  const list: StoreProduct[] = useMemo(() => (d?.products || []).filter((p: StoreProduct) => p.network === net), [d, net]);
-  useEffect(() => setPick(null), [net]);
+  const { config } = useApp();
+  const all: StoreProduct[] = useMemo(() => d?.products || [], [d]);
+  const netCodes: string[] = useMemo(() => { const c = (config?.networks || []).map((n) => n.code); return (c.length ? c : ['MTN', 'TELECEL', 'AT']).filter((code) => all.some((p) => p.network === code)); }, [config, all]);
+  // The network tabs follow the scrolling: MTN, then Telecel, then AirtelTigo, all on one page.
+  useEffect(() => {
+    if (!d || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver((es) => { const v = es.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0]; if (v) setNet((v.target as HTMLElement).dataset.net || null); }, { rootMargin: '-130px 0px -60% 0px' });
+    document.querySelectorAll('.store-net').forEach((el) => io.observe(el));
+    return () => io.disconnect();
+  }, [d, netCodes]);
+  const jump = (code: string) => { setNet(code); document.getElementById(`store-net-${code}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
   if (err) return <SiteLayout><div className="container section"><Empty icon={<IcStore />} title="Store not found">{err}</Empty><div className="row" style={{ justifyContent: 'center' }}><Link to="/" className="btn btn-dark">Go to AIG Data Solution</Link></div></div></SiteLayout>;
   if (!d) return <SiteLayout><Loading /></SiteLayout>;
   const s = d.store;
@@ -1127,10 +1139,10 @@ export function StorePage({ slug }: { slug: string }) {
   const go = () => {
     setFormErr(null);
     const n = normalizePhone(phone);
-    if (!net) return setFormErr('Choose the network');
+    const chosen = all.find((p) => p.id === pick);
+    if (!chosen) return setFormErr('Choose a bundle');
     if (!n) return setFormErr('Enter a valid Ghana mobile number, e.g. 0241234567');
-    if (!pick) return setFormErr('Choose a bundle');
-    navigate(checkoutUrl({ productId: pick, network: net, phone: n }) + `&store=${encodeURIComponent(s.slug)}`);
+    navigate(checkoutUrl({ productId: chosen.id, network: chosen.network, phone: n }) + `&store=${encodeURIComponent(s.slug)}`);
   };
   return (
     <SiteLayout>
@@ -1138,7 +1150,7 @@ export function StorePage({ slug }: { slug: string }) {
       <section className="store-hero">
         <div className="container store-hero-inner">
           <StoreAvatar name={s.storeName} logo={s.logo} size={56} />
-          <div style={{ minWidth: 0 }}><h1>{s.storeName}</h1><p>Data bundles for MTN, AirtelTigo and Telecel</p>{s.whatsappGroup && <a className="store-wa" href={s.whatsappGroup} target="_blank" rel="noopener noreferrer"><IcWhatsApp width={15} height={15} />Join our WhatsApp group</a>}</div>
+          <div style={{ minWidth: 0 }}><h1>{s.storeName}</h1><p>Data bundles for MTN, Telecel and AirtelTigo</p>{s.whatsappGroup && <a className="store-wa" href={s.whatsappGroup} target="_blank" rel="noopener noreferrer"><IcWhatsApp width={15} height={15} />Join our WhatsApp group</a>}</div>
         </div>
       </section>
       <div className="container store-body">
@@ -1151,24 +1163,30 @@ export function StorePage({ slug }: { slug: string }) {
           </div>
         ) : (
           <div className="store-shop">
-            <FreeDataButton storeSlug={s.slug} />
+            <FreeDataButton storeSlug={s.slug} floating />
             <h2 className="store-shop-h">Buy data</h2>
-            <p className="muted store-shop-sub">Choose a network, pick a bundle and enter the number to buy.</p>
-            <NetworkPicker value={net} onChange={setNet} />
+            <p className="muted store-shop-sub">Pick a bundle, enter the number and pay. Scroll for every network.</p>
+            <div className="store-tabs"><NetworkPicker value={net} onChange={jump} /></div>
             <DeliveryCard network={net} info={delivery} />
-            <p className="store-facts"><span>{list.length} bundle{list.length === 1 ? '' : 's'}</span><span>Fast delivery</span><span>Pay with MoMo</span></p>
-            {list.length === 0 ? <div className="card-soft small">No {NET_NAME(net || '')} bundles in this store yet.</div> : (
-              <div className="bcard-grid store-grid">
-                {list.map((p) => <BundleCard key={p.id} p={{ ...p, feeMinor: 0 } as any} onBuy={() => { setFormErr(null); setPick(p.id); }} />)}
-              </div>
-            )}
+            <p className="store-facts"><span>{all.length} bundle{all.length === 1 ? '' : 's'}</span><span>Fast delivery</span><span>Pay with MoMo</span></p>
+            {all.length === 0 ? <div className="card-soft small">No bundles in this store yet.</div> : netCodes.map((code) => {
+              const items = all.filter((p) => p.network === code);
+              return (
+                <section key={code} id={`store-net-${code}`} data-net={code} className="store-net">
+                  <div className="store-net-head"><NetworkBadge code={code} /><h3>{NET_NAME(code)}</h3><span>{items.length} bundle{items.length === 1 ? '' : 's'}</span></div>
+                  <div className="bcard-grid store-grid">
+                    {items.map((p) => <BundleCard key={p.id} p={{ ...p, feeMinor: 0 } as any} onBuy={() => { setFormErr(null); setPick(p.id); }} />)}
+                  </div>
+                </section>
+              );
+            })}
             <div style={{ marginTop: 12 }}><NumberCheckLink network={net} /></div>
-            <p className="tiny muted" style={{ textAlign: 'center', margin: '14px 0 0' }}>Pay with Mobile Money or card. Delivered by AIG Data Solution.</p>
-            {pick && (() => { const sel = list.find((p) => p.id === pick); return sel ? (
+            <p className="tiny muted" style={{ textAlign: 'center', margin: '14px 0 0' }}>Pay with Mobile Money or card.</p>
+            {pick && (() => { const sel = all.find((p) => p.id === pick); return sel ? (
               <Modal title={`${sel.dataMb ? dataSize(sel.dataMb) : sel.name} · ${ghs(sel.priceMinor)}`} onClose={() => setPick(null)}>
                 <div className="store-modal" data-net={sel.network}>
                   <label className="step-label" htmlFor="store-phone" style={{ display: 'block' }}>Number to receive the data</label>
-                  <div style={{ marginBottom: 14 }}><PhoneInput id="store-phone" value={phone} onChange={setPhone} network={net} /></div>
+                  <div style={{ marginBottom: 14 }}><PhoneInput id="store-phone" value={phone} onChange={setPhone} network={sel.network} /></div>
                   {formErr && <div style={{ marginBottom: 12 }}><Alert>{formErr}</Alert></div>}
                   <button className="btn btn-yellow btn-block btn-lg" onClick={go}>Buy for {ghs(sel.priceMinor)}</button>
                   <p className="tiny muted" style={{ textAlign: 'center', margin: '10px 0 0' }}>You will pay with Mobile Money or card on the next step.</p>
@@ -1177,7 +1195,7 @@ export function StorePage({ slug }: { slug: string }) {
           </div>
         )}
         {wa && !s.closedReason && <a className="btn btn-whatsapp btn-block" style={{ marginTop: 14 }} href={wa} target="_blank" rel="noopener"><IcWhatsApp width={18} height={18} />Chat with {s.storeName} on WhatsApp</a>}
-        <div className="row" style={{ justifyContent: 'center', marginTop: 16 }}><Link to="/track" className="link small">Track an order</Link></div>
+        <div className="row" style={{ justifyContent: 'center', marginTop: 16 }}><Link to={`/track?store=${encodeURIComponent(s.slug)}`} className="link small">Track an order</Link></div>
       </div>
       {!s.closedReason && <div className="store-mq"><Marquee lead={`Welcome to ${s.storeName}`} /></div>}
     </SiteLayout>

@@ -5,6 +5,10 @@ import { hashPassword, safeEqual, sha256, verifyPassword } from '../lib/crypto.j
 import { HttpError } from '../http/core.js';
 import { alertAdmins, emailConfigured, notify, sendEmail } from './notify.js';
 import { audit } from './audit.js';
+import { getSetting } from './settings.js';
+
+/** The owner can switch emailed withdrawal codes off; the PIN then protects withdrawals on its own. */
+export async function emailCodeAllowed() { return emailConfigured() && (await getSetting('agents'))?.withdraw_email_code !== false; }
 
 const PIN_RE = /^\d{4,6}$/;
 const MAX_FAILS = 5;
@@ -13,7 +17,7 @@ const maskEmail = (e: string) => e.replace(/^(.).*(@.*)$/, '$1***$2');
 
 export async function withdrawSecurityStatus(userId: number) {
   const u = await one<any>('SELECT withdraw_pin_hash, pin_locked_until, email FROM users WHERE id = $1', [userId]);
-  return { hasPin: !!u?.withdraw_pin_hash, emailReady: emailConfigured(), email: u ? maskEmail(String(u.email)) : '', lockedUntil: u?.pin_locked_until && new Date(u.pin_locked_until).getTime() > Date.now() ? u.pin_locked_until : null };
+  return { hasPin: !!u?.withdraw_pin_hash, emailReady: await emailCodeAllowed(), email: u ? maskEmail(String(u.email)) : '', lockedUntil: u?.pin_locked_until && new Date(u.pin_locked_until).getTime() > Date.now() ? u.pin_locked_until : null };
 }
 
 export async function setWithdrawPin(ctx: any, userId: number, b: { password: string; pin: string; oldPin?: string }) {
@@ -37,7 +41,7 @@ export async function adminClearWithdrawPin(ctx: any, userId: number) {
 }
 
 export async function sendWithdrawCode(userId: number) {
-  if (!emailConfigured()) throw new HttpError(503, 'Email codes are not available right now. Use your withdrawal PIN.', 'email_off');
+  if (!(await emailCodeAllowed())) throw new HttpError(503, 'Email codes are not available right now. Use your withdrawal PIN.', 'email_off');
   const u = await one<any>('SELECT email, full_name FROM users WHERE id = $1', [userId]);
   if (!u) throw new HttpError(404, 'Account not found');
   const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
@@ -66,6 +70,7 @@ export async function verifyWithdrawAuth(userId: number, b: { pin?: string; code
     if (!u.withdraw_pin_hash) throw new HttpError(400, 'You have not set a withdrawal PIN yet. Set one, or use the code sent to your email.', 'no_pin');
     if (!(await verifyPassword(b.pin, u.withdraw_pin_hash))) return fail('PIN');
   } else if (b.code) {
+    if (!(await emailCodeAllowed())) throw new HttpError(400, 'Email codes are switched off. Use your withdrawal PIN.', 'email_off');
     const row = await one<any>(`SELECT id, code_hash, attempts FROM withdraw_codes WHERE user_id = $1 AND NOT used AND expires_at > now() ORDER BY id DESC LIMIT 1`, [userId]);
     if (!row || row.attempts >= 5) return fail('code');
     if (!safeEqual(row.code_hash, sha256(`${userId}:${b.code.trim()}`))) { await q('UPDATE withdraw_codes SET attempts = attempts + 1 WHERE id = $1', [row.id]); return fail('code'); }

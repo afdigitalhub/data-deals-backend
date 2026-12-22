@@ -405,10 +405,19 @@ export async function reconcileFeePayments() {
 }
 
 // ---------- Withdrawals ----------
+/** Withdrawal limits for an agent or a reseller (resellers use their own limits when the admin set them). */
+export function withdrawLimits(s: any, isSub: boolean) {
+  const min = isSub && Number(s?.sub_min_withdrawal_minor) > 0 ? Number(s.sub_min_withdrawal_minor) : Number(s?.min_withdrawal_minor ?? 0);
+  const max = isSub && Number(s?.sub_max_withdrawal_minor) > 0 ? Number(s.sub_max_withdrawal_minor) : Number(s?.max_withdrawal_minor ?? 0);
+  return { min, max };
+}
+
 export async function requestWithdrawal(agentId: number, input: { amountMinor: number; network: string; number: string; name: string }) {
   const s = await getSetting('agents');
-  if (input.amountMinor < (s?.min_withdrawal_minor ?? 0)) throw new HttpError(400, `The smallest withdrawal is ${formatGhs(s.min_withdrawal_minor)}`, 'below_minimum');
-  if ((s?.max_withdrawal_minor ?? 0) > 0 && input.amountMinor > s.max_withdrawal_minor) throw new HttpError(400, `The most you can withdraw at once is ${formatGhs(s.max_withdrawal_minor)}`, 'above_maximum');
+  const who = await one<any>('SELECT parent_agent_id FROM agents WHERE id = $1', [agentId]);
+  const lim = withdrawLimits(s, !!who?.parent_agent_id);
+  if (input.amountMinor < lim.min) throw new HttpError(400, `The smallest withdrawal is ${formatGhs(lim.min)}`, 'below_minimum');
+  if (lim.max > 0 && input.amountMinor > lim.max) throw new HttpError(400, `The most you can withdraw at once is ${formatGhs(lim.max)}`, 'above_maximum');
   return tx(async (db) => {
     const a = await lockAgent(db, agentId);
     if ((a as any).withdrawals_blocked) throw new HttpError(403, 'Withdrawals are on hold for this account. Please talk to your agent or AIG Data support.', 'withdrawals_blocked');

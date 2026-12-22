@@ -12,6 +12,8 @@ import { config } from '../config.js';
  */
 export type DeliveryOutcome = 'success' | 'pending' | 'failed' | 'unknown';
 export interface DeliveryResult { outcome: DeliveryOutcome; supplierReference?: string | null; message?: string; costMinor?: number | null; raw?: Record<string, unknown>;
+  /** When the supplier says the order was finished (if its reply includes a time). Used so our delivery time matches theirs. */
+  deliveredAt?: string | null;
   /** The supplier refused ONLY because our wallet there is empty. Nothing was sent, so it is safe to try again after a top-up. */
   lowBalance?: boolean }
 export interface DeliveryRequest { requestId: string; kind: 'data' | 'airtime'; network: string; recipient: string; productCode: string | null; faceValueMinor: number | null; dataMb?: number | null }
@@ -156,6 +158,15 @@ export function interpretDatamartPurchase(http: number, json: any): DeliveryResu
   return { outcome: 'pending', supplierReference: ref, costMinor, message: `DataMart accepted the order (status: ${status || 'processing'}). Confirm delivery in the DataMart dashboard.` };
 }
 
+/** The time DataMart says the order finished, if its reply carries one. Never trusted blindly: orders.ts keeps it between payment and now. */
+function supplierTime(d: any): string | null {
+  for (const k of ['completedAt', 'completed_at', 'deliveredAt', 'delivered_at', 'updatedAt', 'updated_at']) {
+    const t = d?.[k] ? new Date(d[k]) : null;
+    if (t && !Number.isNaN(t.getTime())) return t.toISOString();
+  }
+  return null;
+}
+
 /** Documented at api-doc "Order Status": GET /order-status/:reference → data.orderStatus
  *  pending | waiting | processing | completed | failed | refunded | cancelled */
 export function interpretDatamartStatus(http: number, json: any, ref: string | null): DeliveryResult {
@@ -165,7 +176,7 @@ export function interpretDatamartStatus(http: number, json: any, ref: string | n
   const d = json.data;
   const st = String(d.orderStatus || '').toLowerCase();
   const sref = String(d.reference || ref || '') || null;
-  if (st === 'completed' || st === 'delivered' || st === 'successful' || st === 'success') return { outcome: 'success', supplierReference: sref, costMinor: toMinor(d.price), message: 'DataMart: delivered' };
+  if (st === 'completed' || st === 'delivered' || st === 'successful' || st === 'success') return { outcome: 'success', supplierReference: sref, costMinor: toMinor(d.price), message: 'DataMart: delivered', deliveredAt: supplierTime(d) };
   if (st === 'failed' || st === 'refunded' || st === 'cancelled' || st === 'canceled') return { outcome: 'failed', supplierReference: sref, message: `DataMart: order ${st}` };
   return { outcome: 'pending', supplierReference: sref, message: `DataMart: ${st || 'processing'}` };
 }

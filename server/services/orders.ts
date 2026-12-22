@@ -523,7 +523,7 @@ export async function applyDeliveryResult(attemptId: number, result: DeliveryRes
     if (result.outcome === 'success') {
       if (!['processing', 'needs_review', 'queued'].includes(order.status)) return null;
       await transition(db, order, 'successful', actor, 'delivered', `Supplier confirmed delivery${result.supplierReference ? ` (ref ${result.supplierReference})` : ''}`, null,
-        'delivered_at = now(), supplier_reference = $4, actual_cost_minor = COALESCE($5, expected_cost_minor)', [result.supplierReference ?? null, result.costMinor ?? null]);
+        'delivered_at = LEAST(now(), GREATEST(COALESCE($6::timestamptz, now()), COALESCE(paid_at, created_at))), supplier_reference = $4, actual_cost_minor = COALESCE($5, expected_cost_minor)', [result.supplierReference ?? null, result.costMinor ?? null, result.deliveredAt ?? null]);
       await onDelivered(db, order);
       return null;
     }

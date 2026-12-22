@@ -1,0 +1,42 @@
+// A store link (and the service pages opened from it) shows the store's own name and a small menu,
+// never the AIG Data brand, logins or the full site menu.
+import { useEffect, useState } from 'react';
+import { get } from './api';
+import { useLocation } from './router';
+
+export interface StoreBrand { slug: string; name: string; logo: string | null; whatsapp: string | null }
+const cache = new Map<string, StoreBrand | null>();
+const pending = new Map<string, Promise<StoreBrand | null>>();
+const SERVICE_PAGES = ['/track', '/afa', '/result-checkers', '/mashup', '/checkout'];
+
+export function rememberStoreBrand(s: { slug: string; storeName: string; logo?: string | null; whatsapp?: string | null }) {
+  cache.set(String(s.slug).toLowerCase(), { slug: s.slug, name: s.storeName, logo: s.logo ?? null, whatsapp: s.whatsapp ?? null });
+}
+
+function load(slug: string): Promise<StoreBrand | null> {
+  if (cache.has(slug)) return Promise.resolve(cache.get(slug)!);
+  let p = pending.get(slug);
+  if (!p) {
+    p = get(`/api/store/${encodeURIComponent(slug)}`).then((r: any) => { rememberStoreBrand(r.store); return cache.get(slug) ?? null; }).catch(() => { cache.set(slug, null); return null; }).finally(() => pending.delete(slug));
+    pending.set(slug, p);
+  }
+  return p;
+}
+
+/** The store whose page the visitor is on (or came from, for the service pages opened with ?store=slug). */
+export function useStoreBrand(): StoreBrand | null {
+  const { path, search } = useLocation();
+  const slug = path.startsWith('/store/') ? decodeURIComponent(path.split('/')[2] || '').toLowerCase()
+    : SERVICE_PAGES.some((p) => path === p || path.startsWith(p + '/')) ? (search.get('store') || '').toLowerCase() : '';
+  const [b, setB] = useState<StoreBrand | null>(slug ? cache.get(slug) ?? null : null);
+  useEffect(() => {
+    if (!slug) { setB(null); return; }
+    let live = true;
+    setB(cache.get(slug) ?? null);
+    load(slug).then((x) => { if (live) setB(x); });
+    return () => { live = false; };
+  }, [slug]);
+  if (!slug) return null;
+  // While the store loads show an empty store header (never the AIG one); a store that does not exist falls back to the normal site.
+  return b ?? (cache.get(slug) === null ? null : { slug, name: '', logo: null, whatsapp: null });
+}

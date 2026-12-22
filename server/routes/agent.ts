@@ -19,7 +19,7 @@ import { estimateAll } from '../services/eta.js';
 import { agentCancelOrder, agentVerifyPayment } from '../services/orders.js';
 import {
   agentBalance, agentBySlug, agentByUser, applyAgent, normalizeCode, promoUses, storeQuote, confirmFeePayment, leaderboard, payAgentFee, requestWithdrawal, transferProfitToWallet, slugOk, storeClosedReason, storePrices, type AgentRow,
-  subFeeFor, splitSubFee, sendSubagentReset,
+  subFeeFor, splitSubFee, sendSubagentReset, withdrawLimits,
 } from '../services/agents.js';
 
 const zSlug = z.string().trim().toLowerCase().min(3, 'Use at least 3 characters').max(30, 'Use at most 30 characters').refine(slugOk, 'Use letters, numbers and single dashes only');
@@ -319,7 +319,7 @@ export function registerAgentRoutes(r: Router) {
     const a = await requireAgent(ctx);
     const s = await getSetting('agents');
     const list = await q(`SELECT id, amount_minor, momo_number, momo_network, momo_name, status, payout_reference, note, created_at, processed_at FROM agent_withdrawals WHERE agent_id = $1 ORDER BY id DESC LIMIT 50`, [a.id]);
-    return { availableMinor: await agentBalance(Number(a.id)), minWithdrawalMinor: s?.min_withdrawal_minor ?? 0, maxWithdrawalMinor: s?.max_withdrawal_minor ?? 0, withdrawals: list };
+    return { availableMinor: await agentBalance(Number(a.id)), minWithdrawalMinor: withdrawLimits(s, !!a.parent_agent_id).min, maxWithdrawalMinor: withdrawLimits(s, !!a.parent_agent_id).max, withdrawals: list };
   });
   // Profit summary and history for the Profit & withdrawals page.
   r.get('/api/agent/profit', requireUser, async (ctx) => {
@@ -343,7 +343,7 @@ export function registerAgentRoutes(r: Router) {
       isSubAgent: !!a.parent_agent_id,
       availableMinor: await agentBalance(Number(a.id)), walletMinor: await walletBalance(ctx.user!.id), pendingMinor: Number(pending?.p ?? 0),
       ownProfitMinor: Number(t!.own) + Number(t!.reversed), teamProfitMinor: Number(t!.team), feesMinor: Number(t!.fees), withdrawnMinor: Number(t!.withdrawn),
-      minWithdrawalMinor: s?.min_withdrawal_minor ?? 0, maxWithdrawalMinor: s?.max_withdrawal_minor ?? 0,
+      minWithdrawalMinor: withdrawLimits(s, !!a.parent_agent_id).min, maxWithdrawalMinor: withdrawLimits(s, !!a.parent_agent_id).max,
       history: rows.map((l: any) => ({ id: Number(l.id), type: l.type, amountMinor: Number(l.amount_minor), note: l.note, createdAt: l.created_at })),
     };
   });

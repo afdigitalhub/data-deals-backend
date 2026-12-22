@@ -14,8 +14,11 @@ import { formatGhs } from '../lib/util.js';
 export const EXPIRY_MINUTES = [30, 60, 360, 720, 1440, 2880, 4320, 10080];
 const MAX_GB = 50;
 
-export async function deliveredOrders(phone: string, agentId: number | null, db?: Queryable) {
-  const r = await one<{ n: number }>(`SELECT count(*)::int AS n FROM orders WHERE status = 'successful' AND free_code_id IS NULL AND (recipient_phone = $1 OR contact_phone = $1) AND ($2::bigint IS NULL OR agent_id = $2)`, [phone, agentId], db);
+/** Delivered orders for this number from anywhere on our system (main site or any store). A customer who bought from us qualifies on every store. */
+export async function deliveredOrders(phone: string, _agentId: number | null = null, db?: Queryable) {
+  const d = String(phone).replace(/\D/g, '').replace(/^233/, '').replace(/^0/, '');
+  const forms = [`0${d}`, `233${d}`, `+233${d}`, String(phone)];
+  const r = await one<{ n: number }>(`SELECT count(*)::int AS n FROM orders WHERE status IN ('successful','processing','paid','queued','needs_review') AND free_code_id IS NULL AND (recipient_phone = ANY($1::text[]) OR contact_phone = ANY($1::text[]))`, [forms], db);
   return r?.n ?? 0;
 }
 

@@ -13,8 +13,11 @@ const normCode = (c: string) => c.trim().toUpperCase().replace(/[^A-Z0-9]/g, '')
 
 /** Who a phone number is on our system: delivered orders, and whether it belongs to an active agent. */
 export async function phoneStanding(phone: string, db?: Queryable) {
-  const own = await one<{ n: number }>(`SELECT count(*)::int AS n FROM orders o WHERE o.status = 'successful'
-      AND (o.recipient_phone = $1 OR o.contact_phone = $1 OR o.user_id IN (SELECT id FROM users WHERE phone = $1))`, [phone], db);
+  // A paid order that is still on its way counts: the person has bought from us, and delivery can lag behind the supplier.
+  const d = String(phone).replace(/\D/g, '').replace(/^233/, '').replace(/^0/, '');
+  const forms = [`0${d}`, `233${d}`, `+233${d}`, String(phone)];
+  const own = await one<{ n: number }>(`SELECT count(*)::int AS n FROM orders o WHERE o.status IN ('successful','processing','paid','queued','needs_review')
+      AND (o.recipient_phone = ANY($1::text[]) OR o.contact_phone = ANY($1::text[]) OR o.user_id IN (SELECT id FROM users WHERE phone = ANY($1::text[])))`, [forms], db);
   const agent = await one(`SELECT a.id, a.store_name FROM agents a LEFT JOIN users u ON u.id = a.user_id
       WHERE (u.phone = $1 OR a.phone = $1 OR a.whatsapp = $1) AND a.status = 'active' AND a.slug IS NOT NULL ORDER BY a.id LIMIT 1`, [phone], db);
   const store = agent ? (await one<{ n: number }>(`SELECT count(*)::int AS n FROM orders WHERE agent_id = $1 AND via_store AND status = 'successful'`, [agent.id], db))!.n : 0;

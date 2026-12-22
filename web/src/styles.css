@@ -2543,3 +2543,37 @@ html body .agent-hero .home-kicker { color: var(--aig-gold); } html body .agent-
 .my-store-link { margin: 0 0 14px; }
 .my-store-link .tag-pill { display: inline-block; font-size: .72rem; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: #FFF3BF; color: #5c4400; vertical-align: middle; }
 .my-store-link .tag-pill + * { }
+
+
+/* Free data: blinking so customers notice it while the owner has it switched on */
+.free-data-btn{position:relative;overflow:hidden;animation:free-pulse 1.6s ease-in-out infinite}
+.free-data-btn svg{animation:free-wiggle 2.4s ease-in-out infinite;transform-origin:50% 80%}
+.free-live{margin-left:6px;padding:2px 7px;border-radius:999px;background:var(--aig-gold);color:#111;font:800 .62rem var(--font-display);letter-spacing:.08em;font-style:normal;animation:free-blink 1s steps(2,jump-none) infinite}
+.free-fab{position:fixed;left:10px;bottom:calc(78px + env(safe-area-inset-bottom));z-index:47;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;width:48px;height:48px;border:0;border-radius:50%;background:var(--aig-green);color:var(--aig-gold);font:800 .6rem var(--font-display);letter-spacing:.06em;cursor:pointer;box-shadow:0 8px 22px rgba(13,79,56,.4);animation:free-ring 1.8s ease-out infinite}
+.free-fab svg{animation:free-wiggle 2.4s ease-in-out infinite}
+@keyframes free-pulse{0%,100%{box-shadow:0 6px 16px rgba(13,79,56,.25)}50%{box-shadow:0 0 0 6px rgba(255,203,5,.35),0 8px 22px rgba(13,79,56,.35)}}
+@keyframes free-blink{50%{opacity:.25}}
+@keyframes free-wiggle{0%,86%,100%{transform:rotate(0)}90%{transform:rotate(-14deg)}94%{transform:rotate(12deg)}98%{transform:rotate(-8deg)}}
+@keyframes free-ring{0%{box-shadow:0 8px 22px rgba(13,79,56,.4),0 0 0 0 rgba(255,203,5,.7)}70%,100%{box-shadow:0 8px 22px rgba(13,79,56,.4),0 0 0 16px rgba(255,203,5,0)}}
+@media (prefers-reduced-motion:reduce){.free-data-btn,.free-data-btn svg,.free-live,.free-fab,.free-fab svg{animation:none}}
+@media (min-width:980px){.free-fab{bottom:24px;left:18px}}
+
+/* Store link: own header mark, compact networks on one scrolling page */
+.store-logo{min-width:0;max-width:calc(100vw - 150px)}
+.store-logo-img,.store-logo-letter{width:34px;height:34px;border-radius:10px;flex-shrink:0;object-fit:cover}
+.store-logo-letter{display:inline-flex;align-items:center;justify-content:center;background:var(--aig-green);color:var(--aig-gold);font-weight:800}
+.store-logo-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.store-foot{text-align:center;padding:18px 16px calc(90px + env(safe-area-inset-bottom))}
+.store-tabs{position:sticky;top:var(--header-h,60px);z-index:6;background:var(--surface);padding:8px 0;margin:0 0 6px}
+.store-net{scroll-margin-top:calc(var(--header-h,60px) + 70px);margin-top:14px}
+.store-net-head{display:flex;align-items:center;gap:8px;margin:0 0 8px;padding-bottom:6px;border-bottom:2px solid var(--line)}
+.store-net-head h3{margin:0;font:800 1.05rem var(--font-display);letter-spacing:-.01em}
+.store-net-head span:last-child{margin-left:auto;font-size:.75rem;color:var(--muted);font-weight:700}
+.store-net[data-net="MTN"] .store-net-head{border-color:var(--mtn)}
+.store-net[data-net="TELECEL"] .store-net-head{border-color:var(--telecel)}
+.store-net[data-net="AT"] .store-net-head{border-color:var(--at)}
+.store-grid{gap:8px}
+.store-grid .bcard[data-net]{padding:10px;gap:5px;border-radius:14px}
+.store-grid .bcard-top{display:none}
+.store-grid .size-text b{font-size:1.5rem}
+.store-grid .bcard-bottom .btn{min-height:34px;padding:0 12px}
