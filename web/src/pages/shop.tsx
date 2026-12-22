@@ -14,6 +14,12 @@ import { FlyerSlider } from '../components/FlyerSlider';
 import { Marquee } from '../components/Marquee';
 import { HowToBuyDemo } from '../components/HowToBuyDemo';
 
+// Real photograph (Unsplash, hotlinked as their terms ask). If it ever cannot load, the old picture shows instead.
+const HERO_PHOTO = 'https://images.unsplash.com/photo-1768244016569-1b4553623961?fit=crop&crop=faces%2Ctop&fm=jpg&q=75';
+function HeroPhoto({ w, h, fetchPriority }: { w: number; h: number; fetchPriority?: 'high' | 'low' }) {
+  return <img src={`${HERO_PHOTO}&w=${w}&h=${h}`} alt="A customer smiling at her phone" width={w} height={h} decoding="async" fetchPriority={fetchPriority} onError={(e) => { const el = e.currentTarget; if (!el.dataset.fb) { el.dataset.fb = '1'; el.src = '/images/hero-lady.webp'; } }} />;
+}
+
 export function HomePage() {
   usePageTitle('AIG Data Solution — Cheap data bundles for MTN, AirtelTigo and Telecel');
   const { user, userLoaded, products, loadProducts, config } = useApp();
@@ -69,12 +75,20 @@ export function HomePage() {
             </dl>
             <div className="home-free"><FreeDataButton /></div>
           </div>
-          <figure className="home-lady" data-tilt="6"><img src="/images/hero-lady.webp" alt="A customer buying data on her phone" width="372" height="540" decoding="async" fetchPriority="high" /></figure>
+          <figure className="home-lady" data-tilt="6"><HeroPhoto w={540} h={780} fetchPriority="high" /></figure>
+          <div className="home-photo" aria-hidden="false">
+            <HeroPhoto w={780} h={760} fetchPriority="high" />
+            <ul className="slip-stack" aria-label="How buying works">
+              <li className="slip slip-1">Pick your network</li>
+              <li className="slip slip-2">Type the number</li>
+              <li className="slip slip-3">Pay with Mobile Money</li>
+              <li className="slip slip-top"><b>Data in minutes</b><span>MTN, Telecel, AirtelTigo</span></li>
+            </ul>
+          </div>
           <BuyWidget />
         </div>
       </section>
       <section className="container home-lady-card" data-tilt="5">
-        <img src="/images/hero-lady.webp" alt="" width="372" height="540" loading="lazy" decoding="async" />
         <div>
           <h2>Data and airtime, delivered in minutes</h2>
           <p>MTN, AirtelTigo and Telecel. Pay with Mobile Money or card.</p>

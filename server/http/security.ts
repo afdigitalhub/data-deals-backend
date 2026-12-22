@@ -23,7 +23,7 @@ export function securityHeaders(res: ServerResponse, opts: { html?: boolean; wor
       "script-src 'self'",
       "style-src 'self' 'unsafe-inline'",
       "font-src 'self'",
-      "img-src 'self' data:",
+      "img-src 'self' data: https://images.unsplash.com",
       "connect-src 'self'",
       "manifest-src 'self'",
       "worker-src 'self'",
