@@ -8,6 +8,7 @@ import { Empty, Loading } from './components/ui';
 import { SiteLayout } from './components/layout';
 import { IcAlert } from './components/icons';
 import { get } from './lib/api';
+import { resyncPush } from './lib/push';
 import { AirtimePage, DataBundlesPage, HomePage, RatesPage } from './pages/shop';
 import { CheckoutPage, OrderPage } from './pages/checkout';
 import { ForgotPage, InviteAcceptPage, LoginPage, RegisterPage, ResetPage } from './pages/auth';
@@ -120,6 +121,14 @@ function App() {
   const { path } = useLocation();
   const isAdmin = path === '/admin' || path.startsWith('/admin/');
   usePresence(!isAdmin);
+  const { user: signedIn } = useApp();
+  useEffect(() => {
+    if (!signedIn) return;
+    const t = window.setTimeout(resyncPush, 4000);
+    const onVis = () => { if (document.visibilityState === 'visible') resyncPush(); };
+    document.addEventListener('visibilitychange', onVis);
+    return () => { clearTimeout(t); document.removeEventListener('visibilitychange', onVis); };
+  }, [signedIn?.id]);
   if (path === '/admin' || (path.startsWith('/admin/') && !path.startsWith('/admin/invite/'))) {
     if (!adminBase()) return <NotFoundPage />;
     return <Suspense fallback={<Loading text="Opening dashboard…" />}><AdminApp /></Suspense>;

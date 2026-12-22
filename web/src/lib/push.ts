@@ -59,3 +59,29 @@ export async function disablePush(endpoint: string) {
   const sub = await reg?.pushManager.getSubscription();
   await sub?.unsubscribe().catch(() => {});
 }
+
+/** Quietly puts a signed-in person's phone back on the notification list if the browser or server dropped it.
+ *  Only runs when they already allowed notifications; never asks for permission. At most once every 2 hours. */
+export async function resyncPush() {
+  try {
+    if (!('PushManager' in window) || !('Notification' in window) || !('serviceWorker' in navigator)) return;
+    if (Notification.permission !== 'granted') return;
+    const last = Number(localStorage.getItem('dd_push_sync') || 0);
+    if (Date.now() - last < 2 * 3600_000) return;
+    const c = await pushConfig();
+    if (!c.enabled || !c.publicKey) return;
+    const reg = await registration();
+    if (!reg) return;
+    await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (sub) {
+      const st = await post<{ subscribed: boolean }>('/api/push/status', { endpoint: sub.endpoint });
+      if (st.subscribed) { localStorage.setItem('dd_push_sync', String(Date.now())); return; }
+    } else {
+      sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(c.publicKey) });
+    }
+    const json = sub.toJSON() as any;
+    await post('/api/push/subscribe', { subscription: { endpoint: json.endpoint, keys: json.keys }, marketing: true });
+    localStorage.setItem('dd_push_sync', String(Date.now()));
+  } catch { /* try again next time */ }
+}
