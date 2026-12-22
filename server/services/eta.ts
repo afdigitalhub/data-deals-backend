@@ -134,9 +134,8 @@ export async function liveDelivery(network: string): Promise<LiveDelivery | null
            (SELECT paid_at FROM orders WHERE network_code = $1 AND status = 'processing' AND paid_at > now() - interval '3 hours' AND ($2 OR NOT is_test) AND ${BY_SUPPLIER(3)} ORDER BY paid_at DESC LIMIT 1) AS flight_at,
            (SELECT count(*)::int FROM orders WHERE network_code = $1 AND status IN ('queued','needs_review') AND paid_at > now() - interval '6 hours' AND ($2 OR NOT is_test)) AS held`,
     [net, includeTest, sup]);
-  let r = await stats('6 hours');
-  // Nothing from this supplier in the last 6 hours (for example right after switching to it): use its latest orders on our site, whenever they were, so the card still shows real placed and delivered times.
-  if (!r || r.n === 0) r = (await stats('3650 days')) ?? r;
+  // Only fresh orders from the supplier that is switched on. Old ones (yesterday, hours ago) are never shown: with none, the card shows just the headline.
+  const r = await stats('3 hours');
   const useRecent = s.use_recent && r && r.n >= 3 && r.median !== null;
   const medMin = useRecent ? Math.max(1, Math.ceil(Number(r!.median) / 60)) : typed;
   const recentMin = r && r.n2 >= 3 && r.median2 !== null ? Math.ceil(Number(r.median2) / 60) : null;
