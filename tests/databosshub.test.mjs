@@ -30,13 +30,14 @@ test('databosshub: adapter sends the documented request to a fake server', async
       seen.push({ m: req.method, u: req.url, key: req.headers['x-api-key'], b });
       res.setHeader('content-type', 'application/json');
       if (req.url.startsWith('/balance')) return res.end(JSON.stringify({ success: true, balance: 5.6 }));
-      if (req.url.startsWith('/bundles')) return res.end(JSON.stringify({ success: true, result: { bundles: [{ network: 'Express(MTN)', plan: '1 GB', reseller_price: '4.10' }, { network: 'Express(MTN)', plan: '2GB', your_price: 8 }, { network: 'MTN Unverified', plan: '2GB', price: 1 }, { network: 'Telecel', plan: '2GB', price: 8 }, { network: 'AT', plan: '2GB', price: 8 }] } }));
+      if (req.url.startsWith('/bundles')) return res.end(JSON.stringify({ success: true, result: { bundles: [{ network: 'MTN', plan: '1 GB', reseller_price: '4.10' }, { network: 'MTN', plan: '2GB', your_price: 8 }, { network: 'MTN Unverified', plan: '2GB', price: 1 }, { network: 'Telecel', plan: '2GB', price: 8 }, { network: 'AT', plan: '2GB', price: 8 }] } }));
       if (req.url === '/order') return res.end(JSON.stringify({ reference: 'R9', status: 'pending' }));
       res.statusCode = 404; res.end('{}');
     });
   });
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
   process.env.DBTEST_API_KEY = 'test-key-not-real';
+  process.env.DBTEST_MTN_NETWORK = 'MTN';
   process.env.DBTEST_API_BASE_URL = `http://127.0.0.1:${srv.address().port}`;
   try {
     const a = adapterFor('databosshub:DBTEST');
@@ -47,7 +48,7 @@ test('databosshub: adapter sends the documented request to a fake server', async
     assert.equal(r.outcome, 'pending'); assert.equal(r.supplierReference, 'R9');
     const order = seen.find((s) => s.u === '/order');
     assert.equal(order.key, 'test-key-not-real');
-    assert.deepEqual(JSON.parse(order.b), { network: 'Express(MTN)', data_plan: '2GB', beneficiary: '0241234567' });
+    assert.deepEqual(JSON.parse(order.b), { network: 'MTN', data_plan: '2GB', beneficiary: '0241234567' });
     const none = await a.deliver({ requestId: 'x2', kind: 'data', network: 'AT', recipient: '0241234567', productCode: '9', faceValueMinor: null });
     assert.equal(none.outcome, 'failed');
     assert.equal(a.unsupported({ requestId: 'x', kind: 'airtime', network: 'MTN', recipient: '0', productCode: null, faceValueMinor: 500 }) !== null, true);

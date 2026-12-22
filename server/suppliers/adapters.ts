@@ -427,6 +427,9 @@ export async function datasikaNumberCheck(phone: string): Promise<'verified' | '
 const DB_DEFAULT_BASE = 'https://bbhubportal.com/api/v1';
 const DB_TIMEOUT_MS = 30_000;
 const DB_NET: Record<string, string> = { MTN: 'Express(MTN)', TELECEL: 'Telecel', AT: 'AT' };
+/** Their name for our network. MTN has two lines with different prices: "MTN" and "Express(MTN)". Choose with <PREFIX>_MTN_NETWORK=MTN (default Express(MTN)). */
+const dbNet = (prefix: string | null, network: string): string | undefined =>
+  network === 'MTN' ? (process.env[`${prefix || 'DATABOSSHUB'}_MTN_NETWORK`] === 'MTN' ? 'MTN' : 'Express(MTN)') : DB_NET[network];
 const dbEnv = (prefix: string | null) => {
   const p = prefix || 'DATABOSSHUB'; const e = process.env;
   return { apiKey: e[`${p}_API_KEY`] || '', baseUrl: (e[`${p}_API_BASE_URL`] || DB_DEFAULT_BASE).replace(/\/+$/, ''), keyName: `${p}_API_KEY` };
@@ -529,14 +532,14 @@ async function dbCatalogFor(env: { apiKey: string; baseUrl: string }, netName: s
 }
 const dbIsExactPlan = (code: string) => !!code && !/^\d+(\.\d+)?\s*(gb)?$/i.test(code);
 /** The exact plan text DataBossHub expects. A product code that is not just a number is used as typed (e.g. "1GB"). */
-async function dbPlan(env: { apiKey: string; baseUrl: string }, req: DeliveryRequest): Promise<string | null> {
+async function dbPlan(env: { apiKey: string; baseUrl: string }, req: DeliveryRequest, netName: string): Promise<string | null> {
   const code = (req.productCode || '').trim();
   if (dbIsExactPlan(code)) return code;
   const gb = datamartCapacity(req);
   if (!gb) return null;
-  const items = await dbCatalogFor(env, DB_NET[req.network]);
+  const items = await dbCatalogFor(env, netName);
   if (!items.length) return `${gb}GB`; // list not readable: fall back to the documented format; the supplier refuses it if it is wrong
-  const want = DB_NET[req.network].toLowerCase();
+  const want = netName.toLowerCase();
   const m = items.filter((i) => { const nm = dbStr(i, ['network', 'network_name']).toLowerCase(); return dbGb(i) === Number(gb) && dbPlanName(i) && (!nm || nm === want); });
   return m.length ? dbPlanName(m[0]) : null;
 }
@@ -571,7 +574,8 @@ function makeDatabosshub(prefix: string | null): SupplierAdapter {
       const e = env();
       if (!e.apiKey) return { ok: false, message: `${e.keyName} is not set yet.`, items: [] };
       const out: SupplierPrice[] = [];
-      for (const [net, name] of Object.entries(DB_NET)) {
+      for (const net of Object.keys(DB_NET)) {
+        const name = dbNet(prefix, net)!;
         const { http, json } = await dbCall(e, 'GET', `/bundles?network=${encodeURIComponent(name)}`);
         dbLogShape(json, http);
         for (const i of dbItems(json)) {
@@ -591,9 +595,10 @@ function makeDatabosshub(prefix: string | null): SupplierAdapter {
     async deliver(req) {
       const e = env();
       if (this.unsupported!(req)) return { outcome: 'failed', message: 'Not sent: product is not set up for DataBossHub' };
-      const plan = await dbPlan(e, req);
+      const netName = dbNet(prefix, req.network)!;
+      const plan = await dbPlan(e, req, netName);
       if (!plan) return { outcome: 'failed', message: 'Not sent: no matching DataBossHub bundle for this network and size' };
-      const { http, json } = await dbCall(e, 'POST', '/order', { network: DB_NET[req.network], data_plan: plan, beneficiary: req.recipient });
+      const { http, json } = await dbCall(e, 'POST', '/order', { network: netName, data_plan: plan, beneficiary: req.recipient });
       const d = dbBody(json);
       return { ...interpretDatabosshubOrder(http, json), raw: { http, reference: d?.reference ?? null, status: d?.status ?? json?.status ?? null } };
     },
