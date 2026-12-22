@@ -94,13 +94,15 @@ export async function scheduleOwnerReport(now = new Date()) {
 }
 
 registerJob('owner_report', async (p) => {
-  const owners = await q(`SELECT id, email FROM users WHERE role IN ('owner', 'admin') AND status = 'active'`);
+  const owners = await q(`SELECT id, email, full_name FROM users WHERE role IN ('owner', 'admin') AND status = 'active'`);
   const ids = owners.map((u) => Number(u.id));
   if (!ids.length) return;
   const msg = reportMessage(await dailyReport(String(p.day)));
   // 1) In-app inbox (always works), 2) phone push when set up, 3) email when an email service is connected.
-  for (const id of ids) {
-    await q(`INSERT INTO notifications (user_id, order_id, type, title, body, channel, status) VALUES ($1, NULL, 'owner_report', $2, $3, 'in_app', 'sent')`, [id, msg.title, msg.body]);
+  // Each owner gets it with a Twi good-morning and their own first name.
+  const hello = (full: unknown) => { const f = String(full || '').trim().split(/\s+/)[0]; return f ? `Maakye, ${f}` : 'Maakye'; };
+  for (const o of owners) {
+    await q(`INSERT INTO notifications (user_id, order_id, type, title, body, channel, status) VALUES ($1, NULL, 'owner_report', $2, $3, 'in_app', 'sent')`, [Number(o.id), `${hello(o.full_name)} · ${msg.title}`, msg.body]);
   }
   // The WhatsApp channel post for today, ready to copy. WhatsApp only lets a person post to a channel.
   try {
@@ -110,7 +112,7 @@ registerJob('owner_report', async (p) => {
     }
     await queueUserPush(ids, { title: "Today's channel post is ready", body: 'Open your dashboard, tap Copy, and post it to the WhatsApp channel.', url: '/admin', tag: 'channel-post' }, `channel-post-push:${p.day}`);
   } catch (e) { log.warn('channel post failed', { err: e }); }
-  await queueUserPush(ids, msg, `owner-report-push:${p.day}`).catch((e) => log.warn('owner report push failed', { err: e }));
+  for (const o of owners) await queueUserPush([Number(o.id)], { ...msg, title: `${hello(o.full_name)} ☀️ Yesterday on AIG Data` }, `owner-report-push:${p.day}:${o.id}`).catch((e) => log.warn('owner report push failed', { err: e }));
   if (emailConfigured()) for (const o of owners) if (o.email) await sendEmail(String(o.email), msg.title, `${msg.body}\n\nOpen your dashboard: /admin`);
   log.info('owner report queued', { day: p.day, owners: ids.length });
 });
