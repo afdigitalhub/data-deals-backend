@@ -418,7 +418,7 @@ export function OrderSpinCard({ reference, token }: { reference: string; token?:
   if (!st) return null;
   // Tell the customer why there is no spin on this order (minimum, daily limit, store off) instead of hiding the card.
   if (st.state === 'unavailable' && !result) {
-    const text = st.reason === 'below_minimum' ? `Spin & win: spend ${ghs(st.minOrderMinor)} or more on one order to earn a free spin.` : st.reason === 'daily_limit' || st.reason === 'store_off' ? `Spin & win: ${st.reasonText}` : null;
+    const text = st.reason === 'below_minimum' ? `Spin & win: spend ${ghs(st.minOrderMinor)} or more on one order to earn a free spin.` : ['daily_limit', 'store_off', 'agent_buyer', 'off', 'bulk'].includes(st.reason) && st.reasonText ? `Spin & win: ${st.reasonText}` : null;
     return text ? <div className="card-soft tiny" id="spin" style={{ textAlign: 'center' }}>{text}</div> : null;
   }
   const reduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
