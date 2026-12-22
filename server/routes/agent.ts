@@ -66,6 +66,14 @@ export function registerAgentRoutes(r: Router) {
     };
   });
 
+  // Flyers an agent or reseller put on their own store link (shown to customers, newest last).
+  r.get('/api/store/:slug/flyers', rateLimit('store', 120, 60_000), async (ctx) => {
+    const a = await agentBySlug(String(ctx.params.slug));
+    if (!a || ['pending', 'pending_payment', 'rejected'].includes(a.status)) throw notFound('This store does not exist');
+    const rows = await q(`SELECT id, image_data, link_url FROM store_flyers WHERE agent_id = $1 ORDER BY position, id LIMIT 5`, [a.id]);
+    return { flyers: rows.map((f: any) => ({ id: Number(f.id), image: f.image_data, link: f.link_url || null })) };
+  });
+
   r.get('/api/join/:slug', rateLimit('join', 60, 60_000), async (ctx) => {
     const a = await agentBySlug(String(ctx.params.slug));
     if (!a || a.parent_agent_id || a.status !== 'active') throw notFound('This recruitment link is not active');
@@ -391,6 +399,33 @@ export function registerAgentRoutes(r: Router) {
     await q(`UPDATE agents SET store_name = $2, whatsapp = $3, store_open = $4, logo_data = CASE WHEN $5::boolean THEN $6 ELSE logo_data END, spin_enabled = COALESCE($7, spin_enabled), whatsapp_group = CASE WHEN $8::boolean THEN NULLIF($9,'') ELSE whatsapp_group END, invite_enabled = COALESCE($10, invite_enabled), updated_at = now() WHERE id = $1`,
       [a.id, b.store_name, b.whatsapp, b.store_open, b.logo !== undefined, b.logo ?? null, b.spin_enabled ?? null, b.whatsapp_group !== undefined, b.whatsapp_group ?? '', b.invite_enabled ?? null]);
     return { agent: agentView((await agentByUser(ctx.user!.id))!) };
+  });
+
+  // ---------- Portal: flyers on my store link ----------
+  const zFlyer = z.object({
+    image: z.string().max(560_000, 'That picture is too large. Choose a smaller one.').regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/, 'Use a PNG, JPG or WebP picture'),
+    link: z.string().trim().max(200).regex(/^(https:\/\/[^\s]+)?$/, 'A link must start with https://').optional().nullable(),
+  });
+  r.get('/api/agent/flyers', requireUser, async (ctx) => {
+    const a = await requireAgent(ctx);
+    const rows = await q(`SELECT id, image_data, link_url FROM store_flyers WHERE agent_id = $1 ORDER BY position, id`, [a.id]);
+    return { flyers: rows.map((f: any) => ({ id: Number(f.id), image: f.image_data, link: f.link_url || null })), max: 5 };
+  });
+  r.post('/api/agent/flyers', requireUser, async (ctx) => {
+    const a = await requireAgent(ctx);
+    const b = zFlyer.parse(ctx.body);
+    const bytes = Buffer.from(b.image.split(',')[1] || '', 'base64');
+    const real = bytes[0] === 0x89 && bytes[1] === 0x50 ? 'png' : bytes[0] === 0xff && bytes[1] === 0xd8 ? 'jpeg' : bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP' ? 'webp' : null;
+    if (!real || !b.image.startsWith(`data:image/${real};`)) throw new HttpError(400, 'That file is not a real PNG, JPG or WebP picture', 'bad_image');
+    const n = await one<{ n: number }>('SELECT count(*)::int AS n FROM store_flyers WHERE agent_id = $1', [a.id]);
+    if ((n?.n ?? 0) >= 5) throw new HttpError(409, 'You can have up to 5 flyers. Remove one first.', 'flyer_limit');
+    const row = await one<{ id: string }>(`INSERT INTO store_flyers (agent_id, image_data, link_url, position) VALUES ($1,$2,NULLIF($3,''),$4) RETURNING id`, [a.id, b.image, b.link ?? '', n?.n ?? 0]);
+    ctx.json(201, { id: Number(row!.id) });
+  });
+  r.delete('/api/agent/flyers/:id', requireUser, async (ctx) => {
+    const a = await requireAgent(ctx);
+    await q('DELETE FROM store_flyers WHERE id = $1 AND agent_id = $2', [Number(ctx.params.id) || 0, a.id]);
+    return { ok: true };
   });
 
   // ---------- Portal: resellers (top-level agents only) ----------

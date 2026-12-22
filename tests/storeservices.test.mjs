@@ -152,3 +152,20 @@ test('reconcile picks up a payment whose webhook never came, and the owner sees 
   const adm = (await owner.get('/api/admin/services')).data.orders;
   assert.ok(adm.some((o) => o.reference === r.data.reference && o.store === 'Svc Store' && String(o.customer).startsWith('Guest')));
 });
+
+test('flyers: an agent adds up to 5, customers see them on the store, bad files are refused, only the owner can remove', async () => {
+  const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  assert.equal((await buyer().post('/api/agent/flyers', { image: PNG })).status === 201, false, 'a visitor cannot add flyers');
+  assert.equal((await agentC.post('/api/agent/flyers', { image: 'data:image/png;base64,AAAA' })).status, 400, 'not a real picture');
+  assert.equal((await agentC.post('/api/agent/flyers', { image: PNG, link: 'http://insecure.example' })).status, 400, 'link must be https');
+  const first = await agentC.post('/api/agent/flyers', { image: PNG, link: 'https://chat.whatsapp.com/abc' });
+  assert.equal(first.status, 201, JSON.stringify(first.data));
+  const pub = await buyer().get('/api/store/svcstore/flyers');
+  assert.equal(pub.status, 200); assert.equal(pub.data.flyers.length, 1); assert.equal(pub.data.flyers[0].link, 'https://chat.whatsapp.com/abc');
+  for (let i = 0; i < 4; i++) assert.equal((await agentC.post('/api/agent/flyers', { image: PNG })).status, 201);
+  assert.equal((await agentC.post('/api/agent/flyers', { image: PNG })).status, 409, 'at most 5');
+  assert.equal((await buyer().del(`/api/agent/flyers/${first.data.id}`)).status === 200, false);
+  assert.equal((await agentC.del(`/api/agent/flyers/${first.data.id}`)).status, 200);
+  assert.equal((await buyer().get('/api/store/svcstore/flyers')).data.flyers.length, 4);
+  assert.equal((await buyer().get('/api/store/nostore/flyers')).status, 404);
+});

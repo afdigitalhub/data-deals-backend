@@ -59,7 +59,7 @@ export function createApp() {
         securityHeaders(res);
         if (ctx.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
         const isWebhook = ctx.path.startsWith('/api/webhooks/');
-        await readBody(ctx, isWebhook ? 1024 * 1024 : ctx.path === '/api/admin/assets' ? 1200 * 1024 : 100 * 1024);
+        await readBody(ctx, isWebhook ? 1024 * 1024 : ctx.path === '/api/admin/assets' ? 1200 * 1024 : ctx.path === '/api/agent/flyers' ? 700 * 1024 : 100 * 1024);
         if (!isWebhook) {
           apiLimiter(ctx);
           csrfGuard(ctx);

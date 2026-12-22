@@ -4,6 +4,7 @@ import { Marquee } from '../components/Marquee';
 import { AgentAnnouncements } from '../components/Announcements';
 import { OrderCard, type OrderCardData } from '../components/OrderCard';
 import { ServicePrices } from './storeservices';
+import { FlyerManager, StoreFlyers } from '../components/Flyers';
 import { SpinPromoManager } from '../components/SpinPromoManager';
 import { FreeCodesManager } from '../components/FreeCodesManager';
 import { FreeDataButton } from '../components/FreeData';
@@ -44,6 +45,7 @@ const TABS = [
   { to: '/agent/spin', label: 'My spin wheel' },
   { to: '/agent/subagents', label: 'Resellers', topOnly: true },
   { to: '/agent/leaderboard', label: 'Leaderboard' },
+  { to: '/agent/flyers', label: 'My flyers' },
   { to: '/agent/settings', label: 'Store settings' },
 ];
 
@@ -248,7 +250,7 @@ export function ApplyForm({ prog, parentSlug, fee }: { prog: Programme | null; p
 type Period = 'today' | 'week' | 'month' | 'all';
 const PERIOD_LABEL: Record<Period, string> = { today: 'Today', week: 'This week', month: 'This month', all: 'All time' };
 
-const TOOL_COLOR: Record<string, string> = {"/agent/products": "#0D4F38", "/agent/free": "#D6336C", "/agent/spin": "#F59F00", "/agent/messages": "#1C7ED6", "/agent/customers": "#7048E8", "/agent/subagents": "#0CA678", "/agent/promos": "#E8590C", "/agent/settings": "#495057", "/agent/profit": "#2B8A3E"};
+const TOOL_COLOR: Record<string, string> = {"/agent/products": "#0D4F38", "/agent/free": "#D6336C", "/agent/spin": "#F59F00", "/agent/messages": "#1C7ED6", "/agent/customers": "#7048E8", "/agent/subagents": "#0CA678", "/agent/promos": "#E8590C", "/agent/settings": "#495057", "/agent/flyers": "#C2255C", "/agent/profit": "#2B8A3E"};
 function WatchGuide() {
   const [open, setOpen] = useState(false);
   return (
@@ -306,6 +308,7 @@ export function AgentDashboard() {
           ['/agent/customers', 'Customers', 'Ranked by data bought', IcUsers],
           ...(agent?.isSubAgent ? [] : [['/agent/subagents', 'Resellers', 'Team, ranking and approvals', IcTeam]]),
           ['/agent/promos', 'Promo codes', 'Discount codes for your store', IcTag],
+          ['/agent/flyers', 'My flyers', 'Show your brand on your store link', IcGift],
           ['/agent/settings', 'Store settings', 'ON/OFF, WhatsApp group, logo', IcStore],
           ['/agent/profit', 'Profit & withdrawals', 'Your profit and cash out', IcWallet],
         ] as [string, string, string, any][]).map(([to, t, sub, Ic]) => <Link key={to} to={to} className="agent-tool" style={{ ['--tc' as any]: TOOL_COLOR[to] || '#0D4F38' }}><span className="agent-tool-ic"><Ic width={22} height={22} /></span><b>{t}</b><span>{sub}</span></Link>)}
@@ -1180,6 +1183,7 @@ export function StorePage({ slug }: { slug: string }) {
         ) : (
           <div className="store-shop">
             <FreeDataButton storeSlug={s.slug} floating />
+            <StoreFlyers slug={s.slug} />
             <h2 className="store-shop-h">Buy data</h2>
             <p className="muted store-shop-sub">Pick a bundle, enter the number and pay. Scroll for every network.</p>
             <div className="store-tabs"><NetworkPicker value={net} onChange={jump} /></div>
@@ -1258,6 +1262,7 @@ export function AgentRoute({ path }: { path: string }) {
   if (path === '/agent/subagents') return <AgentSubagents />;
   if (path === '/agent/leaderboard') return <AgentLeaderboard />;
   if (path === '/agent/settings') return <AgentSettings />;
+  if (path === '/agent/flyers') return <AgentShell title="My flyers"><h2 style={{ fontSize: '1.5rem' }}>My flyers</h2><FlyerManager /></AgentShell>;
   if (path === '/agent/messages') return <AgentMessages />;
   if (path === '/agent/spin') return <AgentShell title="My spin wheel"><h2 style={{ fontSize: '1.5rem' }}>My spin wheel</h2><SpinPromoManager /></AgentShell>;
   if (path === '/agent/free') return <AgentShell title="Free data codes"><h2 style={{ fontSize: '1.5rem' }}>Free data codes</h2><FreeCodesManager /></AgentShell>;
