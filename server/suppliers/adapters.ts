@@ -508,10 +508,12 @@ function dbPrice(i: any): number | null {
 let dbShapeLogged = 0;
 /** Field NAMES only (never values or keys), so the logs show what their price list looks like. */
 function dbLogShape(json: any, http: number) {
-  if (dbShapeLogged >= 6) return; dbShapeLogged++;
+  if (dbShapeLogged >= 12) return; dbShapeLogged++;
   const items = dbItems(json);
   const kinds = (o: any) => Object.entries(o ?? {}).slice(0, 25).map(([k, v]) => `${k}:${Array.isArray(v) ? 'array' : typeof v}`);
-  log.info('databosshub bundles shape', { http, top: json && typeof json === 'object' ? kinds(json) : typeof json, count: items.length, item: kinds(items[0]) });
+  log.info('databosshub bundles shape', { http, top: json && typeof json === 'object' ? kinds(json) : typeof json, count: items.length, item: kinds(items[0]),
+    // Not secret: public price-list facts, so a price that looks wrong can be compared with their dashboard.
+    meta: JSON.stringify(json?.meta ?? null).slice(0, 400), sample: items.slice(0, 3).map((i) => `${i.network} | ${i.plan_name} | ${i.price} ${i.currency}`) });
 }
 
 const dbCatalog = new Map<string, { at: number; items: any[] }>();
