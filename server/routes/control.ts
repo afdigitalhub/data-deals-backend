@@ -13,6 +13,7 @@ import { audit } from '../services/audit.js';
 import { adminCancelOrder, adminSetState, customerCancelOrder } from '../services/orders.js';
 import { customerStatus } from '../services/status.js';
 import { getSetting, getSettings, putSetting } from '../services/settings.js';
+import { queueGuestPush } from '../services/push.js';
 import { clearEtaCache } from '../services/eta.js';
 import { clearMemo } from '../lib/memo.js';
 import { previewMessage, sendMessage, smsStatus, zAudience, zMessage } from '../services/messaging.js';
@@ -256,6 +257,7 @@ export function registerControlRoutes(r: Router) {
     let sent: number | null = null;
     if (b.push) {
       const res: any = await sendMessage(ctx, { audience: { type: 'everyone' }, kind: 'service', channels: ['in_app'], title: 'Delivery update', body: b.message });
+      await queueGuestPush({ title: 'Delivery update', body: b.message.slice(0, 160), url: '/', tag: `alert-${Date.now()}` }, `alert:${Date.now()}`).catch(() => {});
       sent = Number(res?.inApp ?? res?.in_app ?? res?.recipients ?? 0) || 0;
     }
     return { ok: true, sent };

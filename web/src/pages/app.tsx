@@ -17,7 +17,7 @@ export function InstallPage() {
       <div className="container" style={{ maxWidth: 520, padding: '24px 16px 48px' }}>
         <div className="eyebrow">Free</div>
         <h1>{store ? `Get the ${store.name} app` : 'Get the AIG Data app'}</h1>
-        {!store && <NotifyCard variant="dashboard" />}
+        {store ? <NotifyCard variant="settings" /> : <NotifyCard variant="dashboard" />}
         <p className="muted">It is the same website, saved on your home screen like an app. Open it in one tap, with no download from a store.</p>
         {standalone || done ? <Alert kind="success">The app is already on this phone. Open it from your home screen.</Alert> : (
           <>

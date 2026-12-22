@@ -181,3 +181,13 @@ registerJob('push_users', async ({ userIds, msg }: { userIds: number[]; msg: Pus
   const subs = await q('SELECT * FROM push_subscriptions WHERE disabled_at IS NULL AND user_id = ANY($1)', [userIds]);
   await pool(subs, 5, async (s) => { await deliver(s, msg, { urgency: 'high', ttl: 3600 }); });
 });
+
+// ---------- Notice to every phone that is not tied to an account (customers of a store app) ----------
+export async function queueGuestPush(msg: PushMessage, uniqueKey: string) {
+  if (!pushConfigured()) return;
+  await enqueue('push_guests', { msg }, { uniqueKey: uniqueKey.slice(0, 200) });
+}
+registerJob('push_guests', async ({ msg }: { msg: PushMessage }) => {
+  const subs = await q('SELECT * FROM push_subscriptions WHERE disabled_at IS NULL AND user_id IS NULL');
+  await pool(subs, 5, async (s) => { await deliver(s, msg, { urgency: 'high', ttl: 3600 }); });
+});

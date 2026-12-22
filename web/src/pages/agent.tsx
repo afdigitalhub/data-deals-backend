@@ -11,6 +11,7 @@ import { FreeDataButton } from '../components/FreeData';
 import { setStoreJoin } from '../lib/storejoin';
 import { rememberStoreBrand, useStoreManifest } from '../lib/storebrand';
 import { useInstall } from '../components/InstallBanner';
+import { NotifyCard } from '../components/NotifyCard';
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { get, patch, post, put, safeStorage } from '../lib/api';
 import { useApp, type MyAgent } from '../lib/app-state';
@@ -80,7 +81,8 @@ function GetStoreApp() {
         <div className="mono small" style={{ wordBreak: 'break-all', marginBottom: 10 }}>{link}</div>
         <CopyButton text={link} />
       </div>
-      <p className="tiny muted">Announcements from us (like slow or fast delivery) show at the top of your store and reach your phone if you turned on notifications on your dashboard.</p>
+      <div style={{ marginTop: 14 }}><NotifyCard variant="settings" /></div>
+      <p className="tiny muted">Announcements from us (like slow or fast delivery) show at the top of your store and reach your phone once notifications are on.</p>
     </>
   );
 }
