@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useApp } from '../lib/app-state';
 import { Link } from '../lib/router';
 import { FlyerSlider } from './FlyerSlider';
+import { PeopleRotor, PEOPLE } from './PeopleRotor';
 import { twiGreeting } from '../lib/greeting';
 import { COMING_SOON, MORE_SERVICES, quickActions } from '../lib/menu';
 import { Modal } from './ui';
@@ -31,28 +32,24 @@ export function DashHero({ onAgentPortal = false, tagline }: { onAgentPortal?: b
   ];
   return (
     <section className="dh" aria-label="Welcome">
-      <div className="dh-gold">
-        <span className="dh-avatar" aria-hidden="true"><IcUser /></span>
-        <div className="dh-gold-text">
-          <p className="dh-greet">{g.en}, {first}</p>
-          <p className="dh-tag">{tagline || 'Fast data delivery platform'}</p>
+      <div className="dw">
+        <div className="dw-photo">
+          <PeopleRotor people={xmas ? [PEOPLE.family, PEOPLE.woman1, PEOPLE.man, PEOPLE.woman2] : [PEOPLE.woman1, PEOPLE.man, PEOPLE.woman2]} w={720} h={640} priority />
+          <span className="dw-role"><IcShield width={14} height={14} />{role}</span>
         </div>
-        <span className="dh-role"><IcShield width={15} height={15} />{role}</span>
+        <div className="dw-body">
+          <p className="dw-kicker">{xmas ? `Afehyia pa · ${g.en}` : `${g.twi} · ${g.en}`}</p>
+          <h1 className="dw-h">{`${xmas ? 'Merry Christmas' : g.en}, ${first}.`}</h1>
+          <p className="dw-p">{xmas ? 'Sending data home for the holidays? It takes seconds.' : tagline || 'Top up in seconds. Follow every order live.'}</p>
+          <Link to="/data-bundles" className="dw-cta">{xmas ? 'Gift data' : 'Buy data'} <IcArrow width={18} height={18} /></Link>
+        </div>
       </div>
       <FlyerSlider />
       {config?.homepage?.banner ? (() => { const bn = config.homepage!.banner!; const go = bn.ctaUrl; const inner = (<>
         {bn.imageUrl && <img src={bn.imageUrl} alt={bn.title} />}
         {(bn.title || bn.text || bn.ctaLabel) && <div className="dh-flyer-text"><b>{bn.title}</b>{bn.text && <span>{bn.text}</span>}{bn.ctaLabel && <em>{bn.ctaLabel} <IcArrow width={16} height={16} /></em>}</div>}
       </>);
-        return go ? (go.startsWith('/') ? <Link to={go} className={`dh-flyer ${bn.imageUrl ? 'has-img' : ''}`}>{inner}</Link> : <a href={go} className={`dh-flyer ${bn.imageUrl ? 'has-img' : ''}`} rel="noopener noreferrer" target="_blank">{inner}</a>) : <div className={`dh-flyer ${bn.imageUrl ? 'has-img' : ''}`}>{inner}</div>; })() : (
-      <div className="dh-promo">
-        <p className="dh-promo-kicker">{xmas ? 'Afehyia pa!' : g.twi}</p>
-        <h2>{xmas ? `Merry Christmas, ${first}!` : `Welcome back, ${first}`}</h2>
-        <p>{xmas ? 'From all of us at AIG Data. Sending data home for the holidays? It takes seconds.' : 'Top up in seconds and follow every order live.'}</p>
-        <Link to="/data-bundles" className="dh-promo-cta">{xmas ? 'Gift data' : 'Buy data'} <IcArrow width={18} height={18} /></Link>
-        <span className="dh-promo-dots" aria-hidden="true" />
-      </div>
-      )}
+        return go ? (go.startsWith('/') ? <Link to={go} className={`dh-flyer ${bn.imageUrl ? 'has-img' : ''}`}>{inner}</Link> : <a href={go} className={`dh-flyer ${bn.imageUrl ? 'has-img' : ''}`} rel="noopener noreferrer" target="_blank">{inner}</a>) : <div className={`dh-flyer ${bn.imageUrl ? 'has-img' : ''}`}>{inner}</div>; })() : null}
       <div className={`dh-status ${online ? 'on' : 'off'}`}>
         <div className="dh-status-top">
           <span className="dh-status-title"><i aria-hidden="true" />{online ? 'System online' : 'Under maintenance'}</span>

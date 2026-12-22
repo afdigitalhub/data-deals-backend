@@ -2919,3 +2919,17 @@ html body .home-lady-card .btn, html body .home-lady-card .btn.btn-dark { backgr
 .hero-rotor > img.on { opacity: 1; }
 html body .home-photo > .hero-rotor { aspect-ratio: 4 / 5; height: auto; border-radius: 22px 22px 22px 90px; box-shadow: 0 18px 40px rgba(17,56,38,.22); }
 @media (min-width: 980px) { .home-lady .hero-rotor { width: 270px; height: 390px; } }
+
+/* Dashboard welcome: real people, plain greeting */
+.dw { border-radius: 24px; overflow: hidden; background: var(--aig-green); color: #F4EEDF; box-shadow: 0 18px 40px rgba(17,56,38,.28); margin-bottom: 14px; }
+.dw-photo { position: relative; height: 300px; background: var(--aig-dark); }
+.dw-photo .hero-rotor { border-radius: 0; }
+.dw-photo::after { content: ""; position: absolute; inset: auto 0 0 0; height: 45%; background: linear-gradient(to bottom, rgba(26,90,60,0), var(--aig-green)); pointer-events: none; }
+.dw-role { position: absolute; top: 14px; left: 14px; z-index: 2; display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; background: rgba(17,56,38,.72); color: #F4EEDF; font-size: .82rem; font-weight: 600; backdrop-filter: blur(6px); }
+.dw-body { position: relative; z-index: 2; padding: 0 22px 24px; margin-top: -54px; }
+.dw-kicker { margin: 0 0 8px; font-size: .86rem; font-weight: 600; letter-spacing: .02em; color: var(--aig-gold-2); }
+html body .dw-h { margin: 0 0 10px; font-family: var(--font-display); font-weight: 600; font-size: clamp(2rem, 9.5vw, 2.6rem); line-height: 1; letter-spacing: -0.035em; color: #FBF7EC; text-wrap: balance; }
+.dw-p { margin: 0 0 18px; max-width: 32ch; font-size: 1.02rem; line-height: 1.5; color: rgba(244,238,223,.86); }
+.dw-cta { display: inline-flex; align-items: center; gap: 8px; padding: 13px 20px; border-radius: 12px; background: var(--aig-gold); color: #1d1503; font-weight: 700; text-decoration: none; box-shadow: 0 5px 0 #7A5A20; }
+.dw-cta:active { transform: translateY(3px); box-shadow: 0 2px 0 #7A5A20; }
+@media (min-width: 760px) { .dw { display: grid; grid-template-columns: 1fr 1fr; } .dw-photo { height: auto; min-height: 340px; } .dw-photo::after { inset: 0 0 0 auto; width: 40%; height: auto; background: linear-gradient(to right, rgba(26,90,60,0), var(--aig-green)); } .dw-body { margin: 0; padding: 32px 28px; align-self: center; } }
