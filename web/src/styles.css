@@ -2974,3 +2974,16 @@ html body .cc-banner h1, html body .dw-h { font-feature-settings: normal; font-k
 }
 :root[data-theme="dark"] .dh-tile { box-shadow: none; }
 :root[data-theme="dark"] .dh-tile-ic { background: color-mix(in srgb, var(--tc) 22%, transparent); color: color-mix(in srgb, var(--tc) 35%, #FFFFFF); }
+
+/* Quick actions: solid coloured chips with white icons (bold, readable in dark and light) */
+.dh-tile { font-size: .8rem; letter-spacing: -.005em; padding: 12px 2px; }
+.dh-tile-ic, :root:not([data-theme="light"]) .dh-tile-ic, :root[data-theme="dark"] .dh-tile-ic { width: 52px; height: 52px; border-radius: 17px; border: 0; color: #fff; background: linear-gradient(160deg, color-mix(in srgb, var(--tc) 82%, #fff) 0%, var(--tc) 100%); box-shadow: 0 6px 12px color-mix(in srgb, var(--tc) 35%, transparent), inset 0 1px 0 rgba(255,255,255,.28); }
+.dh-tile-ic svg { width: 25px; height: 25px; stroke-width: 2.1; }
+.dh-tile.t-deposit { --tc: #178A52; }
+.dh-tile.t-list { --tc: #D9962B; }
+.dh-tile.t-receipt { --tc: #E2683C; }
+.dh-tile.t-stack { --tc: #2F80B7; }
+.dh-tile.t-store { --tc: #8A4FB8; }
+.dh-tile.t-gift { --tc: #D8484F; }
+.dh-tile.t-support { --tc: #14907F; }
+.dh-tile.t-track { --tc: #6E8F1F; }
