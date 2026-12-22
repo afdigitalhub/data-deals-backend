@@ -15,10 +15,10 @@ export const EXPIRY_MINUTES = [30, 60, 360, 720, 1440, 2880, 4320, 10080];
 const MAX_GB = 50;
 
 /** Delivered orders for this number from anywhere on our system (main site or any store). A customer who bought from us qualifies on every store. */
-export async function deliveredOrders(phone: string, _agentId: number | null = null, db?: Queryable) {
+export async function deliveredOrders(phone: string, _agentId: number | null = null, db?: Queryable, windowDays = 0) {
   const d = String(phone).replace(/\D/g, '').replace(/^233/, '').replace(/^0/, '');
   const forms = [`0${d}`, `233${d}`, `+233${d}`, String(phone)];
-  const r = await one<{ n: number }>(`SELECT count(*)::int AS n FROM orders WHERE status IN ('successful','processing','paid','queued','needs_review') AND free_code_id IS NULL AND (recipient_phone = ANY($1::text[]) OR contact_phone = ANY($1::text[]))`, [forms], db);
+  const r = await one<{ n: number }>(`SELECT count(*)::int AS n FROM orders WHERE status IN ('successful','processing','paid','queued','needs_review') AND free_code_id IS NULL AND ($2::int = 0 OR created_at > now() - make_interval(days => $2::int)) AND (recipient_phone = ANY($1::text[]) OR contact_phone = ANY($1::text[]))`, [forms, windowDays], db);
   return r?.n ?? 0;
 }
 
@@ -95,7 +95,7 @@ export async function freeAvailable(storeSlug?: string) {
     owner = Number(a.id);
   } else if (s?.free_claim_enabled === false) return { enabled: false };
   const r = await one<{ n: number }>(`SELECT count(*)::int AS n FROM free_codes c JOIN free_batches b ON b.id = c.batch_id WHERE c.claimed_at IS NULL AND b.expires_at > now() AND b.owner_agent_id IS NOT DISTINCT FROM $1`, [owner]);
-  return { enabled: true, hasCodes: (r?.n ?? 0) > 0, minOrders: s?.free_min_orders_customer ?? 0 };
+  return { enabled: true, hasCodes: (r?.n ?? 0) > 0, minOrders: s?.free_min_orders_customer ?? 0, windowDays: Number(s?.free_window_days ?? 0) };
 }
 
 export async function claimFree(ctx: any, input: { code: string; phone: string; storeSlug?: string }) {
@@ -106,8 +106,13 @@ export async function claimFree(ctx: any, input: { code: string; phone: string; 
   if (input.storeSlug && !owner) throw notFound('This store does not exist');
   if (!avail.enabled && !(await one(`SELECT 1 FROM free_codes c JOIN free_batches b ON b.id = c.batch_id WHERE c.code = $1`, [code]))) throw new HttpError(400, 'That code is not valid', 'bad_code');
   if (avail.enabled === false && (input.storeSlug ? owner?.free_claim_enabled === false : s?.free_claim_enabled === false)) throw new HttpError(403, 'Free data claims are switched off right now', 'claim_off');
+  const windowDays = Number(s?.free_window_days ?? 0);
+  // Time window set by the admin (7, 14 or 30 days): only numbers that ordered in that time can claim. The code stays unused, so nothing is lost.
+  if (windowDays > 0 && (await deliveredOrders(input.phone, owner ? Number(owner.id) : null, undefined, windowDays)) < 1) {
+    throw new HttpError(403, `Sorry, this number did not qualify. This free data is for customers who ordered in the last ${windowDays} days. Your code was not used.`, 'not_qualified');
+  }
   const need = s?.free_min_orders_customer ?? 0;
-  const have = await deliveredOrders(input.phone, owner ? Number(owner.id) : null);
+  const have = await deliveredOrders(input.phone, owner ? Number(owner.id) : null, undefined, windowDays);
   if (need > 0 && have < need) throw new HttpError(403, `Buy ${need - have} more bundle${need - have === 1 ? '' : 's'} with this number first. You need ${need} delivered order${need === 1 ? '' : 's'} to claim free data.`, 'min_orders');
   return tx(async (db) => {
     const c = await one<any>(`SELECT c.id, c.claimed_at, b.expires_at, b.product_id, b.network_code, b.data_mb, b.cost_each_minor, b.owner_agent_id FROM free_codes c JOIN free_batches b ON b.id = c.batch_id WHERE c.code = $1 FOR UPDATE OF c`, [code], db);

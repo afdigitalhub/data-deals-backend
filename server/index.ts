@@ -6,6 +6,7 @@ import { loadPersistedBans } from './http/security.js';
 import { startWorker, stopWorker } from './services/jobs.js';
 import { periodicTasks, reconcileOpenPayments } from './services/orders.js';
 import { log } from './lib/log.js';
+import { chatReminders } from './services/chat.js';
 
 async function main() {
   const problems = assertProductionConfig();
@@ -20,7 +21,10 @@ async function main() {
   server.headersTimeout = 66_000;
   server.requestTimeout = 60_000;
   server.listen(config.port, () => log.info('AIG Data Solution running', { port: config.port, env: config.nodeEnv, payments: paymentsMode(), baseUrl: config.publicBaseUrl }));
-  if (config.workerEnabled) startWorker(periodicTasks, reconcileOpenPayments);
+  if (config.workerEnabled) {
+    startWorker(periodicTasks, reconcileOpenPayments);
+    setInterval(() => { chatReminders().catch((e) => log.warn('chat reminders failed', { err: e })); }, 60_000).unref();
+  }
 
   const shutdown = (sig: string) => {
     log.info('shutting down', { sig });

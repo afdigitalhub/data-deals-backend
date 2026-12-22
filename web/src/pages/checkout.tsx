@@ -6,7 +6,7 @@ import { Link, navigate, useLocation, usePageTitle } from '../lib/router';
 import { SiteLayout, ChannelCard } from '../components/layout';
 import { useChannelOverride } from '../components/ChannelFab';
 import { NotifyCard } from '../components/NotifyCard';
-import { Alert, CopyButton, Empty, Field, Input, Loading, NetworkBadge, Spinner, StatusPill, errMsg, fieldErr } from '../components/ui';
+import { Alert, CopyButton, Empty, Field, Input, Loading, NetworkBadge, NoChargeNote, Spinner, StatusPill, errMsg, fieldErr } from '../components/ui';
 import { IcAlert, IcBack, IcCard, IcCheck, IcClock, IcLock, IcPhone, IcRefund, IcWallet } from '../components/icons';
 import { useEta, useNumberCheck } from '../lib/delivery';
 import { Burst } from '../components/Burst';
@@ -175,6 +175,7 @@ export function CheckoutPage() {
               <div className="price-line total"><span>Total to pay</span><span>{ghs(quote.totalMinor)}</span></div>
             </div>
 
+            {!quote.feeMinor && <NoChargeNote className="nocharge-left" />}
             {config?.maintenance.enabled && <Alert kind="warn">{config.maintenance.message}</Alert>}
             {config?.notice?.enabled && !config.maintenance.enabled && <Alert kind="warn">{config.notice.message}</Alert>}
             {config && !config.payments.enabled && method !== 'wallet' && <Alert kind="info">Online payments are being switched on. You'll be able to pay very soon.</Alert>}

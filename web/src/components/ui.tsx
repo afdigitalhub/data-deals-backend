@@ -156,3 +156,15 @@ export function MoneyInput({ minor, onMinor, ...rest }: { minor: number | null |
   useEffect(() => { if (parse(text) !== (minor ?? 0)) setText(show(minor)); }, [minor]); // eslint-disable-line react-hooks/exhaustive-deps
   return <Input inputMode="decimal" {...rest} value={text} onChange={(e) => { const t = e.target.value; if (!/^[0-9,]*\.?[0-9]{0,2}$/.test(t)) return; setText(t); onMinor(parse(t)); }} onBlur={() => setText(show(parse(text)))} />;
 }
+
+/** Quiet reassurance under the price: customers pay only what is shown. Hidden when the admin switches it off. */
+export function NoChargeNote({ className }: { className?: string }) {
+  const { config } = useApp();
+  if (!config?.noCharge?.enabled) return null;
+  return (
+    <p className={`nocharge ${className || ''}`} role="note">
+      <svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><path d="M4.5 10.5l3.4 3.4 7.6-8" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+      {config.noCharge.message}
+    </p>
+  );
+}

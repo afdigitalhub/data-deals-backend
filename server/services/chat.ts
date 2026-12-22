@@ -34,3 +34,24 @@ export async function notifyCustomerOfReply(conv: any, staffName: string, body: 
   if (!conv.user_id) return;
   await queueUserPush([Number(conv.user_id)], { title: `💬 ${staffName} from AIG Data Solution`, body: body.slice(0, 140), url: '/?chat=open', tag: 'chat-reply' }, `chat-cust:${conv.id}:${Date.now()}`);
 }
+
+/** Keeps nudging the team every 2 minutes while a customer message is still unread. It stops when someone opens the chat or replies. */
+const lastNudge = new Map<number, number>();
+export async function chatReminders() {
+  const rows = await q(`SELECT c.id, c.name, c.phone,
+      (SELECT count(*)::int FROM chat_messages m WHERE m.conversation_id = c.id AND m.sender = 'customer' AND m.id > c.staff_last_read_id) AS unread,
+      (SELECT created_at FROM chat_messages m WHERE m.conversation_id = c.id AND m.sender = 'customer' ORDER BY id DESC LIMIT 1) AS last_at
+    FROM chat_conversations c WHERE c.status = 'open'`);
+  const ids = await staffIds();
+  const open = new Set<number>();
+  for (const c of rows) {
+    if (Number(c.unread) < 1) continue;
+    const id = Number(c.id); open.add(id);
+    const waited = Math.floor((Date.now() - new Date(c.last_at).getTime()) / 60_000);
+    if (waited < 2) continue; // the first alert already went out with the message itself
+    if (Date.now() - (lastNudge.get(id) ?? 0) < 115_000) continue;
+    lastNudge.set(id, Date.now());
+    await queueUserPush(ids, { title: `⏰ Still waiting: ${c.name}`, body: `${c.phone ? c.phone + ' · ' : ''}${c.unread} unread, waiting ${waited} min. Open the chat to stop these reminders.`, url: `/admin/chat/${id}`, tag: `chat-remind-${id}` }, `chat-remind:${id}:${Math.floor(Date.now() / 60_000)}`);
+  }
+  for (const id of [...lastNudge.keys()]) if (!open.has(id)) lastNudge.delete(id);
+}

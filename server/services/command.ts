@@ -196,8 +196,8 @@ export async function health() {
         (SELECT count(*)::int FROM orders WHERE status IN ${HELD} AND ($1 OR NOT is_test)) AS held,
         (SELECT count(*)::int FROM orders WHERE status = 'needs_review' AND ($1 OR NOT is_test)) AS review,
         (SELECT count(*)::int FROM order_events WHERE to_status = 'failed' AND created_at > now() - interval '1 hour') AS failed_hour,
-        (SELECT count(*)::int FROM agent_withdrawals WHERE status = 'requested') AS withdrawals,
-        (SELECT COALESCE(sum(amount_minor), 0)::bigint FROM agent_withdrawals WHERE status = 'requested') AS withdrawals_minor,
+        (SELECT count(*)::int FROM agent_withdrawals WHERE status IN ('requested','processing')) AS withdrawals,
+        (SELECT COALESCE(sum(amount_minor), 0)::bigint FROM agent_withdrawals WHERE status IN ('requested','processing')) AS withdrawals_minor,
         (SELECT count(*)::int FROM agents WHERE status = 'pending') AS applications,
         (SELECT count(*)::int FROM support_tickets WHERE status = 'open') AS tickets`, [t]))!;
     const sup = await q(`SELECT name, last_check_ok, last_check_at, balance_minor FROM suppliers WHERE is_enabled ORDER BY name`);

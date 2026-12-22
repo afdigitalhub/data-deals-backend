@@ -572,6 +572,10 @@ export async function refreshAllSupplierBalances() {
   for (const s of await q('SELECT id FROM suppliers WHERE is_enabled')) await refreshSupplierBalance(Number(s.id), 60_000).catch((e) => log.warn('balance refresh failed', { err: e }));
 }
 
+/** Ghana time (GMT), exact to the minute: used in admin alerts so the placed, paid, delivered and failed times are always clear. */
+const accraTime = (d: Date | string | null | undefined) => (d ? new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Africa/Accra' }) : 'not yet');
+const orderLine = (o: any) => `${o.reference} (${o.product_snapshot?.name ?? 'bundle'} to ${o.recipient_phone})`;
+
 export async function applyDeliveryResult(attemptId: number, result: DeliveryResult) {
   // The supplier's wallet changes whenever it takes or finishes an order: refresh the balance shown to the admin.
   void one('SELECT supplier_id FROM delivery_attempts WHERE id = $1', [attemptId]).then((r) => r && refreshSupplierBalance(Number(r.supplier_id))).catch(() => {});
@@ -610,7 +614,7 @@ export async function applyDeliveryResult(attemptId: number, result: DeliveryRes
       }
       await transition(db, order, 'failed', actor, 'delivery_failed', `Supplier says the top-up was not delivered: ${result.message || 'no reason given'}`);
       await notify({ userId: order.user_id, email: order.contact_email, orderId: order.id, type: 'order_failed', title: `Failed: order ${order.reference}`, body: `Your ${order.product_snapshot?.name} to ${order.recipient_phone} could not be delivered. Our team will retry or refund you. Reference: ${order.reference}` }, db);
-      alertAdmins('Delivery failed', `Order ${order.reference} failed at supplier: ${result.message}`);
+      alertAdmins(`Order ${order.reference} FAILED`, `${orderLine(order)} failed at ${attempt.supplier_name}${/refund/i.test(String(result.message)) ? ' and the supplier refunded it' : ''}: ${result.message || 'no reason given'}. Placed ${accraTime(order.created_at)}, paid ${accraTime(order.paid_at)}, failed ${accraTime(new Date())}. Refund the customer or send it again.`);
       return null;
     }
     if (result.outcome === 'pending') {
@@ -773,6 +777,7 @@ export async function finishRefund(refundId: number, outcome: 'processed' | 'fai
         await transition(db, order, 'refunded', { type: 'payment_provider' }, 'refunded', `Refund of ${formatGhs(r.amount_minor)} completed by Paystack`, { source });
         await reverseStoreProfit(db, order);
         await rewardsOnRefund(db, order);
+        alertAdmins(`Order ${order.reference} failed and refunded`, `${orderLine(order)} failed and ${formatGhs(r.amount_minor)} was refunded to the customer. Placed ${accraTime(order.created_at)}, paid ${accraTime(order.paid_at)}, refunded ${accraTime(new Date())}.`);
         await notify({ userId: order.user_id, email: order.contact_email, orderId: order.id, type: 'order_refunded', title: `Refunded: order ${order.reference}`, body: `This order failed and we refunded ${formatGhs(r.amount_minor)} to your Mobile Money or card. Reference: ${order.reference}` }, db);
       } else {
         await transition(db, order, 'failed', { type: 'payment_provider' }, 'refund_failed', 'Paystack could not complete the refund. An admin needs to follow up.', { source });

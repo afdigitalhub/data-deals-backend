@@ -3,7 +3,7 @@ import { get } from '../lib/api';
 import { useApp, type Product } from '../lib/app-state';
 import { CATEGORY_LABEL, NETWORK_META, cedisToMinor, dataSize, ghs, guessNetwork, normalizePhone, type Network } from '../lib/format';
 import { navigate } from '../lib/router';
-import { Alert, NetworkBadge, Spinner } from './ui';
+import { Alert, NetworkBadge, NoChargeNote, Spinner } from './ui';
 import { useDelivery, useEta, useNumberCheck } from '../lib/delivery';
 import { DeliveryCard, EtaLine, NumberStatusNote } from './delivery';
 import { IcContacts, IcPhone, IcWifi } from './icons';
@@ -178,6 +178,7 @@ export function BuyWidget({ initialMode = 'data' }: { initialMode?: Mode }) {
       <button className="btn btn-yellow btn-block btn-lg" onClick={submit} disabled={!!noneOnSale || !!check?.blocked}>
         {products === null && !loadErr ? <Spinner /> : mode === 'data' ? 'Buy data bundle' : 'Buy airtime'}
       </button>
+      <NoChargeNote />
     </div>
   );
 }

@@ -856,7 +856,7 @@ export function AgentWithdrawals({ embedded }: { embedded?: boolean } = {}) {
         {!d ? <Loading /> : d.withdrawals.length === 0 ? <Empty icon={<IcWallet />} title="No withdrawals yet" /> : d.withdrawals.map((w: any) => (
           <div key={w.id} className="list-row">
             <div style={{ flex: 1, minWidth: 0 }}><b>{ghs(w.amount_minor - (w.fee_minor || 0))}</b>{w.fee_minor > 0 && <span className="tiny muted"> after {ghs(w.fee_minor)} service charge (asked {ghs(w.amount_minor)})</span>}<div className="tiny muted">{w.momo_network ? `${w.momo_network} ` : ''}{w.momo_number}{w.momo_name ? ` · ${w.momo_name}` : ''} · {dateTime(w.created_at)}</div>{w.payout_reference && <div className="tiny muted">Paid, ref {w.payout_reference}</div>}{w.status === 'rejected' && w.note && <div className="tiny muted">{w.note}</div>}</div>
-            <StatusPill status={w.status === 'requested' ? 'pending' : w.status} label={w.status === 'requested' ? 'Waiting' : w.status === 'paid' ? 'Paid' : 'Rejected, returned'} />
+            <StatusPill status={w.status === 'requested' ? 'pending' : w.status} label={w.status === 'requested' ? 'Waiting' : w.status === 'processing' ? 'Processing' : w.status === 'paid' ? 'Paid' : 'Rejected, returned'} />
           </div>
         ))}
       </div>

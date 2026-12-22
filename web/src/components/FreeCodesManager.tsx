@@ -77,6 +77,7 @@ function AdminFreeSettings({ s, onSaved }: { s: any; onSaved: () => void }) {
   const [c, setC] = useState(String(s.minOrdersCustomer));
   const [a, setA] = useState(String(s.minOrdersAgent));
   const [h, setH] = useState<boolean>(!!s.holdUnverified);
+  const [w, setW] = useState(String(s.windowDays || 0));
   const [m, setM] = useState<string | null>(null);
   return (
     <div className="card" style={{ marginBottom: 12 }}>
@@ -90,9 +91,10 @@ function AdminFreeSettings({ s, onSaved }: { s: any; onSaved: () => void }) {
         <span className={`switch ${h ? 'on' : ''}`}><input type="checkbox" role="switch" checked={h} onChange={(e) => setH(e.target.checked)} /><span className="switch-track" aria-hidden="true"><span className="switch-knob" /></span><span className="switch-state" aria-hidden="true">{h ? 'On' : 'Off'}</span></span>
       </label>
       <Field label="Delivered orders a customer needs before claiming" hint="0 means anyone can claim"><Input inputMode="numeric" value={c} onChange={(e) => setC(e.target.value.replace(/\D/g, ''))} /></Field>
+      <Field label="Who can claim, by when they last ordered" hint="Customers who did not order in this time are told they did not qualify, and the code stays unused"><Select value={w} onChange={(e) => setW(e.target.value)}><option value="0">Anyone</option><option value="7">Ordered in the last week</option><option value="14">Ordered in the last 2 weeks</option><option value="30">Ordered in the last month</option></Select></Field>
       <Field label="Delivered orders an agent needs before making codes" hint="0 means no minimum"><Input inputMode="numeric" value={a} onChange={(e) => setA(e.target.value.replace(/\D/g, ''))} /></Field>
       {m && <div style={{ marginBottom: 8 }}><Alert kind="success">{m}</Alert></div>}
-      <button className="btn btn-dark btn-sm" onClick={async () => { await put('/api/admin/free-codes/settings', { claim_enabled: on, min_orders_customer: Number(c) || 0, min_orders_agent: Number(a) || 0, hold_unverified: h }); setM('Saved'); onSaved(); }}>Save rules</button>
+      <button className="btn btn-dark btn-sm" onClick={async () => { await put('/api/admin/free-codes/settings', { claim_enabled: on, min_orders_customer: Number(c) || 0, min_orders_agent: Number(a) || 0, window_days: Number(w) || 0, hold_unverified: h }); setM('Saved'); onSaved(); }}>Save rules</button>
     </div>
   );
 }

@@ -54,6 +54,7 @@ export const settingSchemas = {
   }),
   maintenance: z.object({ enabled: z.boolean(), message: z.string().trim().max(300) }),
   notice: z.object({ enabled: z.boolean(), message: z.string().trim().max(240) }),
+  nocharge: z.object({ enabled: z.boolean(), message: z.string().trim().max(160) }),
   policies: z.object({ refund_window_days: z.number().int().min(0).max(90) }),
   notifications: z.object({ email_enabled: z.boolean(), sms_enabled: z.boolean(), admin_alert_email: optStr(400) }),
   push: z.object({
@@ -104,6 +105,8 @@ export const settingSchemas = {
     hold_unverified_numbers: z.boolean().default(false),
     free_claim_enabled: z.boolean().default(true),
     free_min_orders_customer: z.number().int().min(0).max(1000).default(0),
+    // Only numbers with an order in this many days can claim free data (0 = anyone).
+    free_window_days: z.number().int().min(0).max(365).default(0),
     free_min_orders_agent: z.number().int().min(0).max(1000).default(0),
   }).refine((v) => v.plan === 'free' || v.fee_minor >= 100, { message: 'Set a fee of at least GHS 1.00 for a paid plan', path: ['fee_minor'] })
     .refine((v) => v.sub_fee_max_minor >= v.sub_fee_min_minor, { message: 'The highest reseller fee must be at least the lowest', path: ['sub_fee_max_minor'] }),

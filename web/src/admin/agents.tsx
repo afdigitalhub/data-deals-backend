@@ -26,7 +26,7 @@ export function AgentsPage() {
   const [pay, setPay] = useState<any | null>(null);
   const [reject, setReject] = useState<any | null>(null);
   const d = list.data;
-  const open = d?.withdrawals.filter((w: any) => w.status === 'requested') ?? [];
+  const open = d?.withdrawals.filter((w: any) => ['requested', 'processing'].includes(w.status)) ?? [];
   return (
     <>
       <div className="admin-head"><h1>Agents</h1><div className="row"><Link to="/admin/agents/pricing" className="btn btn-light btn-sm">Agent prices</Link><Link to="/admin/settings" className="btn btn-light btn-sm">Subscription settings</Link></div></div>
@@ -45,11 +45,11 @@ export function AgentsPage() {
         <Panel title="Withdrawal requests">
           {!d ? <Loading /> : d.withdrawals.length === 0 ? <div className="small muted">None yet.</div> : d.withdrawals.map((w: any) => (
             <div key={w.id} className="list-row" style={{ flexWrap: 'wrap' }}>
-              <div style={{ flex: 1, minWidth: 200 }}><b>{ghs(w.amount_minor - (w.fee_minor || 0))}</b>{w.fee_minor > 0 && <span className="tiny muted"> (asked {ghs(w.amount_minor)}, service charge {ghs(w.fee_minor)} kept)</span>} to {w.momo_network ? `${w.momo_network} ` : ''}{w.momo_number}{w.momo_name ? ` (${w.momo_name})` : ''}<div className="tiny muted">{w.store_name || w.agent_name} · {dateTime(w.created_at)}{w.payout_reference ? ` · paid, ref ${w.payout_reference}` : ''}</div></div>
-              {w.status === 'requested' ? <div className="row" style={{ gap: 8 }}><button className="btn btn-dark btn-sm" onClick={() => setPay(w)}>Mark paid</button><button className="btn btn-light btn-sm" onClick={() => setReject(w)}>Reject</button></div> : <StatusPill status={w.status} />}
+              <div style={{ flex: 1, minWidth: 200 }}><b>{ghs(w.amount_minor - (w.fee_minor || 0))}</b>{w.fee_minor > 0 && <span className="tiny muted"> (asked {ghs(w.amount_minor)}, service charge {ghs(w.fee_minor)} kept)</span>} to {w.momo_network ? `${w.momo_network} ` : ''}{w.momo_number}{w.momo_name ? ` (${w.momo_name})` : ''}<div className="tiny muted">{w.store_name || w.agent_name} · {dateTime(w.created_at)} · earned so far {ghs(w.earned_minor)} · balance left {ghs(w.balance_minor)}{w.payout_reference ? ` · paid, ref ${w.payout_reference}` : ''}</div></div>
+              {w.status === 'requested' ? <div className="row" style={{ gap: 8 }}><button className="btn btn-dark btn-sm" onClick={async () => { try { await post(`/api/admin/withdrawals/${w.id}`, { action: 'processing' }); list.reload(); } catch { /* shown on reload */ } }}>Start payment</button><button className="btn btn-light btn-sm" onClick={() => setReject(w)}>Reject</button></div> : w.status === 'processing' ? <div className="row" style={{ gap: 8 }}><StatusPill status="pending" label="Processing" /><button className="btn btn-dark btn-sm" onClick={() => setPay(w)}>Mark paid</button><button className="btn btn-light btn-sm" onClick={() => setReject(w)}>Reject</button></div> : <StatusPill status={w.status} />}
             </div>
           ))}
-          <p className="tiny muted" style={{ marginTop: 10 }}>Every agent and reseller withdraws from their own Profit & withdrawals page. Send the money by Mobile Money first, then tap Mark paid and enter the transaction ID. Rejecting returns the amount to their profit. Automatic payouts straight to Mobile Money can be switched on once the Paystack live key is in.</p>
+          <p className="tiny muted" style={{ marginTop: 10 }}>Every agent and reseller withdraws from their own Profit & withdrawals page. Tap Start payment, send the money by Mobile Money, then tap Mark paid and enter the transaction ID. The agent is told at each step. Rejecting returns the amount to their profit. Automatic payouts straight to Mobile Money can be switched on once the Paystack live key is in.</p>
         </Panel>
       ) : tab === 'fees' ? (
         <>

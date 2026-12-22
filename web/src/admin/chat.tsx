@@ -113,6 +113,7 @@ function Conversation({ id, onChange }: { id: string; onChange: () => void }) {
         </div>
         {c.status === 'open' ? <button className="btn btn-light btn-sm" onClick={() => setStatus('closed')}>Close chat</button> : <button className="btn btn-light btn-sm" onClick={() => setStatus('open')}>Reopen</button>}
       </div>
+      {extra.numberReport && <NumberReportPanel r={extra.numberReport} />}
       {(extra.linkedOrder || extra.recentOrders?.length > 0) && (
         <div className="achat-orders">
           {extra.linkedOrder && <OrderChip o={extra.linkedOrder} label="Attached" />}
@@ -182,5 +183,26 @@ export function TeamChatPage() {
       <div className="admin-head"><h1>Team chat</h1><span className="tiny muted">Only you and your team can see this.</span></div>
       <div className="achat single">{body}</div>
     </>
+  );
+}
+
+function NumberReportPanel({ r }: { r: any }) {
+  const [open, setOpen] = useState(true);
+  const when = (d: string | null) => (d ? new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Africa/Accra' }) : '-');
+  return (
+    <div className="panel" style={{ margin: '0 0 8px', padding: 12 }}>
+      <button className="btn btn-light btn-sm" style={{ float: 'right' }} onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Show'}</button>
+      <b>Number {r.phone}</b>
+      <div className="small muted">{r.totals.orders} order{r.totals.orders === 1 ? '' : 's'} · {r.totals.delivered} delivered · {r.totals.failed} failed or refunded · {r.totals.waiting} waiting</div>
+      {r.issues.length > 0 ? <div className="small" style={{ color: '#B3261E', fontWeight: 700, marginTop: 4 }}>{r.issues.join(' · ')}</div> : <div className="small" style={{ color: '#1A5A3C', marginTop: 4 }}>No problems found on this number.</div>}
+      {open && r.orders.length > 0 && (
+        <div className="table-wrap" style={{ marginTop: 8 }}><table className="table"><thead><tr><th>Order</th><th>Status</th><th>Placed</th><th>Delivered</th></tr></thead>
+          <tbody>{r.orders.map((o: any) => (
+            <tr key={o.reference}><td className="mono small">{o.reference}<div className="tiny muted">{o.product}</div></td>
+              <td className="small">{o.statusLabel}{o.refundStatus ? ` · refund ${o.refundStatus}` : ''}{o.problem ? <div className="tiny muted">{o.problem}</div> : null}</td>
+              <td className="small nowrap">{when(o.placedAt)}</td><td className="small nowrap">{when(o.deliveredAt)}</td></tr>
+          ))}</tbody></table></div>
+      )}
+    </div>
   );
 }

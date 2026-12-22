@@ -88,7 +88,7 @@ export function ChatWidget() {
     setBusy(true); setErr(null);
     try {
       if (!data?.conversation) {
-        const r = await post<{ token: string | null }>('/api/chat/start', { message, name: user ? undefined : name, phone: user ? undefined : phone, order_reference: orderRef, order_token: orderToken }, headers);
+        const r = await post<{ token: string | null }>('/api/chat/start', { message, name: user ? undefined : name, phone, order_reference: orderRef, order_token: orderToken }, headers);
         if (r.token) { safeStorage().set(TOKEN_KEY, r.token); setToken(r.token); }
       } else {
         await post('/api/chat/messages', { message, order_reference: orderRef, order_token: orderToken }, headers);
@@ -102,7 +102,9 @@ export function ChatWidget() {
   useEffect(() => { if (open && orderRef) setMode('team'); }, [open, orderRef]);
   const unread = open ? 0 : data?.unread || 0;
   const team = data?.team || [];
-  const needsIntro = !user && !data?.conversation;
+  const needsIntro = !data?.conversation;
+  const phoneOk = phone.replace(/\D/g, '').length >= 9;
+  useEffect(() => { if (user?.phone && !phone) setPhone(user.phone); }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
   const firstName = user?.fullName.split(' ')[0];
 
   return (
@@ -155,8 +157,8 @@ export function ChatWidget() {
           <form className="chat-compose" onSubmit={send}>
             {needsIntro && (
               <div className="chat-intro">
-                <input className="input" placeholder="Your name" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} autoComplete="name" />
-                <input className="input" placeholder="Phone (optional)" value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" maxLength={16} autoComplete="tel" />
+                {!user && <input className="input" placeholder="Your name" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} autoComplete="name" />}
+                <input className="input" placeholder="Phone number with the problem" value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" maxLength={16} autoComplete="tel" />
               </div>
             )}
             {err && <div className="chat-err">{err}</div>}
@@ -164,7 +166,7 @@ export function ChatWidget() {
               <textarea rows={1} placeholder="Type a message…" value={draft} maxLength={2000}
                 onChange={(e) => { setDraft(e.target.value); e.target.style.height = 'auto'; e.target.style.height = Math.min(e.target.scrollHeight, 110) + 'px'; }}
                 onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && window.matchMedia('(min-width: 900px)').matches) { e.preventDefault(); send(); } }} />
-              <button type="submit" className="chat-send" disabled={busy || !draft.trim() || (needsIntro && name.trim().length < 2)} aria-label="Send">
+              <button type="submit" className="chat-send" disabled={busy || !draft.trim() || (needsIntro && ((!user && name.trim().length < 2) || !phoneOk))} aria-label="Send">
                 {busy ? <Spinner /> : <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M3.4 20.4 21 12 3.4 3.6 3.3 10l12.4 2-12.4 2z" /></svg>}
               </button>
             </div>

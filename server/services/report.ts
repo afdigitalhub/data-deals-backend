@@ -2,7 +2,8 @@ import { one, q } from '../db/pool.js';
 import { log } from '../lib/log.js';
 import { enqueue, registerJob } from './jobs.js';
 import { queueUserPush, type PushMessage } from './push.js';
-import { emailConfigured, sendEmail } from './notify.js';
+import { alertEmailList, emailConfigured, sendEmail } from './notify.js';
+import { getSetting } from './settings.js';
 import { buildChannelPost } from './channelpost.js';
 
 /**
@@ -117,10 +118,11 @@ registerJob('owner_report', async (p) => {
   log.info('owner report queued', { day: p.day, owners: ids.length });
 });
 
-// ---------- End of day totals (11:58pm Ghana time), so the owner can match them with Paystack ----------
+// ---------- End of day totals (about 11:45pm Ghana time), so the owner can match them with Paystack ----------
 /** Called every minute by the worker: from 11:58pm, queue today's closing totals once. */
 export async function scheduleEndOfDayReport(now = new Date()) {
-  if (now.getUTCHours() !== 23 || now.getUTCMinutes() < 58) return;
+  // Sent between 11:40pm and 11:50pm (the worker checks every 5 minutes), so the owner has it before midnight.
+  if (now.getUTCHours() !== 23 || now.getUTCMinutes() < 40 || now.getUTCMinutes() >= 50) return;
   const day = isoDay(now);
   await enqueue('owner_eod', { day }, { uniqueKey: `owner-eod:${day}`, maxAttempts: 2 });
 }
@@ -158,9 +160,28 @@ registerJob('owner_eod', async (p) => {
     t.open ? `Still waiting or to check: ${t.open}` : '', t.failed ? `Failed: ${t.failed}` : '',
     ...t.suppliers.map((s) => `${s.name}: ${s.n} delivered, ${ghs(s.salesMinor)}`),
   ].filter(Boolean);
-  const title = `Closing totals, ${dayLabel(t.day)}`;
-  const body = lines.join('\n');
+  // Extra detail for the daily audit: what went wrong, money owed to agents, and chats left waiting.
+  const failedRows = await q(`SELECT reference, recipient_phone, status FROM orders WHERE NOT is_test AND status IN ('failed','refund_pending','refunded') AND created_at >= $1::date AND created_at < $1::date + 1 ORDER BY created_at LIMIT 15`, [t.day]);
+  const wd = await one(`SELECT count(*) FILTER (WHERE status IN ('requested','processing'))::int AS open_n, COALESCE(sum(amount_minor - COALESCE(fee_minor,0)) FILTER (WHERE status IN ('requested','processing')), 0)::bigint AS open_minor,
+      count(*) FILTER (WHERE status = 'paid' AND processed_at >= $1::date AND processed_at < $1::date + 1)::int AS paid_n,
+      COALESCE(sum(amount_minor - COALESCE(fee_minor,0)) FILTER (WHERE status = 'paid' AND processed_at >= $1::date AND processed_at < $1::date + 1), 0)::bigint AS paid_minor FROM agent_withdrawals`, [t.day]);
+  const chats = await one(`SELECT count(*)::int AS n FROM chat_conversations c WHERE c.status = 'open' AND EXISTS (SELECT 1 FROM chat_messages m WHERE m.conversation_id = c.id AND m.sender = 'customer' AND m.id > c.staff_last_read_id)`);
+  const refunds = await one(`SELECT count(*)::int AS n, COALESCE(sum(amount_minor),0)::bigint AS total FROM refunds WHERE status = 'processed' AND processed_at >= $1::date AND processed_at < $1::date + 1`, [t.day]);
+  const more = [
+    refunds?.n ? `Refunded to customers: ${refunds.n} (${ghs(Number(refunds.total))})` : '',
+    wd?.paid_n ? `Agent withdrawals paid today: ${wd.paid_n} (${ghs(Number(wd.paid_minor))})` : '',
+    wd?.open_n ? `Agent withdrawals waiting to be paid: ${wd.open_n} (${ghs(Number(wd.open_minor))})` : '',
+    chats?.n ? `Support chats still unread: ${chats.n}` : '',
+    failedRows.length ? `Failed or refunded orders: ${failedRows.map((f: any) => `${f.reference} (${f.recipient_phone})`).join(', ')}` : '',
+    'Full figures are in Admin, Daily & weekly audit.',
+  ].filter(Boolean);
+  const title = `Closing audit, ${dayLabel(t.day)}`;
+  const body = [...lines, '', ...more].join('\n');
   for (const id of ids) await q(`INSERT INTO notifications (user_id, order_id, type, title, body, channel, status) VALUES ($1, NULL, 'owner_report', $2, $3, 'in_app', 'sent')`, [id, title, body]);
   await queueUserPush(ids, { title, body: lines.slice(0, 4).join(' · '), url: '/admin', tag: 'owner-eod' }, `owner-eod-push:${t.day}`).catch((e) => log.warn('eod push failed', { err: e }));
-  if (emailConfigured()) for (const o of owners) if (o.email) await sendEmail(String(o.email), title, `${body}\n\nOpen your dashboard: /admin`);
+  if (emailConfigured()) {
+    const n = await getSetting('notifications');
+    const to = new Set<string>([...owners.map((o: any) => String(o.email || '')).filter(Boolean), ...alertEmailList(n?.admin_alert_email)]);
+    for (const e of to) await sendEmail(e, title, `${body}\n\nOpen your dashboard: /admin/books`);
+  }
 });

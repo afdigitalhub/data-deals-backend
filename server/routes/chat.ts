@@ -11,6 +11,7 @@ import { addMessage, markStaffSeen, messagesAfter, notifyCustomerOfReply, notify
 import { queueOrderPush, queueUserPush } from '../services/push.js';
 import { loadOrderForViewer } from './public.js';
 import { answer } from '../services/assistant.js';
+import { numberReport } from '../services/numberreport.js';
 
 const zBody = z.string().trim().min(1, 'Type a message').max(2000, 'Message is too long (2000 characters max)');
 const since = (ctx: Ctx) => Math.max(0, Number(ctx.query.get('since')) || 0);
@@ -83,7 +84,7 @@ export function registerChatRoutes(r: Router) {
   r.post('/api/chat/start', rateLimit('chat-start', 6, 10 * 60_000), async (ctx) => {
     const b = z.object({
       name: z.string().trim().min(2, 'Enter your name').max(60).optional(),
-      phone: zPhone.optional().or(z.literal('').transform(() => undefined)),
+      phone: zPhone,
       message: zBody,
       order_reference: z.string().trim().max(20).optional(),
       order_token: z.string().max(80).optional(),
@@ -92,16 +93,20 @@ export function registerChatRoutes(r: Router) {
     let token: string | null = null;
     if (!conv) {
       if (ctx.user) {
-        conv = await one('INSERT INTO chat_conversations (user_id, name, phone) VALUES ($1,$2,$3) RETURNING *', [ctx.user.id, ctx.user.full_name, ctx.user.phone]);
+        conv = await one('INSERT INTO chat_conversations (user_id, name, phone) VALUES ($1,$2,$3) RETURNING *', [ctx.user.id, ctx.user.full_name, b.phone]);
       } else {
         if (!b.name) throw new HttpError(400, 'Enter your name', 'validation', { name: 'Enter your name' });
         token = randomToken(24);
-        conv = await one('INSERT INTO chat_conversations (guest_token_hash, name, phone) VALUES ($1,$2,$3) RETURNING *', [sha256(token), b.name, b.phone ?? null]);
+        conv = await one('INSERT INTO chat_conversations (guest_token_hash, name, phone) VALUES ($1,$2,$3) RETURNING *', [sha256(token), b.name, b.phone]);
       }
     }
+    // A returning chat keeps working: the number given now replaces the one on file, so the team always sees the latest.
+    if (conv.phone !== b.phone) { await q('UPDATE chat_conversations SET phone = $2 WHERE id = $1', [conv.id, b.phone]); conv.phone = b.phone; }
     await attachOrder(ctx, conv.id, b.order_reference, b.order_token);
     await addMessage(conv.id, 'customer', b.message);
-    await notifyStaffOfCustomerMessage(conv, b.message);
+    const rep = await numberReport(b.phone).catch(() => null);
+    if (rep) await addMessage(conv.id, 'system', `Number ${b.phone}: ${rep.totals.orders} order${rep.totals.orders === 1 ? '' : 's'}, ${rep.totals.delivered} delivered${rep.issues.length ? `. Check: ${rep.issues.join('; ')}` : '. No problems found.'}`);
+    await notifyStaffOfCustomerMessage(conv, `${b.phone}: ${b.message}`);
     return { ok: true, token, conversationId: Number(conv.id) };
   });
 
@@ -142,6 +147,7 @@ export function registerChatRoutes(r: Router) {
     return {
       conversation: { id: Number(c.id), name: c.name, phone: c.phone, email: c.user_email, isGuest: !c.user_id, status: c.status, customerLastReadId: Number(c.customer_last_read_id), createdAt: c.created_at },
       messages, linkedOrder: ord(linked), recentOrders: recent.map(ord),
+      numberReport: c.phone ? await numberReport(c.phone).catch(() => null) : null,
     };
   });
 
@@ -190,6 +196,9 @@ export function registerChatRoutes(r: Router) {
     else await queueOrderPush(Number(o.id), { title: `💬 ${who} from AIG Data Solution`, body: b.message.slice(0, 140), tag: `chat-order-${Date.now()}` });
     return { ok: true, conversationId: Number(conv.id) };
   });
+
+  // Everything known about one number, for the team to look up by hand.
+  r.get('/api/admin/number-report', requirePerm('support.reply'), async (ctx) => ({ report: await numberReport(String(ctx.query.get('phone') || '')) }));
 
   // Unread counts for the admin menu badges.
   r.get('/api/admin/chat-unread', requireStaff, async (ctx) => {

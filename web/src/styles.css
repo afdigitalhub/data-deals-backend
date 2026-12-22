@@ -2949,3 +2949,6 @@ html body .cc-banner h1, html body .dw-h { font-feature-settings: normal; font-k
 .cc-head-controls { justify-content: flex-end; }
 @media (max-width: 640px) { .cc-banner { min-height: 220px; } .cc-banner-photo { inset: 0; } .cc-banner-photo::before { background: linear-gradient(to top, var(--aig-green) 8%, rgba(26,90,60,.55) 55%, rgba(26,90,60,.15) 100%); } }
 .cm { margin-left: -.16em; }
+
+.nocharge { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 10px 0 0; font-size: .82rem; font-weight: 600; color: var(--aig-green, #1A5A3C); text-align: center; }
+.nocharge svg { flex: none; }

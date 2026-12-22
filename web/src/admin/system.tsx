@@ -229,6 +229,13 @@ export function SettingsPage() {
           </div>
         </>
       )} />}
+      {s.nocharge && <SettingForm k="nocharge" title="No extra charges notice" value={s.nocharge} canEdit={canEdit} onSaved={reload} render={(v, set) => (
+        <>
+          <p className="small muted" style={{ marginTop: 0 }}>A small line under the price at checkout, on the website and on store pages, telling customers they pay only the price shown. It does not appear on agent or reseller dashboards.</p>
+          <label className="check" style={{ marginBottom: 12 }}><input type="checkbox" checked={v.enabled} onChange={(e) => set({ ...v, enabled: e.target.checked })} /><span><b>Show the no extra charges line</b></span></label>
+          <Field label="Wording"><Input value={v.message} maxLength={160} onChange={(e) => set({ ...v, message: e.target.value })} /></Field>
+        </>
+      )} />}
       <div id="jump-notice" className="jump-target" />
       {s.notice && <SettingForm k="notice" title="Notice bar for customers" value={s.notice} canEdit={canEdit} onSaved={reload} render={(v, set) => (
         <>

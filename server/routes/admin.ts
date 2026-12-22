@@ -5,12 +5,12 @@ import { EXPIRY_MINUTES, batchCodes, generateCodes, listBatches } from '../servi
 import { config, paymentsMode } from '../config.js';
 import { one, q, tx } from '../db/pool.js';
 import { randomToken, sha256 } from '../lib/crypto.js';
-import { dateRange, isNoEmail, maskEmail, maskPhone, page, zId, zNetwork, zText } from '../lib/util.js';
+import { dateRange, isNoEmail, maskEmail, maskPhone, page, zId, zNetwork, zText, formatGhs } from '../lib/util.js';
 import { HttpError, conflict, forbidden, notFound, type Ctx, type Router } from '../http/core.js';
 import { can, requirePerm, requireStaff, revokeAllSessions } from '../auth/sessions.js';
 import { adapterFor } from '../suppliers/adapters.js';
 import { audit } from '../services/audit.js';
-import { alertAdmins, emailConfigured } from '../services/notify.js';
+import { alertAdmins, emailConfigured, notify } from '../services/notify.js';
 import { adminClearWithdrawPin } from '../services/withdrawsecurity.js';
 import { dailyReport, isoDay } from '../services/report.js';
 import { audit as booksAudit } from '../services/books.js';
@@ -511,7 +511,7 @@ export function registerAdminRoutes(r: Router) {
       if (ag) {
         const ab = await agentBalance(ag.id, db);
         if (ab !== 0) throw conflict(`This agent still has ${(ab / 100).toFixed(2)} GHS profit balance. Pay out or adjust it first.`);
-        const wd = await one<{ n: number }>(`SELECT count(*)::int AS n FROM agent_withdrawals WHERE agent_id = $1 AND status = 'requested'`, [ag.id], db);
+        const wd = await one<{ n: number }>(`SELECT count(*)::int AS n FROM agent_withdrawals WHERE agent_id = $1 AND status IN ('requested','processing')`, [ag.id], db);
         if (wd!.n > 0) throw conflict('This agent has a withdrawal waiting. Pay or reject it first.');
         const subs = await one<{ n: number }>(`SELECT count(*)::int AS n FROM agents WHERE parent_agent_id = $1 AND status IN ('active','pending','paused','suspended','pending_payment')`, [ag.id], db);
         if (subs!.n > 0) throw conflict('This agent still has sub-agents. Delete or move them first.');
@@ -667,14 +667,17 @@ export function registerAdminRoutes(r: Router) {
           COALESCE((SELECT sum(amount_minor) FROM agent_ledger l WHERE l.agent_id = a.id AND l.type = 'sub_profit'),0)::bigint AS team_profit_minor
         FROM agents a LEFT JOIN users u ON u.id = a.user_id LEFT JOIN agents p ON p.id = a.parent_agent_id
         WHERE ($1::text IS NULL OR a.status = $1) ORDER BY (a.status = 'pending') DESC, a.id DESC`, [status, includeTest]),
-      withdrawals: await q(`SELECT w.*, a.name AS agent_name, a.store_name, a.referral_code FROM agent_withdrawals w JOIN agents a ON a.id = w.agent_id ORDER BY (w.status = 'requested') DESC, w.id DESC LIMIT 200`),
+      withdrawals: await q(`SELECT w.*, a.name AS agent_name, a.store_name, a.referral_code,
+          COALESCE((SELECT sum(amount_minor) FROM agent_ledger l WHERE l.agent_id = a.id AND l.type IN ('sale_profit','sub_profit','sub_fee','profit_reversal')),0)::bigint AS earned_minor,
+          COALESCE((SELECT sum(amount_minor) FROM agent_ledger l WHERE l.agent_id = a.id),0)::bigint AS balance_minor
+        FROM agent_withdrawals w JOIN agents a ON a.id = w.agent_id ORDER BY (w.status IN ('requested','processing')) DESC, w.id DESC LIMIT 200`),
       profitTotals: await one(`SELECT COALESCE(sum(amount_minor) FILTER (WHERE l.type IN ('sale_profit','profit_reversal') AND a.parent_agent_id IS NULL),0)::bigint AS agents_minor,
           COALESCE(sum(amount_minor) FILTER (WHERE l.type IN ('sale_profit','profit_reversal') AND a.parent_agent_id IS NOT NULL),0)::bigint AS subagents_minor,
           COALESCE(sum(amount_minor) FILTER (WHERE l.type = 'sub_profit'),0)::bigint AS from_team_minor,
           COALESCE(-sum(amount_minor) FILTER (WHERE l.type = 'withdrawal'),0)::bigint AS withdrawn_minor
         FROM agent_ledger l JOIN agents a ON a.id = l.agent_id`),
       counts: await one(`SELECT count(*) FILTER (WHERE status = 'pending')::int AS pending, count(*) FILTER (WHERE status = 'active')::int AS active,
-          (SELECT count(*)::int FROM agent_withdrawals WHERE status = 'requested') AS open_withdrawals FROM agents`),
+          (SELECT count(*)::int FROM agent_withdrawals WHERE status IN ('requested','processing')) AS open_withdrawals FROM agents`),
       legacyAgents: (await one(`SELECT to_regclass('legacy_agents') IS NOT NULL AS has`))!.has ? (await one<{ n: number }>('SELECT count(*)::int AS n FROM legacy_agents'))!.n : 0,
     };
   });
@@ -712,7 +715,7 @@ export function registerAdminRoutes(r: Router) {
     const s = await getSetting('agents');
     const products = await q(`SELECT id, network_code, data_mb FROM products WHERE kind = 'data' AND status = 'live' AND data_mb IS NOT NULL AND data_mb <= 51200 ORDER BY network_code, data_mb`);
     return { batches: await listBatches(null), products: products.map((p) => ({ id: Number(p.id), network: p.network_code, gb: p.data_mb / 1024 })), expiries: EXPIRY_MINUTES,
-      settings: { claimEnabled: s?.free_claim_enabled !== false, minOrdersCustomer: s?.free_min_orders_customer ?? 0, minOrdersAgent: s?.free_min_orders_agent ?? 0, holdUnverified: !!s?.hold_unverified_numbers } };
+      settings: { claimEnabled: s?.free_claim_enabled !== false, minOrdersCustomer: s?.free_min_orders_customer ?? 0, windowDays: s?.free_window_days ?? 0, minOrdersAgent: s?.free_min_orders_agent ?? 0, holdUnverified: !!s?.hold_unverified_numbers } };
   });
   r.get('/api/admin/free-codes/:id', requirePerm('agents.manage'), async (ctx) => ({ codes: await batchCodes(Number(ctx.params.id) || 0, null) }));
   r.post('/api/admin/free-codes', requirePerm('agents.manage'), async (ctx) => {
@@ -720,9 +723,9 @@ export function registerAdminRoutes(r: Router) {
     ctx.json(201, await generateCodes({ ctx, owner: null, productId: b.product_id, qty: b.qty, expiresMinutes: b.expires_minutes, payFrom: 'wallet' }));
   });
   r.put('/api/admin/free-codes/settings', requirePerm('agents.manage'), async (ctx) => {
-    const b = z.object({ claim_enabled: z.boolean(), min_orders_customer: z.number().int().min(0).max(1000), min_orders_agent: z.number().int().min(0).max(1000), hold_unverified: z.boolean().optional() }).parse(ctx.body);
+    const b = z.object({ claim_enabled: z.boolean(), min_orders_customer: z.number().int().min(0).max(1000), min_orders_agent: z.number().int().min(0).max(1000), window_days: z.number().int().min(0).max(365).optional(), hold_unverified: z.boolean().optional() }).parse(ctx.body);
     const cur = await getSetting('agents');
-    await putSetting('agents', { ...cur, free_claim_enabled: b.claim_enabled, free_min_orders_customer: b.min_orders_customer, free_min_orders_agent: b.min_orders_agent, ...(b.hold_unverified === undefined ? {} : { hold_unverified_numbers: b.hold_unverified }) } as any, ctx.user!.id);
+    await putSetting('agents', { ...cur, free_claim_enabled: b.claim_enabled, free_min_orders_customer: b.min_orders_customer, free_min_orders_agent: b.min_orders_agent, ...(b.window_days === undefined ? {} : { free_window_days: b.window_days }), ...(b.hold_unverified === undefined ? {} : { hold_unverified_numbers: b.hold_unverified }) } as any, ctx.user!.id);
     await audit(ctx, 'freecodes.settings', 'setting', 'agents', null, b);
     return { ok: true };
   });
@@ -901,16 +904,26 @@ export function registerAdminRoutes(r: Router) {
 
   r.post('/api/admin/withdrawals/:id', requirePerm('agents.manage'), async (ctx) => {
     const id = zId.parse(ctx.params.id);
-    const b = z.object({ action: z.enum(['paid', 'rejected']), payout_reference: z.string().trim().max(100).optional(), note: z.string().trim().max(300).optional() }).parse(ctx.body);
+    const b = z.object({ action: z.enum(['processing', 'paid', 'rejected']), payout_reference: z.string().trim().max(100).optional(), note: z.string().trim().max(300).optional() }).parse(ctx.body);
     if (b.action === 'paid' && !b.payout_reference) throw new HttpError(400, 'Enter the Mobile Money transaction ID you paid with');
+    let agentUserId: number | null = null; let amount = 0; let fee = 0;
     await tx(async (db) => {
-      const w = await one('SELECT * FROM agent_withdrawals WHERE id = $1 FOR UPDATE', [id], db);
+      const w = await one('SELECT w.*, a.user_id AS agent_user_id FROM agent_withdrawals w JOIN agents a ON a.id = w.agent_id WHERE w.id = $1 FOR UPDATE OF w', [id], db);
       if (!w) throw notFound('Withdrawal not found');
-      if (w.status !== 'requested') throw conflict('Already processed');
-      await db.query(`UPDATE agent_withdrawals SET status = $2, payout_reference = $3, note = $4, processed_by = $5, processed_at = now() WHERE id = $1`, [id, b.action, b.payout_reference ?? null, b.note ?? null, ctx.user!.id]);
+      if (w.status === 'paid' || w.status === 'rejected') throw conflict('Already processed');
+      if (b.action === 'processing' && w.status !== 'requested') throw conflict('Already being processed');
+      agentUserId = w.agent_user_id ? Number(w.agent_user_id) : null; amount = Number(w.amount_minor); fee = Number(w.fee_minor || 0);
+      if (b.action === 'processing') await db.query(`UPDATE agent_withdrawals SET status = 'processing', processed_by = $2 WHERE id = $1`, [id, ctx.user!.id]);
+      else await db.query(`UPDATE agent_withdrawals SET status = $2, payout_reference = $3, note = $4, processed_by = $5, processed_at = now() WHERE id = $1`, [id, b.action, b.payout_reference ?? null, b.note ?? null, ctx.user!.id]);
       if (b.action === 'rejected') await db.query(`INSERT INTO agent_ledger (agent_id, withdrawal_id, type, amount_minor, note, created_by) VALUES ($1,$2,'reversal',$3,'Withdrawal rejected',$4)`, [w.agent_id, w.id, w.amount_minor, ctx.user!.id]);
       await audit(ctx, `withdrawal.${b.action}`, 'agent_withdrawal', id, { status: w.status }, b, db);
     });
+    if (agentUserId) {
+      const text = b.action === 'processing' ? ['Withdrawal is being processed', `Your withdrawal of ${formatGhs(amount - fee)} is being paid now.`]
+        : b.action === 'paid' ? ['Withdrawal paid', `${formatGhs(amount - fee)} has been sent to your Mobile Money. Ref ${b.payout_reference}.`]
+        : ['Withdrawal not paid', `Your withdrawal of ${formatGhs(amount)} was returned to your profit.${b.note ? ` ${b.note}` : ''}`];
+      notify({ userId: agentUserId, type: 'withdrawal', title: text[0], body: text[1] }).catch(() => {});
+    }
     return { ok: true };
   });
 
