@@ -2577,3 +2577,22 @@ html body .agent-hero .home-kicker { color: var(--aig-gold); } html body .agent-
 .store-grid .bcard-top{display:none}
 .store-grid .size-text b{font-size:1.5rem}
 .store-grid .bcard-bottom .btn{min-height:34px;padding:0 12px}
+
+/* Dashboard cards must never be wider than the screen (a long greeting made the page scroll sideways on small phones) */
+.dh > *{min-width:0}
+.dh-gold{max-width:100%}
+
+/* Small phones: the name gets a full line, the member badge drops below it */
+@media (max-width: 480px) {
+  .dh-gold { flex-wrap: wrap; row-gap: 10px; }
+  .dh-gold-text { flex: 1 1 calc(100% - 80px); }
+  .dh-gold > :last-child:not(.dh-gold-text) { margin-left: 70px; }
+  .dh .dh-greet { white-space: normal; overflow: visible; }
+}
+
+/* A little depth on cards for devices with a mouse. Pure CSS, off for reduced motion and touch screens. */
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .bcard-grid, .ot-grid, .dh-tiles { perspective: 900px; }
+  .bcard[data-net], .ot-tile { transform-style: preserve-3d; transition: transform .25s ease, box-shadow .25s ease; }
+  .bcard[data-net]:hover { transform: translateY(-3px) rotateX(3deg) rotateY(-2deg); box-shadow: 0 16px 30px rgba(16,24,40,.22); }
+}
