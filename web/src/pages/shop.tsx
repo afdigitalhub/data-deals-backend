@@ -19,25 +19,34 @@ export function HomePage() {
   const { user, userLoaded, products, loadProducts, config } = useApp();
   const hp = config?.homepage;
   useEffect(() => { loadProducts().catch(() => {}); }, [loadProducts]);
-  // Gentle 3D tilt that follows the mouse on the network tiles and the hero picture. Mouse devices only, never with reduced motion.
+  // Premium depth: the network tiles and hero picture tilt toward the mouse, a finger on the screen, or the phone's own tilt.
+  // Never with reduced motion. (Phones that need a permission for motion sensors simply keep the touch and idle effects.)
   useEffect(() => {
-    if (typeof matchMedia === 'undefined' || !matchMedia('(hover: hover) and (pointer: fine)').matches || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (typeof matchMedia === 'undefined' || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const els = Array.from(document.querySelectorAll<HTMLElement>('[data-tilt]'));
     const cleanups: (() => void)[] = [];
-    document.querySelectorAll<HTMLElement>('[data-tilt]').forEach((el) => {
-      const max = Number(el.dataset.tilt) || 8;
+    const set = (el: HTMLElement, x: number, y: number) => { const max = Number(el.dataset.tilt) || 8; el.style.setProperty('--ry', `${(x * max).toFixed(2)}deg`); el.style.setProperty('--rx', `${(-y * max).toFixed(2)}deg`); };
+    els.forEach((el) => {
       let raf = 0;
       const move = (e: PointerEvent) => {
         cancelAnimationFrame(raf);
-        raf = requestAnimationFrame(() => {
-          const r = el.getBoundingClientRect();
-          const x = (e.clientX - r.left) / r.width - 0.5; const y = (e.clientY - r.top) / r.height - 0.5;
-          el.style.setProperty('--ry', `${(x * max).toFixed(2)}deg`); el.style.setProperty('--rx', `${(-y * max).toFixed(2)}deg`);
-        });
+        raf = requestAnimationFrame(() => { const r = el.getBoundingClientRect(); set(el, (e.clientX - r.left) / r.width - 0.5, (e.clientY - r.top) / r.height - 0.5); });
       };
-      const leave = () => { cancelAnimationFrame(raf); el.style.setProperty('--rx', '0deg'); el.style.setProperty('--ry', '0deg'); };
-      el.addEventListener('pointermove', move); el.addEventListener('pointerleave', leave);
-      cleanups.push(() => { cancelAnimationFrame(raf); el.removeEventListener('pointermove', move); el.removeEventListener('pointerleave', leave); });
+      const leave = () => { cancelAnimationFrame(raf); set(el, 0, 0); };
+      el.addEventListener('pointermove', move); el.addEventListener('pointerdown', move); el.addEventListener('pointerleave', leave); el.addEventListener('pointerup', leave); el.addEventListener('pointercancel', leave);
+      cleanups.push(() => { cancelAnimationFrame(raf); el.removeEventListener('pointermove', move); el.removeEventListener('pointerdown', move); el.removeEventListener('pointerleave', leave); el.removeEventListener('pointerup', leave); el.removeEventListener('pointercancel', leave); });
     });
+    // Phone tilt: the whole row leans a little the way the phone leans.
+    if (matchMedia('(pointer: coarse)').matches && typeof DeviceOrientationEvent !== 'undefined' && typeof (DeviceOrientationEvent as any).requestPermission !== 'function') {
+      let last = 0;
+      const tilt = (e: DeviceOrientationEvent) => {
+        const now = performance.now(); if (now - last < 40) return; last = now;
+        const x = Math.max(-1, Math.min(1, (e.gamma ?? 0) / 25)) / 2; const y = Math.max(-1, Math.min(1, ((e.beta ?? 45) - 45) / 25)) / 2;
+        els.forEach((el) => set(el, x, y));
+      };
+      window.addEventListener('deviceorientation', tilt);
+      cleanups.push(() => window.removeEventListener('deviceorientation', tilt));
+    }
     return () => cleanups.forEach((c) => c());
   }, []);
   const popular = useMemo(() => {
@@ -64,7 +73,7 @@ export function HomePage() {
           <BuyWidget />
         </div>
       </section>
-      <section className="container home-lady-card">
+      <section className="container home-lady-card" data-tilt="5">
         <img src="/images/hero-lady.webp" alt="" width="372" height="540" loading="lazy" decoding="async" />
         <div>
           <h2>Data and airtime, delivered in minutes</h2>
