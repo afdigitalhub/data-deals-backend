@@ -272,6 +272,7 @@ export function HoldsPage() {
                     {can('orders.fulfil') && <input type="checkbox" checked={sel.has(o.reference)} onChange={(e) => toggle([o.reference], e.target.checked)} />}
                     <div className="hold-main">
                       <div className="row" style={{ gap: 8 }}><b>{o.product}</b><StatusPill status={o.word === 'Unverified' ? 'registering' : 'sending'} label={o.word} />{o.isTest && <span className="tag-test">TEST</span>}</div>
+                      <div className="tiny" style={{ marginTop: 2 }}>{o.gb ? `${o.gb}GB · ` : ''}placed {o.placedAt ? dateTime(o.placedAt) : '—'} · paid {o.paidAt ? dateTime(o.paidAt) : '—'}{o.payRef ? <> · Paystack <span className="mono">{o.payRef}</span></> : ''}</div>
                       <div className="tiny muted">{o.reasonLabel} · paid {o.paidAt ? timeAgo(o.paidAt) : '—'} · {o.store ? `${o.store} store` : o.customer || 'Guest'}{o.routedTo ? ` · sent to ${o.routedTo}` : ''}</div>
                     </div>
                     <div className="hold-side"><b className="num">{ghs(o.totalMinor)}</b><Link to={`/admin/orders/${o.reference}`} className="mono tiny link" onClick={(e) => e.stopPropagation()}>{o.reference}</Link></div>

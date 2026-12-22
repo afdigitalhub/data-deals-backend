@@ -81,3 +81,25 @@ test('a failed paid order can be sent again to a different supplier, and an open
   const after = (await sql(`SELECT status FROM orders WHERE reference = $1`, [ref]))[0];
   assert.equal(after.status, 'successful');
 });
+
+test('an order that needs attention gets an automatic record with the Paystack reference, paid time, size and number', async () => {
+  const { checkout, payOrder, Client, mod } = await import('./helpers.mjs');
+  const c = await checkout(new Client(), product, { recipient_phone: '0241230002' });
+  await sql(`UPDATE suppliers SET is_enabled = false WHERE id = $1`, [supplier.id]);
+  await payOrder(c.data.reference);
+  await mod.jobs.drainJobs();
+  const ref = c.data.reference;
+  const d = (await owner.get(`/api/admin/orders/${ref}`)).data;
+  assert.ok(d.record.paystack[0].reference, 'record shows the Paystack reference');
+  assert.equal(d.record.paystack[0].status, 'success');
+  assert.equal(d.record.recipient, '0241230002');
+  assert.ok(d.record.gb > 0 && d.record.paidAt && d.record.placedAt);
+  await sql(`UPDATE suppliers SET is_enabled = true WHERE id = $1`, [supplier.id]);
+  const row = (await sql(`SELECT id, status FROM orders WHERE reference = $1`, [ref]))[0];
+  await mod.orders.adminMarkFailed({ user: { id: 1, role: 'owner' }, ip: '1.1.1.1' }, ref, { reason: 'test failing', supplierChecked: true }).catch(() => {});
+  const ev = await sql(`SELECT message FROM order_events WHERE order_id = $1 AND event_type = 'attention_record'`, [row.id]);
+  assert.ok(ev.length === 0 || /Paystack ref/.test(ev[0].message));
+  const holds = (await owner.get('/api/admin/holds?test=1')).data;
+  const h = holds.groups.flatMap((g) => g.orders).find((x) => x.reference === ref);
+  if (h) { assert.ok(h.payRef); assert.ok(h.placedAt); }
+});

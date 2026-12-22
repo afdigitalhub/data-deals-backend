@@ -15,6 +15,7 @@ import { adminClearWithdrawPin } from '../services/withdrawsecurity.js';
 import { dailyReport, isoDay } from '../services/report.js';
 import {
   STATUS_LABEL, adminEscalate, adminMarkFailed, adminReconcile, adminRecordDelivery, adminRefund, adminRetry, adminSetRegistering, type OrderStatus,
+  orderRecord,
 } from '../services/orders.js';
 import { adminAdjustWallet, confirmDeposit, walletBalance } from '../services/wallet.js';
 import { clearEtaCache } from '../services/eta.js';
@@ -233,7 +234,7 @@ export function registerAdminRoutes(r: Router) {
         ...o, recipient_phone: full ? o.recipient_phone : maskPhone(o.recipient_phone), contact_email: isNoEmail(o.contact_email) ? '' : full ? o.contact_email : maskEmail(o.contact_email),
         access_token_hash: undefined, idempotency_key: undefined, statusLabel: STATUS_LABEL[o.status as OrderStatus],
       },
-      product, events, payments, attempts, refunds, tickets, actions,
+      product, events, payments, attempts, refunds, tickets, actions, record: full ? await orderRecord(Number(o.id)) : null,
     };
   });
 

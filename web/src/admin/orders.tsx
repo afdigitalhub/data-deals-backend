@@ -165,6 +165,19 @@ export function OrderDetailPage({ reference }: { reference: string }) {
           </dl>
         </Panel>
         <div>
+          {data.record && (
+            <Panel title="Record to cross-check with Paystack">
+              {(() => {
+                const r = data.record; const pay = r.paystack.find((p: any) => p.status === 'success') || r.paystack[r.paystack.length - 1];
+                const text = [`Order ${r.reference} (${r.status})`, `Placed: ${dateTime(r.placedAt)}`, r.paymentSource === 'wallet' ? 'Paid from wallet' : `Paystack ref: ${pay?.reference || 'none'} (${pay?.status || 'no payment'})`, `Amount: ${ghs(pay?.amountMinor ?? r.amountMinor)}`, `Paid at: ${dateTime(pay?.paidAt || r.paidAt)}`, `Bundle: ${r.network} ${r.gb ?? '?'}GB to ${r.recipient}`, ...r.supplier.map((x: any) => `Supplier ${x.attemptNo}: ${x.supplier} ${x.supplierReference || x.requestId} (${x.status})`)].join('\n');
+                return (<>
+                  <pre className="small" style={{ whiteSpace: 'pre-wrap', margin: 0, fontFamily: 'inherit' }}>{text}</pre>
+                  <div style={{ marginTop: 8 }}><CopyButton text={text} /></div>
+                  <div className="tiny muted" style={{ marginTop: 6 }}>Saved automatically from Paystack and the supplier. A copy is also stored in the history when an order needs attention.</div>
+                </>);
+              })()}
+            </Panel>
+          )}
           <Panel title="Payments">
             {data.payments.length === 0 ? <div className="small muted">No payment attempts.</div> : data.payments.map((p: any) => (
               <div key={p.id} className="list-row" style={{ alignItems: 'flex-start' }}>

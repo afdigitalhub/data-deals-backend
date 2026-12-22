@@ -55,6 +55,7 @@ export async function transition(db: Queryable, order: { id: number; status: Ord
   if (!res.rowCount) throw new HttpError(409, 'Order was updated by someone else. Refresh and try again.', 'stale');
   await addEvent(db, order.id, eventType, message, actor, data, order.status, to);
   order.status = to;
+  if (to === 'needs_review' || to === 'failed') await recordAttention(db, order.id, to === 'failed' ? 'delivery failed' : 'needs attention').catch(() => {});
   if (to === 'paid') await notifyOrderPlaced(db, order.id).catch((e) => log.warn('order placed notice failed', { err: e }));
   // Money is going back: any unused Spin & win prize this order won is voided.
   if (to === 'refund_pending' || to === 'refunded') await voidSpinFromOrder(db, order);
@@ -96,6 +97,34 @@ async function notifyStoreDelivered(db: Queryable, o: any) {
 export async function addEvent(db: Queryable, orderId: number, eventType: string, message: string, actor: Actor, data?: unknown, from?: string | null, to?: string | null) {
   await db.query(`INSERT INTO order_events (order_id, event_type, from_status, to_status, message, actor_type, actor_user_id, data) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
     [orderId, eventType, from ?? null, to ?? null, message, actor.type, actor.userId ?? null, data ?? null]);
+}
+
+/**
+ * The facts needed to cross-check an order with Paystack and the supplier: Paystack reference, amount, the time Paystack
+ * says it was paid, when the customer placed it, the bundle size and each supplier request. Read straight from our records
+ * (the payment fields are copied from Paystack's own verification), so it is accurate and never typed by hand.
+ */
+export async function orderRecord(orderId: number, db: Queryable = pool) {
+  const o = await one('SELECT * FROM orders WHERE id = $1', [orderId], db);
+  if (!o) return null;
+  const pays = await q('SELECT provider_reference, status, amount_minor, channel, provider_fees_minor, paid_at, verified_at, gateway_response, created_at FROM payments WHERE order_id = $1 ORDER BY id', [orderId], db);
+  const atts = await q(`SELECT a.attempt_no, a.request_id, a.supplier_reference, a.status, a.started_at, a.completed_at, a.error_message, s.name AS supplier FROM delivery_attempts a JOIN suppliers s ON s.id = a.supplier_id WHERE a.order_id = $1 ORDER BY a.attempt_no`, [orderId], db);
+  const mb = Number(o.product_snapshot?.data_mb ?? 0);
+  return {
+    reference: o.reference, status: o.status, recipient: o.recipient_phone, network: o.network_code, bundle: o.product_snapshot?.name ?? null, gb: mb ? Math.round((mb / 1024) * 100) / 100 : null,
+    amountMinor: Number(o.total_minor), placedAt: o.created_at, paidAt: o.paid_at, paymentSource: o.payment_source,
+    paystack: pays.map((p: any) => ({ reference: p.provider_reference, status: p.status, amountMinor: Number(p.amount_minor), channel: p.channel, feesMinor: p.provider_fees_minor === null ? null : Number(p.provider_fees_minor), paidAt: p.paid_at, verifiedAt: p.verified_at, createdAt: p.created_at, gateway: p.gateway_response })),
+    supplier: atts.map((a: any) => ({ attemptNo: a.attempt_no, supplier: a.supplier, requestId: a.request_id, supplierReference: a.supplier_reference, status: a.status, sentAt: a.started_at, finishedAt: a.completed_at, error: a.error_message })),
+  };
+}
+
+async function recordAttention(db: Queryable, orderId: number, why: string) {
+  const r = await orderRecord(orderId, db);
+  if (!r) return;
+  const pay = r.paystack.find((p: any) => p.status === 'success') ?? r.paystack[r.paystack.length - 1];
+  const t = (d: any) => (d ? new Date(d).toISOString().replace('T', ' ').slice(0, 19) + ' UTC' : 'n/a');
+  const msg = `Record to check: ${why}. ${r.paymentSource === 'wallet' ? 'Paid from wallet' : `Paystack ref ${pay?.reference ?? 'none'} (${pay?.status ?? 'no payment'}, GHS ${(Number(pay?.amountMinor ?? r.amountMinor) / 100).toFixed(2)}, paid ${t(pay?.paidAt ?? r.paidAt)})`}; placed ${t(r.placedAt)}; ${r.network} ${r.gb ?? '?'}GB to ${r.recipient}.`;
+  await addEvent(db, orderId, 'attention_record', msg, { type: 'system' }, r);
 }
 
 // ---------- Pricing (server is the only source of truth) ----------

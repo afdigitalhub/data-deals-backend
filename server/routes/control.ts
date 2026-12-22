@@ -72,7 +72,7 @@ export const HOLD_LABEL: Record<HoldReason, string> = {
 async function heldOrders(where: string, params: unknown[]) {
   return q(`SELECT o.id, o.reference, o.status, o.network_code, o.recipient_phone, o.product_snapshot->>'name' AS product, o.total_minor, o.paid_at, o.created_at, o.fulfilment_mode,
       o.supplier_id, o.route_supplier_id, s.name AS supplier_name, rs.name AS route_supplier_name, o.is_test, o.payment_source, o.via_store,
-      u.full_name AS customer_name, ag.store_name,
+      u.full_name AS customer_name, ag.store_name, (SELECT p.provider_reference FROM payments p WHERE p.order_id = o.id ORDER BY (p.status = 'success') DESC, p.id DESC LIMIT 1) AS pay_ref, o.product_snapshot->>'data_mb' AS data_mb,
       (SELECT e.event_type FROM order_events e WHERE e.order_id = o.id ORDER BY e.id DESC LIMIT 1) AS last_event,
       (SELECT a.status FROM delivery_attempts a WHERE a.order_id = o.id ORDER BY a.attempt_no DESC LIMIT 1) AS last_attempt,
       NOT EXISTS (SELECT 1 FROM orders d WHERE d.recipient_phone = o.recipient_phone AND d.status = 'successful') AS first_time
@@ -161,7 +161,7 @@ export function registerControlRoutes(r: Router) {
       if (!groups.has(k)) groups.set(k, { phone: o.recipient_phone, network: o.network_code, firstTime: o.first_time, orders: [] });
       groups.get(k).orders.push({
         reference: o.reference, status: o.status, word: customerStatus(o.status).label, reason, reasonLabel: HOLD_LABEL[reason], product: o.product, totalMinor: Number(o.total_minor),
-        paidAt: o.paid_at, supplier: o.supplier_name, routedTo: o.route_supplier_name, customer: o.customer_name, store: o.store_name, isTest: o.is_test, payment: o.payment_source,
+        paidAt: o.paid_at, placedAt: o.created_at, payRef: o.pay_ref, gb: o.data_mb ? Math.round((Number(o.data_mb) / 1024) * 100) / 100 : null, supplier: o.supplier_name, routedTo: o.route_supplier_name, customer: o.customer_name, store: o.store_name, isTest: o.is_test, payment: o.payment_source,
         canSend: o.last_attempt !== 'unknown' && o.last_attempt !== 'pending' && o.last_attempt !== 'sending',
       });
     }
