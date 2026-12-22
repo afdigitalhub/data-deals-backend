@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { NOT_VERIFIED_NOTE, UNVERIFIED_BLOCK_NOTE, ghClock, ghStamp, ghTime, minutesText, tookText, type DeliveryInfo, type Eta, type NumberStatus } from '../lib/delivery';
 import { Link } from '../lib/router';
-import { Modal } from './ui';
+import { Modal, NetworkBadge } from './ui';
 import { IcArrow, IcBadgeCheck, IcClock, IcAlert } from './icons';
 
 /** "Estimated delivery: about 5 minutes" with a clock. Renders nothing when estimates are off. */
@@ -61,15 +61,17 @@ export function DeliveryCard({ network, info }: { network: string | null; info: 
   const d = info.networks[network];
   if (!d) return null;
   const slow = d.state === 'slow';
+  const fast = !slow && d.minutes <= 10;
+  const pct = Math.max(12, Math.min(100, 100 - d.minutes * 6));
   return (
-    <div className={`dcard ${slow ? 'slow' : ''}`} role="status" aria-live="polite">
+    <div className={`dcard ${slow ? 'slow' : ''}${fast ? ' fast' : ''}`} role="status" aria-live="polite">
       <div className="dcard-top">
-        <span className="dcard-title">{NET_LABEL[network] || network} delivery</span>
+        <span className="dcard-title"><NetworkBadge code={network} size="sm" />{NET_LABEL[network] || network} delivery</span>
         <span className="dcard-live"><i aria-hidden="true" />Live</span>
       </div>
       {d.style === 'datamart' ? (
         <>
-          <div className="dcard-head dcard-sentence">{slow ? <>Slower than usual right now: <b>about {minutesText(d.minutes)}</b></> : d.minutes <= 10 && (d.recent?.[0]?.tookSeconds ?? 0) <= 300 ? <b>Fast: arriving within minutes.</b> : <>Arriving in under <b>{minutesText(d.minutes)}</b></>}</div>
+          <div className="dcard-head dcard-sentence">{slow ? <>Slower than usual right now: <b>about {minutesText(d.minutes)}</b></> : d.minutes <= 10 && (d.recent?.[0]?.tookSeconds ?? 0) <= 300 ? <b>🔥 Fast: arriving within minutes.</b> : <>Arriving in under <b>{minutesText(d.minutes)}</b></>}</div>
           {info.mode !== 'fixed' && (d.recent?.length ? d.recent : d.lastOrder ? [{ ref: '', tookSeconds: d.lastOrder.tookSeconds, deliveredAt: d.lastOrder.deliveredAt }] : []).map((o, i) => (
             <div key={i} className={`dcard-lane ${i === 0 ? 'first' : ''}`} aria-label={i === 0 ? 'Latest delivered order' : 'Delivered order'}>
               <div className="dcard-lane-top"><b>{i === 0 ? 'Latest order' : 'Before that'} · {tookText(o.tookSeconds)}</b>{o.ref ? <span className="dcard-ref">#{o.ref}</span> : null}</div>
@@ -82,7 +84,7 @@ export function DeliveryCard({ network, info }: { network: string | null; info: 
       ) : (
         <>
           <div className="dcard-lead">{NET_LABEL[network] || network} deliveries are currently {slow ? 'slower than usual, about' : 'arriving in'}</div>
-          <div className="dcard-head">{slow ? <b>about {minutesText(d.minutes)}</b> : <>under <b>{minutesText(d.minutes)}</b></>}</div>
+          <div className="dcard-head">{slow ? <b>about {minutesText(d.minutes)}</b> : <>under <b>{minutesText(d.minutes)}</b></>}{fast ? ' 🔥' : ''}</div>
           {info.mode !== 'fixed' && d.lastOrder && (
             <div className="dcard-latest" aria-label="Latest delivered order">
               Latest order: <b>{tookText(d.lastOrder.tookSeconds)}</b>, delivered <b>{dayPrefix(d.lastOrder.deliveredAt, 0)}{ghTime(d.lastOrder.deliveredAt)}</b>.
@@ -90,6 +92,7 @@ export function DeliveryCard({ network, info }: { network: string | null; info: 
           )}
         </>
       )}
+      <div className="dcard-bar" aria-hidden="true"><i style={{ width: pct + '%' }} /></div>
       <div className="dcard-foot">
         <span>{d.lastOrder ? null : slow && d.held ? `${d.held} orders are waiting on ${NET_LABEL[network] || network}. Your payment stays safe.` : 'Usual delivery time for this network'}</span>
         <button type="button" className="dcard-why" onClick={() => setWhy(true)}>Why does data sometimes take longer?</button>
