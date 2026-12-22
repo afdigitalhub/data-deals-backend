@@ -479,16 +479,39 @@ export function interpretDatabosshubStatus(http: number, json: any, ref: string 
   return { outcome: 'pending', supplierReference: sref, message: `DataBossHub: ${st || 'processing'}` };
 }
 
-function dbItems(json: any): any[] {
-  const c = [json, json?.data, json?.bundles, json?.items, json?.data?.bundles, json?.data?.items, json?.packages];
-  return (c.find((x) => Array.isArray(x)) as any[] | undefined) ?? [];
+/** First list of objects found anywhere in the reply (the exact wrapper is not in their documents). */
+function dbItems(json: any, depth = 0): any[] {
+  if (Array.isArray(json)) return json.length && typeof json[0] === 'object' && json[0] ? json : [];
+  if (!json || typeof json !== 'object' || depth > 4) return [];
+  for (const v of Object.values(json)) { const f = dbItems(v, depth + 1); if (f.length) return f; }
+  return [];
 }
-function dbPlanName(i: any): string { return String(i?.data_plan ?? i?.plan ?? i?.name ?? i?.size ?? i?.bundle ?? '').trim(); }
+const dbStr = (i: any, keys: string[]) => { for (const k of keys) { const v = i?.[k]; if (typeof v === 'string' || typeof v === 'number') return String(v).trim(); } return ''; };
+function dbPlanName(i: any): string {
+  const direct = dbStr(i, ['data_plan', 'plan', 'name', 'size', 'bundle', 'volume', 'capacity', 'package', 'title', 'label']);
+  if (/\d\s*(gb|mb)/i.test(direct)) return direct;
+  if (/^\d+(\.\d+)?$/.test(direct)) return `${direct}GB`;
+  for (const v of Object.values(i ?? {})) if (typeof v === 'string' && /^\s*\d+(\.\d+)?\s*(gb|mb)\s*$/i.test(v)) return v.trim();
+  return direct;
+}
 function dbGb(i: any): number | null {
   const m = dbPlanName(i).match(/(\d+(?:\.\d+)?)\s*(gb|mb)/i);
   if (!m) return null;
   const n = Number(m[1]);
   return m[2].toLowerCase() === 'mb' ? n / 1024 : n;
+}
+function dbPrice(i: any): number | null {
+  for (const k of ['reseller_price', 'your_price', 'price', 'amount', 'cost', 'price_ghs']) { const v = toMinor(i?.[k]); if (v != null) return v; }
+  for (const [k, v] of Object.entries(i ?? {})) if (/price|amount|cost/i.test(k)) { const m = toMinor(v); if (m != null) return m; }
+  return null;
+}
+let dbShapeLogged = 0;
+/** Field NAMES only (never values or keys), so the logs show what their price list looks like. */
+function dbLogShape(json: any, http: number) {
+  if (dbShapeLogged >= 6) return; dbShapeLogged++;
+  const items = dbItems(json);
+  const kinds = (o: any) => Object.entries(o ?? {}).slice(0, 25).map(([k, v]) => `${k}:${Array.isArray(v) ? 'array' : typeof v}`);
+  log.info('databosshub bundles shape', { http, top: json && typeof json === 'object' ? kinds(json) : typeof json, count: items.length, item: kinds(items[0]) });
 }
 
 const dbCatalog = new Map<string, { at: number; items: any[] }>();
@@ -498,6 +521,7 @@ async function dbCatalogFor(env: { apiKey: string; baseUrl: string }, netName: s
   if (hit && Date.now() - hit.at < 5 * 60_000) return hit.items;
   const { json } = await dbCall(env, 'GET', `/bundles?network=${encodeURIComponent(netName)}`);
   const items = dbItems(json);
+  if (!items.length) dbLogShape(json, 0);
   if (items.length) dbCatalog.set(k, { at: Date.now(), items });
   return items;
 }
@@ -510,7 +534,8 @@ async function dbPlan(env: { apiKey: string; baseUrl: string }, req: DeliveryReq
   if (!gb) return null;
   const items = await dbCatalogFor(env, DB_NET[req.network]);
   if (!items.length) return `${gb}GB`; // list not readable: fall back to the documented format; the supplier refuses it if it is wrong
-  const m = items.filter((i) => dbGb(i) === Number(gb) && dbPlanName(i));
+  const want = DB_NET[req.network].toLowerCase();
+  const m = items.filter((i) => { const nm = dbStr(i, ['network', 'network_name']).toLowerCase(); return dbGb(i) === Number(gb) && dbPlanName(i) && (!nm || nm === want); });
   return m.length ? dbPlanName(m[0]) : null;
 }
 
@@ -545,8 +570,14 @@ function makeDatabosshub(prefix: string | null): SupplierAdapter {
       if (!e.apiKey) return { ok: false, message: `${e.keyName} is not set yet.`, items: [] };
       const out: SupplierPrice[] = [];
       for (const [net, name] of Object.entries(DB_NET)) {
-        const { json } = await dbCall(e, 'GET', `/bundles?network=${encodeURIComponent(name)}`);
-        for (const i of dbItems(json)) { const gb = dbGb(i); const p = toMinor(i.price ?? i.reseller_price ?? i.amount ?? null); if (gb && p != null) out.push({ network: net, gb, priceMinor: p, label: dbPlanName(i) }); }
+        const { http, json } = await dbCall(e, 'GET', `/bundles?network=${encodeURIComponent(name)}`);
+        dbLogShape(json, http);
+        for (const i of dbItems(json)) {
+          const nm = dbStr(i, ['network', 'network_name']).toLowerCase();
+          if (nm && nm !== name.toLowerCase()) continue; // the list may carry other lines (e.g. "MTN Unverified")
+          const gb = dbGb(i); const p = dbPrice(i);
+          if (gb && p != null) out.push({ network: net, gb, priceMinor: p, label: dbPlanName(i) });
+        }
       }
       return out.length ? { ok: true, message: 'Your DataBossHub prices', items: out } : { ok: false, message: 'DataBossHub did not return a readable price list. Send a screenshot of the Bundles reply and I will fix this.', items: [] };
     },

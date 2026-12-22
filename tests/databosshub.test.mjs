@@ -30,7 +30,7 @@ test('databosshub: adapter sends the documented request to a fake server', async
       seen.push({ m: req.method, u: req.url, key: req.headers['x-api-key'], b });
       res.setHeader('content-type', 'application/json');
       if (req.url.startsWith('/balance')) return res.end(JSON.stringify({ success: true, balance: 5.6 }));
-      if (req.url.startsWith('/bundles')) return res.end(JSON.stringify({ data: [{ data_plan: '1GB', price: 4.1 }, { data_plan: '2GB', price: 8 }] }));
+      if (req.url.startsWith('/bundles')) return res.end(JSON.stringify({ success: true, result: { bundles: [{ network: 'Express(MTN)', plan: '1 GB', reseller_price: '4.10' }, { network: 'Express(MTN)', plan: '2GB', your_price: 8 }, { network: 'MTN Unverified', plan: '2GB', price: 1 }, { network: 'Telecel', plan: '2GB', price: 8 }, { network: 'AT', plan: '2GB', price: 8 }] } }));
       if (req.url === '/order') return res.end(JSON.stringify({ reference: 'R9', status: 'pending' }));
       res.statusCode = 404; res.end('{}');
     });
@@ -51,6 +51,6 @@ test('databosshub: adapter sends the documented request to a fake server', async
     const none = await a.deliver({ requestId: 'x2', kind: 'data', network: 'AT', recipient: '0241234567', productCode: '9', faceValueMinor: null });
     assert.equal(none.outcome, 'failed');
     assert.equal(a.unsupported({ requestId: 'x', kind: 'airtime', network: 'MTN', recipient: '0', productCode: null, faceValueMinor: 500 }) !== null, true);
-    const p = await a.priceList(); assert.equal(p.ok, true);
+    const p = await a.priceList(); assert.equal(p.ok, true); assert.equal(p.items.filter((x) => x.network === 'MTN').length, 2); assert.equal(p.items.find((x) => x.network === 'MTN' && x.gb === 1).priceMinor, 410);
   } finally { srv.close(); }
 });
