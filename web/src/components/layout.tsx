@@ -68,6 +68,7 @@ function storeMenu(b: StoreBrand): { title: string; items: DrawerItem[] }[] {
       { to: `/store/${b.slug}`, label: 'Buy data', icon: <IcWifi /> },
       { to: `/track${q}`, label: 'Track an order', icon: <IcTruck /> },
     ] },
+    { title: 'App', items: [{ to: `/app${q}`, label: 'Get app', icon: <IcPhone /> }] },
     { title: 'Packages', items: [
       { to: `/afa${q}`, label: 'AFA registration', icon: <IcUser /> },
       { to: `/result-checkers${q}`, label: 'Result checkers', icon: <IcList /> },
