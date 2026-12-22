@@ -256,7 +256,7 @@ export function SettingsPage() {
           <Field label="Maximum order (GHS)"><MoneyInput inputMode="decimal" minor={v.max_order_minor} onMinor={(m) => set({ ...v, max_order_minor: m })} /></Field>
           <Field label="Max paid orders per number per day"><Input inputMode="numeric" value={String(v.max_orders_per_recipient_per_day)} onChange={(e) => set({ ...v, max_orders_per_recipient_per_day: Number(e.target.value) || 0 })} /></Field>
           <Field label="Unpaid orders expire after (minutes)"><Input inputMode="numeric" value={String(v.order_expiry_minutes)} onChange={(e) => set({ ...v, order_expiry_minutes: Number(e.target.value) || 0 })} /></Field>
-          <Field label="Same number: wait between orders (minutes, 0 = off)"><Input inputMode="numeric" value={String(v.same_number_minutes ?? 0)} onChange={(e) => set({ ...v, same_number_minutes: Number(e.target.value) || 0 })} /></Field>
+          <Field label="Same number: wait while the last order is not delivered (minutes, 0 = off)"><Input inputMode="numeric" value={String(v.same_number_minutes ?? 0)} onChange={(e) => set({ ...v, same_number_minutes: Number(e.target.value) || 0 })} /></Field>
           <label className="check" style={{ gridColumn: '1 / -1' }}><input type="checkbox" checked={v.block_unverified !== false} onChange={(e) => set({ ...v, block_unverified: e.target.checked })} /><span><b>Do not take payment for unverified numbers</b> (numbers the supplier says are not verified for data bundles yet)</span></label>
         </div>
       )} />

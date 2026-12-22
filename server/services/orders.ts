@@ -9,7 +9,7 @@ import { adapterFor, isAdapterReady, type DeliveryRequest, type DeliveryResult }
 import { enqueue, registerJob } from './jobs.js';
 import { alertAdmins, notify } from './notify.js';
 import { queueUserPush, scheduleDailyPush } from './push.js';
-import { scheduleOwnerReport } from './report.js';
+import { scheduleEndOfDayReport, scheduleOwnerReport } from './report.js';
 import { getSetting } from './settings.js';
 import { audit } from './audit.js';
 import { pollServiceOrders } from './serviceorders.js';
@@ -229,8 +229,8 @@ export async function createOrder(ctx: Ctx, input: CreateOrderInput) {
   const gapMin = Number((limits as any).same_number_minutes ?? 0);
   if (gapMin > 0) {
     const busy = await one<{ ref: string; mins: number }>(`SELECT reference AS ref, ceil(($2::int - extract(epoch FROM now() - COALESCE(paid_at, created_at)) / 60))::int AS mins FROM orders
-      WHERE recipient_phone = $1 AND status IN ('paid','queued','processing','successful','needs_review') AND COALESCE(paid_at, created_at) > now() - make_interval(mins => $2) ORDER BY id DESC LIMIT 1`, [input.recipientPhone, gapMin]);
-    if (busy) throw new HttpError(409, `This number just received an order. Please wait about ${Math.max(1, busy.mins)} minute${busy.mins === 1 ? '' : 's'} before ordering again for the same number.`, 'same_number_recent');
+      WHERE recipient_phone = $1 AND status IN ('paid','queued','processing','needs_review') AND COALESCE(paid_at, created_at) > now() - make_interval(mins => $2) ORDER BY id DESC LIMIT 1`, [input.recipientPhone, gapMin]);
+    if (busy) throw new HttpError(409, `The last order for this number is still being delivered. You can order again as soon as it is delivered, or in about ${Math.max(1, busy.mins)} minute${busy.mins === 1 ? '' : 's'}.`, 'same_number_recent');
   }
 
   let agent: { id: number; commission_bps: number | null } | undefined;
@@ -461,9 +461,11 @@ export async function fulfil(orderId: number, opts: { retry?: boolean } = {}) {
     }
     const { supplier, source } = await resolveSupplier(db, order, product);
     const adapter = supplier ? adapterFor(supplier.adapter) : null;
-    const preview = deliveryRequest(order, product, '');
-    const autoReady = !!supplier && supplier.is_enabled && isAdapterReady(supplier.adapter) &&
-      (adapter?.unsupported ? adapter.unsupported(preview) === null : (order.kind === 'airtime' || !!product.supplier_product_code));
+    // When the admin picked a supplier other than the bundle's usual one, the bundle's saved supplier code is not valid there: send by bundle size instead.
+    const prodForSend = source === 'admin' && supplier && product.supplier_id && Number(product.supplier_id) !== Number(supplier.id) ? { ...product, supplier_product_code: null } : product;
+    const preview = deliveryRequest(order, prodForSend, '');
+    const autoReady = !!supplier && (supplier.is_enabled || source === 'admin') && isAdapterReady(supplier.adapter) &&
+      (adapter?.unsupported ? adapter.unsupported(preview) === null : (order.kind === 'airtime' || !!prodForSend.supplier_product_code));
 
     const last = await one(`SELECT * FROM delivery_attempts WHERE order_id = $1 ORDER BY attempt_no DESC LIMIT 1`, [order.id], db);
     if (last && ['sending', 'pending', 'unknown'].includes(last.status)) {
@@ -481,7 +483,7 @@ export async function fulfil(orderId: number, opts: { retry?: boolean } = {}) {
     }
     const attemptNo = (last?.attempt_no ?? 0) + 1;
     const requestId = `${order.reference}-A${attemptNo}`;
-    const req = deliveryRequest(order, product, requestId);
+    const req = deliveryRequest(order, prodForSend, requestId);
     const attempt = await one(`INSERT INTO delivery_attempts (order_id, attempt_no, supplier_id, request_id, request_summary) VALUES ($1,$2,$3,$4,$5) RETURNING id`,
       [order.id, attemptNo, supplier.id, requestId, { kind: req.kind, network: req.network, recipient: req.recipient, product_code: req.productCode, face_value_minor: req.faceValueMinor }], db);
     await transition(db, order, 'processing', { type: 'system' }, 'delivery_requested', `Delivery request ${requestId} sent to ${supplier.name}`, { route: source }, "fulfilment_mode = 'auto', supplier_id = $4, route_source = $5", [supplier.id, source]);
@@ -657,6 +659,7 @@ export async function periodicTasks() {
   await refreshAllSupplierBalances().catch((e) => log.warn('supplier balances failed', { err: e }));
   // 6) Owners' daily report on their phones (yesterday's orders and sales), once each morning.
   await scheduleOwnerReport().catch((e) => log.warn('owner report schedule failed', { err: e }));
+  await scheduleEndOfDayReport().catch((e) => log.warn('closing totals schedule failed', { err: e }));
   await agentRenewalReminders().catch((e) => log.warn('renewal reminders failed', { err: e }));
 }
 
@@ -818,6 +821,17 @@ export async function adminReconcile(ctx: Ctx, reference: string) {
   const pays = await q(`SELECT provider_reference FROM payments WHERE order_id = $1 AND status = 'initialized'`, [o.id]);
   const results: Record<string, string> = {};
   for (const p of pays) results[p.provider_reference] = await confirmPayment(p.provider_reference, 'admin');
+  const prov = paymentProvider();
+  if (prov) {
+    for (const p of await q(`SELECT provider_reference, amount_minor FROM payments WHERE order_id = $1 AND status = 'success'`, [o.id])) {
+      try {
+        const v = await prov.verify(p.provider_reference);
+        results[p.provider_reference] = v.found && v.status === 'success'
+          ? `Paystack confirms this payment is paid (${v.amountMinor !== null ? formatGhs(v.amountMinor) : 'amount n/a'}${v.channel ? ', ' + v.channel : ''})${v.amountMinor !== null && Number(v.amountMinor) !== Number(p.amount_minor) ? ' WARNING: amount differs from our record' : ''}`
+          : `Paystack says: ${v.found ? v.status : 'not found'}. Our record says paid. Check Paystack before sending.`;
+      } catch { results[p.provider_reference] = 'Could not reach Paystack to double-check'; }
+    }
+  }
   const attempts = await q(`SELECT id FROM delivery_attempts WHERE order_id = $1 AND status IN ('pending','unknown')`, [o.id]);
   for (const a of attempts) await checkDelivery(a.id, 99);
   await tx(async (db) => {
@@ -978,13 +992,22 @@ export async function adminCancelOrder(ctx: Ctx, reference: string, reason: stri
  * Admin puts a held order back on its way ("Sending"), optionally to a chosen supplier (hold list).
  * The chosen supplier must be connected and switched on, and no earlier supplier request may still be open.
  */
-export async function adminSendAgain(ctx: Ctx, reference: string, input: { note: string; supplierId?: number | null }) {
+export async function adminSendAgain(ctx: Ctx, reference: string, input: { note: string; supplierId?: number | null; supplierChecked?: boolean }) {
   const admin: Actor = { type: 'admin', userId: ctx.user!.id };
   await tx(async (db) => {
     const o = await loadForUpdate(db, reference);
-    if (!['paid', 'queued', 'needs_review'].includes(o.status)) throw conflict(`Only held or waiting orders can be sent again (order is "${STATUS_LABEL[o.status as OrderStatus]}")`);
-    const last = await one('SELECT status FROM delivery_attempts WHERE order_id = $1 ORDER BY attempt_no DESC LIMIT 1', [o.id], db);
-    if (last && ['sending', 'pending', 'unknown'].includes(last.status)) throw conflict('A supplier request for this order has no final result yet. Check with the supplier first, then mark it delivered or failed.');
+    if (!['paid', 'queued', 'needs_review', 'failed'].includes(o.status)) throw conflict(`Only held, waiting or failed orders can be sent again (order is "${STATUS_LABEL[o.status as OrderStatus]}")`);
+    if (!o.paid_at) throw conflict('This order is not paid yet, so it cannot be sent. Use "Check Paystack / supplier" first.');
+    if (o.status === 'failed') {
+      const openRefund = await one(`SELECT 1 FROM refunds WHERE order_id = $1 AND status IN ('requested','approved','processing','processed')`, [o.id], db);
+      if (openRefund) throw conflict('This order already has a refund in progress or completed, so it cannot be sent again.');
+    }
+    const open = await q(`SELECT id, attempt_no FROM delivery_attempts WHERE order_id = $1 AND status IN ('sending','pending','unknown')`, [o.id], db);
+    if (open.length) {
+      if (!input.supplierChecked) throw conflict('The supplier has not given a final answer for this order. Check on the supplier site. If it was NOT delivered there, tick "I checked with the supplier: it was not delivered" and send again. If it was delivered, mark it Delivered instead.', 'supplier_check_required');
+      await db.query(`UPDATE delivery_attempts SET status = 'failed', error_message = 'Closed by admin: checked with the supplier and it was not delivered', completed_at = now() WHERE order_id = $1 AND status IN ('sending','pending','unknown')`, [o.id]);
+      await addEvent(db, o.id, 'attempt_closed', `Admin checked with the supplier and confirmed the earlier request (${open.length}) was not delivered`, admin);
+    }
     let supplierName: string | null = null;
     if (input.supplierId) {
       const s = await one('SELECT * FROM suppliers WHERE id = $1', [input.supplierId], db);
@@ -1000,7 +1023,7 @@ export async function adminSendAgain(ctx: Ctx, reference: string, input: { note:
       await addEvent(db, o.id, 'admin_requeued', msg, admin, { supplier_id: input.supplierId ?? null });
     }
     await enqueue('fulfil', { orderId: o.id, retry: true }, { uniqueKey: `fulfil:${o.id}:send:${Date.now()}:${Math.random().toString(36).slice(2, 7)}` }, db);
-    await audit(ctx, 'order.send_again', 'order', o.reference, { status: o.status }, { supplier_id: input.supplierId ?? null, note: input.note }, db);
+    await audit(ctx, 'order.send_again', 'order', o.reference, { status: o.status }, { supplier_id: input.supplierId ?? null, note: input.note, closed_open_attempts: open.length }, db);
   });
 }
 
@@ -1010,7 +1033,7 @@ export async function adminSetState(ctx: Ctx, reference: string, target: AdminTa
   if (target === 'delivered') return adminRecordDelivery(ctx, reference, { note: input.note, confirmationReference: input.confirmationReference ?? null });
   if (target === 'failed') return adminMarkFailed(ctx, reference, { reason: input.note, supplierChecked: input.supplierChecked });
   if (target === 'registering') return adminSetRegistering(ctx, reference, input.note);
-  return adminSendAgain(ctx, reference, { note: input.note, supplierId: input.supplierId ?? null });
+  return adminSendAgain(ctx, reference, { note: input.note, supplierId: input.supplierId ?? null, supplierChecked: input.supplierChecked });
 }
 
 // ---------- Job registration ----------

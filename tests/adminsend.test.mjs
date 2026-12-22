@@ -59,3 +59,25 @@ test('blocked when the supplier balance is below the cost', async () => {
   assert.equal(r.status, 409);
   assert.equal(calls.filter((c) => c.url.endsWith('/purchase')).length, 2);
 });
+
+test('a failed paid order can be sent again to a different supplier, and an open supplier request needs the owner to confirm first', async () => {
+  const { checkout, payOrder, Client, mod } = await import('./helpers.mjs');
+  await sql('UPDATE suppliers SET is_enabled = true WHERE id = $1', [supplier.id]);
+  // build a paid order stuck with an open (unknown) request
+  const c = await checkout(new Client(), product, { recipient_phone: '0241230001' });
+  await sql(`UPDATE products SET supplier_id = NULL WHERE id = $1`, [product.id]);
+  await payOrder(c.data.reference);
+  await mod.jobs.drainJobs();
+  const ref = c.data.reference;
+  const row = (await sql(`SELECT id FROM orders WHERE reference = $1`, [ref]))[0];
+  await sql(`UPDATE orders SET status = 'needs_review' WHERE id = $1`, [row.id]);
+  await sql(`INSERT INTO delivery_attempts (order_id, attempt_no, supplier_id, request_id, status) VALUES ($1, 9, $2, $3, 'unknown')`, [row.id, supplier.id, ref + '-A9']);
+  const no = await owner.post('/api/admin/orders/bulk', { references: [ref], action: 'send_to', supplier_id: Number(supplier.id), note: 'try again' });
+  assert.equal(no.data.failed, 1);
+  assert.match(no.data.results[0].error, /supplier/i);
+  const yes = await owner.post('/api/admin/orders/bulk', { references: [ref], action: 'send_to', supplier_id: Number(supplier.id), note: 'try again', supplier_checked: true });
+  assert.equal(yes.data.ok, 1, JSON.stringify(yes.data));
+  await mod.jobs.drainJobs();
+  const after = (await sql(`SELECT status FROM orders WHERE reference = $1`, [ref]))[0];
+  assert.equal(after.status, 'successful');
+});

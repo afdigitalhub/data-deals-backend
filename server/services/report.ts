@@ -116,3 +116,51 @@ registerJob('owner_report', async (p) => {
   if (emailConfigured()) for (const o of owners) if (o.email) await sendEmail(String(o.email), msg.title, `${msg.body}\n\nOpen your dashboard: /admin`);
   log.info('owner report queued', { day: p.day, owners: ids.length });
 });
+
+// ---------- End of day totals (11:58pm Ghana time), so the owner can match them with Paystack ----------
+/** Called every minute by the worker: from 11:58pm, queue today's closing totals once. */
+export async function scheduleEndOfDayReport(now = new Date()) {
+  if (now.getUTCHours() !== 23 || now.getUTCMinutes() < 58) return;
+  const day = isoDay(now);
+  await enqueue('owner_eod', { day }, { uniqueKey: `owner-eod:${day}`, maxAttempts: 2 });
+}
+
+export async function endOfDayTotals(day: string) {
+  const pay = await one(`SELECT count(*)::int AS n, COALESCE(sum(amount_minor), 0)::bigint AS total FROM payments WHERE status = 'success' AND NOT is_test AND created_at >= $1::date AND created_at < $1::date + 1`, [day]);
+  const o = await one(`SELECT
+      count(*) FILTER (WHERE status = ANY($2::text[]))::int AS orders,
+      count(*) FILTER (WHERE status = 'successful')::int AS delivered,
+      COALESCE(sum(total_minor) FILTER (WHERE status = 'successful'), 0)::bigint AS delivered_minor,
+      COALESCE(sum((product_snapshot->>'data_mb')::numeric) FILTER (WHERE status = 'successful' AND kind = 'data'), 0)::numeric AS delivered_mb,
+      count(*) FILTER (WHERE status IN ('paid','queued','processing','needs_review'))::int AS open_n,
+      count(*) FILTER (WHERE status = 'failed')::int AS failed,
+      count(*) FILTER (WHERE payment_source = 'wallet' AND status = ANY($2::text[]))::int AS wallet_n
+    FROM orders WHERE is_test = false AND created_at >= $1::date AND created_at < $1::date + 1`, [day, PAID_STATUSES]);
+  const dep = await one(`SELECT count(*)::int AS n, COALESCE(sum(amount_minor), 0)::bigint AS total FROM wallet_deposits WHERE status = 'success' AND NOT is_test AND paid_at >= $1::date AND paid_at < $1::date + 1`, [day]);
+  const sup = await q(`SELECT COALESCE(s.name, 'Not sent to a supplier') AS name, count(*) FILTER (WHERE o.status = 'successful')::int AS n,
+      COALESCE(sum(o.total_minor) FILTER (WHERE o.status = 'successful'), 0)::bigint AS sales
+    FROM orders o LEFT JOIN suppliers s ON s.id = o.supplier_id WHERE o.is_test = false AND o.created_at >= $1::date AND o.created_at < $1::date + 1 AND o.status = ANY($2::text[]) GROUP BY 1 ORDER BY 3 DESC`, [day, PAID_STATUSES]);
+  return { day, paystackN: Number(pay?.n ?? 0), paystackMinor: Number(pay?.total ?? 0), orders: Number(o?.orders ?? 0), delivered: Number(o?.delivered ?? 0), deliveredMinor: Number(o?.delivered_minor ?? 0),
+    deliveredGb: Math.round(Number(o?.delivered_mb ?? 0) / 102.4) / 10, open: Number(o?.open_n ?? 0), failed: Number(o?.failed ?? 0), walletN: Number(o?.wallet_n ?? 0),
+    depositsN: Number(dep?.n ?? 0), depositsMinor: Number(dep?.total ?? 0), suppliers: sup.map((s: any) => ({ name: String(s.name), n: Number(s.n), salesMinor: Number(s.sales) })) };
+}
+
+registerJob('owner_eod', async (p) => {
+  const owners = await q(`SELECT id, email FROM users WHERE role IN ('owner', 'admin') AND status = 'active'`);
+  const ids = owners.map((u) => Number(u.id));
+  if (!ids.length) return;
+  const t = await endOfDayTotals(String(p.day));
+  const lines = [
+    `Paystack received: ${t.paystackN} payment${t.paystackN === 1 ? '' : 's'}, ${ghs(t.paystackMinor)} (before Paystack fees)`,
+    t.walletN ? `Paid from the site wallet: ${t.walletN} order${t.walletN === 1 ? '' : 's'}` : '',
+    t.depositsN ? `Wallet top-ups: ${t.depositsN} (${ghs(t.depositsMinor)})` : '',
+    `Orders: ${t.orders}. Delivered: ${t.delivered} (${t.deliveredGb}GB, ${ghs(t.deliveredMinor)})`,
+    t.open ? `Still waiting or to check: ${t.open}` : '', t.failed ? `Failed: ${t.failed}` : '',
+    ...t.suppliers.map((s) => `${s.name}: ${s.n} delivered, ${ghs(s.salesMinor)}`),
+  ].filter(Boolean);
+  const title = `Closing totals, ${dayLabel(t.day)}`;
+  const body = lines.join('\n');
+  for (const id of ids) await q(`INSERT INTO notifications (user_id, order_id, type, title, body, channel, status) VALUES ($1, NULL, 'owner_report', $2, $3, 'in_app', 'sent')`, [id, title, body]);
+  await queueUserPush(ids, { title, body: lines.slice(0, 4).join(' · '), url: '/admin', tag: 'owner-eod' }, `owner-eod-push:${t.day}`).catch((e) => log.warn('eod push failed', { err: e }));
+  if (emailConfigured()) for (const o of owners) if (o.email) await sendEmail(String(o.email), title, `${body}\n\nOpen your dashboard: /admin`);
+});

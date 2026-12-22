@@ -160,7 +160,7 @@ export const ACTION_LABEL: Record<BulkAction, string> = {
   send_to: 'Send to a supplier', sending: 'Sending (send again)', registering: 'Unverified', delivered: 'Delivered', failed: 'Failed', cancel: 'Cancel and refund',
 };
 const ACTION_HELP: Record<BulkAction, string> = {
-  send_to: 'The orders go back on their way through the supplier you pick. Customers see "Sending".',
+  send_to: 'The orders go back on their way through the supplier you pick (even a different one). Works for failed orders too, and the customer pays nothing more. Customers see "Sending".',
   sending: 'The orders go back on their way through their normal route. Customers see "Sending".',
   registering: 'Use for new or unverified numbers. Customers see "Unverified".',
   delivered: 'Only if the number really received the bundle. Customers see "Delivered".',
@@ -183,9 +183,10 @@ export function OrderActionModal({ refs, action, suppliers, onClose, onDone }: {
   return (
     <Modal title={`${ACTION_LABEL[action]}: ${refs.length} order${refs.length > 1 ? 's' : ''}`} onClose={onClose}>
       <p className="small muted" style={{ marginTop: 0 }}>{ACTION_HELP[action]}</p>
-      {action === 'send_to' && (suppliers?.length ? <Field label="Supplier"><Select value={sup} onChange={(e) => setSup(e.target.value)}>{suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field>
+      {action === 'send_to' && (suppliers?.length ? <Field label="Supplier"><Select value={sup} onChange={(e) => setSup(e.target.value)}>{suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}{s.isEnabled === false ? ' (not switched on for customers)' : ''}</option>)}</Select></Field>
         : <Alert kind="warn">No supplier API is connected and switched on yet. Connect one in Suppliers & routing.</Alert>)}
       <Field label="Note for the record" hint="Saved on each order's history."><Textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} placeholder={action === 'delivered' ? 'e.g. Sent from the DataMart portal, confirmed by customer' : 'Why you are doing this'} /></Field>
+      {(action === 'send_to' || action === 'sending') && <label className="check small" style={{ marginBottom: 12 }}><input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} />Only if an earlier request has no answer: I checked with the supplier and it was NOT delivered</label>}
       {action === 'failed' && <label className="check small" style={{ marginBottom: 12 }}><input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} />I checked with the supplier that these were not delivered</label>}
       {err ? <div style={{ marginBottom: 10 }}><Alert>{errMsg(err)}</Alert></div> : null}
       <div className="row" style={{ justifyContent: 'flex-end' }}>

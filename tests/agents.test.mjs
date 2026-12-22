@@ -502,12 +502,17 @@ test('the same number cannot get a second paid order inside the wait window; an 
     assert.equal(first.status, 200, JSON.stringify(first.data));
     await payOrder(first.data.reference);
     await mod.jobs.drainJobs();
+    // still being delivered: a second order is refused
+    await sql(`UPDATE orders SET status = 'processing' WHERE reference = $1`, [first.data.reference]);
     const second = await checkout(new Client(), product, { recipient_phone: '0241234599' });
     assert.equal(second.status, 409);
     assert.equal(second.data.error.code, 'same_number_recent');
     // a different number is fine, and after the window the same number is fine again
     assert.equal((await checkout(new Client(), product, { recipient_phone: '0241234598' })).status, 200);
     await sql(`UPDATE orders SET paid_at = now() - interval '11 minutes', created_at = now() - interval '11 minutes' WHERE reference = $1`, [first.data.reference]);
+    assert.equal((await checkout(new Client(), product, { recipient_phone: '0241234599' })).status, 200);
+    // delivered: the same number can order again straight away
+    await sql(`UPDATE orders SET status = 'successful', paid_at = now(), created_at = now() WHERE reference = $1`, [first.data.reference]);
     assert.equal((await checkout(new Client(), product, { recipient_phone: '0241234599' })).status, 200);
   } finally {
     await owner.put('/api/admin/settings/limits', { ...cur, same_number_minutes: 0 });
