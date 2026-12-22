@@ -5,7 +5,7 @@ import { paymentsMode } from '../config.js';
 import { HttpError, conflict, forbidden, notFound } from '../http/core.js';
 import { enqueue } from './jobs.js';
 import { getSetting } from './settings.js';
-import { addEvent, transition } from './orders.js';
+import { addEvent, openOrderForNumber, transition } from './orders.js';
 import { agentBalance, agentBySlug, storePrices, type AgentRow } from './agents.js';
 import { lockWallet } from './wallet.js';
 import { audit } from './audit.js';
@@ -114,6 +114,7 @@ export async function claimFree(ctx: any, input: { code: string; phone: string; 
     if (!c || (c.owner_agent_id ? Number(c.owner_agent_id) !== Number(owner?.id ?? 0) : !!owner)) throw new HttpError(404, 'That code is not valid for this store', 'bad_code');
     if (c.claimed_at) throw conflict('That code has already been used', 'used');
     if (new Date(c.expires_at) <= new Date()) throw new HttpError(410, 'That code has expired', 'expired');
+    { const busy = await openOrderForNumber(input.phone, db); if (busy) throw conflict('This number still has an order being delivered. Please try again once it is delivered.', 'number_busy'); }
     const dup = await one(`SELECT 1 FROM free_codes WHERE batch_id = (SELECT batch_id FROM free_codes WHERE id = $1) AND claimed_phone = $2`, [c.id, input.phone], db);
     if (dup) throw conflict('This number already claimed a code from this batch', 'dup');
     const product = await one<any>(`SELECT * FROM products WHERE id = $1`, [c.product_id], db);

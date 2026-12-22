@@ -496,7 +496,7 @@ test('end to end: reseller sale splits money exactly, everyone is notified, wall
 
 test('the same number cannot get a second paid order inside the wait window; an old checkout key never replays a finished order', async () => {
   const cur = (await owner.get('/api/admin/settings')).data.settings.limits;
-  assert.equal((await owner.put('/api/admin/settings/limits', { ...cur, same_number_minutes: 10 })).status, 200);
+  assert.equal((await owner.put('/api/admin/settings/limits', { ...cur, same_number_minutes: 1440 })).status, 200);
   try {
     const first = await checkout(new Client(), product, { recipient_phone: '0241234599' });
     assert.equal(first.status, 200, JSON.stringify(first.data));
@@ -509,7 +509,10 @@ test('the same number cannot get a second paid order inside the wait window; an 
     assert.equal(second.data.error.code, 'same_number_recent');
     // a different number is fine, and after the window the same number is fine again
     assert.equal((await checkout(new Client(), product, { recipient_phone: '0241234598' })).status, 200);
-    await sql(`UPDATE orders SET paid_at = now() - interval '11 minutes', created_at = now() - interval '11 minutes' WHERE reference = $1`, [first.data.reference]);
+    // strict: still refused no matter how long it has been waiting (up to the 24 hour cap)
+    await sql(`UPDATE orders SET paid_at = now() - interval '3 hours', created_at = now() - interval '3 hours' WHERE reference = $1`, [first.data.reference]);
+    assert.equal((await checkout(new Client(), product, { recipient_phone: '0241234599' })).status, 409);
+    await sql(`UPDATE orders SET paid_at = now() - interval '25 hours', created_at = now() - interval '25 hours' WHERE reference = $1`, [first.data.reference]);
     assert.equal((await checkout(new Client(), product, { recipient_phone: '0241234599' })).status, 200);
     // delivered: the same number can order again straight away
     await sql(`UPDATE orders SET status = 'successful', paid_at = now(), created_at = now() WHERE reference = $1`, [first.data.reference]);

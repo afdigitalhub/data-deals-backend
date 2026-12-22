@@ -103,3 +103,13 @@ test('an order that needs attention gets an automatic record with the Paystack r
   const h = holds.groups.flatMap((g) => g.orders).find((x) => x.reference === ref);
   if (h) { assert.ok(h.payRef); assert.ok(h.placedAt); }
 });
+
+test('a number with an order still being delivered cannot be sent another from the owner tool', async () => {
+  const { checkout, payOrder, Client, mod } = await import('./helpers.mjs');
+  const c = await checkout(new Client(), product, { recipient_phone: '0241230003' });
+  await payOrder(c.data.reference); await mod.jobs.drainJobs();
+  await sql(`UPDATE orders SET status = 'processing' WHERE reference = $1`, [c.data.reference]);
+  const r = await owner.post('/api/admin/send-from-supplier', body({ phones: ['0241230003'], batch_key: 'batch-cccccccc' }));
+  assert.equal(r.status, 409);
+  assert.match(r.data.error.message, /Still being delivered/);
+});

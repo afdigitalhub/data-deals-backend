@@ -40,6 +40,8 @@ export async function previewAdminSend(input: Pick<AdminSendInput, 'supplierId' 
   if (bad.length) throw new HttpError(400, `These are not valid Ghana numbers: ${bad.slice(0, 5).join(', ')}${bad.length > 5 ? '…' : ''}`, 'bad_phone');
   if (!phones.length) throw new HttpError(400, 'Enter at least one phone number', 'bad_request');
   if (phones.length > ADMIN_SEND_MAX) throw new HttpError(400, `You can send up to ${ADMIN_SEND_MAX} numbers at a time`, 'too_many');
+  const busyRows = await q(`SELECT recipient_phone, reference FROM orders WHERE recipient_phone = ANY($1::text[]) AND status IN ('paid','queued','processing','needs_review') AND created_at > now() - interval '24 hours'`, [phones]);
+  if (busyRows.length) throw new HttpError(409, `Still being delivered, wait for these first: ${busyRows.slice(0, 5).map((r: any) => `${r.recipient_phone} (${r.reference})`).join(', ')}`, 'number_busy');
   const why = adapter.unsupported?.(requestFor(product, phones[0]!, 'preview'));
   if (why) throw new HttpError(400, `${supplier.name} cannot send this bundle: ${why}`, 'unsupported');
 

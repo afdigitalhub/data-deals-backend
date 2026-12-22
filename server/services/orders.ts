@@ -217,6 +217,28 @@ export async function priceOrder(ctx: Ctx, input: PriceInput, db?: Queryable, lo
   return { qt, product, store, platform, rewardDiscount, credit, phoneCredit, inviteTokenId, totalMinor: total, lines };
 }
 
+/**
+ * One order at a time per number: a new order is refused while the last paid order for that number is still being delivered
+ * (paid, queued, processing or needs checking). It frees up the moment that order is delivered, failed or refunded, or
+ * after the limit set in Settings (up to 24 hours, so one stuck order cannot block a customer for ever). 0 = switched off.
+ */
+export async function openOrderForNumber(phone: string, db: Queryable = pool): Promise<{ reference: string; mins: number; gapMin: number } | null> {
+  const limits = await getSetting('limits');
+  const gapMin = Number((limits as any)?.same_number_minutes ?? 0);
+  if (!(gapMin > 0)) return null;
+  const busy = await one<{ ref: string; mins: number }>(`SELECT reference AS ref, ceil(($2::int - extract(epoch FROM now() - COALESCE(paid_at, created_at)) / 60))::int AS mins FROM orders
+    WHERE recipient_phone = $1 AND status IN ('paid','queued','processing','needs_review') AND COALESCE(paid_at, created_at) > now() - make_interval(mins => $2) ORDER BY id DESC LIMIT 1`, [phone, gapMin], db);
+  return busy ? { reference: busy.ref, mins: Math.max(1, busy.mins), gapMin } : null;
+}
+export function numberBusyText(b: { mins: number; gapMin: number }) {
+  return b.gapMin >= 1440 ? 'The last order for this number is still being delivered. You can order again as soon as it is delivered.'
+    : `The last order for this number is still being delivered. You can order again as soon as it is delivered, or in about ${b.mins} minute${b.mins === 1 ? '' : 's'}.`;
+}
+export async function assertNumberFree(phone: string, db: Queryable = pool) {
+  const busy = await openOrderForNumber(phone, db);
+  if (busy) throw new HttpError(409, numberBusyText(busy), 'same_number_recent');
+}
+
 export async function createOrder(ctx: Ctx, input: CreateOrderInput) {
   const maintenance = await getSetting('maintenance');
   if (maintenance?.enabled) throw new HttpError(503, maintenance.message || 'Purchases are paused for maintenance', 'maintenance');
@@ -255,12 +277,7 @@ export async function createOrder(ctx: Ctx, input: CreateOrderInput) {
   const recent = await one<{ n: number }>(`SELECT count(*)::int AS n FROM orders WHERE recipient_phone = $1 AND created_at > now() - interval '24 hours' AND status NOT IN ('pending_payment','expired','payment_failed')`, [input.recipientPhone]);
   if ((recent?.n ?? 0) >= limits.max_orders_per_recipient_per_day) throw new HttpError(429, 'This number has reached the daily purchase limit. Please try again tomorrow or contact support.', 'recipient_limit');
 
-  const gapMin = Number((limits as any).same_number_minutes ?? 0);
-  if (gapMin > 0) {
-    const busy = await one<{ ref: string; mins: number }>(`SELECT reference AS ref, ceil(($2::int - extract(epoch FROM now() - COALESCE(paid_at, created_at)) / 60))::int AS mins FROM orders
-      WHERE recipient_phone = $1 AND status IN ('paid','queued','processing','needs_review') AND COALESCE(paid_at, created_at) > now() - make_interval(mins => $2) ORDER BY id DESC LIMIT 1`, [input.recipientPhone, gapMin]);
-    if (busy) throw new HttpError(409, `The last order for this number is still being delivered. You can order again as soon as it is delivered, or in about ${Math.max(1, busy.mins)} minute${busy.mins === 1 ? '' : 's'}.`, 'same_number_recent');
-  }
+  await assertNumberFree(input.recipientPhone);
 
   let agent: { id: number; commission_bps: number | null } | undefined;
   const agentSettings = await getSetting('agents');

@@ -46,7 +46,7 @@ export const settingSchemas = {
     max_orders_per_recipient_per_day: z.number().int().min(1).max(500),
     order_expiry_minutes: z.number().int().min(10).max(1440),
     // The same number cannot get a second paid order within this many minutes (0 = off).
-    same_number_minutes: z.number().int().min(0).max(240).optional(),
+    same_number_minutes: z.number().int().min(0).max(1440).optional(),
     // Refuse payment for numbers the supplier says are not verified yet (default on).
     block_unverified: z.boolean().optional(),
   }),
