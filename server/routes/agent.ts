@@ -4,7 +4,7 @@ import { promoOverview, startPromo, stopPromo } from '../services/orderspin.js';
 import { walletBalance } from '../services/wallet.js';
 import { paymentsMode } from '../config.js';
 import { one, q, tx } from '../db/pool.js';
-import { formatGhs } from '../lib/util.js';
+import { formatGhs, isNoEmail } from '../lib/util.js';
 import { humanCode } from '../lib/crypto.js';
 import { page, zId, zPhone, zText, zNetwork } from '../lib/util.js';
 import { HttpError, conflict, forbidden, notFound, type Ctx, type Router } from '../http/core.js';
@@ -255,7 +255,7 @@ export function registerAgentRoutes(r: Router) {
       FROM orders o LEFT JOIN users u ON u.id = o.user_id
       WHERE o.agent_id = $1 AND o.via_store AND o.status NOT IN ('pending_payment','expired','payment_failed') AND (o.user_id IS NULL OR o.user_id <> $2)
       GROUP BY lower(o.contact_email) ORDER BY max(o.created_at) DESC LIMIT 500`, [a.id, ctx.user!.id]);
-    const list = rows.map((c) => ({ name: c.name, email: c.email, orders: c.orders, spentMinor: Number(c.spent), dataGb: Math.round(Number(c.mb) / 1024 * 10) / 10, lastOrderAt: c.last_order, lastNumber: c.last_number }));
+    const list = rows.map((c) => ({ name: c.name ?? (isNoEmail(c.email) ? `Guest ${c.last_number}` : null), email: c.email, orders: c.orders, spentMinor: Number(c.spent), dataGb: Math.round(Number(c.mb) / 1024 * 10) / 10, lastOrderAt: c.last_order, lastNumber: c.last_number }));
     const ranked = [...list].sort((x, y) => y.dataGb - x.dataGb || y.spentMinor - x.spentMinor);
     return { customers: list.map((c) => ({ ...c, rank: ranked.indexOf(c) + 1 })) };
   });

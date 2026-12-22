@@ -5,7 +5,7 @@ import { EXPIRY_MINUTES, batchCodes, generateCodes, listBatches } from '../servi
 import { config, paymentsMode } from '../config.js';
 import { one, q, tx } from '../db/pool.js';
 import { randomToken, sha256 } from '../lib/crypto.js';
-import { dateRange, maskEmail, maskPhone, page, zId, zNetwork, zText } from '../lib/util.js';
+import { dateRange, isNoEmail, maskEmail, maskPhone, page, zId, zNetwork, zText } from '../lib/util.js';
 import { HttpError, conflict, forbidden, notFound, type Ctx, type Router } from '../http/core.js';
 import { can, requirePerm, requireStaff, revokeAllSessions } from '../auth/sessions.js';
 import { adapterFor } from '../suppliers/adapters.js';
@@ -59,7 +59,7 @@ function adminOrderRow(o: any, ctx: Ctx) {
   return {
     reference: o.reference, status: o.status, statusLabel: STATUS_LABEL[o.status as OrderStatus], kind: o.kind, network: o.network_code,
     product: o.product_snapshot?.name, recipientPhone: full ? o.recipient_phone : maskPhone(o.recipient_phone),
-    customer: o.customer_name ? `${o.customer_name}` : 'Guest', customerEmail: full ? o.contact_email : maskEmail(o.contact_email),
+    customer: o.customer_name ? `${o.customer_name}` : 'Guest', customerEmail: isNoEmail(o.contact_email) ? '' : full ? o.contact_email : maskEmail(o.contact_email),
     totalMinor: o.total_minor, paymentStatus: o.payment_source === 'wallet' ? 'wallet' : o.payment_status || 'none', supplierReference: o.supplier_reference, fulfilmentMode: o.fulfilment_mode,
     escalated: o.escalated, isTest: o.is_test, createdAt: o.created_at, deliveredAt: o.delivered_at ?? null, updatedAt: o.updated_at,
     cancelledBy: o.cancelled_at ? o.cancelled_by_name || 'Agent' : null, cancelledByRole: o.cancelled_by_role ?? null, cancelledAt: o.cancelled_at ?? null,
@@ -229,7 +229,7 @@ export function registerAdminRoutes(r: Router) {
     };
     return {
       order: {
-        ...o, recipient_phone: full ? o.recipient_phone : maskPhone(o.recipient_phone), contact_email: full ? o.contact_email : maskEmail(o.contact_email),
+        ...o, recipient_phone: full ? o.recipient_phone : maskPhone(o.recipient_phone), contact_email: isNoEmail(o.contact_email) ? '' : full ? o.contact_email : maskEmail(o.contact_email),
         access_token_hash: undefined, idempotency_key: undefined, statusLabel: STATUS_LABEL[o.status as OrderStatus],
       },
       product, events, payments, attempts, refunds, tickets, actions,

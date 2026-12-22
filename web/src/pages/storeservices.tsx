@@ -43,7 +43,7 @@ const PayNote = () => <p className="tiny muted" style={{ marginTop: 8 }}>You pay
 export function StoreAfa({ slug }: { slug: string }) {
   const { cat: all, err: loadErr } = useStoreCatalog(slug);
   const cat = all?.afa;
-  const [f, setF] = useState({ full_name: '', phone: '', id_number: 'GHA-', dob: '', region: '', town: '', occupation: '', email: '' });
+  const [f, setF] = useState({ full_name: '', phone: '', id_number: 'GHA-', dob: '', region: '', town: '', occupation: '' });
   const { busy, err, go } = usePayFlow(slug, 'afa');
   useEffect(() => { if (cat?.regions?.length) setF((x) => (x.region ? x : { ...x, region: cat.regions[0] })); }, [cat]);
   const set = (k: string) => (e: any) => setF({ ...f, [k]: e.target.value });
@@ -61,8 +61,7 @@ export function StoreAfa({ slug }: { slug: string }) {
             <Field label="Town" error={fieldErr(err, 'town')}><Input value={f.town} onChange={set('town')} /></Field>
             <Field label="Occupation" error={fieldErr(err, 'occupation')}><Input value={f.occupation} onChange={set('occupation')} /></Field>
           </div>
-          <Field label="Your email (for the receipt)" error={fieldErr(err, 'email')}><Input type="email" inputMode="email" value={f.email} onChange={set('email')} autoComplete="email" /></Field>
-          {err && !['full_name', 'phone', 'id_number', 'dob', 'town', 'occupation', 'email'].some((k) => fieldErr(err, k)) ? <div style={{ marginBottom: 12 }}><Alert>{errMsg(err)}</Alert></div> : null}
+          {err && !['full_name', 'phone', 'id_number', 'dob', 'town', 'occupation'].some((k) => fieldErr(err, k)) ? <div style={{ marginBottom: 12 }}><Alert>{errMsg(err)}</Alert></div> : null}
           <button className="btn btn-dark btn-block" disabled={busy}>{busy ? <Spinner /> : `Pay ${ghs(cat.priceMinor)} and register`}</button>
           <PayNote />
         </form>
@@ -77,12 +76,11 @@ export function StoreChecker({ slug }: { slug: string }) {
   const [pick, setPick] = useState('');
   const [qty, setQty] = useState('1');
   const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
   const { busy, err, go } = usePayFlow(slug, 'checker');
   useEffect(() => { if (cat?.items?.length) setPick((p) => p || cat.items[0].id); }, [cat]);
   const item = cat?.items?.find((i: any) => i.id === pick);
   const n = Math.max(1, Math.min(25, Number(qty) || 1));
-  const submit = (e: FormEvent) => { e.preventDefault(); go({ checker_id: pick, quantity: n, phone: phone.trim() || null, email }); };
+  const submit = (e: FormEvent) => { e.preventDefault(); go({ checker_id: pick, quantity: n, phone: phone.trim() || null }); };
   return (
     <Shell kicker="Exam results" title="Result checkers" text="Buy a WAEC or BECE results checker. The serial and PIN show here the moment it is ready.">
       {loadErr ? <Alert>{errMsg(loadErr)}</Alert> : !cat ? <Loading /> : !cat.available ? <Alert kind="info">{cat.reason || 'Not available right now.'}</Alert> : (
@@ -90,8 +88,7 @@ export function StoreChecker({ slug }: { slug: string }) {
           <Field label="Which checker"><Select value={pick} onChange={(e) => setPick(e.target.value)}>{cat.items.map((i: any) => <option key={i.id} value={i.id}>{i.name} · {ghs(i.priceMinor)}</option>)}</Select></Field>
           <Field label="How many (1 to 25)"><Input inputMode="numeric" value={qty} onChange={(e) => setQty(e.target.value.replace(/\D/g, ''))} /></Field>
           <Field label="Text the PIN to this number (optional)" error={fieldErr(err, 'phone')}><Input inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="0241234567" /></Field>
-          <Field label="Your email (for the receipt)" error={fieldErr(err, 'email')}><Input type="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" /></Field>
-          {err && !fieldErr(err, 'phone') && !fieldErr(err, 'email') ? <div style={{ marginBottom: 12 }}><Alert>{errMsg(err)}</Alert></div> : null}
+          {err && !fieldErr(err, 'phone') ? <div style={{ marginBottom: 12 }}><Alert>{errMsg(err)}</Alert></div> : null}
           <button className="btn btn-dark btn-block" disabled={busy || !item}>{busy ? <Spinner /> : `Pay ${item ? ghs(item.priceMinor * n) : ''}`}</button>
           <PayNote />
         </form>
@@ -105,10 +102,9 @@ export function StoreMashup({ slug }: { slug: string }) {
   const cat = all?.mashup;
   const [pick, setPick] = useState<number | null>(null);
   const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
   const { busy, err, go } = usePayFlow(slug, 'mashup');
   const item = cat?.items?.find((i: any) => i.comboCost === pick);
-  const submit = (e: FormEvent) => { e.preventDefault(); go({ combo_cost: pick, phone: phone.trim(), email }); };
+  const submit = (e: FormEvent) => { e.preventDefault(); go({ combo_cost: pick, phone: phone.trim() }); };
   return (
     <Shell kicker="MTN" title="MTN MashUp" text="One 30-day package with data, MTN calls, calls to other networks and SMS. Check what is inside before you pay." max={620}>
       {loadErr ? <Alert>{errMsg(loadErr)}</Alert> : !cat ? <Loading /> : !cat.available ? <Alert kind="info">{cat.reason || 'Not available right now.'}</Alert> : (
@@ -124,9 +120,8 @@ export function StoreMashup({ slug }: { slug: string }) {
           {item && (
             <form className="card" noValidate onSubmit={submit} style={{ marginTop: 12 }}>
               <Field label="MTN number to receive it" error={fieldErr(err, 'phone')}><Input inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="0241234567" /></Field>
-              <Field label="Your email (for the receipt)" error={fieldErr(err, 'email')}><Input type="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" /></Field>
-              {err && !fieldErr(err, 'phone') && !fieldErr(err, 'email') ? <div style={{ marginBottom: 12 }}><Alert>{errMsg(err)}</Alert></div> : null}
-              <button className="btn btn-dark btn-block" disabled={busy || phone.trim().length < 9 || !email.includes('@')}>{busy ? <Spinner /> : `Pay ${ghs(item.priceMinor)}`}</button>
+              {err && !fieldErr(err, 'phone') ? <div style={{ marginBottom: 12 }}><Alert>{errMsg(err)}</Alert></div> : null}
+              <button className="btn btn-dark btn-block" disabled={busy || phone.trim().length < 9}>{busy ? <Spinner /> : `Pay ${ghs(item.priceMinor)}`}</button>
               <PayNote />
             </form>
           )}

@@ -1,5 +1,6 @@
 // AFA registration, Result checkers and MTN MashUp bought on a store link: the visitor pays with MoMo or card
 // (never the store owner's wallet), the store owner's own markup is added to the price and earned when delivered.
+import { isNoEmail, noEmailFor } from '../lib/util.js';
 import { config, paymentsMode } from '../config.js';
 import { one, q, tx } from '../db/pool.js';
 import { accessToken, humanCode } from '../lib/crypto.js';
@@ -60,7 +61,7 @@ export type StoreBuy =
   | { kind: 'mashup'; comboCost: number; phone: string };
 
 /** Creates the order (not paid yet) with the price worked out here, and opens the payment. */
-export async function startStoreService(slug: string, b: StoreBuy, email: string, contactPhone: string | null) {
+export async function startStoreService(slug: string, b: StoreBuy, emailIn: string | null | undefined, contactPhone: string | null) {
   const maintenance = await getSetting('maintenance');
   if (maintenance?.enabled) throw new HttpError(503, maintenance.message || 'Payments are paused for maintenance', 'maintenance');
   const a = await openStore(slug);
@@ -91,6 +92,8 @@ export async function startStoreService(slug: string, b: StoreBuy, email: string
   if (!provider) throw new HttpError(503, 'Online payments are not switched on yet. Please check back soon.', 'payments_unavailable');
   const total = base + markup;
   const reference = `SV${humanCode(8)}`;
+  // No email is asked for: a private placeholder stands in (Paystack needs one) and no mail is ever sent to it.
+  const email = emailIn || noEmailFor(contactPhone ?? (b as any).phone ?? reference);
   const o = (await one<any>(`INSERT INTO service_orders (reference, user_id, kind, title, quantity, price_minor, input, supplier_id, status, store_agent_id, guest_email, guest_phone, base_price_minor, markup_minor, pending_input)
     VALUES ($1,NULL,$2,$3,$4,$5,$6,$7,'awaiting_payment',$8,$9,$10,$11,$12,$13) RETURNING *`,
     [reference, b.kind, title, qty, total, input, sup.id, a.id, email, contactPhone ?? (b as any).phone ?? null, base, markup, pending]))!;
@@ -210,7 +213,7 @@ async function runSupplier(orderId: number) {
   const inp = o.pending_input;
   try {
     let r: any;
-    if (o.kind === 'checker') r = await datasikaBuyChecker(o.adapter, o.reference, { checkerId: inp.checker_id, quantity: o.quantity, phone: inp.phone ?? null, email: o.guest_email });
+    if (o.kind === 'checker') r = await datasikaBuyChecker(o.adapter, o.reference, { checkerId: inp.checker_id, quantity: o.quantity, phone: inp.phone ?? null, email: isNoEmail(o.guest_email) ? null : o.guest_email });
     else if (o.kind === 'afa') r = await datasikaAfaRegister(o.adapter, o.reference, inp);
     else r = await datamartMashupBuy(o.adapter, o.reference, { phone: inp.phone, comboCost: inp.comboCost });
     await settle(orderId, r);

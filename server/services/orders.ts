@@ -2,7 +2,7 @@ import { config, paymentsMode } from '../config.js';
 import { one, pool, q, tx, isUniqueViolation, type Queryable } from '../db/pool.js';
 import { accessToken, humanCode, sha256 } from '../lib/crypto.js';
 import { log } from '../lib/log.js';
-import { bpsOf, formatGhs } from '../lib/util.js';
+import { bpsOf, formatGhs, noEmailFor } from '../lib/util.js';
 import { HttpError, conflict, notFound, type Ctx } from '../http/core.js';
 import { paymentProvider, PaymentUnavailable } from '../payments/provider.js';
 import { adapterFor, isAdapterReady, type DeliveryRequest, type DeliveryResult } from '../suppliers/adapters.js';
@@ -211,8 +211,8 @@ export async function createOrder(ctx: Ctx, input: CreateOrderInput) {
   const existing = await one('SELECT * FROM orders WHERE idempotency_key = $1', [input.idempotencyKey]);
   if (existing) return replayExisting(ctx, existing, input);
 
-  const email = ctx.user ? ctx.user.email : input.email;
-  if (!email) throw new HttpError(400, 'Enter your email address for the receipt', 'email_required');
+  // A guest does not have to give an email: a private placeholder stands in (Paystack needs one) and no mail is ever sent to it.
+  const email = ctx.user ? ctx.user.email : input.email || noEmailFor(input.contactPhone ?? input.recipientPhone);
 
   const priceIn: PriceInput = { productId: input.productId, amountMinor: input.amountMinor, storeSlug: input.storeSlug, promoCodes: [...(input.promoCodes || []), ...(input.promoCode ? [input.promoCode] : [])],
     recipientPhone: input.recipientPhone, contactPhone: input.contactPhone ?? null, email, inviteToken: input.inviteToken };

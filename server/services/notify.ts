@@ -13,7 +13,7 @@ export const alertEmailList = (v: unknown): string[] => [...new Set(String(v || 
 
 /** Sends an email through Resend when configured. Returns false (never throws) when email is unavailable. */
 export async function sendEmail(to: string, subject: string, text: string): Promise<boolean> {
-  if (!emailConfigured() || config.isTest) return false;
+  if (!emailConfigured() || config.isTest || /@noemail\.aigdatasolution\.com$/i.test(to)) return false;
   try {
     if (!config.email.resendApiKey && config.email.brevoApiKey) {
       // Brevo: "Name <email>" or a plain address in EMAIL_FROM

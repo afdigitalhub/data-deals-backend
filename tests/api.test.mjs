@@ -411,3 +411,15 @@ test('recipient check flags numbers that have never received a bundle', async ()
   if (done) assert.equal((await c.post('/api/checkout/recipient-check', { phone: done.recipient_phone })).data.firstTime, false);
   assert.equal((await c.post('/api/checkout/recipient-check', { phone: '123' })).status, 400);
 });
+
+test('a guest can pay without giving an email: a private placeholder is used and never shown or mailed', async () => {
+  const p = await liveDataProduct(owner, { name: 'NoEmail 1GB', price_minor: 700 });
+  const c = new Client();
+  const r = await c.post('/api/checkout/orders', { idempotency_key: newKey(), product_id: p.id, network_code: p.network_code, recipient_phone: '0241234561' });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  const row = (await sql('SELECT contact_email FROM orders WHERE reference = $1', [r.data.reference]))[0];
+  assert.match(row.contact_email, /^guest\d+@noemail\.aigdatasolution\.com$/);
+  const list = await owner.get('/api/admin/orders?search=' + r.data.reference);
+  assert.equal(list.status, 200);
+  assert.ok(!JSON.stringify(list.data).includes('noemail.aigdatasolution'), 'the placeholder is hidden from the admin');
+});

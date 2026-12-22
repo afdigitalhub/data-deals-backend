@@ -80,12 +80,6 @@ export function CheckoutPage() {
   const pay = async () => {
     if (submitted.current) return;
     setError(null);
-    if (userLoaded && !user && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      setError(new ApiError(400, 'Enter your email address so we can send your receipt, then tap Pay again.', 'validation', { email: 'Enter a valid email, e.g. kofi@gmail.com' }));
-      const el = document.getElementById('co-email');
-      if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); (el as HTMLInputElement).focus({ preventScroll: true }); }
-      return;
-    }
     if (method === 'wallet' && !walletCovers) { setError(new ApiError(409, 'Your wallet balance is too low for this order. Top up or choose Mobile Money.')); return; }
     submitted.current = true; setBusy(true);
     try {
@@ -132,11 +126,7 @@ export function CheckoutPage() {
             </div>
 
             {userLoaded && !user && (
-              <div className="card">
-                <Field label="Email for your receipt" error={fieldErr(error, 'email')} hint={<>Already have an account? <Link to={`/login?next=${encodeURIComponent(location.pathname + location.search)}`} className="link">Log in</Link></>}>
-                  <Input id="co-email" type="email" autoComplete="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
-                </Field>
-              </div>
+              <div className="tiny muted" style={{ padding: '0 4px' }}>No email needed. Already have an account? <Link to={`/login?next=${encodeURIComponent(location.pathname + location.search)}`} className="link">Log in</Link></div>
             )}
 
             <div className="card">
