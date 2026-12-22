@@ -3115,3 +3115,5 @@ html body .mq-item::after { content: ''; display: inline-block; width: 6px; heig
 .store-logo .store-logo-badge { width: 50px; height: 50px; border-radius: 50%; overflow: hidden; flex: none; background: #050505; box-shadow: 0 0 0 2px #E2BC7A, 0 3px 10px rgba(0,0,0,.35); display: block; }
 .store-logo .store-logo-img { width: 100%; height: 100%; border-radius: 0; object-fit: cover; display: block; transform: scale(1.3); filter: contrast(1.07) saturate(1.12); }
 .store-logo { gap: 10px; }
+
+.logo .logo-mark { width: 56px; height: 56px; border-radius: 50%; flex: none; display: block; box-shadow: 0 3px 12px rgba(0,0,0,.4); }

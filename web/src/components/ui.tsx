@@ -13,10 +13,7 @@ export function Logo({ to = '/', light = false }: { to?: string; light?: boolean
   const last = words.length > 1 ? words.pop() : null;
   return (
     <Link to={to} className="logo" aria-label={`${config?.business?.name || 'AIG Data Solution'} home`} style={light ? { color: '#fff' } : undefined}>
-      <span className="logo-badge" aria-hidden="true">
-        <img className="logo-photo" src="/images/owner.webp" alt="" width={46} height={46} />
-        <i className="lb-dots"><b className="mtn" /><b className="tel" /><b className="at" /></i>
-      </span>
+      <img className="logo-mark" src="/images/logo-aig.png" alt="" width={56} height={56} />
       <span className="logo-words"><span className="logo-name">{words.join(' ')}{last && <> <span className="deals">{last}</span></>}</span><small className="logo-tag">Data Bundle</small></span>
     </Link>
   );
