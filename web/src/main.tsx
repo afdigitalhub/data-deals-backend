@@ -139,7 +139,7 @@ createRoot(document.getElementById('root')!).render(
 {
   const splash = document.getElementById('splash');
   if (splash) {
-    const wait = Math.max(0, 900 - performance.now());
+    const wait = Math.max(0, 1700 - performance.now());
     window.setTimeout(() => { splash.classList.add('hide'); window.setTimeout(() => splash.remove(), 700); }, wait);
   }
 }
