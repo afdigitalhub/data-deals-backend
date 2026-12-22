@@ -145,9 +145,15 @@ const SLICE_INK = ['#FFD94D', '#08352A', '#FFF4C2', '#0D4F38'];
 /** Slice colour index, never repeating the first colour on the last slice. */
 const sliceIdx = (i: number, n: number) => (i === n - 1 && n > 1 && i % 4 === 0 ? 1 : i % 4);
 
-/** The wheel shows animals, never the prizes, so nobody can read what each slice is worth. */
-const ANIMALS = ['🦁', '🐘', '🦒', '🐢', '🦋', '🐬', '🦉', '🐆', '🦜', '🐼', '🦊', '🐧'];
-const shortLabel = (_p: { label: string; kind?: string }, i = 0) => ANIMALS[i % ANIMALS.length];
+/** The wheel shows real wildlife photographs (Unsplash), never the prizes, so nobody can read what each slice is worth. */
+const ANIMAL_PHOTOS = [
+  { id: 'photo-1793233665943-c37adbc62784', name: 'Lion' },
+  { id: 'photo-1587372653831-820c40aa336d', name: 'Elephant' },
+  { id: 'photo-1561746983-6280bf03f412', name: 'Giraffe' },
+  { id: 'photo-1631300691885-dcaa088736d9', name: 'Sea turtle' },
+  { id: 'photo-1690037704521-f614da226dac', name: 'Butterfly' },
+];
+const animalUrl = (id: string) => `https://images.unsplash.com/${id}?fit=crop&fm=jpg&q=70&w=340&h=340`;
 
 function Wheel({ prizes, rotation, spinning }: { prizes: { id: string; label: string; kind?: string }[]; rotation: number; spinning: boolean }) {
   const n = prizes.length; const R = 150; const C = 160; const step = 360 / n;
@@ -160,16 +166,20 @@ function Wheel({ prizes, rotation, spinning }: { prizes: { id: string; label: st
         <circle cx={C} cy={C} r={R + 5} fill="none" stroke="#FFC800" strokeWidth="2.5" />
         {prizes.map((p, i) => {
           const [x1, y1] = pt(i * step); const [x2, y2] = pt((i + 1) * step);
-          const mid = i * step + step / 2; const [tx, ty] = pt(mid, R * 0.6);
-          // Text runs along the radius and is flipped on the left half so it never reads upside down.
-          const rot = mid <= 180 ? mid - 90 : mid + 90;
+          const mid = i * step + step / 2; const [tx, ty] = pt(mid, R * 0.56);
+          const a = ANIMAL_PHOTOS[i % ANIMAL_PHOTOS.length]; const sz = 168;
           return (
             <g key={p.id}>
-              <path d={`M${C},${C} L${x1},${y1} A${R},${R} 0 ${step > 180 ? 1 : 0} 1 ${x2},${y2} Z`} fill={SLICE_FILLS[sliceIdx(i, n)]} stroke="#08352A" strokeWidth="1.25" />
-              <text x={tx} y={ty} fill={SLICE_INK[sliceIdx(i, n)]} fontSize={n > 8 ? 22 : 28} fontWeight={700} letterSpacing="0.2" fontFamily="'Plus Jakarta Sans', system-ui, sans-serif" textAnchor="middle" dominantBaseline="middle" transform={`rotate(${rot} ${tx} ${ty})`}>{shortLabel(p, i)}</text>
+              <clipPath id={`wc-${i}`}><path d={`M${C},${C} L${x1},${y1} A${R},${R} 0 ${step > 180 ? 1 : 0} 1 ${x2},${y2} Z`} /></clipPath>
+              <path d={`M${C},${C} L${x1},${y1} A${R},${R} 0 ${step > 180 ? 1 : 0} 1 ${x2},${y2} Z`} fill={SLICE_FILLS[sliceIdx(i, n)]} />
+              <g clipPath={`url(#wc-${i})`}>
+                <image href={animalUrl(a.id)} x={tx - sz / 2} y={ty - sz / 2} width={sz} height={sz} preserveAspectRatio="xMidYMid slice" transform={`rotate(${mid} ${tx} ${ty})`} />
+              </g>
+              <path d={`M${C},${C} L${x1},${y1} A${R},${R} 0 ${step > 180 ? 1 : 0} 1 ${x2},${y2} Z`} fill="none" stroke="#F4EEDF" strokeWidth="2.5" strokeLinejoin="round" />
             </g>
           );
         })}
+        <circle cx={C} cy={C} r={R} fill="none" stroke="#08352A" strokeWidth="1.5" />
         <circle cx={C} cy={C} r={29} fill="#08352A" stroke="#FFC800" strokeWidth="2.5" />
         <circle cx={C} cy={C} r={23} fill="none" stroke="rgba(203,160,74,.35)" strokeWidth="1" />
         <text x={C} y={C + 1} fill="#FFE14D" fontSize="11" fontWeight={700} textAnchor="middle" dominantBaseline="middle" letterSpacing="1.6">SPIN</text>
