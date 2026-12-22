@@ -20,9 +20,9 @@ export function HomePage() {
   const hp = config?.homepage;
   useEffect(() => { loadProducts().catch(() => {}); }, [loadProducts]);
   // Premium depth: the network tiles and hero picture tilt toward the mouse, a finger on the screen, or the phone's own tilt.
-  // Never with reduced motion. (Phones that need a permission for motion sensors simply keep the touch and idle effects.)
+  // Moves only when the person touches or tilts, so it also works with reduced motion. (Phones that need a permission for motion sensors simply keep the touch and idle effects.)
   useEffect(() => {
-    if (typeof matchMedia === 'undefined' || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (typeof matchMedia === 'undefined') return;
     const els = Array.from(document.querySelectorAll<HTMLElement>('[data-tilt]'));
     const cleanups: (() => void)[] = [];
     const set = (el: HTMLElement, x: number, y: number) => { const max = Number(el.dataset.tilt) || 8; el.style.setProperty('--ry', `${(x * max).toFixed(2)}deg`); el.style.setProperty('--rx', `${(-y * max).toFixed(2)}deg`); };

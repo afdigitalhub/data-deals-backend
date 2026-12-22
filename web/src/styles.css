@@ -2691,20 +2691,24 @@ html body .agent-hero .home-kicker { color: var(--aig-gold); } html body .agent-
 .dcard-checked{margin-top:10px;padding-top:8px;border-top:1px solid var(--line,#e6e3da);font-size:.78rem;color:var(--muted,#6b6b63)}
 @media (prefers-reduced-motion:reduce){.dcard-spin{animation:none}}
 
-/* Premium 3D on every screen (phones included): floating tiles, a glass sheen, gold edge light, a leaning hero card */
+/* Premium 3D on every screen (phones included, even with "remove animations" on): raised glossy tiles with a thick bottom edge, resting tilt, gold edge light. Only the floating/sheen motion needs motion allowed. */
+.net-pick-tile { overflow: hidden; touch-action: pan-y; border: 1px solid rgba(203,160,74,.7); background: linear-gradient(160deg, #ffffff 0%, #f3ecd8 100%);
+  transform: perspective(700px) rotateX(calc(var(--rx, 0deg) + 7deg)) rotateY(calc(var(--ry, 0deg) - 6deg));
+  box-shadow: 0 2px 0 rgba(255,255,255,.95) inset, 0 -3px 0 rgba(203,160,74,.35) inset, 0 7px 0 #d9c58c, 0 9px 0 rgba(16,24,40,.12), 0 22px 30px rgba(16,24,40,.28); }
+.net-pick-tile:nth-child(2) { transform: perspective(700px) rotateX(calc(var(--rx, 0deg) + 7deg)) rotateY(calc(var(--ry, 0deg) + 0deg)); }
+.net-pick-tile:nth-child(3) { transform: perspective(700px) rotateX(calc(var(--rx, 0deg) + 7deg)) rotateY(calc(var(--ry, 0deg) + 6deg)); }
+.net-pick-tile .net-badge { transform: translateZ(30px) translateY(-3px); box-shadow: 0 14px 20px rgba(16,24,40,.35), 0 2px 0 rgba(255,255,255,.6) inset; }
+.home-lady-card { transform: perspective(900px) rotateX(calc(var(--rx, 0deg) + 3deg)) rotateY(var(--ry, 0deg)); transition: transform .2s ease; box-shadow: 0 6px 0 rgba(16,24,40,.1), 0 26px 44px rgba(16,24,40,.3), 0 2px 0 rgba(255,255,255,.4) inset; will-change: transform; }
+.home-lady-card img { transform: translateZ(24px); }
 @media (prefers-reduced-motion: no-preference) {
-  .net-pick-tile { overflow: hidden; touch-action: pan-y; border: 1px solid rgba(203,160,74,.55); background: linear-gradient(160deg, #ffffff 0%, #f6f1e3 100%);
-    box-shadow: 0 1px 0 rgba(255,255,255,.95) inset, 0 -2px 0 rgba(203,160,74,.25) inset, 0 6px 0 rgba(16,24,40,.07), 0 18px 28px rgba(16,24,40,.16);
-    animation: tile-bob 4.6s ease-in-out infinite; }
+  .net-pick-tile { animation: tile-bob 4.6s ease-in-out infinite; }
   .net-pick-tile:nth-child(2) { animation-delay: -1.5s; }
   .net-pick-tile:nth-child(3) { animation-delay: -3s; }
   .net-pick-tile::after { content: ""; position: absolute; inset: -40% auto -40% -60%; width: 45%; transform: rotate(18deg); pointer-events: none;
     background: linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,.7), rgba(255,255,255,0)); animation: tile-sheen 5.5s ease-in-out infinite; }
   .net-pick-tile:nth-child(2)::after { animation-delay: .9s; }
   .net-pick-tile:nth-child(3)::after { animation-delay: 1.8s; }
-  .net-pick-tile .net-badge { transform: translateZ(30px) translateY(-2px); box-shadow: 0 12px 18px rgba(16,24,40,.28), 0 2px 0 rgba(255,255,255,.6) inset; }
-  .home-lady-card { transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform .2s ease; animation: hero-float 6s ease-in-out infinite; box-shadow: 0 22px 40px rgba(16,24,40,.22), 0 2px 0 rgba(255,255,255,.4) inset; will-change: transform; }
-  .home-lady-card img { transform: translateZ(24px); }
+  .home-lady-card { animation: hero-float 6s ease-in-out infinite; }
 }
 @keyframes tile-bob { 0%, 100% { translate: 0 0; } 50% { translate: 0 -5px; } }
 @keyframes tile-sheen { 0%, 55% { left: -60%; } 100% { left: 140%; } }
