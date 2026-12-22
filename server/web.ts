@@ -108,7 +108,7 @@ async function renderIndex(ctx: Ctx, path: string, opts: { admin?: boolean; notF
   const brand = await getSetting('brand').catch(() => null);
   const css = brandCss(brand);
   let html = tpl.replace('<!--HEAD-->', head + (css ? `\n    ${css}` : '') + (opts.admin ? `\n    <meta name="dd-ab" content="${esc(adminPath())}">` : ''));
-  if (css && brand) html = html.replace(/<meta name="theme-color" content="#0D4F38"/g, `<meta name="theme-color" content="${brand.primary}"`);
+  if (css && brand) html = html.replace(/<meta name="theme-color" content="#(?:0D4F38|1A5A3C)"/g, `<meta name="theme-color" content="${brand.primary}"`);
   securityHeaders(ctx.res, { html: true });
   ctx.res.writeHead(known ? 200 : 404, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
   ctx.res.end(ctx.method === 'HEAD' ? undefined : html);
