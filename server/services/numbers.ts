@@ -1,6 +1,7 @@
 import { one, q } from '../db/pool.js';
 import { datasikaNumberCheck } from '../suppliers/adapters.js';
 import { getSetting } from './settings.js';
+import { activeSupplierId } from './eta.js';
 
 export type NumberStatus = 'verified' | 'not_verified';
 export interface NumberCheck { phone: string; status: NumberStatus; source: 'history' | 'supplier' }
@@ -22,9 +23,11 @@ export function setSupplierNumberCheck(fn: SupplierNumberCheck | null) { supplie
 const sikaCache = new Map<string, { at: number; status: NumberStatus }>();
 let sikaOn: { at: number; on: boolean } | null = null;
 async function dataSikaOn() {
-  if (sikaOn && Date.now() - sikaOn.at < 60_000) return sikaOn.on;
-  const r = await one(`SELECT 1 FROM suppliers WHERE adapter = 'datasika' AND is_enabled`).catch(() => null);
-  sikaOn = { at: Date.now(), on: !!r && !!process.env.DATASIKA_API_KEY };
+  if (sikaOn && Date.now() - sikaOn.at < 15_000) return sikaOn.on;
+  // Only DataSika's answer is used, and only while DataSika is the supplier switched on for MTN (DataMart's orders are not limited by it).
+  const r = await one<{ id: number }>(`SELECT id FROM suppliers WHERE adapter = 'datasika' AND is_enabled`).catch(() => null);
+  const active = r ? await activeSupplierId('MTN').catch(() => null) : null;
+  sikaOn = { at: Date.now(), on: !!r && active === r.id && !!process.env.DATASIKA_API_KEY };
   return sikaOn.on;
 }
 
