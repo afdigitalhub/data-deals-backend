@@ -16,7 +16,9 @@ export interface DeliveryResult { outcome: DeliveryOutcome; supplierReference?: 
   /** When the supplier says the order was finished (if its reply includes a time). Used so our delivery time matches theirs. */
   deliveredAt?: string | null;
   /** The supplier refused ONLY because our wallet there is empty. Nothing was sent, so it is safe to try again after a top-up. */
-  lowBalance?: boolean }
+  lowBalance?: boolean;
+  /** The supplier refused ONLY because it already has an identical order for this number in progress. Nothing was sent or charged, so the order waits and is tried again later. */
+  retryLater?: boolean }
 export interface DeliveryRequest { requestId: string; kind: 'data' | 'airtime'; network: string; recipient: string; productCode: string | null; faceValueMinor: number | null; dataMb?: number | null }
 
 export interface SupplierPrice { network: string; gb: number | null; priceMinor: number; label: string }
@@ -292,7 +294,8 @@ export function interpretDatasikaBuy(http: number, json: any): DeliveryResult {
     return { outcome: 'unknown', message: `Data Sika gave an unexpected reply (${msg})` };
   }
   // Maybe in flight or unexpected server trouble: the bundle MAY go through. Never guess, never retry automatically.
-  if (code === 'request_in_progress' || code === 'duplicate_in_flight' || code === 'purchase_failed' || http === 408 || http === 409 || http === 500) return { outcome: 'unknown', message: `Data Sika: ${msg}${code ? ` [${code}]` : ''}` };
+  if (code === 'duplicate_in_flight') return { outcome: 'failed', retryLater: true, message: `Data Sika: ${msg}` };
+  if (code === 'request_in_progress' || code === 'purchase_failed' || http === 408 || http === 409 || http === 500) return { outcome: 'unknown', message: `Data Sika: ${msg}${code ? ` [${code}]` : ''}` };
   if (http === 502 || code === 'dispatch_failed') return { outcome: 'failed', message: `Data Sika could not dispatch it and refunded our wallet: ${msg}` };
   if (http >= 400) {
     const lowBalance = http === 402 || code === 'insufficient_balance' || code === 'spend_cap_exceeded';

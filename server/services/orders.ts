@@ -416,6 +416,7 @@ export async function confirmPayment(providerRef: string, source: 'webhook' | 'v
 // ---------- Fulfilment ----------
 /** How many times an order waits for a supplier wallet top-up before it is marked failed (first 3 a minute apart, then every 5 minutes: about 8 hours). */
 const LOW_BALANCE_MAX_TRIES = 100;
+const RETRY_LATER_MAX_TRIES = 12;
 function deliveryRequest(order: any, product: any, requestId: string): DeliveryRequest {
   return { requestId, kind: order.kind, network: order.network_code, recipient: order.recipient_phone, productCode: product.supplier_product_code, faceValueMinor: order.face_value_minor, dataMb: product.data_mb ?? null };
 }
@@ -539,6 +540,16 @@ export async function applyDeliveryResult(attemptId: number, result: DeliveryRes
         await transition(db, order, 'queued', { type: 'system' }, 'delivery_delayed', `${attempt.supplier_name} wallet is empty. The order is waiting and will be sent automatically after a top-up (try ${attempt.attempt_no}).`);
         return { lowBalance: true, orderId: Number(order.id), tryNo: Number(attempt.attempt_no), reference: order.reference as string, supplier: attempt.supplier_name as string };
       }
+      // The supplier already has an identical order for this number in progress, so it took nothing. Wait and try again (customer keeps seeing "Sending").
+      if (result.retryLater && order.status === 'processing' && Number(attempt.attempt_no) < RETRY_LATER_MAX_TRIES) {
+        await transition(db, order, 'queued', { type: 'system' }, 'delivery_delayed', `${attempt.supplier_name} already has an order for this number in progress, so nothing was sent or charged. This one will be sent automatically after it finishes (try ${attempt.attempt_no}).`);
+        return { retryLater: true, orderId: Number(order.id), tryNo: Number(attempt.attempt_no) };
+      }
+      if (result.retryLater) {
+        await transition(db, order, 'needs_review', { type: 'system' }, 'review_required', `${attempt.supplier_name} still has an earlier order for this number open. Check it there, then send this one again or refund it.`);
+        alertAdmins('Delivery needs review', `Order ${order.reference}: the supplier still shows an earlier order for this number in progress.`);
+        return null;
+      }
       await transition(db, order, 'failed', actor, 'delivery_failed', `Supplier says the top-up was not delivered: ${result.message || 'no reason given'}`);
       await notify({ userId: order.user_id, email: order.contact_email, orderId: order.id, type: 'order_failed', title: `Failed: order ${order.reference}`, body: `Your ${order.product_snapshot?.name} to ${order.recipient_phone} could not be delivered. Our team will retry or refund you. Reference: ${order.reference}` }, db);
       alertAdmins('Delivery failed', `Order ${order.reference} failed at supplier: ${result.message}`);
@@ -556,6 +567,11 @@ export async function applyDeliveryResult(attemptId: number, result: DeliveryRes
     alertAdmins('Delivery needs review', `Order ${order.reference}: supplier outcome unknown.`);
     return { check: true, adapter: attempt.adapter };
   });
+  const later = followUp as { retryLater?: boolean; orderId: number; tryNo: number } | null;
+  if (later?.retryLater) {
+    await enqueue('fulfil', { orderId: later.orderId, retry: true }, { uniqueKey: `retrylater:${later.orderId}:${later.tryNo}`, delayMs: 3 * 60_000 });
+    return;
+  }
   const held = followUp as { lowBalance?: boolean; orderId: number; tryNo: number; reference: string; supplier: string } | null;
   if (held?.lowBalance) {
     // First retries come quickly (the owner may be topping up right now), then every 5 minutes for about 8 hours.

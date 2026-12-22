@@ -11,7 +11,8 @@ test('data sika: buy outcomes are strict and never guess', () => {
   assert.equal(interpretDatasikaBuy(402, { error: 'insufficient_balance' }).lowBalance, true);
   assert.equal(interpretDatasikaBuy(403, { error: 'number_not_verified', detail: 'x' }).outcome, 'failed');
   assert.equal(interpretDatasikaBuy(502, { error: 'dispatch_failed' }).outcome, 'failed');
-  for (const [h, e] of [[409, 'request_in_progress'], [409, 'duplicate_in_flight'], [500, 'purchase_failed']]) assert.equal(interpretDatasikaBuy(h, { error: e }).outcome, 'unknown');
+  for (const [h, e] of [[409, 'request_in_progress'], [500, 'purchase_failed']]) assert.equal(interpretDatasikaBuy(h, { error: e }).outcome, 'unknown');
+  { const d = interpretDatasikaBuy(409, { error: 'duplicate_in_flight' }); assert.equal(d.outcome, 'failed'); assert.equal(d.retryLater, true); }
 });
 
 test('data sika: status mapping', () => {

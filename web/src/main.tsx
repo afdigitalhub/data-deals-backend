@@ -139,8 +139,8 @@ createRoot(document.getElementById('root')!).render(
 {
   const splash = document.getElementById('splash');
   if (splash) {
-    // Shown for a full 3.5 seconds from the moment it appears (the app loading fast does not cut it short).
-    const wait = 3500;
+    // Opens fast: the logo shows only briefly (about 1 second at most) and never delays the app.
+    const wait = Math.max(0, 1000 - performance.now());
     window.setTimeout(() => { splash.classList.add('hide'); window.setTimeout(() => splash.remove(), 700); }, wait);
   }
 }
