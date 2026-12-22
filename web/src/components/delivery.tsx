@@ -1,7 +1,9 @@
 import { useState, type ReactNode } from 'react';
 import { NOT_VERIFIED_NOTE, UNVERIFIED_BLOCK_NOTE, ghClock, ghStamp, ghTime, minutesText, tookText, type DeliveryInfo, type Eta, type NumberStatus } from '../lib/delivery';
 import { Link } from '../lib/router';
-import { Modal, NetworkBadge } from './ui';
+import { post } from '../lib/api';
+import { ListChecks, Zap, ChevronDown } from 'lucide-react';
+import { Modal, NetworkBadge, errMsg } from './ui';
 import { IcArrow, IcBadgeCheck, IcClock, IcAlert } from './icons';
 
 /** "Estimated delivery: about 5 minutes" with a clock. Renders nothing when estimates are off. */
@@ -65,6 +67,7 @@ export function DeliveryCard({ network, info }: { network: string | null; info: 
   const pct = Math.max(12, Math.min(100, 100 - d.minutes * 6));
   return (
     <div className={`dcard ${slow ? 'slow' : ''}${fast ? ' fast' : ''}`} role="status" aria-live="polite">
+      {fast && <InstantStrip name={NET_LABEL[network] || network} minutes={d.minutes} />}
       <div className="dcard-top">
         <span className="dcard-title" data-net={network}><NetworkBadge code={network} size="sm" />{NET_LABEL[network] || network} delivery</span>
         <span className="dcard-live"><i aria-hidden="true" />Live</span>
@@ -116,12 +119,51 @@ export function DelayExplainer({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** "Not sure about a number? Check it first" entry above the bundles. */
+/** "Not sure about a number? Check it first": opens right here, no new page. Shows where the number stands. */
 export function NumberCheckLink({ network }: { network?: string | null }) {
+  const [open, setOpen] = useState(false);
+  const [phone, setPhone] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [res, setRes] = useState<any>(null);
+  const label = network === 'TELECEL' ? 'a Telecel' : network === 'AT' ? 'an AirtelTigo' : 'an MTN';
+  const run = async (e: React.FormEvent) => {
+    e.preventDefault(); setBusy(true); setErr(null); setRes(null);
+    try { setRes(await post('/api/public/number-check', { phone, network: network || null })); } catch (x) { setErr(errMsg(x)); } finally { setBusy(false); }
+  };
   return (
-    <Link to={`/number-check${network ? `?network=${network}` : ''}`} className="ncheck-link">
-      <IcBadgeCheck aria-hidden="true" /><span><b>Not sure about a number?</b> Check it first</span><IcArrow aria-hidden="true" width={16} height={16} />
-    </Link>
+    <div className={`ncheck ${open ? 'open' : ''}`}>
+      <button type="button" className="ncheck-link" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className="ncheck-ic"><ListChecks aria-hidden="true" size={18} /></span>
+        <span><b>Not sure about {label} number?</b> Check it first</span>
+        <ChevronDown className="ncheck-chev" aria-hidden="true" size={18} />
+      </button>
+      {open && (
+        <div className="ncheck-body">
+          <form onSubmit={run} className="ncheck-form" noValidate>
+            <input inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => { setPhone(e.target.value); setRes(null); setErr(null); }} placeholder="e.g. 0551234567" aria-label="Phone number to check" />
+            <button type="submit" disabled={busy || phone.replace(/\D/g, '').length < 9}>{busy ? '…' : 'Check'}</button>
+          </form>
+          {err && <p className="ncheck-err" role="alert">{err}</p>}
+          {res && (!res.detectedNetwork || res.detectedNetwork === 'MTN'
+            ? <NumberStatusNote status={res.status} phone={res.phone} />
+            : <div className="num-check is-verified" role="status"><span className="num-check-badge"><IcBadgeCheck aria-hidden="true" />Ready</span><span className="num-check-text">No verification is needed for this network. Orders are delivered normally.</span></div>)}
+          <p className="ncheck-note">Verification is for MTN numbers. We only show that one number.</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The "Instant delivery" strip, shown when a network is landing orders fast. */
+export function InstantStrip({ name, minutes }: { name: string; minutes: number }) {
+  return (
+    <div className="instant" role="status">
+      <span className="instant-ic"><Zap aria-hidden="true" size={20} strokeWidth={2.4} /></span>
+      <span className="instant-tx"><b>Instant delivery</b><span>{name} orders are landing within minutes right now</span></span>
+      <span className="instant-bars" aria-hidden="true"><i /><i /><i /></span>
+      <span className="instant-live"><i aria-hidden="true" />Live</span>
+    </div>
   );
 }
 

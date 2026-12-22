@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { post } from '../lib/api';
+import { InstantStrip } from './delivery';
 import { ghClock, ghStamp, minutesText, tookText, useDelivery } from '../lib/delivery';
 import { dateTime } from '../lib/format';
 import { Link } from '../lib/router';
@@ -62,6 +63,7 @@ export function HeroTracker({ inApp = false }: { inApp?: boolean }) {
         const rows = live?.mode === 'fixed' ? [] : (d.recent?.length ? d.recent : d.lastOrder ? [{ ref: '', tookSeconds: d.lastOrder.tookSeconds, deliveredAt: d.lastOrder.deliveredAt }] : []);
         return (
           <div className={`htrack-detail${slow ? ' slow' : ''}`} data-net={sel} aria-live="polite">
+            {fast && <InstantStrip name={name} minutes={d.minutes} />}
             <div className="htrack-detail-head"><b>{name} delivery</b><span>{fast ? '🔥 ' : ''}{slow ? <>Slower than usual: about <b>{minutesText(d.minutes)}</b></> : fast ? <b>Fast: arriving within minutes</b> : <>Arriving in under <b>{minutesText(d.minutes)}</b></>}</span></div>
             {rows.map((o, k) => (
               <div key={k} className="htrack-detail-lane">
