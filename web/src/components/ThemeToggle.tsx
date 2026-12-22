@@ -18,9 +18,12 @@ export function ThemeToggle({ className = '' }: { className?: string }) {
     try { localStorage.setItem(KEY, next); } catch { /* private mode: the choice just lasts for this visit */ }
     setMode(next);
   };
+  const dark = mode === 'dark';
   return (
-    <button type="button" className={`icon-btn theme-toggle ${className}`} onClick={flip} aria-label={mode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} title={mode === 'dark' ? 'Light mode' : 'Dark mode'}>
-      {mode === 'dark' ? <IcSun /> : <IcMoon />}
+    <button type="button" role="switch" aria-checked={dark} className={`icon-btn theme-toggle theme-switch ${dark ? 'is-dark' : ''} ${className}`} onClick={flip} aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'} title={dark ? 'Light mode' : 'Dark mode'}>
+      <span className="ts-ic ts-sun" aria-hidden="true"><IcSun /></span>
+      <span className="ts-ic ts-moon" aria-hidden="true"><IcMoon /></span>
+      <span className="ts-knob" aria-hidden="true">{dark ? <IcMoon /> : <IcSun />}</span>
     </button>
   );
 }

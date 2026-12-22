@@ -3,7 +3,7 @@ import { useApp } from '../lib/app-state';
 import { useDelivery } from '../lib/delivery';
 
 const NET: Record<string, string> = { MTN: 'MTN', AT: 'AirtelTigo', TELECEL: 'Telecel' };
-const SPEED_PX_S = 48;
+const SPEED_PX_S = 40;
 
 /** Small gold signal-bars mark between messages (decorative). */
 const Mark = () => (
