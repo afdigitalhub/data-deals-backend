@@ -2,6 +2,7 @@
 // Never caches API responses, account data, payment pages or admin content.
 const VERSION = '__VERSION__';
 const SHELL = `dd-shell-${VERSION}`;
+const a2 = (t, r) => new Response(t, { status: r.status, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 const ASSETS = __ASSETS__;
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(SHELL).then((c) => c.addAll([...ASSETS, '/icons/icon-192.png', '/manifest.webmanifest'])).then(() => self.skipWaiting()));
@@ -18,8 +19,30 @@ self.addEventListener('fetch', (e) => {
     return;
   }
   if (e.request.mode === 'navigate') {
-    // Network first so prices and pages are always fresh; offline fallback message if there is no connection.
-    e.respondWith(fetch(e.request).catch(() => new Response('<!doctype html><meta name=viewport content="width=device-width"><body style="font-family:sans-serif;padding:32px;text-align:center"><h2>You are offline</h2><p>Check your internet connection and try again.</p><button onclick="location.reload()" style="padding:12px 20px;border-radius:10px;border:0;background:#E0B040;font-weight:700">Retry</button></body>', { headers: { 'Content-Type': 'text/html' } })));
+    // Fresh page when the server answers quickly. When the server is slow or asleep (a free host wakes up in 30-60 seconds),
+    // open the last saved copy of the page at once so the app and its opening screen appear without waiting.
+    const OFFLINE = () => new Response('<!doctype html><meta name=viewport content="width=device-width"><body style="font-family:sans-serif;padding:32px;text-align:center"><h2>You are offline</h2><p>Check your internet connection and try again.</p>', { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+    const KEY = url.origin + url.pathname;
+    e.respondWith((async () => {
+      const cache = await caches.open(SHELL);
+      const net = fetch(e.request).then((res) => {
+        if (res && res.ok) {
+          const a = res.clone();
+          // The staff area is never saved.
+          a.text().then((t) => { if (t.includes('name="dd-ab"')) return; return cache.put(KEY, a2(t, res)).then(() => cache.put(url.origin + '/__shell', a2(t, res))); }).catch(() => {});
+        }
+        return res;
+      });
+      const saved = async () => (await cache.match(KEY)) || (await cache.match(url.origin + '/__shell'));
+      const slow = new Promise((resolve) => setTimeout(async () => resolve(await saved()), 1500));
+      try {
+        const first = await Promise.race([net, slow]);
+        if (first) return first;
+        return await net;
+      } catch (_) {
+        return (await saved()) || OFFLINE();
+      }
+    })());
   }
 });
 
