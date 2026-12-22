@@ -7,16 +7,18 @@ interface Flyer { id: number; image: string; link: string | null }
 
 /** Shown on the store page, above the bundles. Loads on its own so the store never waits for pictures. */
 export function StoreFlyers({ slug }: { slug: string }) {
-  const [list, setList] = useState<Flyer[]>([]);
+  // The last list seen is kept on the phone so the flyer shows straight away on the next visit.
+  const key = `dd_flyers_${slug}`;
+  const [list, setList] = useState<Flyer[]>(() => { try { return JSON.parse(localStorage.getItem(key) || '[]'); } catch { return []; } });
   const [open, setOpen] = useState<Flyer | null>(null);
-  useEffect(() => { let on = true; get(`/api/store/${encodeURIComponent(slug)}/flyers`).then((r) => { if (on) setList(r.flyers || []); }).catch(() => {}); return () => { on = false; }; }, [slug]);
+  useEffect(() => { let on = true; get(`/api/store/${encodeURIComponent(slug)}/flyers`).then((r) => { if (!on) return; setList(r.flyers || []); try { localStorage.setItem(key, JSON.stringify(r.flyers || [])); } catch { /* ignore */ } }).catch(() => {}); return () => { on = false; }; }, [slug, key]);
   if (!list.length) return null;
   const tap = (f: Flyer) => { if (f.link) window.open(f.link, '_blank', 'noopener,noreferrer'); else setOpen(f); };
   return (
     <>
       <div className="flyer-strip" aria-label="Offers from this store">
         {list.map((f) => (
-          <button key={f.id} type="button" className="flyer-item" onClick={() => tap(f)} aria-label="Open flyer"><img src={f.image} alt="" loading="lazy" /></button>
+          <button key={f.id} type="button" className="flyer-item" onClick={() => tap(f)} aria-label="Open flyer"><img src={f.image} alt="" decoding="async" /></button>
         ))}
       </div>
       {open && <Modal title="" onClose={() => setOpen(null)}><img src={open.image} alt="" className="flyer-full" /></Modal>}

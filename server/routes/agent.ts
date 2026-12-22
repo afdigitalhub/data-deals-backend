@@ -87,8 +87,20 @@ export function registerAgentRoutes(r: Router) {
   r.get('/api/store/:slug/flyers', rateLimit('store', 120, 60_000), async (ctx) => {
     const a = await agentBySlug(String(ctx.params.slug));
     if (!a || ['pending', 'pending_payment', 'rejected'].includes(a.status)) throw notFound('This store does not exist');
-    const rows = await q(`SELECT id, image_data, link_url FROM store_flyers WHERE agent_id = $1 ORDER BY position, id LIMIT 5`, [a.id]);
-    return { flyers: rows.map((f: any) => ({ id: Number(f.id), image: f.image_data, link: f.link_url || null })) };
+    // Only the small list goes here; each picture is its own cacheable file so it is saved on the phone after the first look.
+    const rows = await q(`SELECT id, link_url FROM store_flyers WHERE agent_id = $1 ORDER BY position, id LIMIT 5`, [a.id]);
+    ctx.json(200, { flyers: rows.map((f: any) => ({ id: Number(f.id), image: `/api/store/${encodeURIComponent(String(ctx.params.slug))}/flyers/${Number(f.id)}/image`, link: f.link_url || null })) }, { 'Cache-Control': 'public, max-age=30' });
+  });
+
+  r.get('/api/store/:slug/flyers/:id/image', rateLimit('store', 240, 60_000), async (ctx) => {
+    const a = await agentBySlug(String(ctx.params.slug));
+    if (!a || ['pending', 'pending_payment', 'rejected'].includes(a.status)) throw notFound('This store does not exist');
+    const f = await one<{ image_data: string }>(`SELECT image_data FROM store_flyers WHERE id = $1 AND agent_id = $2`, [Number(ctx.params.id) || 0, a.id]);
+    const m = f && /^data:(image\/(?:png|jpeg|webp));base64,(.+)$/s.exec(f.image_data);
+    if (!m) throw notFound('Flyer not found');
+    const bytes = Buffer.from(m[2], 'base64');
+    ctx.res.writeHead(200, { 'Content-Type': m[1], 'Cache-Control': 'public, max-age=31536000, immutable', 'Content-Length': String(bytes.length), 'X-Content-Type-Options': 'nosniff' });
+    ctx.res.end(bytes);
   });
 
   r.get('/api/join/:slug', rateLimit('join', 60, 60_000), async (ctx) => {

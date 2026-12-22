@@ -162,6 +162,8 @@ test('flyers: an agent adds up to 5, customers see them on the store, bad files 
   assert.equal(first.status, 201, JSON.stringify(first.data));
   const pub = await buyer().get('/api/store/svcstore/flyers');
   assert.equal(pub.status, 200); assert.equal(pub.data.flyers.length, 1); assert.equal(pub.data.flyers[0].link, 'https://chat.whatsapp.com/abc');
+  assert.match(pub.data.flyers[0].image, /^\/api\/store\/svcstore\/flyers\/\d+\/image$/);
+  const img = await buyer().get(pub.data.flyers[0].image); assert.equal(img.status, 200);
   for (let i = 0; i < 4; i++) assert.equal((await agentC.post('/api/agent/flyers', { image: PNG })).status, 201);
   assert.equal((await agentC.post('/api/agent/flyers', { image: PNG })).status, 409, 'at most 5');
   assert.equal((await buyer().del(`/api/agent/flyers/${first.data.id}`)).status === 200, false);
