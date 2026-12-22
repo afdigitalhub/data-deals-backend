@@ -9,7 +9,8 @@ import { SpinPromoManager } from '../components/SpinPromoManager';
 import { FreeCodesManager } from '../components/FreeCodesManager';
 import { FreeDataButton } from '../components/FreeData';
 import { setStoreJoin } from '../lib/storejoin';
-import { rememberStoreBrand } from '../lib/storebrand';
+import { rememberStoreBrand, useStoreManifest } from '../lib/storebrand';
+import { useInstall } from '../components/InstallBanner';
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { get, patch, post, put, safeStorage } from '../lib/api';
 import { useApp, type MyAgent } from '../lib/app-state';
@@ -46,8 +47,43 @@ const TABS = [
   { to: '/agent/subagents', label: 'Resellers', topOnly: true },
   { to: '/agent/leaderboard', label: 'Leaderboard' },
   { to: '/agent/flyers', label: 'My flyers' },
+  { to: '/agent/app', label: 'Get app' },
   { to: '/agent/settings', label: 'Store settings' },
 ];
+
+function GetStoreApp() {
+  const { agent } = useApp();
+  const { standalone, ios, canPrompt, install } = useInstall();
+  const [done, setDone] = useState(false);
+  useStoreManifest(agent?.slug);
+  const link = storeUrl(agent?.slug ?? '');
+  return (
+    <>
+      <h2 style={{ fontSize: '1.5rem' }}>Get app</h2>
+      <p className="muted">Put your own store on your phone like an app. When you or your customers open it, it goes straight to <b>{agent?.storeName || 'your store'}</b> and your customers buy through you only.</p>
+      {standalone || done ? <Alert kind="success">The app is on this phone. Open it from your home screen.</Alert> : (
+        <>
+          {canPrompt && <button className="btn btn-yellow btn-block btn-lg" onClick={async () => { if (await install()) setDone(true); }}>Install my store app</button>}
+          <div className="card" style={{ marginTop: 14 }}>
+            <h3 style={{ marginTop: 0 }}>{ios ? 'On iPhone (Safari)' : 'On Android (Chrome)'}</h3>
+            {ios ? (
+              <ol className="small" style={{ paddingLeft: 18, lineHeight: 1.7 }}><li>Open <b>your store link</b> in Safari (below).</li><li>Tap the <b>Share</b> button.</li><li>Tap <b>Add to Home Screen</b>, then <b>Add</b>.</li></ol>
+            ) : (
+              <ol className="small" style={{ paddingLeft: 18, lineHeight: 1.7 }}><li>Tap <b>Install my store app</b> above. If it is not there, tap the <b>three dots</b> in Chrome.</li><li>Tap <b>Install app</b> (or <b>Add to Home screen</b>).</li><li>Tap <b>Install</b>.</li></ol>
+            )}
+          </div>
+        </>
+      )}
+      <div className="card" style={{ marginTop: 14 }}>
+        <h3 style={{ marginTop: 0 }}>Share the app with your customers</h3>
+        <p className="small muted" style={{ marginTop: 0 }}>Send them your store link. They open it and tap "Add to Home Screen". It saves your store, not ours.</p>
+        <div className="mono small" style={{ wordBreak: 'break-all', marginBottom: 10 }}>{link}</div>
+        <CopyButton text={link} />
+      </div>
+      <p className="tiny muted">Announcements from us (like slow or fast delivery) show at the top of your store and reach your phone if you turned on notifications on your dashboard.</p>
+    </>
+  );
+}
 
 function AgentShell({ title, children }: { title: string; children: ReactNode }) {
   usePageTitle(title);
@@ -250,7 +286,7 @@ export function ApplyForm({ prog, parentSlug, fee }: { prog: Programme | null; p
 type Period = 'today' | 'week' | 'month' | 'all';
 const PERIOD_LABEL: Record<Period, string> = { today: 'Today', week: 'This week', month: 'This month', all: 'All time' };
 
-const TOOL_COLOR: Record<string, string> = {"/agent/products": "#0D4F38", "/agent/free": "#D6336C", "/agent/spin": "#F59F00", "/agent/messages": "#1C7ED6", "/agent/customers": "#7048E8", "/agent/subagents": "#0CA678", "/agent/promos": "#E8590C", "/agent/settings": "#495057", "/agent/flyers": "#C2255C", "/agent/profit": "#2B8A3E"};
+const TOOL_COLOR: Record<string, string> = {"/agent/products": "#0D4F38", "/agent/free": "#D6336C", "/agent/spin": "#F59F00", "/agent/messages": "#1C7ED6", "/agent/customers": "#7048E8", "/agent/subagents": "#0CA678", "/agent/promos": "#E8590C", "/agent/settings": "#495057", "/agent/flyers": "#C2255C", "/agent/app": "#0B7285", "/agent/profit": "#2B8A3E"};
 function WatchGuide() {
   const [open, setOpen] = useState(false);
   return (
@@ -309,6 +345,7 @@ export function AgentDashboard() {
           ...(agent?.isSubAgent ? [] : [['/agent/subagents', 'Resellers', 'Team, ranking and approvals', IcTeam]]),
           ['/agent/promos', 'Promo codes', 'Discount codes for your store', IcTag],
           ['/agent/flyers', 'My flyers', 'Show your brand on your store link', IcGift],
+          ['/agent/app', 'Get app', 'Put your store on your phone', IcPhone],
           ['/agent/settings', 'Store settings', 'ON/OFF, WhatsApp group, logo', IcStore],
           ['/agent/profit', 'Profit & withdrawals', 'Your profit and cash out', IcWallet],
         ] as [string, string, string, any][]).map(([to, t, sub, Ic]) => <Link key={to} to={to} className="agent-tool" style={{ ['--tc' as any]: TOOL_COLOR[to] || '#0D4F38' }}><span className="agent-tool-ic"><Ic width={22} height={22} /></span><b>{t}</b><span>{sub}</span></Link>)}
@@ -1130,6 +1167,7 @@ export function AgentSettings() {
 interface StoreProduct { id: number; network: string; name: string; dataMb: number | null; validity: string | null; category?: string | null; priceMinor: number }
 
 export function StorePage({ slug }: { slug: string }) {
+  useStoreManifest(slug);
   const [d, setD] = useState<any>(null);
   const [err, setErr] = useState<string | null>(null);
   const [net, setNet] = useState<string | null>('MTN');
@@ -1262,6 +1300,7 @@ export function AgentRoute({ path }: { path: string }) {
   if (path === '/agent/subagents') return <AgentSubagents />;
   if (path === '/agent/leaderboard') return <AgentLeaderboard />;
   if (path === '/agent/settings') return <AgentSettings />;
+  if (path === '/agent/app') return <AgentShell title="Get app"><GetStoreApp /></AgentShell>;
   if (path === '/agent/flyers') return <AgentShell title="My flyers"><h2 style={{ fontSize: '1.5rem' }}>My flyers</h2><FlyerManager /></AgentShell>;
   if (path === '/agent/messages') return <AgentMessages />;
   if (path === '/agent/spin') return <AgentShell title="My spin wheel"><h2 style={{ fontSize: '1.5rem' }}>My spin wheel</h2><SpinPromoManager /></AgentShell>;

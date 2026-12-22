@@ -40,3 +40,15 @@ export function useStoreBrand(): StoreBrand | null {
   // While the store loads show an empty store header (never the AIG one); a store that does not exist falls back to the normal site.
   return b ?? (cache.get(slug) === null ? null : { slug, name: '', logo: null, whatsapp: null });
 }
+
+/** While a store page (or the owner's "Get app" page) is open, the phone app that gets installed is that store's own app. */
+export function useStoreManifest(slug: string | null | undefined) {
+  useEffect(() => {
+    if (!slug) return;
+    const link = document.querySelector('link[rel="manifest"]') as HTMLLinkElement | null;
+    if (!link) return;
+    const old = link.getAttribute('href');
+    link.setAttribute('href', `/api/store/${encodeURIComponent(slug)}/manifest.webmanifest`);
+    return () => { if (old) link.setAttribute('href', old); };
+  }, [slug]);
+}

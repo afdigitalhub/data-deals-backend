@@ -169,3 +169,11 @@ test('flyers: an agent adds up to 5, customers see them on the store, bad files 
   assert.equal((await buyer().get('/api/store/svcstore/flyers')).data.flyers.length, 4);
   assert.equal((await buyer().get('/api/store/nostore/flyers')).status, 404);
 });
+
+test('store app: each store gets its own phone-app manifest that opens on that store', async () => {
+  const r = await buyer().get('/api/store/svcstore/manifest.webmanifest');
+  assert.equal(r.status, 200);
+  assert.equal(r.data.name, 'Svc Store');
+  assert.match(r.data.start_url, /^\/store\/svcstore/);
+  assert.equal((await buyer().get('/api/store/nosuchstore/manifest.webmanifest')).status, 404);
+});

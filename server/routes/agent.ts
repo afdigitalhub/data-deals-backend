@@ -66,6 +66,21 @@ export function registerAgentRoutes(r: Router) {
     };
   });
 
+  // A phone app for one store: the same website, installed so it opens straight on that store.
+  r.get('/api/store/:slug/manifest.webmanifest', rateLimit('store', 120, 60_000), async (ctx) => {
+    const a = await agentBySlug(String(ctx.params.slug));
+    if (!a || ['pending', 'pending_payment', 'rejected'].includes(a.status)) throw notFound('This store does not exist');
+    const name = String(a.store_name || a.name || 'Data store').slice(0, 45);
+    const body = {
+      id: `/store/${a.slug}`, name, short_name: name.length > 14 ? name.slice(0, 14).trim() : name, description: `Buy data bundles from ${name}.`,
+      start_url: `/store/${a.slug}?source=pwa`, scope: '/', display: 'standalone', background_color: '#FFFFFF', theme_color: '#0D4F38',
+      icons: [{ src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' }, { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' }, { src: '/icons/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }],
+    };
+    ctx.sent = true;
+    ctx.res.writeHead(200, { 'Content-Type': 'application/manifest+json; charset=utf-8', 'Cache-Control': 'public, max-age=300' });
+    ctx.res.end(JSON.stringify(body));
+  });
+
   // Flyers an agent or reseller put on their own store link (shown to customers, newest last).
   r.get('/api/store/:slug/flyers', rateLimit('store', 120, 60_000), async (ctx) => {
     const a = await agentBySlug(String(ctx.params.slug));

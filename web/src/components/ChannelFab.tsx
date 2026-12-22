@@ -25,10 +25,11 @@ export function useChannelOverride(url: string | null | undefined) {
 /** On store pages the owner's own group is passed in as `url`; the shop's own channel is never shown there. */
 export function ChannelFab({ url: own }: { url?: string | null } = {}) {
   const { config, agent } = useApp();
-  const { path } = useLocation();
+  const { path, search } = useLocation();
   const [ov, setOv] = useState(override);
   useEffect(() => { const f = () => setOv(override); listeners.add(f); return () => { listeners.delete(f); }; }, []);
-  const onStore = path.startsWith('/store/');
+  // Service pages opened from a store link (AFA, result checkers, MashUp, track) carry ?store=slug and count as store pages.
+  const onStore = path.startsWith('/store/') || !!search.get('store');
   // Resellers never see the AIG Data group, on their dashboard or anywhere else.
   const url = own !== undefined ? own : ov !== undefined ? (ov || null) : onStore || agent?.isSubAgent ? null : config?.business?.whatsappChannel;
   const [seen, setSeen] = useState(() => !!safeStorage().get(KEY));

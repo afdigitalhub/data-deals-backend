@@ -2799,3 +2799,10 @@ html body .home-lady-card { border-radius: 24px; box-shadow: 0 2px 4px rgba(16,2
 @media (prefers-color-scheme: dark) { .bottom-nav a.active { color: #fff; } .bottom-nav a.active .dot { background: #1E6B4E; color: #fff; } }
 .home-lady-card .btn, .home-lady-card .btn.btn-dark { border-color: transparent; }
 @media (max-width: 979px) { html body .home-lady-card { width: auto; max-width: none; margin-left: 16px; margin-right: 16px; padding: 0; } }
+
+/* The label comes and goes: shown a few seconds, then only the round button. */
+.chan-pill { animation: chan-pill-cycle 16s ease-in-out infinite; transform-origin: center; }
+.chan-fab.chan-drag:not(.on-right) .chan-pill { transform-origin: left center; }
+.chan-fab.chan-drag.on-right .chan-pill { transform-origin: right center; }
+@keyframes chan-pill-cycle { 0%, 4% { opacity: 0; transform: scale(.6); } 10%, 38% { opacity: 1; transform: scale(1); } 46%, 100% { opacity: 0; transform: scale(.6); } }
+@media (prefers-reduced-motion: reduce) { .chan-pill { animation-duration: 16s; } }
