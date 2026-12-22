@@ -139,7 +139,8 @@ createRoot(document.getElementById('root')!).render(
 {
   const splash = document.getElementById('splash');
   if (splash) {
-    const wait = Math.max(0, 1700 - performance.now());
+    // Shown for a full 3.5 seconds from the moment it appears (the app loading fast does not cut it short).
+    const wait = 3500;
     window.setTimeout(() => { splash.classList.add('hide'); window.setTimeout(() => splash.remove(), 700); }, wait);
   }
 }
