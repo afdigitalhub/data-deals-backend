@@ -19,7 +19,7 @@ import { estimateAll } from '../services/eta.js';
 import { agentCancelOrder, agentVerifyPayment } from '../services/orders.js';
 import {
   agentBalance, agentBySlug, agentByUser, applyAgent, normalizeCode, promoUses, storeQuote, confirmFeePayment, leaderboard, payAgentFee, requestWithdrawal, transferProfitToWallet, slugOk, storeClosedReason, storePrices, type AgentRow,
-  subFeeFor, splitSubFee, sendSubagentReset, withdrawLimits, withdrawFeeBps,
+  subFeeFor, splitSubFee, sendSubagentReset, withdrawLimits, withdrawFeeBps, agentLapsed,
 } from '../services/agents.js';
 
 const zSlug = z.string().trim().toLowerCase().min(3, 'Use at least 3 characters').max(30, 'Use at most 30 characters').refine(slugOk, 'Use letters, numbers and single dashes only');
@@ -35,15 +35,17 @@ function storeView(a: AgentRow) {
 function agentView(a: AgentRow, extra: Record<string, unknown> = {}) {
   return {
     id: Number(a.id), status: a.status, storeName: a.store_name, slug: a.slug, whatsapp: a.whatsapp, whatsappGroup: a.whatsapp_group || null, freeClaimEnabled: a.free_claim_enabled !== false, logo: a.logo_data, storeOpen: a.store_open, spinEnabled: a.spin_enabled !== false, inviteEnabled: a.invite_enabled !== false, isSubAgent: !!a.parent_agent_id,
-    plan: a.plan, feeMinor: Number(a.fee_minor), paidUntil: a.paid_until, closedReason: storeClosedReason(a), recruitFeeMinor: Number(a.recruit_fee_minor),
+    plan: a.plan, feeMinor: Number(a.fee_minor), paidUntil: a.paid_until, closedReason: storeClosedReason(a), lapsed: agentLapsed(a), recruitFeeMinor: Number(a.recruit_fee_minor),
     maxSubagents: a.max_subagents, autoApproveSubagents: a.auto_approve_subagents, referralCode: a.referral_code, createdAt: a.created_at, ...extra,
   };
 }
 
-async function requireAgent(ctx: Ctx): Promise<AgentRow> {
+async function requireAgent(ctx: Ctx, allowLapsed = false): Promise<AgentRow> {
   requireUser(ctx);
   const a = await agentByUser(ctx.user!.id);
   if (!a || a.status === 'rejected') throw forbidden('This is for agents only');
+  // Monthly plan ended: the store keeps selling, but the dashboard is locked until they renew.
+  if (!allowLapsed && agentLapsed(a)) throw new HttpError(402, 'Your monthly plan has ended. Renew to open your dashboard again. Your store link still works for customers.', 'subscription_lapsed');
   return a;
 }
 
@@ -119,7 +121,7 @@ export function registerAgentRoutes(r: Router) {
 
   // Pay the sign-up fee again (first try failed) or renew a monthly store.
   r.post('/api/agent/pay', requireUser, rateLimit('agent-pay', 10, 10 * 60_000), async (ctx) => {
-    const a = await requireAgent(ctx);
+    const a = await requireAgent(ctx, true);
     const b = z.object({ pay_with: z.enum(['wallet', 'mobile_money', 'card']) }).parse(ctx.body);
     if (a.status === 'pending_payment') return { payment: await payAgentFee(ctx, a, a.parent_agent_id ? 'sub_registration' : 'signup', b.pay_with) };
     if (a.plan === 'sub_monthly') {

@@ -16,7 +16,7 @@ import { pollServiceOrders } from './serviceorders.js';
 import { UNVERIFIED_BLOCK_TEXT, checkNumber, numberBlocked, recordBlockedNumber } from './numbers.js';
 import { creditRefund, debitForOrder, reconcileDeposits } from './wallet.js';
 import { reconcileServicePayments } from './storeservices.js';
-import { agentBySlug, agentByUser, creditStoreProfit, normalizeCode, promoUses, reconcileFeePayments, reverseStoreProfit, storeQuote } from './agents.js';
+import { agentBySlug, agentByUser, creditStoreProfit, normalizeCode, promoUses, reconcileFeePayments, reverseStoreProfit, storeQuote, agentRenewalReminders } from './agents.js';
 import { availablePhoneCredits, reservePhoneCredit, voidSpinFromOrder } from './orderspin.js';
 import { availableInviteCredits, platformPromo, releaseInviteCredit, rewardDiscountBps, rewardsOnDelivered, rewardsOnRefund } from './rewards.js';
 export { customerStatus, customerTimeline } from './status.js';
@@ -641,6 +641,7 @@ export async function periodicTasks() {
   await refreshAllSupplierBalances().catch((e) => log.warn('supplier balances failed', { err: e }));
   // 6) Owners' daily report on their phones (yesterday's orders and sales), once each morning.
   await scheduleOwnerReport().catch((e) => log.warn('owner report schedule failed', { err: e }));
+  await agentRenewalReminders().catch((e) => log.warn('renewal reminders failed', { err: e }));
 }
 
 const SLOW_AFTER_MINUTES = 15;

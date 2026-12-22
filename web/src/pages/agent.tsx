@@ -94,6 +94,7 @@ function AgentShell({ title, children }: { title: string; children: ReactNode })
   useEffect(() => { if (userLoaded && !user) navigate(`/login?next=${encodeURIComponent(path)}`, { replace: true }); }, [user, userLoaded, path]);
   if (!user) return <SiteLayout><Loading /></SiteLayout>;
   if (!agent || ['pending', 'pending_payment', 'rejected'].includes(agent.status)) return <AgentHome />;
+  if (agent.lapsed) return <LapsedLock agent={agent} />;
   return (
     <SiteLayout>
       <div className={`container account-layout agent-layout ${agent.isSubAgent ? "is-reseller" : "is-agent-role"}`}>
@@ -111,10 +112,67 @@ function AgentShell({ title, children }: { title: string; children: ReactNode })
         </aside>
         <section style={{ minWidth: 0 }}>
           {agent.closedReason && <StoreClosedNote agent={agent} />}
+          <RenewSoon agent={agent} />
           {children}
         </section>
       </div>
     </SiteLayout>
+  );
+}
+
+/** Renew by wallet or Mobile Money / card. Used on the lock screen and on the one-week warning. */
+function RenewButtons() {
+  const { refreshAgent } = useApp();
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const go = async (pay_with: 'wallet' | 'mobile_money') => {
+    setBusy(true); setErr(null);
+    try { const r = await post('/api/agent/pay', { pay_with }); if (r.payment?.authorizationUrl) { location.href = r.payment.authorizationUrl; return; } await refreshAgent(); }
+    catch (e) { setErr(errMsg(e)); } finally { setBusy(false); }
+  };
+  return (
+    <>
+      <div className="row" style={{ marginTop: 12, gap: 8, flexWrap: 'wrap' }}>
+        <button className="btn btn-dark" disabled={busy} onClick={() => go('wallet')}>{busy ? <Spinner /> : 'Renew from my wallet'}</button>
+        <button className="btn btn-light" disabled={busy} onClick={() => go('mobile_money')}>Pay with MoMo or card</button>
+      </div>
+      {err && <div className="small" style={{ marginTop: 8, color: 'var(--danger, #b42318)' }}>{err}</div>}
+    </>
+  );
+}
+
+/** Monthly plan ended: the store link still sells, the owner's dashboard is locked until they renew. */
+function LapsedLock({ agent }: { agent: MyAgent }) {
+  usePageTitle('Renew your plan');
+  return (
+    <SiteLayout>
+      <div className="container" style={{ maxWidth: 560, padding: '28px 0' }}>
+        <div className="card" style={{ textAlign: 'center', padding: '26px 20px' }}>
+          <div style={{ fontSize: '2rem' }} aria-hidden="true">🔒</div>
+          <h2 style={{ margin: '8px 0 6px' }}>Your monthly plan has ended</h2>
+          <p className="muted" style={{ margin: 0 }}>Your dashboard opens again as soon as you renew{agent.feeMinor > 0 && !agent.isSubAgent ? ` (${ghs(agent.feeMinor)})` : ''}. Your profit and history are safe.</p>
+          <p style={{ margin: '12px 0 0' }}><b>Good news:</b> your store link still works and customers can still buy from you.</p>
+          <div style={{ display: 'flex', justifyContent: 'center' }}><RenewButtons /></div>
+          {agent.slug && <p className="small" style={{ marginTop: 16 }}><Link to={`/store/${agent.slug}`}>View my store</Link></p>}
+        </div>
+      </div>
+    </SiteLayout>
+  );
+}
+
+/** One week before the month ends: a calm reminder at the top of the dashboard. */
+function RenewSoon({ agent }: { agent: MyAgent }) {
+  if (!agent.paidUntil || !(agent.plan === 'monthly' || agent.plan === 'sub_monthly')) return null;
+  const ms = new Date(agent.paidUntil).getTime() - Date.now();
+  if (!(ms > 0 && ms <= 7 * 86_400_000)) return null;
+  const days = Math.max(1, Math.ceil(ms / 86_400_000));
+  return (
+    <div style={{ marginBottom: 14 }}>
+      <Alert kind="warn">
+        <b>Your monthly plan ends in {days} day{days === 1 ? '' : 's'}.</b> Renew now so your dashboard stays open. Your store link keeps working either way.
+        <RenewButtons />
+      </Alert>
+    </div>
   );
 }
 

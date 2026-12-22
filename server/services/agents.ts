@@ -1,6 +1,7 @@
 import { config, paymentsMode } from '../config.js';
 import { randomToken, sha256 } from '../lib/crypto.js';
 import { emailConfigured, sendEmail } from './notify.js';
+import { queueUserPush } from './push.js';
 import { smsStatus } from './messaging.js';
 import { smsProvider } from './sms.js';
 import { one, q, tx, isUniqueViolation, type Queryable } from '../db/pool.js';
@@ -34,11 +35,16 @@ export type AgentRow = {
   recruit_fee_minor: number; max_subagents: number; auto_approve_subagents: boolean; created_at: Date;
 };
 
+/** A monthly agent or reseller whose paid month has ended: the store link keeps selling, the dashboard stays locked until they renew. */
+export function agentLapsed(a: AgentRow): boolean {
+  return a.status === 'active' && (a.plan === 'monthly' || a.plan === 'sub_monthly') && (!a.paid_until || new Date(a.paid_until).getTime() < Date.now());
+}
+
 /** Why a store is not selling right now, or null when it is open. */
 export function storeClosedReason(a: AgentRow): null | 'pending' | 'paused' | 'lapsed' | 'closed' {
   if (a.status === 'pending' || a.status === 'pending_payment' || a.status === 'rejected') return 'pending';
   if (a.status !== 'active') return 'paused';
-  if ((a.plan === 'monthly' || a.plan === 'sub_monthly') && (!a.paid_until || new Date(a.paid_until).getTime() < Date.now())) return 'lapsed';
+  // A lapsed monthly plan does NOT close the store: customers can still buy. Only the owner's dashboard is locked (agentLapsed).
   if (!a.store_open) return 'closed';
   return null;
 }
@@ -528,4 +534,33 @@ export async function sendSubagentReset(_ctx: Ctx, s: { user_id: number; email: 
     if (r.ok) return 'sms';
   }
   return 'not_sent';
+}
+
+/**
+ * Renewal warnings for monthly agents and resellers: one a week before the month ends, one when it has ended.
+ * Each is sent once per month-end (remembered in renew_reminded_for / renew_ended_for).
+ */
+export async function agentRenewalReminders() {
+  const soon = await q<any>(`UPDATE agents a SET renew_reminded_for = a.paid_until FROM users u
+    WHERE u.id = a.user_id AND a.status = 'active' AND a.removed_at IS NULL AND a.plan IN ('monthly','sub_monthly') AND a.paid_until IS NOT NULL
+      AND a.paid_until > now() AND a.paid_until <= now() + interval '7 days' AND a.renew_reminded_for IS DISTINCT FROM a.paid_until
+    RETURNING a.id, a.user_id, a.store_name, a.paid_until, u.email`);
+  for (const r of soon) {
+    const days = Math.max(1, Math.ceil((new Date(r.paid_until).getTime() - Date.now()) / 86_400_000));
+    const title = `Your monthly plan ends in ${days} day${days === 1 ? '' : 's'}`;
+    const body = `Please renew ${r.store_name || 'your store'} before it ends. If it ends, your store link keeps working for customers, but you cannot open your dashboard until you renew. Open Agent, then tap Renew.`;
+    await notify({ userId: Number(r.user_id), email: r.email, type: 'agent_renewal', title, body }).catch(() => {});
+    await queueUserPush([Number(r.user_id)], { title: `⏰ ${title}`, body, tag: 'agent_renewal', url: '/agent' }, `renew-soon-${r.id}-${new Date(r.paid_until).getTime()}`).catch(() => {});
+  }
+  const ended = await q<any>(`UPDATE agents a SET renew_ended_for = a.paid_until FROM users u
+    WHERE u.id = a.user_id AND a.status = 'active' AND a.removed_at IS NULL AND a.plan IN ('monthly','sub_monthly') AND a.paid_until IS NOT NULL
+      AND a.paid_until <= now() AND a.renew_ended_for IS DISTINCT FROM a.paid_until
+    RETURNING a.id, a.user_id, a.store_name, a.paid_until, u.email`);
+  for (const r of ended) {
+    const title = 'Your monthly plan has ended';
+    const body = `Your store link still works and customers can still buy. Your dashboard is locked until you renew. Open Agent and tap Renew.`;
+    await notify({ userId: Number(r.user_id), email: r.email, type: 'agent_renewal', title, body }).catch(() => {});
+    await queueUserPush([Number(r.user_id)], { title: `🔒 ${title}`, body, tag: 'agent_renewal', url: '/agent' }, `renew-ended-${r.id}-${new Date(r.paid_until).getTime()}`).catch(() => {});
+  }
+  return { soon: soon.length, ended: ended.length };
 }

@@ -1,6 +1,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { start, stop, sql, Client, makeOwner, liveDataProduct, payOrder, postWebhook, orderStatus, newKey, mod, checkout } from './helpers.mjs';
+const agentsMod = await import('../dist/server/services/agents.js');
 
 let owner; let product; let n = 0;
 before(async () => {
@@ -97,22 +98,36 @@ test('one-time fee: paid from the wallet once; paid by MoMo is applied once acro
   await setAgents({ plan: 'free', fee_minor: 0, auto_approve: false });
 });
 
-test('monthly plan: store closes when the subscription lapses and opens again after renewal', async () => {
+test('monthly plan: one-week warning once; when it lapses the store keeps selling but the dashboard is locked until renewal', async () => {
   await setAgents({ plan: 'monthly', fee_minor: 2000, auto_approve: true });
   const c = await customer('Akua');
   await credit(c, 5000);
   const r = await c.post('/api/agent/apply', { store_name: 'Akua Data', whatsapp: '0241112233', slug: 'akua-data', pay_with: 'wallet' });
   assert.equal(r.status, 201);
+  const id = r.data.agent.id;
   assert.equal((await new Client().get('/api/store/akua-data')).data.store.closedReason, null);
-  await sql(`UPDATE agents SET paid_until = now() - interval '1 day' WHERE id = $1`, [r.data.agent.id]);
-  const closed = await new Client().get('/api/store/akua-data');
-  assert.equal(closed.data.store.closedReason, 'lapsed');
-  assert.equal(closed.data.products.length, 0);
-  const buy = await storeBuy(new Client(), 'akua-data');
-  assert.equal(buy.status, 409);
-  assert.equal(buy.data.error.code, 'store_closed');
+  assert.equal((await c.get('/api/agent/withdrawals')).status, 200, 'dashboard open while paid');
+  // Five days left: one warning, then never again for the same month-end.
+  await sql(`UPDATE agents SET paid_until = now() + interval '5 days' WHERE id = $1`, [id]);
+  const rem = await agentsMod.agentRenewalReminders();
+  assert.equal(rem.soon >= 1, true);
+  const n1 = await sql(`SELECT title FROM notifications WHERE user_id = (SELECT user_id FROM agents WHERE id = $1) AND type = 'agent_renewal'`, [id]);
+  assert.equal(n1.length, 1); assert.match(n1[0].title, /ends in 5 days/);
+  await agentsMod.agentRenewalReminders();
+  assert.equal((await sql(`SELECT 1 FROM notifications WHERE user_id = (SELECT user_id FROM agents WHERE id = $1) AND type = 'agent_renewal'`, [id])).length, 1, 'not sent twice');
+  // Ended: the store link still sells, the dashboard is locked, renewing is still possible.
+  await sql(`UPDATE agents SET paid_until = now() - interval '1 day' WHERE id = $1`, [id]);
+  const open = await new Client().get('/api/store/akua-data');
+  assert.equal(open.data.store.closedReason, null, 'store link keeps working');
+  assert.equal(open.data.products.length > 0, true);
+  assert.equal((await storeBuy(new Client(), 'akua-data')).status < 300, true, 'a customer can still buy');
+  const locked = await c.get('/api/agent/withdrawals');
+  assert.equal(locked.status, 402); assert.equal(locked.data.error.code, 'subscription_lapsed');
+  assert.equal((await c.get('/api/agent/programme')).data.agent.lapsed, true);
+  await agentsMod.agentRenewalReminders();
+  assert.equal((await sql(`SELECT 1 FROM notifications WHERE user_id = (SELECT user_id FROM agents WHERE id = $1) AND type = 'agent_renewal'`, [id])).length, 2, 'one ended notice');
   assert.equal((await c.post('/api/agent/pay', { pay_with: 'wallet' })).status, 200);
-  assert.equal((await new Client().get('/api/store/akua-data')).data.store.closedReason, null);
+  assert.equal((await c.get('/api/agent/withdrawals')).status, 200, 'dashboard open again after renewing');
   assert.equal(await walletBal(c), 1000);
   await setAgents({ plan: 'free', fee_minor: 0, auto_approve: false });
 });
