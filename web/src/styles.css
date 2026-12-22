@@ -3085,3 +3085,5 @@ html body .mq-item::after { content: ''; display: inline-block; width: 6px; heig
 .link-preview-card b { font-size: .9rem; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; }
 .link-preview-card span:not(.link-preview-ph) { font-size: .8rem; line-height: 1.3; color: #3B4A54; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .link-preview-card em { font-style: normal; font-size: .72rem; color: #667781; }
+/* Header mark: a real photo of a person with a phone, in a gold ring */
+.logo .logo-photo { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; flex: none; border: 2px solid #E2BC7A; box-shadow: 0 2px 8px rgba(0,0,0,.3); background: #14583D; }

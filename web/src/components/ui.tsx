@@ -8,12 +8,13 @@ import { useApp } from '../lib/app-state';
 /** Header logo: the uploaded logo (or the shield) and the short name set in Admin → Site & brand. */
 export function Logo({ to = '/', light = false }: { to?: string; light?: boolean }) {
   const { config } = useApp();
+  const [photoOk, setPhotoOk] = useState(true);
   const name = config?.brand?.shortName || 'AIG Data';
   const words = name.split(' ');
   const last = words.length > 1 ? words.pop() : null;
   return (
     <Link to={to} className="logo" aria-label={`${config?.business?.name || 'AIG Data Solution'} home`} style={light ? { color: '#fff' } : undefined}>
-      {config?.brand?.logoUrl ? <img className="logo-img" src={config.brand.logoUrl} alt="" /> : <Shield />}
+      {photoOk ? <img className="logo-photo" src="https://images.unsplash.com/photo-1768244016569-1b4553623961?auto=format&fit=crop&crop=faces&w=128&h=128&q=75" alt="" width={44} height={44} onError={() => setPhotoOk(false)} /> : <Shield />}
       <span>{words.join(' ')}{last && <> <span className="deals">{last}</span></>}</span>
     </Link>
   );
