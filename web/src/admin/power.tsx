@@ -168,8 +168,18 @@ const ACTION_HELP: Record<BulkAction, string> = {
   cancel: 'Held orders are cancelled. Wallet orders are refunded at once; card and MoMo refunds go to Refunds.',
 };
 export function OrderActionModal({ refs, action, suppliers, onClose, onDone }: { refs: string[]; action: BulkAction; suppliers?: any[]; onClose: () => void; onDone: (r: any) => void }) {
-  const [note, setNote] = useState('');
   const [sup, setSup] = useState<string>(suppliers?.[0]?.id ? String(suppliers[0].id) : '');
+  // A ready-made note, so nothing has to be typed. Edit it if you like; it follows the chosen supplier until you do.
+  const supName = suppliers?.find((x) => String(x.id) === sup)?.name;
+  const autoNote = action === 'send_to' ? `Paid but not delivered, sent again${supName ? ` through ${supName}` : ''}`
+    : action === 'sending' ? 'Sent again through the normal route'
+    : action === 'registering' ? 'Number is new or unverified, held while it registers'
+    : action === 'delivered' ? 'Delivery confirmed, marked as delivered'
+    : action === 'failed' ? 'Checked with the supplier, not delivered'
+    : 'Cancelled by admin';
+  const [edited, setEdited] = useState<string | null>(null);
+  const note = edited ?? autoNote;
+  const setNote = (v: string) => setEdited(v);
   const [checked, setChecked] = useState(false);
   const [err, setErr] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
@@ -185,7 +195,7 @@ export function OrderActionModal({ refs, action, suppliers, onClose, onDone }: {
       <p className="small muted" style={{ marginTop: 0 }}>{ACTION_HELP[action]}</p>
       {action === 'send_to' && (suppliers?.length ? <Field label="Supplier"><Select value={sup} onChange={(e) => setSup(e.target.value)}>{suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}{s.isEnabled === false ? ' (not switched on for customers)' : ''}</option>)}</Select></Field>
         : <Alert kind="warn">No supplier API is connected and switched on yet. Connect one in Suppliers & routing.</Alert>)}
-      <Field label="Note for the record" hint="Saved on each order's history."><Textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} placeholder={action === 'delivered' ? 'e.g. Sent from the DataMart portal, confirmed by customer' : 'Why you are doing this'} /></Field>
+      <Field label="Note for the record" hint="Already filled in for you. Change it if you want. Saved on each order's history."><Textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} /></Field>
       {(action === 'send_to' || action === 'sending') && <label className="check small" style={{ marginBottom: 12 }}><input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} />Only if an earlier request has no answer: I checked with the supplier and it was NOT delivered</label>}
       {action === 'failed' && <label className="check small" style={{ marginBottom: 12 }}><input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} />I checked with the supplier that these were not delivered</label>}
       {err ? <div style={{ marginBottom: 10 }}><Alert>{errMsg(err)}</Alert></div> : null}
@@ -929,7 +939,7 @@ export function SendFromSupplierPage() {
             <Field label="Bundle"><Select value={product} onChange={(e) => { setProduct(e.target.value); setPrev(null); }}><option value="">Choose a bundle</option>{prods.map((p: any) => <option key={p.id} value={p.id}>{p.name}{p.costMinor !== null ? ` · cost ${ghs(p.costMinor)}` : ''}</option>)}</Select></Field>
           </div>
           <Field label="Phone numbers" hint="One or many. Put each on a new line, or separate with spaces or commas. Up to 30."><Textarea value={phones} onChange={(e) => { setPhones(e.target.value); setPrev(null); }} style={{ minHeight: 120 }} placeholder={'0241234567\n0551234567'} /></Field>
-          <Field label="Note (optional)"><Input value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} placeholder="Only you see this" /></Field>
+          <Field label="Note (optional)"><Input value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} placeholder="Optional, for your own record" /></Field>
           {err && <div style={{ margin: '8px 0' }}><Alert>{err}</Alert></div>}
           {!prev && <button className="btn btn-dark" disabled={busy || !supplier || !product || !list.length} onClick={check}>{busy ? <Spinner /> : 'Check and review'}</button>}
           {prev && (
