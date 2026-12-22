@@ -249,6 +249,7 @@ export function registerAgentRoutes(r: Router) {
     const byRef = /[a-zA-Z]/.test(rawQ) ? rawQ.toUpperCase().replace(/[^A-Z0-9]/g, '') || null : null;
     const search = byRef ? null : rawQ.replace(/\D/g, '') || null;
     const rows = await q(`SELECT o.*, count(*) OVER()::int AS total,
+        (SELECT p.provider_reference FROM payments p WHERE p.order_id = o.id ORDER BY (p.status = 'success') DESC, p.id DESC LIMIT 1) AS pay_ref,
         EXISTS (SELECT 1 FROM delivery_attempts d WHERE d.order_id = o.id AND d.status IN ('sending','pending','unknown')) AS unresolved
       FROM orders o WHERE o.agent_id = $1 AND o.via_store AND ($7 OR o.status NOT IN ('pending_payment','expired','payment_failed'))
         ${statusSql[f] ? `AND ${statusSql[f]}` : ''} AND ($2::text IS NULL OR o.recipient_phone LIKE '%' || $2 || '%' OR o.contact_phone LIKE '%' || $2 || '%')
@@ -613,7 +614,7 @@ function agentOrderRow(o: any) {
   const cs = customerStatus(o.status);
   return {
     reference: o.reference, status: cs.status, statusLabel: cs.label, refundNote: cs.refundNote, network: o.network_code, product: o.product_snapshot?.name, dataMb: o.product_snapshot?.data_mb ?? null,
-    recipientPhone: o.recipient_phone, totalMinor: Number(o.total_minor), profitMinor: Number(o.agent_profit_minor), createdAt: o.created_at, deliveredAt: o.delivered_at ?? null,
+    recipientPhone: o.recipient_phone, totalMinor: Number(o.total_minor), profitMinor: Number(o.agent_profit_minor), createdAt: o.created_at, deliveredAt: o.delivered_at ?? null, paidAt: o.paid_at ?? null, payRef: o.pay_ref ?? null,
     cancelled: !!o.cancelled_at, canVerify: ['pending_payment', 'payment_failed', 'expired'].includes(o.status), canCancel: o.status === 'needs_review' && o.unresolved === false,
   };
 }

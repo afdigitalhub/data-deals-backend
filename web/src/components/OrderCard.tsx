@@ -39,12 +39,12 @@ export function CopyAll({ text, label = 'Copy all details' }: { text: string; la
 export interface OrderCardData {
   reference: string; network: string; product: string; status: string; statusLabel?: string; totalMinor?: number | null;
   phone: string; createdAt: string; deliveredAt?: string | null; supplierReference?: string | null;
-  soldBy?: string | null; note?: string | null;
+  soldBy?: string | null; note?: string | null; payRef?: string | null; paidAt?: string | null; gb?: number | null;
 }
 
 export const orderDetailsText = (o: OrderCardData) => [
   `${o.product} (${o.network})`, `Phone: ${o.phone}`, `Order: ${o.reference}`, o.supplierReference ? `Supplier ref: ${o.supplierReference}` : '',
-  `Status: ${o.statusLabel || o.status}`, o.totalMinor != null ? `Amount: ${ghs(o.totalMinor)}` : '', `Placed: ${dateTime(o.createdAt)}`, o.deliveredAt ? `Delivered: ${dateTime(o.deliveredAt)}` : '', o.soldBy ? `Sold by: ${o.soldBy}` : '',
+  o.gb ? `Data: ${o.gb}GB` : '', o.payRef ? `Paystack ref: ${o.payRef}` : '', o.paidAt ? `Paid at: ${dateTime(o.paidAt)}` : '', `Status: ${o.statusLabel || o.status}`, o.totalMinor != null ? `Amount: ${ghs(o.totalMinor)}` : '', `Placed: ${dateTime(o.createdAt)}`, o.deliveredAt ? `Delivered: ${dateTime(o.deliveredAt)}` : '', o.soldBy ? `Sold by: ${o.soldBy}` : '',
 ].filter(Boolean).join('\n');
 
 export function OrderCard({ o, children, check, onOpen }: { o: OrderCardData; children?: ReactNode; check?: { checked: boolean; onChange: (on: boolean) => void }; onOpen?: () => void }) {
@@ -59,10 +59,12 @@ export function OrderCard({ o, children, check, onOpen }: { o: OrderCardData; ch
       </header>
       <CopyRow label="Phone" value={o.phone} />
       <CopyRow label="Order" value={o.reference} mono />
+      {o.payRef && <CopyRow label="Paystack ref" value={o.payRef} mono />}
       {o.supplierReference && <CopyRow label="Supplier ref" value={o.supplierReference} mono />}
       {o.soldBy && <div className="ocard-line"><span className="ocard-label">Sold by</span><span>{o.soldBy}</span></div>}
       {o.deliveredAt && <div className="ocard-done"><b>Delivered</b><span>{dateTime(o.deliveredAt)}{mins !== null ? ` · ${mins} min` : ''}</span></div>}
       <div className="ocard-line"><span className="ocard-label">Placed</span><span>{dateTime(o.createdAt)}</span></div>
+      {o.paidAt && <div className="ocard-line"><span className="ocard-label">Paid</span><span>{dateTime(o.paidAt)}</span></div>}
       {o.note && <div className="tiny muted">{o.note}</div>}
       {children}
       <CopyAll text={orderDetailsText(o)} />

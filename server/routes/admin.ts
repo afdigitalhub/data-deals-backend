@@ -62,6 +62,7 @@ function adminOrderRow(o: any, ctx: Ctx) {
     product: o.product_snapshot?.name, recipientPhone: full ? o.recipient_phone : maskPhone(o.recipient_phone),
     customer: o.customer_name ? `${o.customer_name}` : 'Guest', customerEmail: isNoEmail(o.contact_email) ? '' : full ? o.contact_email : maskEmail(o.contact_email),
     totalMinor: o.total_minor, paymentStatus: o.payment_source === 'wallet' ? 'wallet' : o.payment_status || 'none', supplierReference: o.supplier_reference, fulfilmentMode: o.fulfilment_mode,
+    payRef: o.pay_ref ?? null, paidAt: o.paid_at ?? null, gb: o.product_snapshot?.data_mb ? Math.round((Number(o.product_snapshot.data_mb) / 1024) * 100) / 100 : null,
     escalated: o.escalated, isTest: o.is_test, createdAt: o.created_at, deliveredAt: o.delivered_at ?? null, updatedAt: o.updated_at,
     cancelledBy: o.cancelled_at ? o.cancelled_by_name || 'Agent' : null, cancelledByRole: o.cancelled_by_role ?? null, cancelledAt: o.cancelled_at ?? null,
     store: o.via_store ? o.store_name ?? 'Agent store' : null, sellerRole: o.via_store ? (o.store_is_reseller ? 'Reseller' : 'Agent') : null, parentStore: o.via_store && o.store_is_reseller ? o.parent_store ?? null : null, discountMinor: Number(o.discount_minor ?? 0),
@@ -186,6 +187,7 @@ export function registerAdminRoutes(r: Router) {
     const sellerMode = sellerRaw === 'main' || sellerRaw === 'store' ? sellerRaw : null;
     const rows = await q(`SELECT o.*, u.full_name AS customer_name, cu.full_name AS cancelled_by_name, st.store_name AS store_name, (st.parent_agent_id IS NOT NULL) AS store_is_reseller, pst.store_name AS parent_store,
         (SELECT status FROM payments py WHERE py.order_id = o.id ORDER BY (py.status='success') DESC, py.id DESC LIMIT 1) AS payment_status,
+        (SELECT py.provider_reference FROM payments py WHERE py.order_id = o.id ORDER BY (py.status='success') DESC, py.id DESC LIMIT 1) AS pay_ref,
         count(*) OVER()::int AS total
       FROM orders o LEFT JOIN users u ON u.id = o.user_id LEFT JOIN users cu ON cu.id = o.cancelled_by_user_id LEFT JOIN agents st ON st.id = o.agent_id AND o.via_store LEFT JOIN agents pst ON pst.id = st.parent_agent_id
       WHERE ($1::text IS NULL OR o.status = $1) AND ($2::text IS NULL OR o.network_code = $2)
