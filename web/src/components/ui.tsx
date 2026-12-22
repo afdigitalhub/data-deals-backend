@@ -14,8 +14,13 @@ export function Logo({ to = '/', light = false }: { to?: string; light?: boolean
   const last = words.length > 1 ? words.pop() : null;
   return (
     <Link to={to} className="logo" aria-label={`${config?.business?.name || 'AIG Data Solution'} home`} style={light ? { color: '#fff' } : undefined}>
-      {photoOk ? <img className="logo-photo" src="https://images.unsplash.com/photo-1768244016569-1b4553623961?auto=format&fit=crop&crop=faces&w=128&h=128&q=75" alt="" width={44} height={44} onError={() => setPhotoOk(false)} /> : <Shield />}
-      <span>{words.join(' ')}{last && <> <span className="deals">{last}</span></>}</span>
+      {photoOk ? (
+        <span className="logo-badge" aria-hidden="true">
+          <img className="logo-photo" src="https://images.unsplash.com/photo-1726690359537-eee80ac30c41?auto=format&fit=crop&crop=faces&w=160&h=160&q=75" alt="" width={46} height={46} onError={() => setPhotoOk(false)} />
+          <i className="lb-dots"><b className="mtn" /><b className="tel" /><b className="at" /></i>
+        </span>
+      ) : <Shield />}
+      <span className="logo-words"><span className="logo-name">{words.join(' ')}{last && <> <span className="deals">{last}</span></>}</span><small className="logo-tag">Data Bundle</small></span>
     </Link>
   );
 }
