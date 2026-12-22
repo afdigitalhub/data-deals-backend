@@ -1,4 +1,4 @@
-import { one } from '../db/pool.js';
+import { one, q } from '../db/pool.js';
 import { datasikaNumberCheck } from '../suppliers/adapters.js';
 import { getSetting } from './settings.js';
 
@@ -83,4 +83,19 @@ export async function numberBlocked(c: NumberCheck): Promise<boolean> {
   if (c.status !== 'not_verified' || c.source !== 'supplier') return false;
   const l: any = await getSetting('limits').catch(() => null);
   return l?.block_unverified !== false;
+}
+
+/**
+ * Keeps a record of a number we could not take payment for (not verified by the supplier), so the admin can see every one.
+ * A number typed again within two minutes counts once. Never throws: a failed note must not stop a customer.
+ */
+export async function recordBlockedNumber(phone: string, network: string | null, source: 'check' | 'checkout', storeSlug?: string | null) {
+  try {
+    await q(`INSERT INTO blocked_numbers (phone, network_code, last_store_id, last_source)
+        VALUES ($1, $2, (SELECT id FROM agents WHERE slug = $3), $4)
+        ON CONFLICT (phone, network_code) DO UPDATE SET
+          attempts = blocked_numbers.attempts + CASE WHEN blocked_numbers.last_seen < now() - interval '2 minutes' THEN 1 ELSE 0 END,
+          last_seen = now(), last_source = EXCLUDED.last_source, last_store_id = COALESCE(EXCLUDED.last_store_id, blocked_numbers.last_store_id)`,
+      [phone, network || 'MTN', storeSlug ? storeSlug.toLowerCase() : null, source]);
+  } catch { /* best effort */ }
 }

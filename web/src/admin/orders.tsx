@@ -4,6 +4,7 @@ import { NETWORK_META, dateTime, ghs } from '../lib/format';
 import { Link, navigate, useLocation, usePageTitle } from '../lib/router';
 import { Alert, CopyButton, Field, Input, Loading, Modal, NetworkBadge, StatusPill, Spinner, Textarea, errMsg } from '../components/ui';
 import { Pager, Panel, useLoad } from './common';
+import { OrderCard, type OrderCardData } from '../components/OrderCard';
 import { IcBack, IcChat } from '../components/icons';
 import { BulkBar, BulkResult, OrderActionModal, type BulkAction } from './power';
 import { useApp } from '../lib/app-state';
@@ -66,7 +67,12 @@ export function OrdersPage({ queue }: { queue?: 'manual' | 'review' | 'cancelled
       {error && <Alert>{error}</Alert>}
       <BulkResult r={res} onClose={() => setRes(null)} />
       {!data ? <Loading /> : data.orders.length === 0 ? <div className="panel empty">{q2 ? 'Nothing waiting here.' : 'No orders match.'}</div> : (
-        <div className="table-wrap">
+        <>
+        <div className="only-narrow ocard-list">{data.orders.map((o: any) => (
+          <OrderCard key={o.reference} onOpen={() => navigate(`/admin/orders/${o.reference}`)} check={canBulk ? { checked: sel.has(o.reference), onChange: (on) => tog(o.reference, on) } : undefined}
+            o={{ reference: o.reference, network: o.network, product: o.product, status: o.status, totalMinor: o.totalMinor, phone: o.recipientPhone, createdAt: o.createdAt, deliveredAt: o.deliveredAt, supplierReference: o.supplierReference, soldBy: o.store ? `${o.store} (${o.sellerRole || 'store'})` : 'Main site', note: o.cancelledBy ? `Cancelled by ${o.cancelledBy}` : null } as OrderCardData} />
+        ))}</div>
+        <div className="table-wrap only-wide">
           <table className="table">
             <thead><tr>{canBulk && <th style={{ width: 36 }}><input type="checkbox" aria-label="Select all on this page" checked={data.orders.length > 0 && data.orders.every((o: any) => sel.has(o.reference))} onChange={(e) => { const n = new Set(sel); data.orders.forEach((o: any) => (e.target.checked ? n.add(o.reference) : n.delete(o.reference))); setSel(n); }} /></th>}<th>Reference</th><th>Customer</th><th>Recipient</th><th>Network</th><th>Product</th><th>Sold by</th><th className="num">Paid</th><th>Payment</th><th>Delivery</th><th>Supplier ref</th><th>Placed</th><th>Delivered</th><th>Updated</th></tr></thead>
             <tbody>{data.orders.map((o: any) => (
@@ -89,6 +95,7 @@ export function OrdersPage({ queue }: { queue?: 'manual' | 'review' | 'cancelled
             ))}</tbody>
           </table>
         </div>
+        </>
       )}
       {data && <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />}
       <BulkBar count={sel.size} onClear={() => setSel(new Set())} onAction={setAct} actions={['sending', 'registering', 'delivered', 'failed']} />

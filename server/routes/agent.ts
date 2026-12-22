@@ -153,6 +153,16 @@ export function registerAgentRoutes(r: Router) {
     };
   });
 
+  // Announcement banners the owner wrote for agents and resellers.
+  r.get('/api/agent/announcements', requireUser, async (ctx) => {
+    const a = await requireAgent(ctx);
+    const s = await getSetting('agents');
+    const now = Date.now();
+    const mine = a.parent_agent_id ? 'resellers' : 'agents';
+    return { items: (s?.announcements ?? []).filter((x: any) => x.active && (x.audience === 'all' || x.audience === mine) && (!x.ends_at || new Date(x.ends_at).getTime() > now))
+      .map((x: any) => ({ id: x.id, title: x.title, text: x.text, tone: x.tone, linkLabel: x.link_label || null, linkUrl: x.link_url || null })) };
+  });
+
   // ---------- Portal: products & pricing ----------
   r.get('/api/agent/products', requireUser, async (ctx) => {
     const a = await requireAgent(ctx);

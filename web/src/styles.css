@@ -2612,3 +2612,43 @@ html body .agent-hero .home-kicker { color: var(--aig-gold); } html body .agent-
   .net-pick-tile, .net-pick-tile:hover, .net-pick-tile:active { transform: none; transition: none; }
   .net-pick-tile .net-badge { transform: none; }
 }
+
+/* Order cards: phone, order number and times with copy buttons, and "Copy all details" */
+.ocard-list { display: grid; gap: 12px; grid-template-columns: 1fr; }
+@media (min-width: 760px) { .ocard-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1100px) { .ocard-list { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.ocard { display: flex; flex-direction: column; gap: 8px; padding: 14px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); box-shadow: 0 2px 10px rgba(16,24,40,.05); min-width: 0; }
+.ocard.selected { border-color: var(--aig-green); box-shadow: 0 0 0 2px rgba(13,79,56,.18); }
+.ocard-head { display: flex; align-items: center; gap: 10px; }
+.ocard-title { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.ocard-title b { font-size: 1rem; overflow-wrap: anywhere; }
+.ocard-price { font-size: 1.05rem; white-space: nowrap; }
+.ocard-row, .ocard-line { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 12px; background: var(--soft, #f4f5f2); font-size: .9rem; }
+.ocard-line { background: none; padding: 2px 4px; justify-content: space-between; color: var(--muted); font-size: .82rem; }
+.ocard-label { color: var(--muted); font-weight: 600; font-size: .82rem; min-width: 74px; }
+.ocard-value { flex: 1; text-align: right; font-weight: 800; overflow-wrap: anywhere; font-size: .92rem; }
+.ocard-value.mono { font-size: .8rem; }
+.ocard-copy { display: grid; place-items: center; width: 34px; height: 34px; flex-shrink: 0; border: 0; border-radius: 10px; background: transparent; color: var(--muted); cursor: pointer; }
+.ocard-copy:hover { background: rgba(16,24,40,.06); }
+.ocard-copy.done { color: var(--success, #0a7d3c); }
+.ocard-done { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 9px 12px; border-radius: 12px; background: rgba(10,125,60,.1); border: 1px solid rgba(10,125,60,.25); color: #0a6b34; font-size: .85rem; flex-wrap: wrap; }
+.ocard-all { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 44px; border: 0; border-radius: 12px; background: #101114; color: #fff; font: 700 .92rem var(--font); cursor: pointer; }
+.ocard-all.done { background: var(--aig-green); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ocard-all { background: #2a2d33; } }
+:root[data-theme="dark"] .ocard-all { background: #2a2d33; }
+.only-wide { display: none; }
+@media (min-width: 900px) { .only-wide { display: block; } .only-narrow { display: none; } }
+
+/* Announcement banners for agents and resellers */
+.ann-list { display: grid; gap: 10px; margin: 0 0 14px; }
+.ann { position: relative; display: flex; align-items: flex-start; gap: 12px; padding: 14px 40px 14px 14px; border-radius: 18px; border: 1px solid transparent; box-shadow: 0 6px 18px rgba(16,24,40,.1); }
+.ann-ic { flex-shrink: 0; margin-top: 1px; }
+.ann-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; font-size: .92rem; line-height: 1.35; overflow-wrap: anywhere; white-space: pre-line; }
+.ann-body b { font: 800 1rem var(--font-display); }
+.ann-link { margin-top: 4px; font-weight: 800; text-decoration: underline; color: inherit; }
+.ann-x { position: absolute; top: 6px; right: 8px; width: 30px; height: 30px; border: 0; border-radius: 50%; background: rgba(0,0,0,.12); color: inherit; font-size: 1.2rem; line-height: 1; cursor: pointer; }
+.ann-green { background: linear-gradient(135deg, #0d4f38, #14694c); color: #fff; }
+.ann-gold { background: linear-gradient(135deg, #FFD43B, #F5B800); color: #1A1A0F; }
+.ann-blue { background: linear-gradient(135deg, #1d4ed8, #2563eb); color: #fff; }
+.ann-red { background: linear-gradient(135deg, #b42318, #d92d20); color: #fff; }
+.ann-edit { display: grid; gap: 8px; padding: 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); margin-bottom: 12px; }

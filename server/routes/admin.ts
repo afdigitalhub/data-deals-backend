@@ -613,6 +613,33 @@ export function registerAdminRoutes(r: Router) {
   });
 
 
+  // ---------- Announcement banners for agents and resellers ----------
+  const annItem = z.object({
+    id: z.string().trim().min(1).max(20), title: z.string().trim().max(80), text: z.string().trim().min(1, 'Write the announcement').max(600),
+    audience: z.enum(['all', 'agents', 'resellers']), tone: z.enum(['green', 'gold', 'blue', 'red']),
+    link_label: z.string().trim().max(30).optional(), active: z.boolean(),
+    link_url: z.string().trim().max(300).regex(/^(\/[A-Za-z0-9\-_/?=&#.%]*|https:\/\/[^\s]+)?$/, 'The link must start with / or https://').optional(),
+    ends_at: z.string().trim().max(40).optional(),
+  });
+  r.get('/api/admin/agent-announcements', requirePerm('agents.manage'), async () => ({ items: (await getSetting('agents'))?.announcements ?? [] }));
+  r.put('/api/admin/agent-announcements', requirePerm('agents.manage'), async (ctx) => {
+    const b = z.object({ items: z.array(annItem).max(10) }).parse(ctx.body);
+    const cur = await getSetting('agents');
+    await putSetting('agents', { ...cur, announcements: b.items } as any, ctx.user!.id);
+    await audit(ctx, 'agents.announcements', 'setting', 'agents', null, { count: b.items.length });
+    return { ok: true };
+  });
+
+  // ---------- Numbers we could not take payment for (not verified by the supplier) ----------
+  r.get('/api/admin/blocked-numbers', requirePerm('orders.view'), async (ctx) => {
+    const term = String(ctx.query?.get?.('q') ?? '').replace(/\D/g, '');
+    const rows = await q(`SELECT b.id, b.phone, b.network_code, b.attempts, b.first_seen, b.last_seen, b.last_source, a.store_name,
+        EXISTS (SELECT 1 FROM orders o WHERE o.recipient_phone = b.phone AND o.status = 'successful' AND o.delivered_at > b.first_seen) AS verified_since
+      FROM blocked_numbers b LEFT JOIN agents a ON a.id = b.last_store_id
+      WHERE ($1 = '' OR b.phone LIKE '%' || $1 || '%') ORDER BY b.last_seen DESC LIMIT 1000`, [term]);
+    return { total: rows.length, items: rows.map((x: any) => ({ id: Number(x.id), phone: x.phone, network: x.network_code, attempts: Number(x.attempts), firstSeen: x.first_seen, lastSeen: x.last_seen, source: x.last_source, store: x.store_name || null, verifiedSince: !!x.verified_since })) };
+  });
+
   // ---------- Free data codes (platform) ----------
   r.get('/api/admin/free-codes', requirePerm('agents.manage'), async () => {
     const s = await getSetting('agents');

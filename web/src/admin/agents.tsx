@@ -1,11 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { SpinPromoManager } from '../components/SpinPromoManager';
 import { FreeCodesManager } from '../components/FreeCodesManager';
 import { CopyButton } from '../components/ui';
-import { post, put } from '../lib/api';
+import { get, post, put } from '../lib/api';
+import { AnnouncementCard } from '../components/Announcements';
 import { NETWORK_META, cedisToMinor, dataSize, dateTime, ghs, minorToCedis } from '../lib/format';
 import { Link, navigate, useLocation, usePageTitle } from '../lib/router';
-import { Alert, Field, Input, Loading, Modal, NetworkBadge, Select, Spinner, StatusPill, errMsg } from '../components/ui';
+import { Alert, Field, Input, Loading, Modal, NetworkBadge, Select, Spinner, StatusPill, Textarea, errMsg } from '../components/ui';
 import { IcBack } from '../components/icons';
 import { Panel, useLoad } from './common';
 import { ReasonAction } from './orders';
@@ -18,7 +19,7 @@ const pill = (s: string) => (s === 'pending_payment' || s === 'pending' ? 'pendi
 export function AgentsPage() {
   usePageTitle('Agents');
   const { search } = useLocation();
-  const [tab, setTab] = useState<'pending' | 'active' | 'all' | 'withdrawals' | 'leaderboard' | 'fees' | 'groups' | 'free' | 'spin'>(() => (['withdrawals', 'fees', 'groups', 'free', 'spin', 'active', 'all', 'leaderboard'].includes(search.get('tab') || '') ? search.get('tab') as any : 'pending'));
+  const [tab, setTab] = useState<'pending' | 'active' | 'all' | 'withdrawals' | 'leaderboard' | 'fees' | 'groups' | 'free' | 'spin' | 'announce'>(() => (['withdrawals', 'fees', 'groups', 'free', 'spin', 'announce', 'active', 'all', 'leaderboard'].includes(search.get('tab') || '') ? search.get('tab') as any : 'pending'));
   const list = useLoad<any>(`/api/admin/agents${tab === 'pending' || tab === 'active' ? `?status=${tab}` : ''}`);
   const lb = useLoad<any>(tab === 'leaderboard' ? '/api/admin/agents/leaderboard' : null);
   const fees = useLoad<any>(tab === 'fees' ? '/api/admin/sub-fees' : null);
@@ -30,7 +31,7 @@ export function AgentsPage() {
     <>
       <div className="admin-head"><h1>Agents</h1><div className="row"><Link to="/admin/agents/pricing" className="btn btn-light btn-sm">Agent prices</Link><Link to="/admin/settings" className="btn btn-light btn-sm">Subscription settings</Link></div></div>
       <div className="seg" style={{ marginBottom: 14 }}>
-        {([['pending', `Approvals${d?.counts?.pending ? ` (${d.counts.pending})` : ''}`], ['active', 'Active'], ['all', 'All agents'], ['withdrawals', `Withdrawals${d?.counts?.open_withdrawals ? ` (${d.counts.open_withdrawals})` : ''}`], ['leaderboard', 'Leaderboard'], ['fees', 'Reseller fees'], ['groups', 'Groups'], ['free', 'Free data'], ['spin', 'Spin wheel']] as const).map(([v, l]) => <button key={v} className={tab === v ? 'active' : ''} onClick={() => setTab(v)}>{l}</button>)}
+        {([['pending', `Approvals${d?.counts?.pending ? ` (${d.counts.pending})` : ''}`], ['active', 'Active'], ['all', 'All agents'], ['withdrawals', `Withdrawals${d?.counts?.open_withdrawals ? ` (${d.counts.open_withdrawals})` : ''}`], ['leaderboard', 'Leaderboard'], ['fees', 'Reseller fees'], ['groups', 'Groups'], ['free', 'Free data'], ['spin', 'Spin wheel'], ['announce', 'Announcements']] as const).map(([v, l]) => <button key={v} className={tab === v ? 'active' : ''} onClick={() => setTab(v)}>{l}</button>)}
       </div>
       {list.error && <Alert>{list.error}</Alert>}
       {d?.profitTotals && (tab === 'active' || tab === 'all' || tab === 'pending' || tab === 'withdrawals') && (
@@ -40,7 +41,7 @@ export function AgentsPage() {
           ))}
         </div>
       )}
-      {tab === 'spin' ? <SpinPromoManager admin /> : tab === 'free' ? <FreeCodesManager admin /> : tab === 'groups' ? <GroupsPanel /> : tab === 'withdrawals' ? (
+      {tab === 'announce' ? <AnnouncementsAdmin /> : tab === 'spin' ? <SpinPromoManager admin /> : tab === 'free' ? <FreeCodesManager admin /> : tab === 'groups' ? <GroupsPanel /> : tab === 'withdrawals' ? (
         <Panel title="Withdrawal requests">
           {!d ? <Loading /> : d.withdrawals.length === 0 ? <div className="small muted">None yet.</div> : d.withdrawals.map((w: any) => (
             <div key={w.id} className="list-row" style={{ flexWrap: 'wrap' }}>
@@ -298,6 +299,58 @@ function EditDetails({ a, onDone }: { a: any; onDone: (m: string) => void }) {
         <button className="btn btn-light btn-sm" disabled={busy} onClick={() => { if (confirm('Clear their withdrawal PIN so they can set a new one?')) save({ clear_pin: true }, 'Withdrawal PIN cleared. They can set a new one.'); }}>Reset withdrawal PIN</button>
       </div>
       <p className="tiny muted" style={{ marginTop: 8 }}>The store link (slug) never changes, so links already shared keep working.</p>
+    </Panel>
+  );
+}
+
+
+// ---------- Announcement banners for agents and resellers ----------
+const TONES: [string, string][] = [['green', 'Green'], ['gold', 'Gold'], ['blue', 'Blue'], ['red', 'Red (urgent)']];
+const newId = () => Math.random().toString(36).slice(2, 10);
+function AnnouncementsAdmin() {
+  const [items, setItems] = useState<any[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+  const [err, setErr] = useState('');
+  useEffect(() => { get('/api/admin/agent-announcements').then((r) => setItems(r.items || [])).catch((e) => setErr(errMsg(e))); }, []);
+  if (err && !items) return <Alert>{err}</Alert>;
+  if (!items) return <Loading />;
+  const patch = (i: number, p: any) => { setItems(items.map((x, k) => (k === i ? { ...x, ...p } : x))); setMsg(''); };
+  const save = async () => {
+    setBusy(true); setErr(''); setMsg('');
+    try {
+      const clean = items.map((x) => ({ id: x.id, title: x.title || '', text: x.text || '', audience: x.audience || 'all', tone: x.tone || 'green', active: x.active !== false, link_label: x.link_label || undefined, link_url: x.link_url || undefined, ends_at: x.ends_at || undefined }));
+      await put('/api/admin/agent-announcements', { items: clean }); setMsg('Saved. Agents and resellers see it on their dashboard now.');
+    } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); }
+  };
+  return (
+    <Panel title="Announcements for agents and resellers">
+      <p className="small muted" style={{ marginTop: 0 }}>Write a message that shows at the top of the dashboard of your agents and resellers. Choose who sees it and the colour. Turn it off or remove it when it is old. Up to 10.</p>
+      {items.length === 0 && <div className="small muted" style={{ marginBottom: 10 }}>No announcements yet.</div>}
+      {items.map((a, i) => (
+        <div key={a.id} className="ann-edit">
+          <AnnouncementCard a={{ id: a.id, title: a.title, text: a.text || 'Your message shows here', tone: a.tone || 'green', linkLabel: a.link_label, linkUrl: a.link_url }} />
+          <Field label="Heading (optional)"><Input value={a.title || ''} maxLength={80} onChange={(e) => patch(i, { title: e.target.value })} placeholder="e.g. New prices from Monday" /></Field>
+          <Field label="Message"><Textarea value={a.text || ''} maxLength={600} onChange={(e) => patch(i, { text: e.target.value })} placeholder="Write what you want your agents and resellers to know" /></Field>
+          <div className="grid-2" style={{ gap: 8 }}>
+            <Field label="Who sees it"><Select value={a.audience || 'all'} onChange={(e) => patch(i, { audience: e.target.value })}><option value="all">Agents and resellers</option><option value="agents">Agents only</option><option value="resellers">Resellers only</option></Select></Field>
+            <Field label="Colour"><Select value={a.tone || 'green'} onChange={(e) => patch(i, { tone: e.target.value })}>{TONES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></Field>
+            <Field label="Button text (optional)"><Input value={a.link_label || ''} maxLength={30} onChange={(e) => patch(i, { link_label: e.target.value })} placeholder="e.g. Read more" /></Field>
+            <Field label="Button link (optional)" hint="Starts with / or https://"><Input value={a.link_url || ''} maxLength={300} onChange={(e) => patch(i, { link_url: e.target.value })} placeholder="https://..." /></Field>
+          </div>
+          <Field label="Hide automatically after (optional)"><Input type="date" value={(a.ends_at || '').slice(0, 10)} onChange={(e) => patch(i, { ends_at: e.target.value ? `${e.target.value}T23:59:59Z` : '' })} /></Field>
+          <div className="row" style={{ justifyContent: 'space-between' }}>
+            <label className="check small"><input type="checkbox" checked={a.active !== false} onChange={(e) => patch(i, { active: e.target.checked })} />Showing</label>
+            <button className="btn btn-ghost btn-sm" onClick={() => { if (confirm('Remove this announcement?')) { setItems(items.filter((_, k) => k !== i)); setMsg(''); } }}>Remove</button>
+          </div>
+        </div>
+      ))}
+      {err && <div style={{ marginBottom: 10 }}><Alert>{err}</Alert></div>}
+      {msg && <div style={{ marginBottom: 10 }}><Alert kind="success">{msg}</Alert></div>}
+      <div className="row" style={{ gap: 8 }}>
+        <button className="btn btn-light" disabled={items.length >= 10} onClick={() => setItems([...items, { id: newId(), title: '', text: '', audience: 'all', tone: 'green', active: true }])}>Add announcement</button>
+        <button className="btn btn-dark" disabled={busy} onClick={save}>{busy ? <Spinner /> : 'Save'}</button>
+      </div>
     </Panel>
   );
 }

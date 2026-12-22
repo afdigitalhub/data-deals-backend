@@ -1,6 +1,8 @@
 import { ClaimNudge } from '../components/Claim';
 import { DashHero, OrderTiles } from '../components/DashHero';
 import { Marquee } from '../components/Marquee';
+import { AgentAnnouncements } from '../components/Announcements';
+import { OrderCard, type OrderCardData } from '../components/OrderCard';
 import { SpinPromoManager } from '../components/SpinPromoManager';
 import { FreeCodesManager } from '../components/FreeCodesManager';
 import { FreeDataButton } from '../components/FreeData';
@@ -276,6 +278,7 @@ export function AgentDashboard() {
         <span>{agent?.isSubAgent ? `You sell under ${agent.parentName || 'your agent'}. Set your prices and keep the profit.` : 'You earn on your own sales and on every sale your resellers make.'}</span>
       </div>
       <DashHero onAgentPortal />
+      <AgentAnnouncements />
       {agent?.slug && (
         <section className="card my-store-link" aria-label="Your links">
           <b>Your two links</b>
@@ -414,6 +417,19 @@ function AgentOrderTable({ orders, onCancel, onVerified }: { orders: any[]; onCa
   );
 }
 
+/** Store orders as cards: phone, order number and times with copy buttons, and Copy all details. */
+function AgentOrderCards({ orders, onCancel, onVerified }: { orders: any[]; onCancel?: (o: any) => void; onVerified?: () => void }) {
+  return (
+    <div className="ocard-list">{orders.map((o) => (
+      <OrderCard key={o.reference} o={{ reference: o.reference, network: o.network, product: o.dataMb ? dataSize(o.dataMb) : o.product, status: o.status, statusLabel: o.statusLabel, totalMinor: o.totalMinor, phone: o.recipientPhone, createdAt: o.createdAt, deliveredAt: o.deliveredAt, note: [o.cancelled ? 'Cancelled by you' : '', o.refundNote || ''].filter(Boolean).join(' · ') || null } as OrderCardData}>
+        {o.status === 'delivered' && o.profitMinor > 0 && <div className="ocard-line"><span className="ocard-label">Profit</span><b style={{ color: 'var(--success)' }}>+{ghs(o.profitMinor)}</b></div>}
+        <VerifyPay order={o} onDone={onVerified} />
+        {onCancel && o.canCancel && <button className="btn btn-light btn-sm" onClick={() => onCancel(o)}>Cancel for refund</button>}
+      </OrderCard>
+    ))}</div>
+  );
+}
+
 function AgentOrderList({ orders, onCancel, onVerified }: { orders: any[]; onCancel?: (o: any) => void; onVerified?: () => void }) {
   return (
     <div>{orders.map((o) => (
@@ -527,7 +543,7 @@ export function AgentOrders() {
       <div className="toolbar" style={{ marginBottom: 8 }}><select className="select" value={network} onChange={(e) => setNetwork(e.target.value)} aria-label="Network"><option value="">All networks</option><option value="MTN">MTN</option><option value="AT">AirtelTigo</option><option value="TELECEL">Telecel</option></select></div>
       <form className="search-row" onSubmit={(e) => { e.preventDefault(); setTerm(q.trim()); }}><input className="input" placeholder="Search phone number or order number" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search by phone number or order number" /><button className="btn btn-dark">Search</button></form>
       {msg && <div style={{ marginBottom: 12 }}><Alert kind="success">{msg}</Alert></div>}
-      <div className="card" style={{ paddingTop: 4, paddingBottom: 4 }}>{!data ? <Loading /> : data.orders.length === 0 ? <Empty icon={<IcList />} title="No orders here" /> : <AgentOrderTable orders={data.orders} onCancel={setCancel} onVerified={() => setTimeout(load, 800)} />}</div>
+      {!data ? <Loading /> : data.orders.length === 0 ? <div className="card"><Empty icon={<IcList />} title="No orders here" /></div> : <AgentOrderCards orders={data.orders} onCancel={setCancel} onVerified={() => setTimeout(load, 800)} />}
       {cancel && <CancelModal order={cancel} onClose={() => setCancel(null)} onDone={() => { setCancel(null); setMsg('Order cancelled. A refund request was sent to AIG Data Solution.'); load(); }} />}
     </AgentShell>
   );
@@ -563,15 +579,13 @@ function AgentHolds() {
       {msg && <div style={{ marginBottom: 12 }}><Alert kind="success">{msg}</Alert></div>}
       {err && <Alert>{err}</Alert>}
       <div className="search-row"><input className="input" placeholder="Search phone number or order number" value={find} onChange={(e) => setFind(e.target.value)} aria-label="Search the hold list" /></div>
-      <div className="card" style={{ paddingTop: 4, paddingBottom: 4 }}>
-        {!data ? <Loading /> : data.orders.length === 0 ? <Empty icon={<IcCheckCircle />} title="Nothing on hold">Every paid order from your store is on its way or done.</Empty> : data.orders.filter((o: any) => { const t = find.trim().toUpperCase().replace(/\s/g, ''); return !t || String(o.recipient).includes(t.replace(/\D/g, '') || '@@') || o.reference.includes(t); }).map((o: any) => (
-          <div key={o.reference} className="held-row">
-            <NetworkBadge code={o.network} size="sm" />
-            <div style={{ minWidth: 0, flex: 1 }}><b>{o.product}</b> <span className="small muted">to {o.recipient}</span><div className="tiny muted"><span className="mono">{o.reference}</span> · since {dateTime(o.since)}{o.firstTime ? ' · first-time number' : ''}</div></div>
-            <div style={{ textAlign: 'right' }}><StatusPill status={o.status} label={o.label} />{o.status === 'registering' && o.canCancel && <div><button className="btn btn-ghost btn-sm" onClick={() => setCancel({ ...o, recipientPhone: o.recipient })}>Cancel</button></div>}</div>
-          </div>
-        ))}
-      </div>
+      {!data ? <Loading /> : data.orders.length === 0 ? <div className="card"><Empty icon={<IcCheckCircle />} title="Nothing on hold">Every paid order from your store is on its way or done.</Empty></div> : (
+        <div className="ocard-list">{data.orders.filter((o: any) => { const t = find.trim().toUpperCase().replace(/\s/g, ''); return !t || String(o.recipient).includes(t.replace(/\D/g, '') || '@@') || o.reference.includes(t); }).map((o: any) => (
+          <OrderCard key={o.reference} o={{ reference: o.reference, network: o.network, product: o.product, status: o.status, statusLabel: o.label, phone: o.recipient, createdAt: o.since, note: o.firstTime ? 'First-time number' : null } as OrderCardData}>
+            {o.status === 'registering' && o.canCancel && <button className="btn btn-light btn-sm" onClick={() => setCancel({ ...o, recipientPhone: o.recipient })}>Cancel for refund</button>}
+          </OrderCard>
+        ))}</div>
+      )}
       {cancel && <CancelModal order={cancel} onClose={() => setCancel(null)} onDone={() => { setCancel(null); setMsg('Order cancelled. A refund request was sent to AIG Data Solution.'); load(); }} />}
     </AgentShell>
   );

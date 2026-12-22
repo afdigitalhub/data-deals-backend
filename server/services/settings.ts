@@ -70,6 +70,18 @@ export const settingSchemas = {
     // Resellers can have their own limits. 0 or empty = same as agents.
     sub_min_withdrawal_minor: z.number().int().min(0).max(10_000_000).optional(),
     sub_max_withdrawal_minor: z.number().int().min(0).max(100_000_000).optional(),
+    // Announcement banners the owner writes for agents and resellers (shown at the top of their dashboards).
+    announcements: z.array(z.object({
+      id: z.string().trim().min(1).max(20),
+      title: z.string().trim().max(80).default(''),
+      text: z.string().trim().max(600).default(''),
+      audience: z.enum(['all', 'agents', 'resellers']).default('all'),
+      tone: z.enum(['green', 'gold', 'blue', 'red']).default('green'),
+      link_label: z.string().trim().max(30).optional(),
+      link_url: z.string().trim().max(300).optional(),
+      active: z.boolean().default(true),
+      ends_at: z.string().trim().max(40).optional(),
+    })).max(10).optional(),
     // false = withdrawals need only the PIN (no emailed code). Default on.
     withdraw_email_code: z.boolean().optional(),
     // Agent subscription: free (instant or admin-approved), a one-time fee, or a monthly fee.

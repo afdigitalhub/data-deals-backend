@@ -1,3 +1,4 @@
+import { BlockedNumbersPage } from './blocked';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useApp } from '../lib/app-state';
 import { get } from '../lib/api';
@@ -29,6 +30,8 @@ const NAV: { to: string; label: string; icon: ReactNode; perm: string; group?: s
   { to: '/admin/services', label: 'Checkers & AFA', icon: <IcPlug />, perm: 'orders.view' },
   { to: '/admin/complaints', label: 'Report to supplier', icon: <IcLife />, perm: 'orders.view' },
   { to: '/admin/holds', label: 'Hold list', icon: <IcLock />, perm: 'orders.view' },
+  { to: '/admin/blocked', label: 'Blocked numbers', icon: <IcAlert />, perm: 'orders.view' },
+  { to: '/admin/agents?tab=announce', label: 'Agent announcements', icon: <IcBell />, perm: 'agents.manage' },
   { to: '/admin/cancelled', label: 'Cancelled & refunds', icon: <IcRefund />, perm: 'orders.view' },
   { to: '/admin/customers', label: 'Customers', icon: <IcUsers />, perm: 'customers.view' },
   { to: '/admin/products', label: 'Products', icon: <IcBox />, perm: 'orders.view', group: 'Catalogue' },
@@ -85,6 +88,7 @@ export default function AdminApp() {
   else if (path === '/admin/services') page = <ServicesAdminPage />;
   else if (path === '/admin/complaints') page = <SupplierComplaintsPage />;
   else if (path === '/admin/holds') page = <HoldsPage />;
+  else if (path === '/admin/blocked') page = <BlockedNumbersPage />;
   else if (path === '/admin/messages') page = <MessagesPage />;
   else if (path === '/admin/contacts') page = <ContactsPage />;
   else if (path === '/admin/site') page = <SiteBrandPage />;

@@ -1,5 +1,6 @@
 // Stage 4 admin screens: suppliers & routing, hold list, cancelled & refunds, messages, contacts,
 // site & brand (edit everything without code) and two-step verification.
+import { copyToClipboard } from '../components/OrderCard';
 import { welcomeStyle } from '../components/layout';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import qrcode from 'qrcode-generator';
@@ -227,6 +228,7 @@ export function HoldsPage() {
   const [test, setTest] = useState(false);
   const { data, error, reload, loading } = useLoad<any>(`/api/admin/holds${test ? '?test=1' : ''}`);
   const [reason, setReason] = useState('');
+  const [copied, setCopied] = useState('');
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [act, setAct] = useState<BulkAction | null>(null);
   const [res, setRes] = useState<any>(null);
@@ -247,6 +249,8 @@ export function HoldsPage() {
           </div>
           <div className="toolbar" style={{ alignItems: 'center' }}>
             <div className="chip-row" style={{ margin: 0, flex: 1 }}>{REASONS.map(([k, l]) => <button key={k} className={`chip ${reason === k ? 'active' : ''}`} onClick={() => setReason(k)}>{l}{k && data.counts[k] ? ` · ${data.counts[k]}` : ''}</button>)}</div>
+            <button type="button" className="btn btn-light btn-sm" disabled={!groups.length} onClick={async () => { const ok = await copyToClipboard([...new Set<string>(groups.map((g: any) => g.phone))].join('\n')); setCopied(ok ? `Copied ${groups.length} number${groups.length === 1 ? '' : 's'}` : 'Could not copy'); setTimeout(() => setCopied(''), 2500); }}>Copy numbers</button>
+            {copied && <span className="small" style={{ color: 'var(--success)', fontWeight: 700 }}>{copied}</span>}
             <label className="check small"><input type="checkbox" checked={test} onChange={(e) => setTest(e.target.checked)} />Show test orders</label>
           </div>
           <BulkResult r={res} onClose={() => setRes(null)} />
