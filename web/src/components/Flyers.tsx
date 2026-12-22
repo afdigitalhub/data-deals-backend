@@ -26,21 +26,20 @@ export function StoreFlyers({ slug }: { slug: string }) {
 
 /** Makes any phone picture small enough (about 1000 px wide, under ~400 KB) before it is sent. */
 async function shrink(file: File): Promise<string> {
-  const url = URL.createObjectURL(file);
-  try {
-    const img = await new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('That picture could not be opened. Try a PNG or JPG.')); i.src = url; });
-    let w = Math.min(1000, img.naturalWidth); let q = 0.85;
-    for (let tries = 0; tries < 8; tries++) {
-      const h = Math.round((img.naturalHeight / img.naturalWidth) * w);
-      const c = document.createElement('canvas'); c.width = w; c.height = h;
-      const g = c.getContext('2d'); if (!g) break;
-      g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); g.drawImage(img, 0, 0, w, h);
-      const out = c.toDataURL('image/jpeg', q);
-      if (out.length <= 400_000) return out;
-      q = Math.max(0.5, q - 0.1); w = Math.round(w * 0.85);
-    }
-    throw new Error('That picture is too large. Choose a smaller one.');
-  } finally { URL.revokeObjectURL(url); }
+  // A data: URL (not a blob: URL): the site's security rules only allow data: pictures.
+  const src = await new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => rej(new Error('That picture could not be read. Try another one.')); r.readAsDataURL(file); });
+  const img = await new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('That picture could not be opened. Try a PNG or JPG.')); i.src = src; });
+  let w = Math.min(1000, img.naturalWidth); let q = 0.85;
+  for (let tries = 0; tries < 8; tries++) {
+    const h = Math.round((img.naturalHeight / img.naturalWidth) * w);
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d'); if (!g) break;
+    g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); g.drawImage(img, 0, 0, w, h);
+    const out = c.toDataURL('image/jpeg', q);
+    if (out.length <= 400_000) return out;
+    q = Math.max(0.5, q - 0.1); w = Math.round(w * 0.85);
+  }
+  throw new Error('That picture is too large. Choose a smaller one.');
 }
 
 /** Dashboard page for agents and resellers. */
