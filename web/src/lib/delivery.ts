@@ -42,7 +42,7 @@ export function useNumberCheck(phone: string | null, network?: string | null, de
 export const UNVERIFIED_BLOCK_NOTE = 'This number is not verified for data bundles yet, so we cannot take payment for it. Please check the number, or try again later.';
 export const NOT_VERIFIED_NOTE = 'This number has not received a bundle from us before. The first delivery to a new number can take longer, because the network may need to register it first. You can still pay now and follow the delivery live on your order page.';
 
-export interface LiveDelivery { network: string; state: 'normal' | 'slow'; minutes: number; source: 'recent' | 'typical'; lastOrder: { tookSeconds: number; deliveredAt: string } | null; recent?: { ref: string; tookSeconds: number; deliveredAt: string }[]; inFlight?: { ref: string; since: string } | null; checkedAt?: string; held: number }
+export interface LiveDelivery { network: string; state: 'normal' | 'slow'; minutes: number; source: 'recent' | 'typical'; lastOrder: { tookSeconds: number; deliveredAt: string } | null; recent?: { ref: string; tookSeconds: number; deliveredAt: string }[]; inFlight?: { ref: string; since: string } | null; checkedAt?: string; style?: 'datasika' | 'datamart'; held: number }
 export interface DeliveryInfo { enabled: boolean; mode?: 'live' | 'fixed'; networks: Record<string, LiveDelivery> }
 let liveP: Promise<DeliveryInfo> | null = null;
 let liveAt = 0;

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { NOT_VERIFIED_NOTE, UNVERIFIED_BLOCK_NOTE, ghClock, ghStamp, minutesText, tookText, type DeliveryInfo, type Eta, type NumberStatus } from '../lib/delivery';
+import { NOT_VERIFIED_NOTE, UNVERIFIED_BLOCK_NOTE, ghClock, ghStamp, ghTime, minutesText, tookText, type DeliveryInfo, type Eta, type NumberStatus } from '../lib/delivery';
 import { Link } from '../lib/router';
 import { Modal } from './ui';
 import { IcArrow, IcBadgeCheck, IcClock, IcAlert } from './icons';
@@ -67,15 +67,29 @@ export function DeliveryCard({ network, info }: { network: string | null; info: 
         <span className="dcard-title">{NET_LABEL[network] || network} delivery</span>
         <span className="dcard-live"><i aria-hidden="true" />Live</span>
       </div>
-      <div className="dcard-head dcard-sentence">{slow ? <>Slower than usual right now: <b>about {minutesText(d.minutes)}</b></> : d.minutes <= 10 && (d.recent?.[0]?.tookSeconds ?? 0) <= 300 ? <b>Fast: arriving within minutes.</b> : <>Arriving in under <b>{minutesText(d.minutes)}</b></>}</div>
-      {info.mode !== 'fixed' && (d.recent?.length ? d.recent : d.lastOrder ? [{ ref: '', tookSeconds: d.lastOrder.tookSeconds, deliveredAt: d.lastOrder.deliveredAt }] : []).map((o, i) => (
-        <div key={i} className={`dcard-lane ${i === 0 ? 'first' : ''}`} aria-label={i === 0 ? 'Latest delivered order' : 'Delivered order'}>
-          <div className="dcard-lane-top"><b>{i === 0 ? 'Latest order' : 'Before that'} · {tookText(o.tookSeconds)}</b>{o.ref ? <span className="dcard-ref">#{o.ref}</span> : null}</div>
-          <div className="dcard-lane-sub">placed {ghStamp(new Date(new Date(o.deliveredAt).getTime() - o.tookSeconds * 1000).toISOString())} → delivered {ghStamp(o.deliveredAt)}</div>
-        </div>
-      ))}
-      {info.mode !== 'fixed' && d.inFlight && <div className="dcard-flight"><span className="dcard-spin" aria-hidden="true" /><b>Checking now</b> · #{d.inFlight.ref}</div>}
-      {d.checkedAt && <div className="dcard-checked">Last checked {ghClock(d.checkedAt)}</div>}
+      {d.style === 'datamart' ? (
+        <>
+          <div className="dcard-head dcard-sentence">{slow ? <>Slower than usual right now: <b>about {minutesText(d.minutes)}</b></> : d.minutes <= 10 && (d.recent?.[0]?.tookSeconds ?? 0) <= 300 ? <b>Fast: arriving within minutes.</b> : <>Arriving in under <b>{minutesText(d.minutes)}</b></>}</div>
+          {info.mode !== 'fixed' && (d.recent?.length ? d.recent : d.lastOrder ? [{ ref: '', tookSeconds: d.lastOrder.tookSeconds, deliveredAt: d.lastOrder.deliveredAt }] : []).map((o, i) => (
+            <div key={i} className={`dcard-lane ${i === 0 ? 'first' : ''}`} aria-label={i === 0 ? 'Latest delivered order' : 'Delivered order'}>
+              <div className="dcard-lane-top"><b>{i === 0 ? 'Latest order' : 'Before that'} · {tookText(o.tookSeconds)}</b>{o.ref ? <span className="dcard-ref">#{o.ref}</span> : null}</div>
+              <div className="dcard-lane-sub">placed {ghStamp(new Date(new Date(o.deliveredAt).getTime() - o.tookSeconds * 1000).toISOString())} → delivered {ghStamp(o.deliveredAt)}</div>
+            </div>
+          ))}
+          {info.mode !== 'fixed' && d.inFlight && <div className="dcard-flight"><span className="dcard-spin" aria-hidden="true" /><b>Checking now</b> · #{d.inFlight.ref}</div>}
+          {d.checkedAt && <div className="dcard-checked">Last checked {ghClock(d.checkedAt)}</div>}
+        </>
+      ) : (
+        <>
+          <div className="dcard-lead">{NET_LABEL[network] || network} deliveries are currently {slow ? 'slower than usual, about' : 'arriving in'}</div>
+          <div className="dcard-head">{slow ? <b>about {minutesText(d.minutes)}</b> : <>under <b>{minutesText(d.minutes)}</b></>}</div>
+          {info.mode !== 'fixed' && d.lastOrder && (
+            <div className="dcard-latest" aria-label="Latest delivered order">
+              Latest order: <b>{tookText(d.lastOrder.tookSeconds)}</b>, delivered <b>{dayPrefix(d.lastOrder.deliveredAt, 0)}{ghTime(d.lastOrder.deliveredAt)}</b>.
+            </div>
+          )}
+        </>
+      )}
       <div className="dcard-foot">
         <span>{d.lastOrder ? null : slow && d.held ? `${d.held} orders are waiting on ${NET_LABEL[network] || network}. Your payment stays safe.` : 'Usual delivery time for this network'}</span>
         <button type="button" className="dcard-why" onClick={() => setWhy(true)}>Why does data sometimes take longer?</button>

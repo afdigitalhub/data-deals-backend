@@ -95,6 +95,8 @@ export interface LiveDelivery {
   /** The newest order still being delivered right now. */
   inFlight: { ref: string; since: string } | null;
   checkedAt: string;
+  /** Which supplier's way of showing times the card follows. */
+  style: 'datasika' | 'datamart';
   held: number;
 }
 const liveCache = new Map<string, { at: number; value: LiveDelivery }>();
@@ -115,6 +117,8 @@ export async function liveDelivery(network: string): Promise<LiveDelivery | null
   const hit = liveCache.get(`${net}:${sup ?? 0}`);
   if (hit && Date.now() - hit.at < 30_000) return hit.value;
   const includeTest = paymentsMode() !== 'live';
+  const supRow = sup ? await one<{ adapter: string }>('SELECT adapter FROM suppliers WHERE id = $1', [sup]) : null;
+  const supStyle: 'datasika' | 'datamart' = String(supRow?.adapter ?? '').startsWith('datamart') ? 'datamart' : 'datasika';
   const stats = (window: string) => one<{ n: number; median: number | null; n2: number; median2: number | null; last_secs: number | null; last_at: Date | null; held: number; recent: { secs: number; at: string; ref: string }[] | null; flight_ref: string | null; flight_at: Date | null }>(`
     WITH d AS (SELECT extract(epoch FROM delivered_at - paid_at) AS secs, delivered_at, reference AS ref FROM orders
                WHERE network_code = $1 AND status = 'successful' AND paid_at IS NOT NULL AND delivered_at >= paid_at AND ($2 OR NOT is_test)
@@ -148,6 +152,7 @@ export async function liveDelivery(network: string): Promise<LiveDelivery | null
     recent: (r?.recent ?? []).map((x) => ({ ref: x.ref, tookSeconds: Math.max(0, Math.round(Number(x.secs))), deliveredAt: new Date(x.at).toISOString() })),
     inFlight: r?.flight_ref && r.flight_at ? { ref: r.flight_ref, since: new Date(r.flight_at).toISOString() } : null,
     checkedAt: new Date().toISOString(),
+    style: supStyle,
   };
   liveCache.set(`${net}:${sup ?? 0}`, { at: Date.now(), value });
   return value;
