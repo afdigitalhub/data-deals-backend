@@ -157,6 +157,7 @@ export function SettingsPage() {
     <>
       <div className="admin-head"><h1>Settings</h1></div>
       {!canEdit && <div style={{ marginBottom: 12 }}><Alert kind="info">You can view settings but only admins and owners can change them.</Alert></div>}
+      {canEdit && <DeliveryAlert live={s.notice} onDone={reload} />}
       <Panel title="Integrations status">
         <dl className="kv">
           <dt>Payments (Paystack)</dt><dd>{i.payments.mode === 'live' ? <StatusPill status="connected" label="Live mode" /> : i.payments.mode === 'test' ? <StatusPill status="untested" label="Test mode" /> : i.payments.mode === 'fake' ? <StatusPill status="untested" label="Local simulator" /> : <StatusPill status="not_connected" label="Not configured" />}</dd>
@@ -218,7 +219,6 @@ export function SettingsPage() {
           </div>
         </>
       )} />}
-      {canEdit && <DeliveryAlert live={s.notice} onDone={reload} />}
       {s.notice && <SettingForm k="notice" title="Notice bar for customers" value={s.notice} canEdit={canEdit} onSaved={reload} render={(v, set) => (
         <>
           <p className="small muted" style={{ marginTop: 0 }}>Shows a message at the top of every page and at checkout. Customers can still buy. Use it when a network is slow.</p>
