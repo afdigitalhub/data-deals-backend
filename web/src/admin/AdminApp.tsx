@@ -12,7 +12,7 @@ import { LiveChatPage, TeamChatPage } from './chat';
 import { ProductsPage } from './catalog';
 import { SupplierComplaintsPage } from './complaints';
 import { ServicesAdminPage } from './services';
-import { CancelledRefundsPage, ContactsPage, HoldsPage, MessagesPage, SecurityPage, SiteBrandPage, SuppliersRoutingPage, TwoStepSetup } from './power';
+import { CancelledRefundsPage, ContactsPage, HoldsPage, MessagesPage, SecurityPage, SendFromSupplierPage, SiteBrandPage, SuppliersRoutingPage, TwoStepSetup } from './power';
 import { LoginForm } from '../pages/auth';
 import { CustomersPage, CustomerDetailPage, TicketsPage, TicketDetailPage, TeamPage } from './people';
 import { AgentsPage, AgentDetailPage, AgentPricingPage } from './agents';
@@ -29,6 +29,7 @@ const NAV: { to: string; label: string; icon: ReactNode; perm: string; group?: s
   { to: '/admin/agents?tab=withdrawals', label: 'Agent profit & payouts', icon: <IcWallet />, perm: 'agents.manage' },
   { to: '/admin/services', label: 'Checkers & AFA', icon: <IcPlug />, perm: 'orders.view' },
   { to: '/admin/complaints', label: 'Report to supplier', icon: <IcLife />, perm: 'orders.view' },
+  { to: '/admin/send', label: 'Send from a supplier', icon: <IcPlug />, perm: 'orders.fulfil' },
   { to: '/admin/holds', label: 'Hold list', icon: <IcLock />, perm: 'orders.view' },
   { to: '/admin/blocked', label: 'Blocked numbers', icon: <IcAlert />, perm: 'orders.view' },
   { to: '/admin/agents?tab=announce', label: 'Agent announcements', icon: <IcBell />, perm: 'agents.manage' },
@@ -88,6 +89,7 @@ export default function AdminApp() {
   else if (path === '/admin/services') page = <ServicesAdminPage />;
   else if (path === '/admin/complaints') page = <SupplierComplaintsPage />;
   else if (path === '/admin/holds') page = <HoldsPage />;
+  else if (path === '/admin/send') page = <SendFromSupplierPage />;
   else if (path === '/admin/blocked') page = <BlockedNumbersPage />;
   else if (path === '/admin/messages') page = <MessagesPage />;
   else if (path === '/admin/contacts') page = <ContactsPage />;

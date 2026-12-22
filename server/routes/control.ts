@@ -10,6 +10,7 @@ import { rateLimit } from '../http/security.js';
 import { requirePerm, requireStaff, requireUser, revokeAllSessions } from '../auth/sessions.js';
 import { ADAPTER_TYPES, MAX_API_SUPPLIERS, adapterFor, isAdapterReady, isApiAdapter } from '../suppliers/adapters.js';
 import { audit } from '../services/audit.js';
+import { adminSend, adminSendOptions } from '../services/adminsend.js';
 import { adminCancelOrder, adminSetState, customerCancelOrder } from '../services/orders.js';
 import { customerStatus } from '../services/status.js';
 import { getSetting, getSettings, putSetting } from '../services/settings.js';
@@ -185,6 +186,17 @@ export function registerControlRoutes(r: Router) {
       }
     }
     return { results, ok: results.filter((x) => x.ok).length, failed: results.filter((x) => !x.ok).length };
+  });
+
+  // ---------- Send from a supplier (the owner orders by hand; cost comes from the supplier's own wallet) ----------
+  r.get('/api/admin/send-options', requirePerm('orders.fulfil'), async () => adminSendOptions());
+  r.post('/api/admin/send-from-supplier', requirePerm('orders.fulfil'), async (ctx) => {
+    const b = z.object({
+      supplier_id: z.number().int().positive(), product_id: z.number().int().positive(),
+      phones: z.array(z.string().trim().max(30)).min(1).max(60), batch_key: z.string().trim().min(8).max(80),
+      note: z.string().trim().max(200).nullable().optional(), confirm: z.boolean().default(false),
+    }).parse(ctx.body);
+    return adminSend(ctx, { supplierId: b.supplier_id, productId: b.product_id, phones: b.phones, batchKey: b.batch_key, note: b.note ?? null, confirm: b.confirm });
   });
 
   // ---------- Cancelled orders and refunds ----------

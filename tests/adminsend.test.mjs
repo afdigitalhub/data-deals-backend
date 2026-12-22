@@ -1,0 +1,61 @@
+// Owner "Send from a supplier": places orders by hand through a connected supplier (fake DataMart server here).
+import http from 'node:http';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+const calls = [];
+const fake = http.createServer((req, res) => {
+  let body = '';
+  req.on('data', (c) => (body += c));
+  req.on('end', () => {
+    calls.push({ url: req.url, body: body ? JSON.parse(body) : null });
+    const send = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(obj)); };
+    if (req.url === '/api/developer/balance') return send(200, { status: 'success', data: { balance: 500 } });
+    if (req.url === '/api/developer/purchase') return send(200, { status: 'success', data: { purchaseId: 'p', orderReference: 'GN-ADM' + calls.length, network: 'YELLO', capacity: 1, price: 4.3, orderStatus: 'completed' } });
+    send(404, { status: 'error' });
+  });
+});
+await new Promise((r) => fake.listen(0, '127.0.0.1', r));
+process.env.DATAMART_API_KEY = 'dm-test-key';
+process.env.DATAMART_API_BASE_URL = `http://127.0.0.1:${fake.address().port}/api/developer/`;
+
+const { start, stop, sql, makeOwner, liveDataProduct } = await import('./helpers.mjs');
+let owner, product, supplier;
+test.before(async () => {
+  await start(); owner = await makeOwner();
+  product = await liveDataProduct(owner);
+  supplier = (await sql(`SELECT * FROM suppliers WHERE code = 'datamart'`))[0];
+  await sql('UPDATE suppliers SET balance_minor = 50000 WHERE id = $1', [supplier.id]);
+});
+test.after(async () => { await stop(); fake.close(); });
+
+const body = (o = {}) => ({ supplier_id: Number(supplier.id), product_id: Number(product.id), phones: ['0241234564', '0551234567'], batch_key: 'batch-aaaaaaaa', confirm: false, ...o });
+
+test('review first: nothing is sent until confirmed, and bad input is refused', async () => {
+  const opts = await owner.get('/api/admin/send-options');
+  assert.ok(opts.data.suppliers.some((s) => s.id === Number(supplier.id)));
+  const p = await owner.post('/api/admin/send-from-supplier', body());
+  assert.equal(p.data.preview, true); assert.equal(p.data.phones.length, 2);
+  assert.equal(calls.filter((c) => c.url.endsWith('/purchase')).length, 0);
+  const bad = await owner.post('/api/admin/send-from-supplier', body({ phones: ['12345'] }));
+  assert.equal(bad.status, 400);
+});
+
+test('confirmed send creates tracked test orders paid from the supplier wallet and never sends twice', async () => {
+  const r = await owner.post('/api/admin/send-from-supplier', body({ confirm: true }));
+  assert.equal(r.data.ok, 2);
+  assert.equal(calls.filter((c) => c.url.endsWith('/purchase')).length, 2);
+  const rows = await sql(`SELECT status, is_test, payment_source, route_source, user_id FROM orders WHERE reference = ANY($1)`, [r.data.results.map((x) => x.reference)]);
+  for (const o of rows) { assert.equal(o.status, 'successful'); assert.equal(o.is_test, true); assert.equal(o.payment_source, 'wallet'); assert.equal(o.route_source, 'admin'); }
+  const again = await owner.post('/api/admin/send-from-supplier', body({ confirm: true }));
+  assert.equal(again.data.results.every((x) => /Already sent/.test(x.message)), true);
+  assert.equal(calls.filter((c) => c.url.endsWith('/purchase')).length, 2, 'double click does not send again');
+});
+
+test('blocked when the supplier balance is below the cost', async () => {
+  await sql('UPDATE suppliers SET balance_minor = 1 WHERE id = $1', [supplier.id]);
+  await sql('UPDATE products SET cost_minor = 430 WHERE id = $1', [product.id]);
+  const r = await owner.post('/api/admin/send-from-supplier', body({ confirm: true, batch_key: 'batch-bbbbbbbb' }));
+  assert.equal(r.status, 409);
+  assert.equal(calls.filter((c) => c.url.endsWith('/purchase')).length, 2);
+});

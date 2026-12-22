@@ -889,3 +889,72 @@ function PriceListModal({ s, onClose }: { s: any; onClose: () => void }) {
     </Modal>
   );
 }
+
+// =====================================================================================
+// Send from a supplier (the owner orders by hand; the cost comes out of the supplier's own wallet)
+// =====================================================================================
+export function SendFromSupplierPage() {
+  usePageTitle('Send from a supplier');
+  const { data, error } = useLoad<any>('/api/admin/send-options');
+  const [supplier, setSupplier] = useState('');
+  const [net, setNet] = useState('MTN');
+  const [product, setProduct] = useState('');
+  const [phones, setPhones] = useState('');
+  const [note, setNote] = useState('');
+  const [key, setKey] = useState(() => `b${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`);
+  const [busy, setBusy] = useState(false);
+  const [prev, setPrev] = useState<any>(null);
+  const [res, setRes] = useState<any>(null);
+  const [err, setErr] = useState('');
+  useEffect(() => { if (data && !supplier && data.suppliers[0]) setSupplier(String(data.suppliers[0].id)); }, [data, supplier]);
+  if (error) return <Alert>{error}</Alert>;
+  if (!data) return <Loading />;
+  const prods = data.products.filter((p: any) => p.network === net);
+  const list = phones.split(/[\s,;]+/).filter(Boolean);
+  const body = (confirm: boolean) => ({ supplier_id: Number(supplier), product_id: Number(product), phones: list, batch_key: key, note: note || null, confirm });
+  const check = async () => { setBusy(true); setErr(''); setRes(null); try { setPrev(await post<any>('/api/admin/send-from-supplier', body(false))); } catch (e) { setErr(errMsg(e)); setPrev(null); } finally { setBusy(false); } };
+  const send = async () => { setBusy(true); setErr(''); try { setRes(await post<any>('/api/admin/send-from-supplier', body(true))); setPrev(null); setPhones(''); setNote(''); setKey(`b${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`); } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); } };
+  const sup = data.suppliers.find((s: any) => String(s.id) === supplier);
+  return (
+    <>
+      <div className="admin-head"><h1>Send from a supplier</h1></div>
+      <p className="muted small" style={{ marginTop: -6 }}>Place an order yourself through any connected supplier, like ordering for someone. The cost comes out of the money you already deposited with that supplier. No customer payment is taken, and these do not count as sales in your reports.</p>
+      {!data.suppliers.length ? <Alert>No supplier API is connected yet. Connect one under Suppliers & routing first.</Alert> : (
+        <Panel title="New order">
+          <div className="route-grid">
+            <Field label="Send through"><Select value={supplier} onChange={(e) => { setSupplier(e.target.value); setPrev(null); }}>{data.suppliers.map((s: any) => <option key={s.id} value={s.id}>{s.name}{s.isEnabled ? '' : ' (not switched on for customers)'}{s.balanceMinor !== null ? ` · balance ${ghs(s.balanceMinor)}` : ''}</option>)}</Select></Field>
+            <Field label="Network"><Select value={net} onChange={(e) => { setNet(e.target.value); setProduct(''); setPrev(null); }}>{NETS.map(([c, l]) => <option key={c} value={c}>{l}</option>)}</Select></Field>
+            <Field label="Bundle"><Select value={product} onChange={(e) => { setProduct(e.target.value); setPrev(null); }}><option value="">Choose a bundle</option>{prods.map((p: any) => <option key={p.id} value={p.id}>{p.name}{p.costMinor !== null ? ` · cost ${ghs(p.costMinor)}` : ''}</option>)}</Select></Field>
+          </div>
+          <Field label="Phone numbers" hint="One or many. Put each on a new line, or separate with spaces or commas. Up to 30."><Textarea value={phones} onChange={(e) => { setPhones(e.target.value); setPrev(null); }} style={{ minHeight: 120 }} placeholder={'0241234567\n0551234567'} /></Field>
+          <Field label="Note (optional)"><Input value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} placeholder="Only you see this" /></Field>
+          {err && <div style={{ margin: '8px 0' }}><Alert>{err}</Alert></div>}
+          {!prev && <button className="btn btn-dark" disabled={busy || !supplier || !product || !list.length} onClick={check}>{busy ? <Spinner /> : 'Check and review'}</button>}
+          {prev && (
+            <div style={{ marginTop: 12 }}>
+              <Alert kind={prev.lowBalance ? 'error' : 'info'}>
+                Send <b>{prev.product}</b> to <b>{prev.phones.length}</b> number{prev.phones.length === 1 ? '' : 's'} through <b>{prev.supplier}</b>.
+                {prev.totalCostMinor !== null ? <> Cost about <b>{ghs(prev.totalCostMinor)}</b> from its wallet{prev.balanceMinor !== null ? <> (balance {ghs(prev.balanceMinor)})</> : null}.</> : <> Cost price is not set for this bundle.</>}
+                {prev.lowBalance ? <> The balance is too low. Top up at {prev.supplier} first.</> : null}
+                {sup && !sup.isEnabled ? <> This supplier is not switched on for customers; this works only for orders you place here.</> : null}
+              </Alert>
+              <p className="muted small" style={{ margin: '8px 0' }}>{prev.phones.join(', ')}</p>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button className="btn btn-dark" disabled={busy || prev.lowBalance} onClick={send}>{busy ? <Spinner /> : `Yes, send ${prev.phones.length}`}</button>
+                <button className="btn btn-light" disabled={busy} onClick={() => setPrev(null)}>Change</button>
+              </div>
+            </div>
+          )}
+        </Panel>
+      )}
+      {res && (
+        <Panel title={`Result: ${res.ok} sent${res.failed ? `, ${res.failed} not sent` : ''}`}>
+          <table className="table"><tbody>{res.results.map((r: any) => (
+            <tr key={r.phone}><td>{r.phone}</td><td>{r.ok ? 'OK' : 'Failed'}: {r.message}</td><td>{r.reference ? <Link to={`/admin/orders/${r.reference}`}>{r.reference}</Link> : null}</td></tr>
+          ))}</tbody></table>
+          <p className="muted small">Pending ones update by themselves. Open an order to see its progress.</p>
+        </Panel>
+      )}
+    </>
+  );
+}
