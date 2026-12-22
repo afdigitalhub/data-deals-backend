@@ -138,11 +138,9 @@ createRoot(document.getElementById('root')!).render(
 // Opening screen (the app logo in index.html): stays at least a moment so it never flashes, then fades away.
 {
   const splash = document.getElementById('splash');
-  // Agent store pages keep their own look: the splash there shows the logo only.
-  if (splash && location.pathname.startsWith('/store/')) splash.querySelectorAll('.sp-name,.sp-tag,.sp-more').forEach((el) => el.remove());
   if (splash) {
-    // Opens fast: the logo shows only briefly (about 1 second at most) and never delays the app.
-    const wait = Math.max(0, 1000 - performance.now());
+    // Opens fast: the logo shows only briefly (about 1.3 seconds at most) and never delays the app.
+    const wait = Math.max(0, 1300 - performance.now());
     window.setTimeout(() => { splash.classList.add('hide'); window.setTimeout(() => splash.remove(), 700); }, wait);
   }
 }

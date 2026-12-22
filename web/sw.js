@@ -5,7 +5,7 @@ const SHELL = `dd-shell-${VERSION}`;
 const a2 = (t, r) => new Response(t, { status: r.status, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 const ASSETS = __ASSETS__;
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(SHELL).then((c) => c.addAll([...ASSETS, '/icons/icon-192.png', '/manifest.webmanifest'])).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(SHELL).then((c) => c.addAll([...ASSETS, '/icons/icon-192.png', '/manifest.webmanifest', '/theme.js'])).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== SHELL).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
@@ -14,6 +14,11 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
   if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/admin')) return; // always network
+  if (url.pathname === '/theme.js') {
+    // Tiny script the page waits for before it paints: serve the saved copy at once, refresh it quietly.
+    e.respondWith(caches.open(SHELL).then(async (c) => { const hit = await c.match(e.request); const net = fetch(e.request).then((r) => { if (r && r.ok) c.put(e.request, r.clone()); return r; }).catch(() => null); return hit || (await net) || new Response('', { headers: { 'Content-Type': 'text/javascript' } }); }));
+    return;
+  }
   if (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/icons/')) {
     e.respondWith(caches.match(e.request).then((hit) => hit || fetch(e.request)));
     return;

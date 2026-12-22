@@ -11,6 +11,7 @@
     <style>
       /* Opening screen: the app logo while the site loads. Removed by main.tsx once the page is ready. */
       #splash{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(120% 90% at 50% 38%,#12644A 0%,#0D4F38 55%,#093626 100%);transition:opacity .5s ease,visibility .5s;padding-bottom:env(safe-area-inset-bottom)}
+      html.no-splash #splash{display:none}
       #splash.hide{opacity:0;visibility:hidden}
       #splash .sp-stage{perspective:900px;width:150px;height:150px;position:relative;display:flex;align-items:center;justify-content:center}
       #splash .sp-glow{position:absolute;inset:-34px;border-radius:50%;background:radial-gradient(circle,rgba(245,197,24,.34) 0%,rgba(245,197,24,0) 66%);animation:spGlow 2.8s ease-in-out infinite}
