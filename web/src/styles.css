@@ -3108,3 +3108,10 @@ html body .mq-item::after { content: ''; display: inline-block; width: 6px; heig
 .htrack-detail-lane { display: grid; gap: 1px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,.1); } .htrack-detail-lane b { color: #9BE8B9; } .htrack-detail-lane em { font-style: normal; font-size: .74rem; opacity: .7; font-family: var(--font-mono, monospace); } .htrack-detail-lane span { opacity: .8; font-size: .78rem; }
 .htrack-detail-flight, .htrack-detail-checked { font-size: .76rem; opacity: .75; }
 @media (max-width: 420px) { .htrack-pick { grid-template-columns: 92px 1fr 96px; gap: 6px; font-size: .82rem; } }
+
+/* Uploaded brand logo: cropped into the gold-ringed badge, a touch sharper and richer */
+.logo .logo-badge.has-logo { width: 54px; height: 54px; padding: 0; overflow: hidden; background: #050505; box-shadow: 0 0 0 2px #E2BC7A, 0 4px 12px rgba(0,0,0,.4); }
+.logo .logo-uploaded { transform: scale(1.3); object-fit: cover; filter: contrast(1.07) saturate(1.12); image-rendering: auto; background: #050505; }
+.store-logo .store-logo-badge { width: 50px; height: 50px; border-radius: 50%; overflow: hidden; flex: none; background: #050505; box-shadow: 0 0 0 2px #E2BC7A, 0 3px 10px rgba(0,0,0,.35); display: block; }
+.store-logo .store-logo-img { width: 100%; height: 100%; border-radius: 0; object-fit: cover; display: block; transform: scale(1.3); filter: contrast(1.07) saturate(1.12); }
+.store-logo { gap: 10px; }

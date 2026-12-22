@@ -61,7 +61,7 @@ import { ThemeToggle } from './ThemeToggle';
 function StoreMark({ brand, light = false }: { brand: StoreBrand; light?: boolean }) {
   return (
     <Link to={`/store/${brand.slug}`} className="logo store-logo" style={light ? { color: '#fff' } : undefined} aria-label={`${brand.name} home`}>
-      {brand.name ? (brand.logo ? <img src={brand.logo} alt="" className="store-logo-img" /> : <span className="store-logo-letter" aria-hidden="true">{brand.name.trim().charAt(0).toUpperCase() || 'S'}</span>) : null}
+      {brand.name ? (brand.logo ? <span className="store-logo-badge"><img src={brand.logo} alt="" className="store-logo-img" /></span> : <span className="store-logo-letter" aria-hidden="true">{brand.name.trim().charAt(0).toUpperCase() || 'S'}</span>) : null}
       <span className="store-logo-name">{brand.name}</span>
     </Link>
   );
