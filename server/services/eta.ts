@@ -90,6 +90,11 @@ export interface LiveDelivery {
   minutes: number;
   source: 'recent' | 'typical';
   lastOrder: { tookSeconds: number; deliveredAt: string } | null;
+  /** The latest two delivered orders (short reference, how long, when), newest first. */
+  recent: { ref: string; tookSeconds: number; deliveredAt: string }[];
+  /** The newest order still being delivered right now. */
+  inFlight: { ref: string; since: string } | null;
+  checkedAt: string;
   held: number;
 }
 const liveCache = new Map<string, { at: number; value: LiveDelivery }>();
@@ -110,18 +115,24 @@ export async function liveDelivery(network: string): Promise<LiveDelivery | null
   const hit = liveCache.get(`${net}:${sup ?? 0}`);
   if (hit && Date.now() - hit.at < 30_000) return hit.value;
   const includeTest = paymentsMode() !== 'live';
-  const r = await one<{ n: number; median: number | null; n2: number; median2: number | null; last_secs: number | null; last_at: Date | null; held: number }>(`
-    WITH d AS (SELECT extract(epoch FROM delivered_at - paid_at) AS secs, delivered_at FROM orders
+  const stats = (window: string) => one<{ n: number; median: number | null; n2: number; median2: number | null; last_secs: number | null; last_at: Date | null; held: number; recent: { secs: number; at: string; ref: string }[] | null; flight_ref: string | null; flight_at: Date | null }>(`
+    WITH d AS (SELECT extract(epoch FROM delivered_at - paid_at) AS secs, delivered_at, reference AS ref FROM orders
                WHERE network_code = $1 AND status = 'successful' AND paid_at IS NOT NULL AND delivered_at >= paid_at AND ($2 OR NOT is_test)
-                 AND delivered_at > now() - interval '24 hours' AND ${BY_SUPPLIER(3)} ORDER BY delivered_at DESC LIMIT 20)
+                 AND delivered_at > now() - interval '${window}' AND ${BY_SUPPLIER(3)} ORDER BY delivered_at DESC LIMIT 10)
     SELECT (SELECT count(*)::int FROM d) AS n,
            (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY secs) FROM d) AS median,
            (SELECT count(*)::int FROM d WHERE delivered_at > now() - interval '2 hours') AS n2,
            (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY secs) FROM d WHERE delivered_at > now() - interval '2 hours') AS median2,
-           (SELECT secs FROM d WHERE delivered_at > now() - interval '3 hours' ORDER BY delivered_at DESC LIMIT 1) AS last_secs,
-           (SELECT delivered_at FROM d WHERE delivered_at > now() - interval '3 hours' ORDER BY delivered_at DESC LIMIT 1) AS last_at,
+           (SELECT secs FROM d ORDER BY delivered_at DESC LIMIT 1) AS last_secs,
+           (SELECT delivered_at FROM d ORDER BY delivered_at DESC LIMIT 1) AS last_at,
+           (SELECT COALESCE(json_agg(x), '[]'::json) FROM (SELECT secs, delivered_at AS at, right(ref, 4) AS ref FROM d ORDER BY delivered_at DESC LIMIT 2) x) AS recent,
+           (SELECT right(reference, 4) FROM orders WHERE network_code = $1 AND status = 'processing' AND paid_at > now() - interval '3 hours' AND ($2 OR NOT is_test) AND ${BY_SUPPLIER(3)} ORDER BY paid_at DESC LIMIT 1) AS flight_ref,
+           (SELECT paid_at FROM orders WHERE network_code = $1 AND status = 'processing' AND paid_at > now() - interval '3 hours' AND ($2 OR NOT is_test) AND ${BY_SUPPLIER(3)} ORDER BY paid_at DESC LIMIT 1) AS flight_at,
            (SELECT count(*)::int FROM orders WHERE network_code = $1 AND status IN ('queued','needs_review') AND paid_at > now() - interval '6 hours' AND ($2 OR NOT is_test)) AS held`,
     [net, includeTest, sup]);
+  let r = await stats('6 hours');
+  // Nothing from this supplier in the last 6 hours (for example right after switching to it): use its latest orders on our site, whenever they were, so the card still shows real placed and delivered times.
+  if (!r || r.n === 0) r = (await stats('3650 days')) ?? r;
   const useRecent = s.use_recent && r && r.n >= 3 && r.median !== null;
   const medMin = useRecent ? Math.max(1, Math.ceil(Number(r!.median) / 60)) : typed;
   const recentMin = r && r.n2 >= 3 && r.median2 !== null ? Math.ceil(Number(r.median2) / 60) : null;
@@ -131,9 +142,12 @@ export async function liveDelivery(network: string): Promise<LiveDelivery | null
   const slowMin = Math.max(recentMin ?? 0, slowByQueue ? Math.max(typed * 2, 30) : 0, typed);
   const value: LiveDelivery = {
     network: net, state: slow ? 'slow' : 'normal',
-    minutes: slow ? Math.ceil(slowMin / 5) * 5 : bucketUp(medMin), source: useRecent ? 'recent' : 'typical',
+    minutes: slow ? Math.ceil(slowMin / 5) * 5 : bucketUp(Math.max(medMin, 10)), source: useRecent ? 'recent' : 'typical',
     lastOrder: r?.last_at ? { tookSeconds: Math.max(0, Math.round(Number(r.last_secs))), deliveredAt: new Date(r.last_at).toISOString() } : null,
     held: r?.held ?? 0,
+    recent: (r?.recent ?? []).map((x) => ({ ref: x.ref, tookSeconds: Math.max(0, Math.round(Number(x.secs))), deliveredAt: new Date(x.at).toISOString() })),
+    inFlight: r?.flight_ref && r.flight_at ? { ref: r.flight_ref, since: new Date(r.flight_at).toISOString() } : null,
+    checkedAt: new Date().toISOString(),
   };
   liveCache.set(`${net}:${sup ?? 0}`, { at: Date.now(), value });
   return value;

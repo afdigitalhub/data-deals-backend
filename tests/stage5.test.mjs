@@ -45,6 +45,8 @@ test('delivery card: typed minutes, then real recent times rounded up, last orde
   assert.equal(d.source, 'recent');
   assert.equal(d.minutes, 10, '6 minutes rounds up to "under 10 minutes"');
   assert.equal(d.lastOrder.tookSeconds, 360);
+  assert.equal(d.recent.length, 2, 'the latest two delivered orders are listed with short references');
+  assert.equal(d.recent[0].ref.length, 4); assert.equal(d.recent[0].tookSeconds, 360); assert.ok(Date.parse(d.checkedAt));
   assert.ok(Date.parse(d.lastOrder.deliveredAt));
   // Five paid orders waiting on MTN: calm amber "slower than usual".
   for (let i = 0; i < 5; i++) { const o = await checkout(new Client(), mtn2, { recipient_phone: `024160000${i}` }); await payOrder(o.data.reference); }

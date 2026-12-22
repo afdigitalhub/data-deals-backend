@@ -15,6 +15,7 @@ import { audit } from './audit.js';
 import { pollServiceOrders } from './serviceorders.js';
 import { UNVERIFIED_BLOCK_TEXT, checkNumber, numberBlocked, recordBlockedNumber } from './numbers.js';
 import { creditRefund, debitForOrder, reconcileDeposits } from './wallet.js';
+import { reconcileServicePayments } from './storeservices.js';
 import { agentBySlug, agentByUser, creditStoreProfit, normalizeCode, promoUses, reconcileFeePayments, reverseStoreProfit, storeQuote } from './agents.js';
 import { availablePhoneCredits, reservePhoneCredit, voidSpinFromOrder } from './orderspin.js';
 import { availableInviteCredits, platformPromo, releaseInviteCredit, rewardDiscountBps, rewardsOnDelivered, rewardsOnRefund } from './rewards.js';
@@ -613,6 +614,7 @@ export async function periodicTasks() {
   // 1b) Wallet top-ups still open after 5 minutes: same check.
   await reconcileDeposits().catch((e) => log.warn('deposit reconcile failed', { err: e }));
   await reconcileFeePayments().catch((e) => log.warn('fee reconcile failed', { err: e }));
+  await reconcileServicePayments().catch((e) => log.warn('service payment reconcile failed', { err: e }));
   // 2) Expire unpaid orders (only when no payment attempt is still open).
   const limits = await getSetting('limits');
   const expiring = await q(`SELECT o.* FROM orders o WHERE o.status IN ('pending_payment','payment_failed') AND o.created_at < now() - make_interval(mins => $1)

@@ -7,7 +7,7 @@ import { useLocation } from './router';
 export interface StoreBrand { slug: string; name: string; logo: string | null; whatsapp: string | null; joinSlug?: string | null }
 const cache = new Map<string, StoreBrand | null>();
 const pending = new Map<string, Promise<StoreBrand | null>>();
-const SERVICE_PAGES = ['/track', '/afa', '/result-checkers', '/mashup', '/checkout'];
+const SERVICE_PAGES = ['/track', '/afa', '/result-checkers', '/mashup', '/checkout', '/service'];
 
 export function rememberStoreBrand(s: { slug: string; storeName: string; logo?: string | null; whatsapp?: string | null; joinSlug?: string | null }) {
   cache.set(String(s.slug).toLowerCase(), { slug: s.slug, name: s.storeName, logo: s.logo ?? null, whatsapp: s.whatsapp ?? null, joinSlug: s.joinSlug ?? null });

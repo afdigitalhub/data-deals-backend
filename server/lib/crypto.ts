@@ -46,7 +46,7 @@ export function safeEqual(a: string, b: string): boolean {
 }
 
 /** Deterministic access token for guest links (order receipts, support tickets). */
-export function accessToken(kind: 'order' | 'ticket', reference: string): string {
+export function accessToken(kind: 'order' | 'ticket' | 'service', reference: string): string {
   return createHmac('sha256', config.appSecret).update(`${kind}:${reference}`).digest('base64url').slice(0, 32);
 }
 

@@ -3,13 +3,15 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { get, post } from '../lib/api';
 import { useApp } from '../lib/app-state';
 import { cedisToMinor, dateTime, ghs } from '../lib/format';
-import { Link, navigate, usePageTitle } from '../lib/router';
+import { Link, navigate, useLocation, usePageTitle } from '../lib/router';
+import { useStoreBrand } from '../lib/storebrand';
+import { StoreAfa, StoreChecker, StoreMashup } from './storeservices';
 import { SiteLayout } from '../components/layout';
 import { Alert, CopyButton, Field, Input, Loading, Select, Spinner, StatusPill, errMsg, fieldErr } from '../components/ui';
 
 function useGate(next: string) {
   const { user, userLoaded } = useApp();
-  useEffect(() => { if (userLoaded && !user) navigate(`/login?next=${encodeURIComponent(next)}`, { replace: true }); }, [user, userLoaded, next]);
+  useEffect(() => { if (next && userLoaded && !user) navigate(`/login?next=${encodeURIComponent(next)}`, { replace: true }); }, [user, userLoaded, next]);
   return user;
 }
 function useWallet(dep: unknown) {
@@ -28,7 +30,8 @@ function WalletBar({ bal }: { bal: number | null }) {
   return <div className="bal-strip" style={{ marginBottom: 14 }}><span className="small muted">Wallet balance</span><b>{bal === null ? '—' : ghs(bal)}</b><Link to="/account/deposit" className="link small">Top up</Link></div>;
 }
 
-export function ResultCheckersPage() {
+export function ResultCheckersPage() { const b = useStoreBrand(); return b ? <StoreChecker slug={b.slug} /> : <ResultCheckersOwn />; }
+function ResultCheckersOwn() {
   usePageTitle('Result checkers');
   const user = useGate('/result-checkers');
   const [cat, setCat] = useState<any>(null);
@@ -70,7 +73,8 @@ export function ResultCheckersPage() {
   );
 }
 
-export function AfaPage() {
+export function AfaPage() { const b = useStoreBrand(); return b ? <StoreAfa slug={b.slug} /> : <AfaOwn />; }
+function AfaOwn() {
   usePageTitle('AFA registration');
   const user = useGate('/afa');
   const [cat, setCat] = useState<any>(null);
@@ -198,7 +202,8 @@ function BillsLive({ kind }: { kind: 'electricity' | 'water' }) {
 }
 
 const mbText = (mb: number) => (mb >= 1024 ? `${(mb / 1024).toFixed(2).replace(/\.?0+$/, '')} GB` : `${mb} MB`);
-export function MashupPage() {
+export function MashupPage() { const b = useStoreBrand(); return b ? <StoreMashup slug={b.slug} /> : <MashupOwn />; }
+function MashupOwn() {
   usePageTitle('MTN MashUp');
   const user = useGate('/mashup');
   const [cat, setCat] = useState<any>(null);
@@ -251,18 +256,24 @@ export function MashupPage() {
 
 export function ServiceOrderPage({ reference }: { reference: string }) {
   usePageTitle(`Order ${reference}`);
-  const user = useGate(`/service/${reference}`);
+  const { search } = useLocation();
+  const token = search.get('t') || '';
+  const storeSlug = (search.get('store') || '').toLowerCase();
+  const guest = !!token;
+  const gateUser = useGate(guest ? '' : `/service/${reference}`);
+  const user = guest ? true : gateUser;
   const [o, setO] = useState<any>(null);
   const [err, setErr] = useState<unknown>(null);
   useEffect(() => {
     if (!user) return;
     let off = false; let t: number | undefined;
     const load = async () => {
-      try { const r = await get(`/api/services/orders/${reference}`); if (off) return; setO(r.order); if (['sending', 'unverified'].includes(r.order.status) || (r.order.kind === 'electricity' && r.order.status === 'delivered' && !r.order.token)) t = window.setTimeout(load, 4000); } catch (e) { if (!off) setErr(e); }
+      try { const r = await get(guest ? `/api/store-services/orders/${reference}?t=${encodeURIComponent(token)}` : `/api/services/orders/${reference}`); if (off) return; setO(r.order); if (['sending', 'unverified', 'awaiting_payment'].includes(r.order.status) || (r.order.kind === 'electricity' && r.order.status === 'delivered' && !r.order.token)) t = window.setTimeout(load, 4000); } catch (e) { if (!off) setErr(e); }
     };
     load();
     return () => { off = true; if (t) clearTimeout(t); };
-  }, [user, reference]);
+  }, [user, reference, guest, token]);
+  const payAgain = async () => { try { const r = await post(`/api/store-services/orders/${reference}/pay?t=${encodeURIComponent(token)}`, {}); if (r.authorizationUrl) window.location.href = r.authorizationUrl; else window.location.reload(); } catch (x) { setErr(x); } };
   const steps = ['Paid', o?.status === 'unverified' ? 'Unverified' : 'Sending', o?.status === 'failed' ? 'Failed' : 'Delivered'];
   const at = !o ? 0 : o.status === 'delivered' ? 3 : o.status === 'failed' ? 3 : 2;
   return (
@@ -297,7 +308,8 @@ export function ServiceOrderPage({ reference }: { reference: string }) {
             {(o.kind === 'electricity' || o.kind === 'water') && (o.detail?.meter) && <div className="small muted" style={{ marginTop: 10 }}>Meter {o.detail.meter}{o.detail.name ? ` · ${o.detail.name}` : ''} · Phone {o.detail.phone}</div>}
             {o.kind === 'water' && o.status === 'delivered' && <Alert kind="success">Your Ghana Water payment went through.</Alert>}
             {o.kind === 'afa' && o.status === 'delivered' && <Alert kind="success">MTN confirmed the registration for {o.detail?.phone}.</Alert>}
-            <div className="row" style={{ marginTop: 16 }}><Link to={o.kind === 'mashup' ? '/mashup' : o.kind === 'afa' ? '/afa' : o.kind === 'electricity' ? '/electricity' : o.kind === 'water' ? '/water' : '/result-checkers'} className="btn btn-light btn-sm">Back</Link><Link to="/account/transactions" className="btn btn-ghost btn-sm">Wallet history</Link></div>
+            {guest && ['awaiting_payment', 'payment_failed'].includes(o.status) && <button type="button" className="btn btn-dark btn-block" style={{ marginTop: 12 }} onClick={payAgain}>Pay {ghs(o.priceMinor)} with Mobile Money or card</button>}
+            {guest ? <div className="row" style={{ marginTop: 16 }}><Link to={storeSlug ? `/store/${storeSlug}` : '/'} className="btn btn-light btn-sm">Back to the store</Link></div> : <div className="row" style={{ marginTop: 16 }}><Link to={o.kind === 'mashup' ? '/mashup' : o.kind === 'afa' ? '/afa' : o.kind === 'electricity' ? '/electricity' : o.kind === 'water' ? '/water' : '/result-checkers'} className="btn btn-light btn-sm">Back</Link><Link to="/account/transactions" className="btn btn-ghost btn-sm">Wallet history</Link></div>}
           </>
         )}
       </div>

@@ -3,6 +3,7 @@ import { DashHero, OrderTiles } from '../components/DashHero';
 import { Marquee } from '../components/Marquee';
 import { AgentAnnouncements } from '../components/Announcements';
 import { OrderCard, type OrderCardData } from '../components/OrderCard';
+import { ServicePrices } from './storeservices';
 import { SpinPromoManager } from '../components/SpinPromoManager';
 import { FreeCodesManager } from '../components/FreeCodesManager';
 import { FreeDataButton } from '../components/FreeData';
@@ -511,6 +512,7 @@ export function AgentProducts({ embed }: { embed?: 'sub' } = {}) {
         {dirty && <button className="btn btn-yellow btn-block btn-lg" disabled={busy} onClick={save}>{busy ? <Spinner /> : 'Save prices'}</button>}
       </div> : null}
       <p className="tiny muted" style={{ marginTop: 10 }}>All amounts in GHS. Type a new price and press Save prices.</p>
+      {!embed && <ServicePrices />}
       {markup && (
         <Modal title="Apply markup to all bundles" onClose={() => setMarkup(null)}>
           <p className="small muted" style={{ marginTop: 0 }}>Sets {target === 'sell' ? 'your store price' : 'the reseller price'} for every bundle, on every network, to your cost plus this markup.</p>

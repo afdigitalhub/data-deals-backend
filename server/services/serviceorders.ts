@@ -9,14 +9,15 @@ import { datamartMashupBuy, datamartMashupCatalog, datamartMashupStatus, datamar
 import { getSetting } from './settings.js';
 import { lockWallet, insufficient } from './wallet.js';
 import { alertAdmins, notify } from './notify.js';
+import { paymentProvider } from '../payments/provider.js';
 import { audit } from './audit.js';
 
-type Kind = 'checker' | 'afa' | 'electricity' | 'water' | 'mashup';
+export type Kind = 'checker' | 'afa' | 'electricity' | 'water' | 'mashup';
 const ROUTE_KEY: Record<Kind, 'CHECKER' | 'AFA' | 'BILLS' | 'MASHUP'> = { checker: 'CHECKER', afa: 'AFA', electricity: 'BILLS', water: 'BILLS', mashup: 'MASHUP' };
 export const REGIONS = ['Greater Accra', 'Ashanti', 'Western', 'Western North', 'Central', 'Eastern', 'Volta', 'Oti', 'Northern', 'Savannah', 'North East', 'Upper East', 'Upper West', 'Bono', 'Bono East', 'Ahafo'];
 
 /** The supplier that handles a service: the admin's choice in Suppliers & routing, else any switched-on Data Sika. */
-async function supplierFor(kind: Kind): Promise<{ id: number; name: string; adapter: string } | null> {
+export async function supplierFor(kind: Kind): Promise<{ id: number; name: string; adapter: string } | null> {
   if (kind === 'mashup') {
     const picked: any = await getSetting('routing').catch(() => null);
     const want = picked?.services?.MASHUP ?? null;
@@ -103,30 +104,38 @@ export const publicCatalog = async () => {
 async function refundOnce(db: Queryable, o: any, adminId: number | null) {
   const cur = await one<any>('SELECT * FROM service_orders WHERE id = $1 FOR UPDATE', [o.id], db);
   if (!cur || cur.refunded) return false;
+  if (!cur.user_id) {
+    // A visitor who paid on a store link: the money goes back to their MoMo or card (see refundGuestPayment), not to a wallet.
+    await db.query('UPDATE service_orders SET refund_pending = true, updated_at = now() WHERE id = $1', [cur.id]);
+    return true;
+  }
   await lockWallet(db, Number(cur.user_id));
   await db.query(`INSERT INTO wallet_ledger (user_id, type, amount_minor, service_order_id, note, created_by) VALUES ($1,'refund',$2,$3,$4,$5)`, [cur.user_id, cur.price_minor, cur.id, `Refund for ${cur.title} ${cur.reference}`, adminId]);
   await db.query('UPDATE service_orders SET refunded = true, updated_at = now() WHERE id = $1', [cur.id]);
   return true;
 }
 
-async function settle(orderId: number, r: ServiceBuy | { outcome: 'success' | 'failed' | 'pending' | 'unknown'; message: string; items?: any[]; supplierReference?: string | null; costMinor?: number | null; lowBalance?: boolean }) {
+export async function settle(orderId: number, r: ServiceBuy | { outcome: 'success' | 'failed' | 'pending' | 'unknown'; message: string; items?: any[]; supplierReference?: string | null; costMinor?: number | null; lowBalance?: boolean }) {
   const res: any = r;
   await tx(async (db) => {
     const o = await one<any>('SELECT * FROM service_orders WHERE id = $1 FOR UPDATE', [orderId], db);
     if (!o || ['delivered', 'failed'].includes(o.status)) return;
     if (res.outcome === 'success') {
+      await creditStoreProfit(db, o);
+      await db.query(`UPDATE service_orders SET pending_input = NULL WHERE id = $1`, [o.id]);
       await db.query(`UPDATE service_orders SET status = 'delivered', result = $2, supplier_reference = COALESCE($3, supplier_reference), cost_minor = COALESCE($4, cost_minor), note = $5, updated_at = now() WHERE id = $1`, [o.id, res.items || res.token ? { items: res.items ?? null, token: res.token ?? null } : null, res.supplierReference ?? null, res.costMinor ?? null, res.message]);
-      await notify({ userId: Number(o.user_id), orderId: null, type: 'service_delivered', title: `${o.title} ready`, body: o.kind === 'mashup' ? `Your MTN MashUp package for ${o.input?.phone} (order ${o.reference}) was delivered.` : o.kind === 'electricity' ? `Your ECG token for order ${o.reference} is ready. Open the order to see it.` : o.kind === 'water' ? `Your Ghana Water payment ${o.reference} went through.` : o.kind === 'checker' ? `Your ${o.title} PIN is ready. Open order ${o.reference} to see it.` : `Your AFA registration ${o.reference} was confirmed by MTN.` }, db);
+      if (o.user_id) await notify({ userId: Number(o.user_id), orderId: null, type: 'service_delivered', title: `${o.title} ready`, body: o.kind === 'mashup' ? `Your MTN MashUp package for ${o.input?.phone} (order ${o.reference}) was delivered.` : o.kind === 'electricity' ? `Your ECG token for order ${o.reference} is ready. Open the order to see it.` : o.kind === 'water' ? `Your Ghana Water payment ${o.reference} went through.` : o.kind === 'checker' ? `Your ${o.title} PIN is ready. Open order ${o.reference} to see it.` : `Your AFA registration ${o.reference} was confirmed by MTN.` }, db);
     } else if (res.outcome === 'failed') {
-      await db.query(`UPDATE service_orders SET status = 'failed', note = $2, updated_at = now() WHERE id = $1`, [o.id, res.message]);
+      await db.query(`UPDATE service_orders SET status = 'failed', note = $2, pending_input = NULL, updated_at = now() WHERE id = $1`, [o.id, res.message]);
       await refundOnce(db, o, null);
-      await notify({ userId: Number(o.user_id), orderId: null, type: 'service_failed', title: `${o.title} failed`, body: `${o.reference} did not go through. ${formatGhs(Number(o.price_minor))} was returned to your wallet.` }, db);
+      if (o.user_id) await notify({ userId: Number(o.user_id), orderId: null, type: 'service_failed', title: `${o.title} failed`, body: `${o.reference} did not go through. ${formatGhs(Number(o.price_minor))} was returned to your wallet.` }, db);
     } else if (res.outcome === 'pending') {
       await db.query(`UPDATE service_orders SET status = 'sending', supplier_reference = COALESCE($2, supplier_reference), cost_minor = COALESCE($3, cost_minor), note = $4, updated_at = now() WHERE id = $1`, [o.id, res.supplierReference ?? null, res.costMinor ?? null, res.message]);
     } else {
       await db.query(`UPDATE service_orders SET status = 'unverified', note = $2, updated_at = now() WHERE id = $1`, [o.id, res.message]);
     }
   });
+  if (res.outcome === 'failed') await refundGuestPayment(orderId).catch((e) => log.warn('guest refund failed', { orderId, err: e }));
   if (res.outcome === 'unknown') alertAdmins('Service order needs checking', `A paid order is Unverified: ${res.message}. Open Admin → Services to check it.`).catch(() => {});
   if (res.outcome === 'failed' && res.lowBalance) alertAdmins('Supplier wallet is empty', 'A checker or AFA order failed because the supplier wallet is empty. Top it up.').catch(() => {});
 }
@@ -199,13 +208,13 @@ export async function buyMashup(userId: number, b: { comboCost: number; phone: s
   return viewFor(userId, o.reference);
 }
 
-const LABEL: Record<string, string> = { sending: 'Sending', delivered: 'Delivered', failed: 'Failed', unverified: 'Unverified' };
+const LABEL: Record<string, string> = { awaiting_payment: 'Waiting for payment', payment_failed: 'Not paid', sending: 'Sending', delivered: 'Delivered', failed: 'Failed', unverified: 'Unverified' };
 export function present(o: any) {
-  return { reference: o.reference, kind: o.kind, title: o.title, quantity: o.quantity, priceMinor: Number(o.price_minor), status: o.status, statusLabel: LABEL[o.status], refunded: !!o.refunded, createdAt: o.created_at, updatedAt: o.updated_at,
+  return { guest: !o.user_id, reference: o.reference, kind: o.kind, title: o.title, quantity: o.quantity, priceMinor: Number(o.price_minor), status: o.status, statusLabel: LABEL[o.status], refunded: !!o.refunded, createdAt: o.created_at, updatedAt: o.updated_at,
     items: o.status === 'delivered' ? o.result?.items ?? null : null,
     token: o.status === 'delivered' ? o.result?.token ?? null : null,
     detail: o.kind === 'mashup' ? { phone: o.input?.phone ?? null, mb: o.input?.mb ?? null, onnetMins: o.input?.onnet_mins ?? null, offnetMins: o.input?.offnet_mins ?? null, sms: o.input?.sms ?? null, validityDays: o.input?.validity_days ?? null } : o.kind === 'afa' ? { phone: o.input?.phone, name: o.input?.full_name } : o.kind === 'electricity' || o.kind === 'water' ? { phone: o.input?.phone ?? null, meter: o.input?.meter ?? null, name: o.input?.account_name ?? null, amountMinor: o.input?.amount_minor ?? null } : { phone: o.input?.phone ?? null },
-    message: o.kind === 'electricity' && o.status === 'delivered' && !o.result?.token ? 'Paid. The token is still coming from ECG. It will show here and be texted to the phone.' : o.status === 'failed' ? (o.refunded ? 'It did not go through. Your money is back in your wallet.' : 'It did not go through.') : o.status === 'unverified' ? 'We are checking this with the supplier. You will be told as soon as it is confirmed, or your money is returned.' : o.status === 'sending' ? 'Sending now. This page updates by itself.' : null };
+    message: o.kind === 'electricity' && o.status === 'delivered' && !o.result?.token ? 'Paid. The token is still coming from ECG. It will show here and be texted to the phone.' : o.status === 'awaiting_payment' ? 'We are waiting for your payment. If you have already paid, this page updates by itself.' : o.status === 'payment_failed' ? 'The payment was not completed, so nothing was charged. You can try again.' : o.status === 'failed' ? (!o.user_id ? (o.refunded ? 'It did not go through. Your payment is being returned to your Mobile Money or card.' : 'It did not go through. Your payment will be returned to you. We are on it.') : o.refunded ? 'It did not go through. Your money is back in your wallet.' : 'It did not go through.') : o.status === 'unverified' ? 'We are checking this with the supplier. You will be told as soon as it is confirmed, or your money is returned.' : o.status === 'sending' ? 'Sending now. This page updates by itself.' : null };
 }
 export async function viewFor(userId: number, reference: string) {
   const o = await one<any>('SELECT * FROM service_orders WHERE reference = $1 AND user_id = $2', [reference.toUpperCase(), userId]);
@@ -231,18 +240,21 @@ export async function pollServiceOrders() {
   for (const o of noToken) {
     try {
       const r = await datasikaServiceStatus(o.adapter, o.supplier_reference);
-      if (r.token) { await q(`UPDATE service_orders SET result = $2, updated_at = now() WHERE id = $1`, [o.id, { items: null, token: r.token }]); await notify({ userId: Number(o.user_id), orderId: null, type: 'service_delivered', title: 'ECG token ready', body: `Your ECG token for order ${o.reference} is ready. Open the order to see it.` }); }
+      if (r.token) { await q(`UPDATE service_orders SET result = $2, updated_at = now() WHERE id = $1`, [o.id, { items: null, token: r.token }]); if (o.user_id) await notify({ userId: Number(o.user_id), orderId: null, type: 'service_delivered', title: 'ECG token ready', body: `Your ECG token for order ${o.reference} is ready. Open the order to see it.` }); }
       else await q('UPDATE service_orders SET updated_at = now() WHERE id = $1', [o.id]);
     } catch (e) { log.warn('token poll failed', { ref: o.reference, err: e }); }
   }
   // A checker/AFA order that never got an answer at all and is older than 10 minutes becomes Unverified.
-  await q(`UPDATE service_orders SET status = 'unverified', note = COALESCE(note, 'No supplier answer recorded'), updated_at = now() WHERE status = 'sending' AND supplier_reference IS NULL AND created_at < now() - interval '10 minutes'`);
+  await q(`UPDATE service_orders SET status = 'unverified', note = COALESCE(note, 'No supplier answer recorded'), updated_at = now() WHERE status = 'sending' AND supplier_reference IS NULL AND updated_at < now() - interval '10 minutes'`);
+  // Visitors whose refund could not be sent the first time: try again (at most every 10 minutes).
+  const owed = await q<any>(`SELECT id FROM service_orders WHERE refund_pending AND NOT refunded AND user_id IS NULL AND updated_at < now() - interval '10 minutes' ORDER BY id LIMIT 10`);
+  for (const o of owed) await refundGuestPayment(Number(o.id)).catch((e) => log.warn('guest refund retry failed', { id: o.id, err: e }));
 }
 
 // ---------- Admin ----------
 export async function adminServiceOrders() {
-  const rows = await q<any>(`SELECT o.*, u.full_name, u.email, s.name AS supplier_name FROM service_orders o JOIN users u ON u.id = o.user_id LEFT JOIN suppliers s ON s.id = o.supplier_id ORDER BY (o.status IN ('unverified','sending')) DESC, o.id DESC LIMIT 200`);
-  return rows.map((o) => ({ ...present(o), id: Number(o.id), customer: o.full_name, email: o.email, supplier: o.supplier_name, supplierReference: o.supplier_reference, note: o.note, input: o.input, costMinor: o.cost_minor === null ? null : Number(o.cost_minor), items: o.result?.items ?? null }));
+  const rows = await q<any>(`SELECT o.*, u.full_name, u.email, s.name AS supplier_name, (SELECT store_name FROM agents WHERE id = o.store_agent_id) AS store_name FROM service_orders o LEFT JOIN users u ON u.id = o.user_id LEFT JOIN suppliers s ON s.id = o.supplier_id ORDER BY (o.status IN ('unverified','sending')) DESC, o.id DESC LIMIT 200`);
+  return rows.map((o) => ({ ...present(o), id: Number(o.id), customer: o.full_name ?? (o.guest_phone ? `Guest ${o.guest_phone}` : 'Guest'), store: o.store_name ?? null, markupMinor: Number(o.markup_minor ?? 0), email: o.email ?? o.guest_email, supplier: o.supplier_name, supplierReference: o.supplier_reference, note: o.note, input: o.input, costMinor: o.cost_minor === null ? null : Number(o.cost_minor), items: o.result?.items ?? null }));
 }
 export async function adminServiceAction(ctx: any, id: number, action: 'check' | 'refund' | 'delivered', note: string | null) {
   const o = await one<any>('SELECT o.*, s.adapter FROM service_orders o LEFT JOIN suppliers s ON s.id = o.supplier_id WHERE o.id = $1', [id]);
@@ -253,11 +265,41 @@ export async function adminServiceAction(ctx: any, id: number, action: 'check' |
   } else if (action === 'refund') {
     if (o.status === 'delivered') throw conflict('This order was delivered');
     if (o.refunded) throw conflict('Already refunded');
-    await tx(async (db) => { await db.query(`UPDATE service_orders SET status = 'failed', note = $2, updated_at = now() WHERE id = $1`, [id, note || 'Refunded by admin']); await refundOnce(db, o, ctx.user.id); });
+    await tx(async (db) => { await db.query(`UPDATE service_orders SET status = 'failed', note = $2, pending_input = NULL, updated_at = now() WHERE id = $1`, [id, note || 'Refunded by admin']); await refundOnce(db, o, ctx.user.id); });
+    await refundGuestPayment(id);
   } else {
     if (o.status === 'failed' && o.refunded) throw conflict('This order was already refunded');
-    await q(`UPDATE service_orders SET status = 'delivered', note = $2, updated_at = now() WHERE id = $1`, [id, note || 'Confirmed by admin']);
+    await tx(async (db) => {
+      const cur = await one<any>('SELECT * FROM service_orders WHERE id = $1 FOR UPDATE', [id], db);
+      if (cur && cur.status !== 'delivered') await creditStoreProfit(db, cur);
+      await db.query(`UPDATE service_orders SET status = 'delivered', note = $2, pending_input = NULL, updated_at = now() WHERE id = $1`, [id, note || 'Confirmed by admin']);
+    });
   }
   await audit(ctx, `service_order.${action}`, 'service_order', id, { status: o.status }, { note });
   return { ok: true };
+}
+
+
+// ---------- Store-link orders: the store owner's profit, and refunds to the visitor ----------
+/** Credits the store's own markup, once, in the same transaction that marks the order delivered. */
+export async function creditStoreProfit(db: Queryable, o: any) {
+  const markup = Number(o.markup_minor ?? 0);
+  if (!o.store_agent_id || markup <= 0) return;
+  await db.query(`INSERT INTO agent_ledger (agent_id, type, amount_minor, note, ref) VALUES ($1,'service_profit',$2,$3,$4) ON CONFLICT DO NOTHING`,
+    [o.store_agent_id, markup, `Profit on ${o.title} ${o.reference}`, `svcprofit-${o.id}`]);
+}
+
+/** Sends a failed store-link order's payment back to the visitor through the payment provider, once. */
+export async function refundGuestPayment(orderId: number) {
+  const o = await one<any>('SELECT * FROM service_orders WHERE id = $1', [orderId]);
+  if (!o || o.user_id || o.refunded || !o.refund_pending) return false;
+  const pay = await one<any>(`SELECT * FROM service_payments WHERE service_order_id = $1 AND status = 'success' ORDER BY id LIMIT 1`, [orderId]);
+  const provider = paymentProvider();
+  if (!pay || !provider) { alertAdmins('Refund needed', `Order ${o.reference} failed and the payment could not be refunded automatically. Refund it from the payment provider.`).catch(() => {}); return false; }
+  if (pay.provider_refund_id) { await q('UPDATE service_orders SET refunded = true, updated_at = now() WHERE id = $1 AND NOT refunded', [orderId]); return true; }
+  const r = await provider.refund(pay.reference, Number(pay.amount_minor), `Refund for ${o.title} ${o.reference}`);
+  if (!r.ok) { alertAdmins('Refund could not be sent', `Order ${o.reference}: ${r.message}. The system will try again; if it keeps failing, refund it from the payment provider.`).catch(() => {}); await q('UPDATE service_orders SET updated_at = now() WHERE id = $1', [orderId]); return false; }
+  await q('UPDATE service_payments SET provider_refund_id = $2, updated_at = now() WHERE id = $1', [pay.id, r.refundId ?? 'requested']);
+  await q('UPDATE service_orders SET refunded = true, updated_at = now() WHERE id = $1', [orderId]);
+  return true;
 }

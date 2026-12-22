@@ -2672,3 +2672,21 @@ html body .agent-hero .home-kicker { color: var(--aig-gold); } html body .agent-
 .fc-win p{margin:0 0 18px;color:#aeb3c2}
 @keyframes fc-pop{from{transform:scale(.2) rotate(-25deg);opacity:0}to{transform:none;opacity:1}}
 @media (prefers-reduced-motion:reduce){.fc-party{animation:none}}
+
+/* Delivery card: same reading as the supplier's own card */
+.dcard-lead { margin-top: 10px; color: var(--muted, #6b6b63); font-size: .95rem }
+.dcard-head { margin-top: 2px; font-size: clamp(1.5rem, 6vw, 1.9rem); }
+.dcard-latest { margin-top: 10px; font-size: .92rem; color: var(--ink-2, #3a3a35) }
+.dcard-latest b { color: var(--ink, #111); font-weight: 800 }
+.dcard-sentence{margin-top:10px}
+.dcard-lane{margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--surface-2,#f4f6f3);border:1px solid var(--line,#e6e3da)}
+.dcard-lane.first{background:#e9f6ee;border-color:#cfe8d8}
+.dcard-lane-top{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:.98rem}
+.dcard-lane-top b{font-weight:800}
+.dcard-ref{font-weight:800;font-size:.8rem;padding:2px 8px;border-radius:8px;background:rgba(13,79,56,.1);color:var(--brand-text,#0d4f38)}
+.dcard-lane-sub{margin-top:4px;font-size:.84rem;color:var(--muted,#6b6b63);line-height:1.35}
+.dcard-flight{display:flex;align-items:center;gap:8px;margin-top:12px;font-size:.92rem}
+.dcard-spin{width:16px;height:16px;border-radius:50%;border:2px solid #9bb8aa;border-top-color:var(--brand-text,#0d4f38);animation:dcspin 1s linear infinite;flex:none}
+@keyframes dcspin{to{transform:rotate(360deg)}}
+.dcard-checked{margin-top:10px;padding-top:8px;border-top:1px solid var(--line,#e6e3da);font-size:.78rem;color:var(--muted,#6b6b63)}
+@media (prefers-reduced-motion:reduce){.dcard-spin{animation:none}}

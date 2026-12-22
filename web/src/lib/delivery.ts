@@ -42,7 +42,7 @@ export function useNumberCheck(phone: string | null, network?: string | null, de
 export const UNVERIFIED_BLOCK_NOTE = 'This number is not verified for data bundles yet, so we cannot take payment for it. Please check the number, or try again later.';
 export const NOT_VERIFIED_NOTE = 'This number has not received a bundle from us before. The first delivery to a new number can take longer, because the network may need to register it first. You can still pay now and follow the delivery live on your order page.';
 
-export interface LiveDelivery { network: string; state: 'normal' | 'slow'; minutes: number; source: 'recent' | 'typical'; lastOrder: { tookSeconds: number; deliveredAt: string } | null; held: number }
+export interface LiveDelivery { network: string; state: 'normal' | 'slow'; minutes: number; source: 'recent' | 'typical'; lastOrder: { tookSeconds: number; deliveredAt: string } | null; recent?: { ref: string; tookSeconds: number; deliveredAt: string }[]; inFlight?: { ref: string; since: string } | null; checkedAt?: string; held: number }
 export interface DeliveryInfo { enabled: boolean; mode?: 'live' | 'fixed'; networks: Record<string, LiveDelivery> }
 let liveP: Promise<DeliveryInfo> | null = null;
 let liveAt = 0;
@@ -62,6 +62,14 @@ export function useDelivery(): DeliveryInfo | null {
   return d;
 }
 const ghanaTime = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Africa/Accra' });
+/** "22 Dec, 05:42 am" in Ghana time. */
+export const ghStamp = (iso: string) => {
+  const d = new Date(iso);
+  const day = d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Africa/Accra' });
+  const t = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: true, timeZone: 'Africa/Accra' }).replace(/\s?(am|pm)/i, (m) => ' ' + m.trim().toLowerCase());
+  return `${day}, ${t}`;
+};
+export const ghClock = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true, timeZone: 'Africa/Accra' }).toUpperCase();
 export const ghTime = (iso: string) => ghanaTime.format(new Date(iso));
 export const tookText = (secs: number) => (secs < 60 ? 'under a minute' : secs < 3600 ? `${Math.round(secs / 60)} min` : `${Math.floor(secs / 3600)} h ${Math.round((secs % 3600) / 60)} min`);
 export const minutesText = (m: number) => (m < 60 ? `${m} minutes` : m % 60 === 0 ? `${m / 60} hour${m === 60 ? '' : 's'}` : `${Math.floor(m / 60)} h ${m % 60} min`);
