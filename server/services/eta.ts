@@ -55,7 +55,7 @@ export async function estimateDelivery(network: string): Promise<Eta | null> {
     const includeTest = paymentsMode() !== 'live';
     const r = await one<{ n: number; median: number | null }>(`SELECT count(*)::int AS n, percentile_cont(0.5) WITHIN GROUP (ORDER BY secs) AS median FROM (
         SELECT extract(epoch FROM delivered_at - paid_at) AS secs FROM orders
-        WHERE network_code = $1 AND status = 'successful' AND paid_at IS NOT NULL AND delivered_at >= paid_at AND ($2 OR NOT is_test) AND delivered_at > now() - interval '72 hours' AND ${BY_SUPPLIER(3)}
+        WHERE network_code = $1 AND status = 'successful' AND paid_at IS NOT NULL AND delivered_at >= paid_at AND ($2 OR NOT is_test) AND delivered_at > now() - interval '24 hours' AND ${BY_SUPPLIER(3)}
         ORDER BY delivered_at DESC LIMIT ${RECENT_WINDOW}) t`, [net, includeTest, sup]);
     if (r && r.n >= ETA_MIN_SAMPLE && r.median !== null) {
       const secs = Math.max(0, Math.round(Number(r.median)));
@@ -113,13 +113,13 @@ export async function liveDelivery(network: string): Promise<LiveDelivery | null
   const r = await one<{ n: number; median: number | null; n2: number; median2: number | null; last_secs: number | null; last_at: Date | null; held: number }>(`
     WITH d AS (SELECT extract(epoch FROM delivered_at - paid_at) AS secs, delivered_at FROM orders
                WHERE network_code = $1 AND status = 'successful' AND paid_at IS NOT NULL AND delivered_at >= paid_at AND ($2 OR NOT is_test)
-                 AND delivered_at > now() - interval '72 hours' AND ${BY_SUPPLIER(3)} ORDER BY delivered_at DESC LIMIT 20)
+                 AND delivered_at > now() - interval '24 hours' AND ${BY_SUPPLIER(3)} ORDER BY delivered_at DESC LIMIT 20)
     SELECT (SELECT count(*)::int FROM d) AS n,
            (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY secs) FROM d) AS median,
            (SELECT count(*)::int FROM d WHERE delivered_at > now() - interval '2 hours') AS n2,
            (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY secs) FROM d WHERE delivered_at > now() - interval '2 hours') AS median2,
-           (SELECT secs FROM d ORDER BY delivered_at DESC LIMIT 1) AS last_secs,
-           (SELECT delivered_at FROM d ORDER BY delivered_at DESC LIMIT 1) AS last_at,
+           (SELECT secs FROM d WHERE delivered_at > now() - interval '3 hours' ORDER BY delivered_at DESC LIMIT 1) AS last_secs,
+           (SELECT delivered_at FROM d WHERE delivered_at > now() - interval '3 hours' ORDER BY delivered_at DESC LIMIT 1) AS last_at,
            (SELECT count(*)::int FROM orders WHERE network_code = $1 AND status IN ('queued','needs_review') AND paid_at > now() - interval '6 hours' AND ($2 OR NOT is_test)) AS held`,
     [net, includeTest, sup]);
   const useRecent = s.use_recent && r && r.n >= 3 && r.median !== null;
