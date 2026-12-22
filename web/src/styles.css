@@ -2844,3 +2844,17 @@ html body .home-lady-card { border-radius: 24px; box-shadow: 0 2px 4px rgba(16,2
   .dsteps li.now + li::after, .dsteps li.now:not(:last-child) .dsteps-dot { animation: none; }
   .dsteps li.done + li::after { animation-duration: .01s; animation-delay: 0s; }
 }
+
+/* Store app page: same design for everyone, a different accent for agent stores (green) and reseller stores (deep indigo). */
+.storeapp { --sa: #0D4F38; --sa-soft: #E4F1EA; }
+.storeapp.is-reseller { --sa: #3B3FA8; --sa-soft: #E9EAF9; }
+.storeapp .eyebrow { color: var(--sa); }
+.storeapp h1 { position: relative; padding-bottom: 12px; }
+.storeapp h1::after { content: ''; position: absolute; left: 0; bottom: 0; width: 44px; height: 4px; border-radius: 4px; background: var(--sa); }
+.storeapp .btn-yellow { background: var(--sa); border-color: var(--sa); color: #fff; }
+.storeapp .card { border-top: 3px solid var(--sa); }
+.storeapp .card h3 { color: var(--sa); }
+.storeapp .notify-card { background: var(--sa-soft); border-color: transparent; }
+.storeapp .notify-ic { color: var(--sa); }
+.storeapp .btn-dark { background: var(--sa); border-color: var(--sa); }
+@media (prefers-color-scheme: dark) { .storeapp.is-reseller { --sa: #8B90F0; --sa-soft: #1D1F3F; } .storeapp { --sa: #3FBF8A; --sa-soft: #12301F; } .storeapp .btn-yellow, .storeapp .btn-dark { color: #0B0F14; } }
