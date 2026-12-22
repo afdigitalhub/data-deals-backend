@@ -15,6 +15,10 @@ export const zAudience = z.discriminatedUnion('type', [
   z.object({ type: z.literal('agent_customers'), agent_id: z.number().int().positive() }),
   z.object({ type: z.literal('single'), phone: z.string().trim().regex(/^0[2-5]\d{8}$/, 'Enter a number like 0244123456') }),
   z.object({ type: z.literal('recent_buyers'), days: z.number().int().min(1).max(365) }),
+  // Every number saved on the Unverified numbers page (blocked or let through).
+  z.object({ type: z.literal('unverified_numbers') }),
+  // A hand-picked list of numbers (for example the ones ticked on the Unverified numbers page).
+  z.object({ type: z.literal('phones'), phones: z.array(z.string().regex(/^0[2-5]\d{8}$/)).min(1).max(300) }),
 ]);
 export type Audience = z.infer<typeof zAudience>;
 export const zChannels = z.array(z.enum(['in_app', 'sms', 'whatsapp'])).min(1, 'Choose at least one channel');
@@ -35,7 +39,7 @@ export async function resolveAudience(a: Audience): Promise<{ label: string; rec
   switch (a.type) {
     case 'all_customers':
       label = 'All customers';
-      rows = await q(`SELECT u.id AS user_id, u.phone, u.full_name AS name, ${P} FROM users u WHERE u.role = 'customer' AND u.status = 'active'`);
+      rows = await q(`SELECT u.id AS user_id, u.phone, u.full_name AS name, ${P} FROM users u WHERE u.role = 'customer' AND u.status = 'active' AND NOT EXISTS (SELECT 1 FROM agents a WHERE a.user_id = u.id)`);
       break;
     case 'everyone':
       label = 'Everyone (customers, agents and resellers)';
@@ -64,6 +68,15 @@ export async function resolveAudience(a: Audience): Promise<{ label: string; rec
         ORDER BY k, paid_at DESC`, [a.type === 'agent_customers' ? a.agent_id : a.days]);
       break;
     }
+    case 'unverified_numbers':
+    case 'phones': {
+      label = a.type === 'unverified_numbers' ? 'Unverified and blocked numbers' : `${a.phones.length} chosen number${a.phones.length === 1 ? '' : 's'}`;
+      rows = await q(`SELECT u.id AS user_id, p.phone, u.full_name AS name, COALESCE(u.promo_opt_out, false) AS opted_out
+        FROM (${a.type === 'unverified_numbers' ? `SELECT DISTINCT phone FROM blocked_numbers` : `SELECT unnest($1::text[]) AS phone`}) p
+        LEFT JOIN LATERAL (SELECT * FROM users x WHERE x.phone = p.phone AND x.status = 'active' ORDER BY x.id LIMIT 1) u ON true`,
+        a.type === 'phones' ? [a.phones] : []);
+      break;
+    }
     case 'single': {
       const u = await one(`SELECT u.id AS user_id, u.phone, u.full_name AS name, ${P} FROM users u WHERE u.phone = $1 AND u.status = 'active' ORDER BY u.id LIMIT 1`, [a.phone]);
       label = `One number (${a.phone})`;
@@ -83,6 +96,18 @@ export async function resolveAudience(a: Audience): Promise<{ label: string; rec
 }
 
 /** Promotional messages skip people who turned promotions off. Order and delivery (service) messages always go. */
+/** The full list behind an audience, split into customers, agents, resellers and other numbers, for the admin to look at. */
+export async function listAudience(a: Audience) {
+  const { label, recipients } = await resolveAudience(a);
+  const ids = recipients.map((r) => r.userId).filter((x): x is number => !!x);
+  const kinds = ids.length ? await q(`SELECT u.id, CASE WHEN ag.id IS NULL THEN 'customer' WHEN ag.parent_agent_id IS NULL THEN 'agent' ELSE 'reseller' END AS kind
+    FROM users u LEFT JOIN agents ag ON ag.user_id = u.id WHERE u.id = ANY($1::bigint[])`, [ids]) : [];
+  const km = new Map(kinds.map((k: any) => [Number(k.id), k.kind as string]));
+  const groups: Record<string, { name: string | null; phone: string | null }[]> = { customer: [], agent: [], reseller: [], other: [] };
+  for (const r of recipients) groups[(r.userId && km.get(r.userId)) || 'other'].push({ name: r.name, phone: r.phone });
+  return { label, total: recipients.length, groups };
+}
+
 export function applyOptOut(kind: 'promo' | 'service', list: Recipient[]) {
   const send = kind === 'promo' ? list.filter((r) => !r.optedOut) : list;
   return { send, optedOut: list.length - send.length };

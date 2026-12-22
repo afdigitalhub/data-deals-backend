@@ -392,17 +392,21 @@ function RefundsTab() {
 // =====================================================================================
 // Messages
 // =====================================================================================
-type Aud = { type: string; agent_id?: number; phone?: string; days?: number };
-const AUD_LABEL: Record<string, string> = { all_customers: 'All customers', all_agents: 'All agents', all_subagents: 'All resellers', agent_customers: "One agent's customers", recent_buyers: 'Recent buyers', single: 'One number' };
+type Aud = { type: string; agent_id?: number; phone?: string; days?: number; phones?: string[] };
+const AUD_LABEL: Record<string, string> = { all_customers: 'All customers', all_agents: 'All agents', all_subagents: 'All resellers', agent_customers: "One agent's customers", recent_buyers: 'Recent buyers', unverified_numbers: 'Unverified and blocked numbers', single: 'One number' };
 export function MessagesPage() {
   usePageTitle('Messages');
   const can = useCan();
   const { data, reload } = useLoad<any>('/api/admin/messages');
-  const [aud, setAud] = useState<Aud>({ type: 'all_customers' });
-  const [kind, setKind] = useState<'promo' | 'service'>('promo');
-  const [ch, setCh] = useState<string[]>(['in_app']);
-  const [title, setTitle] = useState('');
-  const [body, setBody] = useState('');
+  // Coming from the Unverified numbers page: ?aud=unverified (all of them) or ?aud=phones (the ticked ones, kept in sessionStorage).
+  const pre = (() => { try { const a = new URLSearchParams(location.search).get('aud'); if (a === 'unverified') return { type: 'unverified_numbers' } as Aud; if (a === 'phones') { const p = JSON.parse(sessionStorage.getItem('dd_msg_phones') || '[]'); if (p.length) return { type: 'phones', phones: p } as Aud; } } catch { /* ignore */ } return null; })();
+  const [aud, setAud] = useState<Aud>(pre ?? { type: 'all_customers' });
+  const [kind, setKind] = useState<'promo' | 'service'>(pre ? 'service' : 'promo');
+  const [ch, setCh] = useState<string[]>(pre ? ['sms'] : ['in_app']);
+  const [title, setTitle] = useState(pre ? 'AIG Data' : '');
+  const [body, setBody] = useState(pre ? 'Hello. We could not complete your data order because your number is not yet verified for data bundles. Please check the number and try again, or call 059 436 1266 for help. Thank you.' : '');
+  const [who, setWho] = useState<any>(null);
+  const [whoBusy, setWhoBusy] = useState(false);
   const [pv, setPv] = useState<any>(null);
   const [pvErr, setPvErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -413,6 +417,7 @@ export function MessagesPage() {
     if (aud.type === 'agent_customers') return aud.agent_id ? { type: aud.type, agent_id: aud.agent_id } : null;
     if (aud.type === 'single') return /^0[2-5]\d{8}$/.test(aud.phone || '') ? { type: aud.type, phone: aud.phone } : null;
     if (aud.type === 'recent_buyers') return { type: aud.type, days: aud.days || 30 };
+    if (aud.type === 'phones') return aud.phones?.length ? { type: aud.type, phones: aud.phones } : null;
     return { type: aud.type };
   }, [aud]);
   useEffect(() => {
@@ -435,7 +440,7 @@ export function MessagesPage() {
       <div className="msg-layout">
         <div className="panel">
           <h2>New message</h2>
-          <Field label="Send to"><Select value={aud.type} onChange={(e) => setAud({ type: e.target.value, days: 30 })}>{Object.entries(AUD_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>
+          <Field label="Send to"><Select value={aud.type} onChange={(e) => { setWho(null); setAud({ type: e.target.value, days: 30 }); }}>{aud.type === 'phones' && <option value="phones">{aud.phones?.length} numbers you chose</option>}{Object.entries(AUD_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>
           {aud.type === 'agent_customers' && <Field label="Agent"><Select value={aud.agent_id ?? ''} onChange={(e) => setAud({ ...aud, agent_id: Number(e.target.value) || undefined })}><option value="">Choose an agent</option>{(data?.agents || []).map((a: any) => <option key={a.id} value={a.id}>{a.name}{a.is_sub ? ' (reseller)' : ''}</option>)}</Select></Field>}
           {aud.type === 'single' && <Field label="Phone number"><Input inputMode="tel" value={aud.phone ?? ''} onChange={(e) => setAud({ ...aud, phone: e.target.value.replace(/\D/g, '').slice(0, 10) })} placeholder="0244123456" /></Field>}
           {aud.type === 'recent_buyers' && <Field label="Bought in the last"><Select value={aud.days} onChange={(e) => setAud({ ...aud, days: Number(e.target.value) })}>{[1, 7, 14, 30, 60, 90].map((d) => <option key={d} value={d}>{d} day{d > 1 ? 's' : ''}</option>)}</Select></Field>}
@@ -462,7 +467,9 @@ export function MessagesPage() {
                 <dt>SMS</dt><dd>{pv.sms.connected ? `${pv.sms.reachable} numbers · about ${ghs(pv.sms.estCostMinor)}` : 'Not connected'}</dd>
                 <dt>WhatsApp</dt><dd>{pv.whatsapp.tooMany ? `${pv.whatsapp.reachable} numbers, too many for links` : `${pv.whatsapp.reachable} numbers`}</dd>
               </dl>
-              {pv.sample.length > 0 && <div className="pv-sample"><span className="tiny muted">For example</span>{pv.sample.map((s: any, i: number) => <div key={i} className="small">{s.name || 'Guest'} <span className="muted mono">{s.phone || ''}</span></div>)}</div>}
+              <button type="button" className="btn btn-light btn-sm" disabled={whoBusy} onClick={async () => { setWhoBusy(true); try { setWho(await post('/api/admin/messages/audience', { audience })); } catch { setWho(null); } finally { setWhoBusy(false); } }}>{whoBusy ? 'Loading…' : 'See who will get it'}</button>
+              {who && <div className="pv-sample" style={{ maxHeight: 320, overflow: 'auto' }}>{([['customer', 'Customers'], ['agent', 'Agents'], ['reseller', 'Resellers'], ['other', 'Other numbers (no account)']] as const).map(([k, l]) => who.groups[k]?.length ? <div key={k} style={{ marginTop: 8 }}><b className="small">{l} ({who.groups[k].length})</b>{who.groups[k].map((x: any, i: number) => <div key={i} className="small">{x.name || 'No name'} <span className="muted mono">{x.phone || 'no phone'}</span></div>)}</div> : null)}</div>}
+              {pv.sample.length > 0 && !who && <div className="pv-sample"><span className="tiny muted">For example</span>{pv.sample.map((s: any, i: number) => <div key={i} className="small">{s.name || 'Guest'} <span className="muted mono">{s.phone || ''}</span></div>)}</div>}
               {(title || body) && <div className="pv-msg"><b>{title || 'Title'}</b><p>{body || 'Your message'}</p></div>}
             </>
           )}

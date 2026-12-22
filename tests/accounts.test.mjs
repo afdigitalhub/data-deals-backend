@@ -51,3 +51,20 @@ test('all accounts: kinds, suspend, reactivate (agent follows), delete rules', a
   assert.equal((await owner.post(`/api/admin/customers/${sub}/delete`, { reason: 'Testing delete', confirm: 'DELETE' })).status, 200);
   assert.equal((await owner.post(`/api/admin/customers/${ag}/delete`, { reason: 'Testing delete', confirm: 'DELETE' })).status, 200);
 });
+
+test('messages: unverified numbers and chosen numbers can be messaged; lists split into customers, agents, resellers', async () => {
+  const [a, b] = ['0246111001', '0246111002'];
+  await sql(`INSERT INTO blocked_numbers (phone, network_code) VALUES ($1,'MTN'), ($2,'MTN')`, [a, b]);
+  const pv = await owner.post('/api/admin/messages/preview', { audience: { type: 'unverified_numbers' }, kind: 'service', body: 'Hello' });
+  assert.equal(pv.status, 200);
+  assert.equal(pv.data.preview.recipients, 2);
+  const ph = await owner.post('/api/admin/messages/preview', { audience: { type: 'phones', phones: [a] }, kind: 'service', body: 'Hello' });
+  assert.equal(ph.data.preview.recipients, 1);
+  const list = await owner.post('/api/admin/messages/audience', { audience: { type: 'everyone' } });
+  assert.equal(list.status, 200);
+  assert.ok(Array.isArray(list.data.groups.customer) && Array.isArray(list.data.groups.agent) && Array.isArray(list.data.groups.reseller));
+  const customers = await owner.post('/api/admin/messages/audience', { audience: { type: 'all_customers' } });
+  assert.equal(customers.data.groups.agent.length + customers.data.groups.reseller.length, 0, 'agents are not counted as customers');
+  const send = await owner.post('/api/admin/messages/send', { audience: { type: 'phones', phones: [a, b] }, kind: 'service', channels: ['sms'], title: 'AIG Data', body: 'Please check your number' });
+  assert.equal(send.status, 409); assert.equal(send.data.error.code, 'sms_not_connected');
+});

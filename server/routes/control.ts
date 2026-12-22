@@ -17,7 +17,7 @@ import { getSetting, getSettings, putSetting } from '../services/settings.js';
 import { queueGuestPush } from '../services/push.js';
 import { clearEtaCache } from '../services/eta.js';
 import { clearMemo } from '../lib/memo.js';
-import { previewMessage, sendMessage, smsStatus, zAudience, zMessage } from '../services/messaging.js';
+import { listAudience, previewMessage, sendMessage, smsStatus, zAudience, zMessage } from '../services/messaging.js';
 import { isEnforcedRole, newSecret, matchTotp, openSecret, otpauthUri, replaceBackupCodes, sealSecret, verifySecondFactor } from '../services/totp.js';
 
 // ---------- Shared helpers ----------
@@ -255,6 +255,10 @@ export function registerControlRoutes(r: Router) {
   r.post('/api/admin/messages/preview', requirePerm('customers.view'), async (ctx) => {
     const b = z.object({ audience: zAudience, kind: z.enum(['promo', 'service']), body: z.string().max(640).default('') }).parse(ctx.body);
     return { preview: await previewMessage(b) };
+  });
+  r.post('/api/admin/messages/audience', requirePerm('customers.view'), async (ctx) => {
+    const b = z.object({ audience: zAudience }).parse(ctx.body);
+    return await listAudience(b.audience);
   });
   r.post('/api/admin/messages/send', requirePerm('settings.manage'), rateLimit('msg-send', 30, 60 * 60_000), async (ctx) => {
     const b = zMessage.parse(ctx.body);

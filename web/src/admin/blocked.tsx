@@ -1,7 +1,7 @@
 // Every number we could not take payment for because the supplier says it is not verified for data bundles.
 import { useMemo, useState } from 'react';
 import { dateTime } from '../lib/format';
-import { usePageTitle } from '../lib/router';
+import { navigate, usePageTitle } from '../lib/router';
 import { Alert, Loading, NetworkBadge, Spinner } from '../components/ui';
 import { CopyAll, CopyRow, copyToClipboard } from '../components/OrderCard';
 import { useLoad } from './common';
@@ -30,6 +30,8 @@ export function BlockedNumbersPage() {
             <label className="check small"><input type="checkbox" checked={allOn} onChange={(e) => setSel(e.target.checked ? new Set(items.map((i) => i.id)) : new Set())} />Select all ({items.length})</label>
             <button className="btn btn-yellow btn-sm" onClick={() => { const all = [...new Set(items.map((i) => i.phone))]; copy(all.join('\n'), `all ${all.length} number${all.length === 1 ? '' : 's'}`); }}>Copy all numbers ({new Set(items.map((i) => i.phone)).size})</button>
             <button className="btn btn-dark btn-sm" disabled={!picked.length} onClick={() => copy(picked.map((i) => i.phone).join('\n'), `${picked.length} number${picked.length === 1 ? '' : 's'}`)}>Copy numbers{picked.length ? ` (${picked.length})` : ''}</button>
+            <button className="btn btn-yellow btn-sm" onClick={() => navigate('/admin/messages?aud=unverified')}>Send SMS to all ({new Set(items.map((i) => i.phone)).size})</button>
+            <button className="btn btn-dark btn-sm" disabled={!picked.length} onClick={() => { try { sessionStorage.setItem('dd_msg_phones', JSON.stringify([...new Set(picked.map((i) => i.phone))].slice(0, 300))); } catch { /* ignore */ } navigate('/admin/messages?aud=phones'); }}>Send SMS to chosen{picked.length ? ` (${new Set(picked.map((i) => i.phone)).size})` : ''}</button>
             <button className="btn btn-light btn-sm" disabled={!picked.length} onClick={() => copy(picked.map(detail).join('\n\n'), 'all details')}>Copy all details</button>
             {note && <span className="small" style={{ color: 'var(--success)', fontWeight: 700 }}>{note}</span>}
           </div>
