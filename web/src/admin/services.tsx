@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { post, put } from '../lib/api';
 import { cedisToMinor, dateTime, ghs, minorToCedis } from '../lib/format';
 import { usePageTitle } from '../lib/router';
-import { Alert, Field, Input, Loading, Spinner, StatusPill, errMsg } from '../components/ui';
+import { Alert, Field, Input, Loading, Spinner, StatusPill, errMsg, MoneyInput } from '../components/ui';
 import { Panel, useLoad } from './common';
 import { ServicePill } from '../pages/services';
 
@@ -39,23 +39,23 @@ export function ServicesAdminPage() {
         <div className="grid-2">
           <div>
             <Switch checked={s.checker_enabled} onChange={(on) => setV({ ...s, checker_enabled: on })} label="Result checkers are on" />
-            <Field label="Your profit on each checker (GHS)" hint="Added on top of the supplier price"><Input inputMode="decimal" value={minorToCedis(s.checker_markup_minor)} onChange={(e) => setV({ ...s, checker_markup_minor: cedisToMinor(e.target.value) || 0 })} /></Field>
+            <Field label="Your profit on each checker (GHS)" hint="Added on top of the supplier price"><MoneyInput inputMode="decimal" minor={s.checker_markup_minor} onMinor={(m) => setV({ ...s, checker_markup_minor: m })} /></Field>
             <div className="tiny muted">{cat.checker.available ? `On sale: ${cat.checker.items.map((i: any) => `${i.name} ${ghs(i.priceMinor)} (cost ${ghs(i.costMinor)})`).join(', ')}` : `Not on sale: ${cat.checker.reason}`}</div>
           </div>
           <div>
             <Switch checked={s.afa_enabled} onChange={(on) => setV({ ...s, afa_enabled: on })} label="AFA registration is on" />
-            <Field label="Your profit on each registration (GHS)" hint="Added on top of the supplier price"><Input inputMode="decimal" value={minorToCedis(s.afa_markup_minor)} onChange={(e) => setV({ ...s, afa_markup_minor: cedisToMinor(e.target.value) || 0 })} /></Field>
+            <Field label="Your profit on each registration (GHS)" hint="Added on top of the supplier price"><MoneyInput inputMode="decimal" minor={s.afa_markup_minor} onMinor={(m) => setV({ ...s, afa_markup_minor: m })} /></Field>
             <div className="tiny muted">{cat.afa.available ? `On sale at ${ghs(cat.afa.priceMinor)} (cost ${ghs(cat.afa.costMinor)})` : `Not on sale: ${cat.afa.reason}`}</div>
           </div>
         </div>
         <div style={{ marginTop: 12 }}>
           <Switch checked={s.bills_enabled !== false} onChange={(on) => setV({ ...s, bills_enabled: on })} label="Bill payments (ECG electricity, Ghana Water) are on" />
-          <Field label="Your fee on each bill (GHS)" hint="Added on top of the amount the customer pays in"><Input inputMode="decimal" value={minorToCedis(s.bills_fee_minor ?? 100)} onChange={(e) => setV({ ...s, bills_fee_minor: cedisToMinor(e.target.value) || 0 })} /></Field>
+          <Field label="Your fee on each bill (GHS)" hint="Added on top of the amount the customer pays in"><MoneyInput inputMode="decimal" minor={s.bills_fee_minor ?? 100} onMinor={(m) => setV({ ...s, bills_fee_minor: m })} /></Field>
           <div className="tiny muted">{cat.bills?.electricity || cat.bills?.water ? `On sale: ${[cat.bills.electricity && 'ECG electricity', cat.bills.water && 'Ghana Water'].filter(Boolean).join(', ')}` : `Not on sale: ${cat.bills?.reason || ''}${cat.bills?.seen ? ` Data Sika's answer lists only: ${cat.bills.seen.join(', ') || 'nothing'}. ECG and Water are not switched on for this Data Sika account, so ask Data Sika support to enable them.` : ''}`}</div>
         </div>
         <div style={{ marginTop: 12 }}>
           <Switch checked={s.mashup_enabled !== false} onChange={(on) => setV({ ...s, mashup_enabled: on })} label="MTN MashUp is on" />
-          <Field label="Your profit on each MashUp package (GHS)" hint="Added on top of the DataMart price. Needs DataMart switched on and MashUp enabled on your DataMart account."><Input inputMode="decimal" value={minorToCedis(s.mashup_markup_minor ?? 100)} onChange={(e) => setV({ ...s, mashup_markup_minor: cedisToMinor(e.target.value) || 0 })} /></Field>
+          <Field label="Your profit on each MashUp package (GHS)" hint="Added on top of the DataMart price. Needs DataMart switched on and MashUp enabled on your DataMart account."><MoneyInput inputMode="decimal" minor={s.mashup_markup_minor ?? 100} onMinor={(m) => setV({ ...s, mashup_markup_minor: m })} /></Field>
           <div className="tiny muted">{cat.mashup?.available ? `On sale: ${cat.mashup.items.length} packages` : `Not on sale: ${cat.mashup?.reason || ''}`}</div>
         </div>
         <button className="btn btn-dark" style={{ marginTop: 12 }} disabled={busy === 'save' || !v} onClick={() => run('save', () => put('/api/admin/services/settings', v), 'Saved. Customers see it now.')}>{busy === 'save' ? <Spinner /> : 'Save'}</button>

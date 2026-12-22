@@ -436,3 +436,13 @@ test('delivery alert: owner sets the notice bar, sends to everyone, and removes 
   assert.equal((await owner.del('/api/admin/delivery-alert')).status, 200);
   assert.equal(JSON.stringify((await new Client().get('/api/public/config')).data).includes('Slow delivery today'), false);
 });
+
+test('admin can save the agent sign-up plan and fee', async () => {
+  const cur = (await owner.get('/api/admin/settings')).data.settings.agents;
+  const r = await owner.put('/api/admin/settings/agents', { ...cur, plan: 'monthly', fee_minor: 5000 });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  const back = (await owner.get('/api/admin/settings')).data.settings.agents;
+  assert.equal(back.plan, 'monthly'); assert.equal(back.fee_minor, 5000);
+  assert.equal((await owner.put('/api/admin/settings/agents', { ...cur, plan: 'monthly', fee_minor: 0 })).status, 400, 'a paid plan needs a fee');
+  await owner.put('/api/admin/settings/agents', cur);
+});

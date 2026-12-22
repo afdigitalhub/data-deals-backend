@@ -3,7 +3,7 @@ import { post, put } from '../lib/api';
 import { useApp } from '../lib/app-state';
 import { cedisToMinor, dateTime, ghs, minorToCedis } from '../lib/format';
 import { usePageTitle } from '../lib/router';
-import { Alert, Field, Input, Loading, Modal, Select, Spinner, StatusPill, Textarea, errMsg } from '../components/ui';
+import { Alert, Field, Input, Loading, Modal, Select, Spinner, StatusPill, Textarea, errMsg, MoneyInput } from '../components/ui';
 import { Panel, useLoad } from './common';
 import { ReasonAction } from './orders';
 
@@ -63,13 +63,13 @@ function RewardSettings() {
           <Field label="For how many days" hint="From the referral's first purchase"><Input inputMode="numeric" value={String(r.commission_days)} onChange={(e) => set('referral', { commission_days: int(e.target.value) })} /></Field>
           <Field label="Cheaper prices: discount (%)"><Input inputMode="decimal" value={pct(r.discount_bps)} onChange={(e) => set('referral', { discount_bps: toBps(e.target.value) })} /></Field>
           <Field label="Cheaper prices: after how many referrals"><Input inputMode="numeric" value={String(r.discount_min_referrals)} onChange={(e) => set('referral', { discount_min_referrals: int(e.target.value) })} /></Field>
-          <Field label="Free store: referral sales (GHS)"><Input inputMode="decimal" value={minorToCedis(r.free_store_total_minor)} onChange={(e) => set('referral', { free_store_total_minor: cedisToMinor(e.target.value) || 0 })} /></Field>
+          <Field label="Free store: referral sales (GHS)"><MoneyInput inputMode="decimal" minor={r.free_store_total_minor} onMinor={(m) => set('referral', { free_store_total_minor: m })} /></Field>
           <Field label="Free store: from at least (people)"><Input inputMode="numeric" value={String(r.free_store_min_buyers)} onChange={(e) => set('referral', { free_store_min_buyers: int(e.target.value) })} /></Field>
         </div>
       </> })}
       {Box({ title: 'Invite a friend', children: <>
         <Toggle on={v.invite.enabled} set={(x) => set('invite', { enabled: x })} label="Invite a friend is on" />
-        <Field label="Credit for each first-time buyer (GHS)" hint="On agent stores it comes out of that sale's agent profit; the platform covers the rest"><Input inputMode="decimal" value={minorToCedis(v.invite.amount_minor)} onChange={(e) => set('invite', { amount_minor: cedisToMinor(e.target.value) || 0 })} /></Field>
+        <Field label="Credit for each first-time buyer (GHS)" hint="On agent stores it comes out of that sale's agent profit; the platform covers the rest"><MoneyInput inputMode="decimal" minor={v.invite.amount_minor} onMinor={(m) => set('invite', { amount_minor: m })} /></Field>
       </> })}
       {Box({ title: 'Promo codes and the free promo', children: <>
         <label className="check" style={{ marginBottom: 12 }}><input type="checkbox" checked={v.promos.allow_stacking} onChange={(e) => set('promos', { allow_stacking: e.target.checked })} /><span>Allow an AIG Data promo code and an agent store code on the same order</span></label>
@@ -88,9 +88,9 @@ function RewardSettings() {
           <Field label="Spins are earned"><Select value={sp.mode} onChange={(e) => set('spin', { mode: e.target.value })}><option value="per_order">By delivered orders</option><option value="per_day">One per day</option></Select></Field>
           {sp.mode === 'per_order' && <Field label="Customers: 1 spin every" hint={`${sp.customer_every ?? 1} delivered order${(sp.customer_every ?? 1) === 1 ? '' : 's'}. Guests are counted by phone number. 1 = every order`}><Input inputMode="numeric" value={String(sp.customer_every ?? 1)} onChange={(e) => set('spin', { customer_every: Math.max(1, int(e.target.value)) })} /></Field>}
           {sp.mode === 'per_order' && <Field label="Agents and resellers: 1 spin every" hint={`${sp.agent_every ?? 1} delivered store order${(sp.agent_every ?? 1) === 1 ? '' : 's'}`}><Input inputMode="numeric" value={String(sp.agent_every ?? 1)} onChange={(e) => set('spin', { agent_every: Math.max(1, int(e.target.value)) })} /></Field>}
-          {sp.mode === 'per_order' && <Field label="Minimum order (GHS)" hint="Smaller orders do not count"><Input inputMode="decimal" value={minorToCedis(sp.min_order_minor)} onChange={(e) => set('spin', { min_order_minor: cedisToMinor(e.target.value) || 0 })} /></Field>}
+          {sp.mode === 'per_order' && <Field label="Minimum order (GHS)" hint="Smaller orders do not count"><MoneyInput inputMode="decimal" minor={sp.min_order_minor} onMinor={(m) => set('spin', { min_order_minor: m })} /></Field>}
           <Field label="Most spins per day"><Input inputMode="numeric" value={String(sp.max_per_day)} onChange={(e) => set('spin', { max_per_day: int(e.target.value) })} /></Field>
-          <Field label="Daily budget (GHS)" hint="After this, only Try again and percent-off prizes"><Input inputMode="decimal" value={minorToCedis(sp.daily_budget_minor)} onChange={(e) => set('spin', { daily_budget_minor: cedisToMinor(e.target.value) || 0 })} /></Field>
+          <Field label="Daily budget (GHS)" hint="After this, only Try again and percent-off prizes"><MoneyInput inputMode="decimal" minor={sp.daily_budget_minor} onMinor={(m) => set('spin', { daily_budget_minor: m })} /></Field>
           <Field label="Guest prizes last (days)" hint="Credits and codes won without an account"><Input inputMode="numeric" value={String(sp.guest_prize_days ?? 30)} onChange={(e) => set('spin', { guest_prize_days: int(e.target.value) })} /></Field>
         </div>
         <p className="small muted" style={{ margin: '0 0 10px' }}>Orders of the minimum or more count toward the next spin, for guests too, on the main site and on every agent and reseller store. Until a spin is earned, the order page shows how many orders are left. Guests get a credit or a code tied to their phone instead of wallet money.</p>
@@ -122,16 +122,16 @@ function RewardSettings() {
         <div className="grid-2">
           <Field label="Rank buyers by"><Select value={v.leaderboard.metric} onChange={(e) => set('leaderboard', { metric: e.target.value })}><option value="gb">Delivered data (GB)</option><option value="amount">Amount spent</option></Select></Field>
           <Field label="Weekly reward note (optional)" hint="Shown above the leaderboard"><Textarea value={v.leaderboard.reward_note || ''} maxLength={160} onChange={(e) => set('leaderboard', { reward_note: e.target.value || null })} style={{ minHeight: 48 }} /></Field>
-          <Field label="Minimum spend this week to qualify (GHS)" hint="0 = anyone with a delivered order"><Input inputMode="decimal" value={minorToCedis(v.leaderboard.min_qualify_minor ?? 0)} onChange={(e) => set('leaderboard', { min_qualify_minor: cedisToMinor(e.target.value) || 0 })} /></Field>
+          <Field label="Minimum spend this week to qualify (GHS)" hint="0 = anyone with a delivered order"><MoneyInput inputMode="decimal" minor={v.leaderboard.min_qualify_minor ?? 0} onMinor={(m) => set('leaderboard', { min_qualify_minor: m })} /></Field>
         </div>
       </> })}
       {Box({ title: 'Membership tiers', children: <>
         <p className="small muted" style={{ margin: '0 0 12px' }}>Each customer's tier on their profile card comes from what they spent on delivered orders in the last days below.</p>
         <div className="grid-3">
           <Field label="Counted over (days)"><Input inputMode="numeric" value={String(v.tiers?.window_days ?? 90)} onChange={(e) => set('tiers', { window_days: int(e.target.value) })} /></Field>
-          <Field label="Silver from (GHS)"><Input inputMode="decimal" value={minorToCedis(v.tiers?.silver_minor ?? 20000)} onChange={(e) => set('tiers', { silver_minor: cedisToMinor(e.target.value) || 0 })} /></Field>
-          <Field label="Gold from (GHS)"><Input inputMode="decimal" value={minorToCedis(v.tiers?.gold_minor ?? 100000)} onChange={(e) => set('tiers', { gold_minor: cedisToMinor(e.target.value) || 0 })} /></Field>
-          <Field label="Platinum from (GHS)"><Input inputMode="decimal" value={minorToCedis(v.tiers?.platinum_minor ?? 300000)} onChange={(e) => set('tiers', { platinum_minor: cedisToMinor(e.target.value) || 0 })} /></Field>
+          <Field label="Silver from (GHS)"><MoneyInput inputMode="decimal" minor={v.tiers?.silver_minor ?? 20000} onMinor={(m) => set('tiers', { silver_minor: m })} /></Field>
+          <Field label="Gold from (GHS)"><MoneyInput inputMode="decimal" minor={v.tiers?.gold_minor ?? 100000} onMinor={(m) => set('tiers', { gold_minor: m })} /></Field>
+          <Field label="Platinum from (GHS)"><MoneyInput inputMode="decimal" minor={v.tiers?.platinum_minor ?? 300000} onMinor={(m) => set('tiers', { platinum_minor: m })} /></Field>
         </div>
       </> })}
       {msg && <div style={{ marginBottom: 10 }}><Alert kind="success">{msg}</Alert></div>}

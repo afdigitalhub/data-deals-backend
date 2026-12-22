@@ -3,7 +3,7 @@ import { del, post, put } from '../lib/api';
 import { useApp } from '../lib/app-state';
 import { cedisToMinor, dateTime, ghs, minorToCedis } from '../lib/format';
 import { navigate, usePageTitle } from '../lib/router';
-import { Alert, CopyButton, Field, Input, Loading, Select, Spinner, StatusPill, Textarea, errMsg } from '../components/ui';
+import { Alert, CopyButton, Field, Input, Loading, Select, Spinner, StatusPill, Textarea, errMsg, MoneyInput } from '../components/ui';
 import { Pager, Panel, isoDay, useLoad } from './common';
 
 export function PaymentsPage() {
@@ -224,8 +224,8 @@ export function SettingsPage() {
           <p className="small muted" style={{ marginTop: 0 }}>Customers with an account can top up a wallet with Mobile Money or card and pay for bundles from it. Guests still pay at checkout.</p>
           <Switch checked={v.enabled} onChange={(on) => set({ ...v, enabled: on })} label="Allow wallet top-ups and wallet payments" />
           <div className="grid-2" style={{ marginTop: 14 }}>
-            <Field label="Smallest top-up (GHS)"><Input inputMode="decimal" value={minorToCedis(v.min_deposit_minor)} onChange={(e) => set({ ...v, min_deposit_minor: cedisToMinor(e.target.value) || 0 })} /></Field>
-            <Field label="Largest top-up (GHS)"><Input inputMode="decimal" value={minorToCedis(v.max_deposit_minor)} onChange={(e) => set({ ...v, max_deposit_minor: cedisToMinor(e.target.value) || 0 })} /></Field>
+            <Field label="Smallest top-up (GHS)"><MoneyInput inputMode="decimal" minor={v.min_deposit_minor} onMinor={(m) => set({ ...v, min_deposit_minor: m })} /></Field>
+            <Field label="Largest top-up (GHS)"><MoneyInput inputMode="decimal" minor={v.max_deposit_minor} onMinor={(m) => set({ ...v, max_deposit_minor: m })} /></Field>
           </div>
         </>
       )} />}
@@ -253,7 +253,7 @@ export function SettingsPage() {
       <div id="jump-limits" className="jump-target" />
       <SettingForm k="limits" title="Purchase limits" value={s.limits} canEdit={canEdit} onSaved={reload} render={(v, set) => (
         <div className="grid-3">
-          <Field label="Maximum order (GHS)"><Input inputMode="decimal" value={minorToCedis(v.max_order_minor)} onChange={(e) => set({ ...v, max_order_minor: cedisToMinor(e.target.value) || 0 })} /></Field>
+          <Field label="Maximum order (GHS)"><MoneyInput inputMode="decimal" minor={v.max_order_minor} onMinor={(m) => set({ ...v, max_order_minor: m })} /></Field>
           <Field label="Max paid orders per number per day"><Input inputMode="numeric" value={String(v.max_orders_per_recipient_per_day)} onChange={(e) => set({ ...v, max_orders_per_recipient_per_day: Number(e.target.value) || 0 })} /></Field>
           <Field label="Unpaid orders expire after (minutes)"><Input inputMode="numeric" value={String(v.order_expiry_minutes)} onChange={(e) => set({ ...v, order_expiry_minutes: Number(e.target.value) || 0 })} /></Field>
           <Field label="Same number: wait between orders (minutes, 0 = off)"><Input inputMode="numeric" value={String(v.same_number_minutes ?? 0)} onChange={(e) => set({ ...v, same_number_minutes: Number(e.target.value) || 0 })} /></Field>
@@ -292,20 +292,20 @@ export function SettingsPage() {
             <Field label="Agent subscription">
               <Select value={v.plan || 'free'} onChange={(e) => set({ ...v, plan: e.target.value })}><option value="free">Free</option><option value="one_time">One-time payment</option><option value="monthly">Monthly payment</option></Select>
             </Field>
-            {v.plan && v.plan !== 'free' && <Field label={v.plan === 'monthly' ? 'Monthly fee (GHS)' : 'One-time fee (GHS)'}><Input inputMode="decimal" value={minorToCedis(v.fee_minor || 0)} onChange={(e) => set({ ...v, fee_minor: cedisToMinor(e.target.value) || 0 })} /></Field>}
+            {v.plan && v.plan !== 'free' && <Field label={v.plan === 'monthly' ? 'Monthly fee (GHS)' : 'One-time fee (GHS)'}><MoneyInput inputMode="decimal" minor={v.fee_minor || 0} onMinor={(m) => set({ ...v, fee_minor: m })} /></Field>}
             <Field label="Agent price: default discount off retail (%)" hint="Used for bundles without their own agent price (Agents → Agent prices)"><Input inputMode="decimal" value={String((v.default_discount_bps ?? 0) / 100)} onChange={(e) => set({ ...v, default_discount_bps: Math.round(Number(e.target.value) * 100) || 0 })} /></Field>
-            <Field label="Agents: minimum withdrawal (GHS)"><Input inputMode="decimal" value={minorToCedis(v.min_withdrawal_minor)} onChange={(e) => set({ ...v, min_withdrawal_minor: cedisToMinor(e.target.value) || 0 })} /></Field>
-            <Field label="Agents: maximum withdrawal (GHS)" hint="Most one request can be. 0 means no limit."><Input inputMode="decimal" value={minorToCedis(v.max_withdrawal_minor || 0)} onChange={(e) => set({ ...v, max_withdrawal_minor: cedisToMinor(e.target.value) || 0 })} /></Field>
-            <Field label="Resellers: minimum withdrawal (GHS)" hint="0 = same as agents"><Input inputMode="decimal" value={minorToCedis(v.sub_min_withdrawal_minor || 0)} onChange={(e) => set({ ...v, sub_min_withdrawal_minor: cedisToMinor(e.target.value) || 0 })} /></Field>
-            <Field label="Resellers: maximum withdrawal (GHS)" hint="0 = same as agents"><Input inputMode="decimal" value={minorToCedis(v.sub_max_withdrawal_minor || 0)} onChange={(e) => set({ ...v, sub_max_withdrawal_minor: cedisToMinor(e.target.value) || 0 })} /></Field>
+            <Field label="Agents: minimum withdrawal (GHS)"><MoneyInput inputMode="decimal" minor={v.min_withdrawal_minor} onMinor={(m) => set({ ...v, min_withdrawal_minor: m })} /></Field>
+            <Field label="Agents: maximum withdrawal (GHS)" hint="Most one request can be. 0 means no limit."><MoneyInput inputMode="decimal" minor={v.max_withdrawal_minor || 0} onMinor={(m) => set({ ...v, max_withdrawal_minor: m })} /></Field>
+            <Field label="Resellers: minimum withdrawal (GHS)" hint="0 = same as agents"><MoneyInput inputMode="decimal" minor={v.sub_min_withdrawal_minor || 0} onMinor={(m) => set({ ...v, sub_min_withdrawal_minor: m })} /></Field>
+            <Field label="Resellers: maximum withdrawal (GHS)" hint="0 = same as agents"><MoneyInput inputMode="decimal" minor={v.sub_max_withdrawal_minor || 0} onMinor={(m) => set({ ...v, sub_max_withdrawal_minor: m })} /></Field>
           </div>
           <div style={{ marginTop: 10 }}><Switch checked={v.withdraw_email_code !== false} onChange={(on) => set({ ...v, withdraw_email_code: on })} label="Send a code to the email before a withdrawal (off = PIN only)" /></div>
           <div className="sub-fee-admin">
             <b>Reseller joining fee</b>
             <p className="tiny muted" style={{ margin: '2px 0 10px' }}>Agents choose a fee inside this range, one-time or monthly. Every fee paid is split between AIG Data and the agent, once.</p>
             <div className="grid-3">
-              <Field label="Lowest fee (GHS)" hint="0 allows free joining"><Input inputMode="decimal" value={minorToCedis(v.sub_fee_min_minor ?? 1000)} onChange={(e) => set({ ...v, sub_fee_min_minor: cedisToMinor(e.target.value) || 0 })} /></Field>
-              <Field label="Highest fee (GHS)"><Input inputMode="decimal" value={minorToCedis(v.sub_fee_max_minor ?? 8000)} onChange={(e) => set({ ...v, sub_fee_max_minor: cedisToMinor(e.target.value) || 0 })} /></Field>
+              <Field label="Lowest fee (GHS)" hint="0 allows free joining"><MoneyInput inputMode="decimal" minor={v.sub_fee_min_minor ?? 1000} onMinor={(m) => set({ ...v, sub_fee_min_minor: m })} /></Field>
+              <Field label="Highest fee (GHS)"><MoneyInput inputMode="decimal" minor={v.sub_fee_max_minor ?? 8000} onMinor={(m) => set({ ...v, sub_fee_max_minor: m })} /></Field>
               <Field label="AIG Data share (%)" hint={`The agent gets ${100 - (v.sub_fee_platform_bps ?? 3000) / 100}%`}><Input inputMode="decimal" value={String((v.sub_fee_platform_bps ?? 3000) / 100)} onChange={(e) => set({ ...v, sub_fee_platform_bps: Math.min(10000, Math.round(Number(e.target.value) * 100) || 0) })} /></Field>
             </div>
           </div>

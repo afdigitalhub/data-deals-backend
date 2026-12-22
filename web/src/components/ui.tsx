@@ -147,3 +147,12 @@ export function CopyButton({ text, label = 'Copy' }: { text: string; label?: str
     </button>
   );
 }
+
+/** A money box in cedis. You can type freely ("5", "5.", "12.5"); the number is saved as pesewas as you go and tidied when you leave the box. */
+export function MoneyInput({ minor, onMinor, ...rest }: { minor: number | null | undefined; onMinor: (m: number) => void } & Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'>) {
+  const show = (m: number | null | undefined) => (m === null || m === undefined ? '' : (m / 100).toFixed(2));
+  const parse = (t: string) => { const n = Number(String(t).replace(/,/g, '')); return Number.isFinite(n) ? Math.round(n * 100) : 0; };
+  const [text, setText] = useState(show(minor));
+  useEffect(() => { if (parse(text) !== (minor ?? 0)) setText(show(minor)); }, [minor]); // eslint-disable-line react-hooks/exhaustive-deps
+  return <Input inputMode="decimal" {...rest} value={text} onChange={(e) => { const t = e.target.value; if (!/^[0-9,]*\.?[0-9]{0,2}$/.test(t)) return; setText(t); onMinor(parse(t)); }} onBlur={() => setText(show(parse(text)))} />;
+}
