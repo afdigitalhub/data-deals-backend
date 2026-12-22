@@ -1,5 +1,5 @@
 import './styles.css';
-import { Suspense, lazy, useEffect, useState, type ReactNode } from 'react';
+import { Suspense, lazy, useEffect, useState, type ReactNode, type ComponentType } from 'react';
 import { createRoot } from 'react-dom/client';
 import { usePresence } from './lib/presence';
 import { AppProvider, useApp } from './lib/app-state';
@@ -10,19 +10,54 @@ import { IcAlert } from './components/icons';
 import { get } from './lib/api';
 import { resyncPush } from './lib/push';
 import { AirtimePage, DataBundlesPage, HomePage, RatesPage } from './pages/shop';
-import { CheckoutPage, OrderPage } from './pages/checkout';
-import { ForgotPage, InviteAcceptPage, LoginPage, RegisterPage, ResetPage } from './pages/auth';
-import { AccountSecurity } from './pages/membership';
-import { AccountDeposit, AccountHome, AccountOrders, AccountTransactions, AccountProfile, AccountRecipients, AccountTickets, AccountInbox, GuestOrdersPage } from './pages/account';
-import { HoldListPage, TrackPage, NotificationsPage } from './pages/track';
-import { BulkPage, NumberCheckPage } from './pages/tools';
-import { AfaPage, BillsPage, MashupPage, ResultCheckersPage, ServiceOrderPage } from './pages/services';
-import { InstallPage } from './pages/app';
-import { AgentRoute, JoinPage, StorePage } from './pages/agent';
-import { CustomerLeaderboardPage, InviteLanding, ClaimPage, PromosPage, ReferPage, SpinPage } from './pages/rewards';
 import { adminBase, navigate } from './lib/router';
-import { AboutPage, ContactPage, HowItWorksPage, NotFoundPage, PrivacyPage, RefundPolicyPage, SupportPage, TermsPage, TicketPage } from './pages/content';
 
+const CheckoutPage = lazy(() => import('./pages/checkout').then((m) => ({ default: m.CheckoutPage as ComponentType<any> })));
+const OrderPage = lazy(() => import('./pages/checkout').then((m) => ({ default: m.OrderPage as ComponentType<any> })));
+const ForgotPage = lazy(() => import('./pages/auth').then((m) => ({ default: m.ForgotPage as ComponentType<any> })));
+const InviteAcceptPage = lazy(() => import('./pages/auth').then((m) => ({ default: m.InviteAcceptPage as ComponentType<any> })));
+const LoginPage = lazy(() => import('./pages/auth').then((m) => ({ default: m.LoginPage as ComponentType<any> })));
+const RegisterPage = lazy(() => import('./pages/auth').then((m) => ({ default: m.RegisterPage as ComponentType<any> })));
+const ResetPage = lazy(() => import('./pages/auth').then((m) => ({ default: m.ResetPage as ComponentType<any> })));
+const AccountSecurity = lazy(() => import('./pages/membership').then((m) => ({ default: m.AccountSecurity as ComponentType<any> })));
+const AccountDeposit = lazy(() => import('./pages/account').then((m) => ({ default: m.AccountDeposit as ComponentType<any> })));
+const AccountHome = lazy(() => import('./pages/account').then((m) => ({ default: m.AccountHome as ComponentType<any> })));
+const AccountOrders = lazy(() => import('./pages/account').then((m) => ({ default: m.AccountOrders as ComponentType<any> })));
+const AccountTransactions = lazy(() => import('./pages/account').then((m) => ({ default: m.AccountTransactions as ComponentType<any> })));
+const AccountProfile = lazy(() => import('./pages/account').then((m) => ({ default: m.AccountProfile as ComponentType<any> })));
+const AccountRecipients = lazy(() => import('./pages/account').then((m) => ({ default: m.AccountRecipients as ComponentType<any> })));
+const AccountTickets = lazy(() => import('./pages/account').then((m) => ({ default: m.AccountTickets as ComponentType<any> })));
+const AccountInbox = lazy(() => import('./pages/account').then((m) => ({ default: m.AccountInbox as ComponentType<any> })));
+const GuestOrdersPage = lazy(() => import('./pages/account').then((m) => ({ default: m.GuestOrdersPage as ComponentType<any> })));
+const HoldListPage = lazy(() => import('./pages/track').then((m) => ({ default: m.HoldListPage as ComponentType<any> })));
+const TrackPage = lazy(() => import('./pages/track').then((m) => ({ default: m.TrackPage as ComponentType<any> })));
+const NotificationsPage = lazy(() => import('./pages/track').then((m) => ({ default: m.NotificationsPage as ComponentType<any> })));
+const BulkPage = lazy(() => import('./pages/tools').then((m) => ({ default: m.BulkPage as ComponentType<any> })));
+const NumberCheckPage = lazy(() => import('./pages/tools').then((m) => ({ default: m.NumberCheckPage as ComponentType<any> })));
+const AfaPage = lazy(() => import('./pages/services').then((m) => ({ default: m.AfaPage as ComponentType<any> })));
+const BillsPage = lazy(() => import('./pages/services').then((m) => ({ default: m.BillsPage as ComponentType<any> })));
+const MashupPage = lazy(() => import('./pages/services').then((m) => ({ default: m.MashupPage as ComponentType<any> })));
+const ResultCheckersPage = lazy(() => import('./pages/services').then((m) => ({ default: m.ResultCheckersPage as ComponentType<any> })));
+const ServiceOrderPage = lazy(() => import('./pages/services').then((m) => ({ default: m.ServiceOrderPage as ComponentType<any> })));
+const InstallPage = lazy(() => import('./pages/app').then((m) => ({ default: m.InstallPage as ComponentType<any> })));
+const AgentRoute = lazy(() => import('./pages/agent').then((m) => ({ default: m.AgentRoute as ComponentType<any> })));
+const JoinPage = lazy(() => import('./pages/agent').then((m) => ({ default: m.JoinPage as ComponentType<any> })));
+const StorePage = lazy(() => import('./pages/agent').then((m) => ({ default: m.StorePage as ComponentType<any> })));
+const CustomerLeaderboardPage = lazy(() => import('./pages/rewards').then((m) => ({ default: m.CustomerLeaderboardPage as ComponentType<any> })));
+const InviteLanding = lazy(() => import('./pages/rewards').then((m) => ({ default: m.InviteLanding as ComponentType<any> })));
+const ClaimPage = lazy(() => import('./pages/rewards').then((m) => ({ default: m.ClaimPage as ComponentType<any> })));
+const PromosPage = lazy(() => import('./pages/rewards').then((m) => ({ default: m.PromosPage as ComponentType<any> })));
+const ReferPage = lazy(() => import('./pages/rewards').then((m) => ({ default: m.ReferPage as ComponentType<any> })));
+const SpinPage = lazy(() => import('./pages/rewards').then((m) => ({ default: m.SpinPage as ComponentType<any> })));
+const AboutPage = lazy(() => import('./pages/content').then((m) => ({ default: m.AboutPage as ComponentType<any> })));
+const ContactPage = lazy(() => import('./pages/content').then((m) => ({ default: m.ContactPage as ComponentType<any> })));
+const HowItWorksPage = lazy(() => import('./pages/content').then((m) => ({ default: m.HowItWorksPage as ComponentType<any> })));
+const NotFoundPage = lazy(() => import('./pages/content').then((m) => ({ default: m.NotFoundPage as ComponentType<any> })));
+const PrivacyPage = lazy(() => import('./pages/content').then((m) => ({ default: m.PrivacyPage as ComponentType<any> })));
+const RefundPolicyPage = lazy(() => import('./pages/content').then((m) => ({ default: m.RefundPolicyPage as ComponentType<any> })));
+const SupportPage = lazy(() => import('./pages/content').then((m) => ({ default: m.SupportPage as ComponentType<any> })));
+const TermsPage = lazy(() => import('./pages/content').then((m) => ({ default: m.TermsPage as ComponentType<any> })));
+const TicketPage = lazy(() => import('./pages/content').then((m) => ({ default: m.TicketPage as ComponentType<any> })));
 const AdminApp = lazy(() => import('./admin/AdminApp'));
 
 type R = [string, (p: Record<string, string>) => ReactNode];
@@ -135,9 +170,9 @@ function App() {
   }
   for (const [pattern, render] of routes) {
     const m = match(pattern, path);
-    if (m) return <>{render(m)}</>;
+    if (m) return <Suspense fallback={<Loading text="Loading…" />}>{render(m)}</Suspense>;
   }
-  return <NotFoundPage />;
+  return <Suspense fallback={<Loading text="Loading…" />}><NotFoundPage /></Suspense>;
 }
 
 createRoot(document.getElementById('root')!).render(

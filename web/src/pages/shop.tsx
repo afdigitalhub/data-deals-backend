@@ -14,10 +14,30 @@ import { FlyerSlider } from '../components/FlyerSlider';
 import { Marquee } from '../components/Marquee';
 import { HowToBuyDemo } from '../components/HowToBuyDemo';
 
-// Real photograph (Unsplash, hotlinked as their terms ask). If it ever cannot load, the old picture shows instead.
-const HERO_PHOTO = 'https://images.unsplash.com/photo-1768244016569-1b4553623961?fit=crop&crop=faces%2Ctop&fm=jpg&q=75';
+// Real photographs (Unsplash, hotlinked as their terms ask): two women and one man, changing every 4 seconds.
+// If one cannot load it is skipped; if the first cannot load the old picture shows instead.
+const HERO_PEOPLE = [
+  { id: 'photo-1768244016569-1b4553623961', alt: 'A woman laughing at her phone' },
+  { id: 'photo-1642165835095-528b68f00663', alt: 'A man smiling at his phone' },
+  { id: 'photo-1768244016593-8ca75b15bc92', alt: 'A woman smiling, phone in hand' },
+];
 function HeroPhoto({ w, h, fetchPriority }: { w: number; h: number; fetchPriority?: 'high' | 'low' }) {
-  return <img src={`${HERO_PHOTO}&w=${w}&h=${h}`} alt="A customer smiling at her phone" width={w} height={h} decoding="async" fetchPriority={fetchPriority} onError={(e) => { const el = e.currentTarget; if (!el.dataset.fb) { el.dataset.fb = '1'; el.src = '/images/hero-lady.webp'; } }} />;
+  const [i, setI] = useState(0);
+  const [bad, setBad] = useState<number[]>([]);
+  useEffect(() => {
+    const t = window.setInterval(() => { if (document.visibilityState === 'visible') setI((n) => n + 1); }, 4000);
+    return () => clearInterval(t);
+  }, []);
+  const ok = HERO_PEOPLE.map((_, k) => k).filter((k) => !bad.includes(k));
+  const cur = ok.length ? ok[i % ok.length] : -1;
+  if (cur < 0) return <img src="/images/hero-lady.webp" alt="A customer smiling at her phone" width={w} height={h} />;
+  return (
+    <div className="hero-rotor">
+      {HERO_PEOPLE.map((p, k) => (
+        <img key={p.id} className={k === cur ? 'on' : ''} src={`https://images.unsplash.com/${p.id}?fit=crop&crop=faces%2Ctop&fm=jpg&q=70&w=${w}&h=${h}`} alt={k === cur ? p.alt : ''} aria-hidden={k !== cur} width={w} height={h} decoding="async" loading={k === 0 ? 'eager' : 'lazy'} fetchPriority={k === 0 ? fetchPriority : 'low'} onError={() => setBad((x) => (x.includes(k) ? x : [...x, k]))} />
+      ))}
+    </div>
+  );
 }
 
 export function HomePage() {
@@ -76,8 +96,13 @@ export function HomePage() {
             <div className="home-free"><FreeDataButton /></div>
           </div>
           <figure className="home-lady" data-tilt="6"><HeroPhoto w={540} h={780} fetchPriority="high" /></figure>
-          <div className="home-photo" aria-hidden="false">
-            <HeroPhoto w={780} h={760} fetchPriority="high" />
+          <div className="home-photo">
+            <HeroPhoto w={780} h={975} fetchPriority="high" />
+            <div className="home-caption">
+              <p className="home-caption-kicker">From Wa, for all of Ghana</p>
+              <h2>Your bundle lands before your tea cools.</h2>
+              <p>Pick the network, type the number, pay with MoMo. We handle the rest.</p>
+            </div>
             <ul className="slip-stack" aria-label="How buying works">
               <li className="slip slip-1">Pick your network</li>
               <li className="slip slip-2">Type the number</li>
