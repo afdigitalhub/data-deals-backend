@@ -53,7 +53,7 @@ export function buildMenu(v: MenuViewer): MenuGroup[] {
     ...(v.signedIn ? [{ to: '/account/transactions', label: 'Transactions', icon: 'wallet' as const }] : []),
     { to: v.signedIn ? '/account/orders' : '/track', label: 'Orders', icon: 'list' },
     { to: '/track', label: 'Track an order', icon: 'truck' },
-    { to: '/hold-list', label: 'Hold list', icon: 'clock' },
+    { to: '/number-check', label: 'Verify a number', icon: 'clock' },
   ] });
   if (!v.isAgent) g.push({ title: 'Earn', items: [{ to: '/agent', label: 'Become an agent', icon: 'team' }] });
   if (v.signedIn) g.push({ title: 'Account', items: [

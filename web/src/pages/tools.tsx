@@ -12,7 +12,7 @@ import { IcAlert, IcBadgeCheck, IcCheck, IcList, IcWallet } from '../components/
 const NET: Record<string, string> = { MTN: 'MTN', AT: 'AirtelTigo', TELECEL: 'Telecel' };
 
 export function NumberCheckPage() {
-  usePageTitle('Check a number');
+  usePageTitle('Verify a number');
   const { search } = useLocation();
   const [phone, setPhone] = useState('');
   const [network, setNetwork] = useState<string>(search.get('network') || '');
@@ -27,30 +27,21 @@ export function NumberCheckPage() {
   return (
     <SiteLayout>
       <div className="container" style={{ maxWidth: 580, padding: '24px 16px 48px' }}>
-        <div className="eyebrow">Number check</div>
-        <h1>Check a number before you buy</h1>
-        <p className="muted">See which network a number is on, whether it has received bundles from us before, and if anything to it is on hold. We only show that one number.</p>
+        <div className="eyebrow">Verify a number</div>
+        <h1>Verify a number</h1>
+        <p className="muted">Check if a number is verified before you order. A verified number has received bundles from us before. We only show that one number.</p>
         <form className="card" onSubmit={check} noValidate>
           <Field label="Phone number"><Input inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="0244123456" /></Field>
           <p className="tiny muted" style={{ margin: '0 0 12px' }}>Verification is for MTN numbers only.</p>
           {err ? <div style={{ marginBottom: 12 }}><Alert>{errMsg(err)}</Alert></div> : null}
-          <button className="btn btn-dark btn-block btn-lg" disabled={busy || phone.replace(/\D/g, '').length < 9}>{busy ? <Spinner /> : 'Check number'}</button>
+          <button className="btn btn-dark btn-block btn-lg" disabled={busy || phone.replace(/\D/g, '').length < 9}>{busy ? <Spinner /> : 'Verify number'}</button>
         </form>
         {res && (
           <div className="card ncheck-result" style={{ marginTop: 16 }}>
             <div className="ncheck-head"><b className="mono">{res.phone}</b>{res.detectedNetwork && <span className="row" style={{ gap: 6 }}><NetworkBadge code={res.detectedNetwork} size="sm" />{NET[res.detectedNetwork]}</span>}</div>
             <div className="ncheck-rows">
-              <div className={`ncheck-row ${res.networkMatches === false ? 'warn' : res.detectedNetwork ? 'ok' : 'warn'}`}>
-                {res.networkMatches === false || !res.detectedNetwork ? <IcAlert aria-hidden="true" /> : <IcCheck aria-hidden="true" />}
-                <div><b>Network</b><span>{!res.detectedNetwork ? 'We could not tell the network from the number. Check it with the owner.' : res.networkMatches === false ? `This looks like a ${NET[res.detectedNetwork]} number, not ${NET[res.chosenNetwork]}. Numbers can be moved between networks, so confirm before buying.` : `Looks like a ${NET[res.detectedNetwork]} number.`}</span></div>
-              </div>
               {(!res.detectedNetwork || res.detectedNetwork === 'MTN') ? <NumberStatusNote status={res.status} phone={res.phone} /> : <div className="ncheck-row ok"><IcCheck aria-hidden="true" /><div><b>Verification</b><span>Number verification is for MTN numbers only. {NET[res.detectedNetwork]} orders are delivered normally.</span></div></div>}
-              <div className={`ncheck-row ${res.onHold ? 'warn' : 'ok'}`}>
-                {res.onHold ? <IcAlert aria-hidden="true" /> : <IcCheck aria-hidden="true" />}
-                <div><b>Hold list</b><span>{res.onHold ? `${res.held.length} bundle${res.held.length > 1 ? 's are' : ' is'} waiting for this number. Payments are safe.` : 'Nothing on hold for this number.'}</span></div>
               </div>
-              {res.held?.map((h: any, i: number) => <div key={i} className="list-row"><NetworkBadge code={h.network} size="sm" /><div><b>{h.product}</b><div className="tiny muted">Since {dateOnly(h.since)}</div></div><span style={{ marginLeft: 'auto' }}><StatusPill status={h.status} label={h.label} /></span></div>)}
-            </div>
             <div className="row" style={{ marginTop: 12 }}>
               <Link to={`/data-bundles${res.detectedNetwork ? `?network=${res.detectedNetwork}` : ''}`} className="btn btn-yellow">Buy data for this number</Link>
               <button className="btn btn-ghost btn-sm" onClick={() => setWhy(true)}>Why can data take longer?</button>
