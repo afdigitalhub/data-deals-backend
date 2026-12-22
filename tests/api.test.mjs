@@ -423,3 +423,16 @@ test('a guest can pay without giving an email: a private placeholder is used and
   assert.equal(list.status, 200);
   assert.ok(!JSON.stringify(list.data).includes('noemail.aigdatasolution'), 'the placeholder is hidden from the admin');
 });
+
+test('delivery alert: owner sets the notice bar, sends to everyone, and removes it', async () => {
+  const c = new Client();
+  await c.post('/api/auth/register', { full_name: 'Alert Buyer', email: 'alertbuyer@example.com', phone: '0241119988', password: 'Str0ngPassw0rd' });
+  assert.equal((await new Client().post('/api/admin/delivery-alert', { message: 'slow delivery', push: false })).status >= 400, true);
+  const r = await owner.post('/api/admin/delivery-alert', { message: 'Slow delivery today', push: true });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.ok(r.data.sent >= 1);
+  const cfg = await new Client().get('/api/public/config');
+  assert.equal(JSON.stringify(cfg.data).includes('Slow delivery today'), true);
+  assert.equal((await owner.del('/api/admin/delivery-alert')).status, 200);
+  assert.equal(JSON.stringify((await new Client().get('/api/public/config')).data).includes('Slow delivery today'), false);
+});

@@ -248,6 +248,25 @@ export function registerControlRoutes(r: Router) {
     return { result: await sendMessage(ctx, b) };
   });
 
+  // One-tap delivery alert: sets the notice bar for every page and (optionally) sends a phone/in-app message to everyone.
+  r.post('/api/admin/delivery-alert', requirePerm('settings.manage'), rateLimit('delivery-alert', 20, 60 * 60_000), async (ctx) => {
+    const b = z.object({ message: z.string().trim().min(3, 'Type the message').max(240), push: z.boolean().default(false) }).parse(ctx.body);
+    const before = await putSetting('notice', { enabled: true, message: b.message }, ctx.user!.id);
+    await audit(ctx, 'settings.update', 'setting', 'notice', before, { enabled: true, message: b.message });
+    let sent: number | null = null;
+    if (b.push) {
+      const res: any = await sendMessage(ctx, { audience: { type: 'everyone' }, kind: 'service', channels: ['in_app'], title: 'Delivery update', body: b.message });
+      sent = Number(res?.inApp ?? res?.in_app ?? res?.recipients ?? 0) || 0;
+    }
+    return { ok: true, sent };
+  });
+  r.delete('/api/admin/delivery-alert', requirePerm('settings.manage'), async (ctx) => {
+    const cur = await getSetting('notice');
+    const before = await putSetting('notice', { enabled: false, message: (cur as any)?.message ?? '' }, ctx.user!.id);
+    await audit(ctx, 'settings.update', 'setting', 'notice', before, { enabled: false });
+    return { ok: true };
+  });
+
   // ---------- Saved contacts ----------
   r.get('/api/admin/contacts', requirePerm('customers.view'), async (ctx) => {
     const role = ctx.query.get('role') || 'all';

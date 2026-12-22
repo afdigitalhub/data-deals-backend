@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { post, put } from '../lib/api';
+import { del, post, put } from '../lib/api';
 import { useApp } from '../lib/app-state';
 import { cedisToMinor, dateTime, ghs, minorToCedis } from '../lib/format';
 import { navigate, usePageTitle } from '../lib/router';
@@ -218,6 +218,7 @@ export function SettingsPage() {
           </div>
         </>
       )} />}
+      {canEdit && <DeliveryAlert live={s.notice} onDone={reload} />}
       {s.notice && <SettingForm k="notice" title="Notice bar for customers" value={s.notice} canEdit={canEdit} onSaved={reload} render={(v, set) => (
         <>
           <p className="small muted" style={{ marginTop: 0 }}>Shows a message at the top of every page and at checkout. Customers can still buy. Use it when a network is slow.</p>
@@ -342,6 +343,44 @@ export function AuditPage() {
 function summarize(d: any) {
   if (!d || typeof d !== 'object') return '';
   return Object.entries(d).filter(([k]) => !['created_at', 'updated_at', 'id', 'created_by', 'updated_by'].includes(k)).slice(0, 6).map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : String(v)}`).join(' · ').slice(0, 300);
+}
+
+function DeliveryAlert({ live, onDone }: { live: any; onDone: () => void }) {
+  const [text, setText] = useState('');
+  const [push, setPush] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
+  const presets = [
+    ['Slow delivery', 'Deliveries are slow right now. Your bundle will still arrive, it may just take a little longer. Thank you for your patience! 🙏🏾'],
+    ['Fast delivery', 'Deliveries are fast again. Buy now! ⚡'],
+    ['Back to normal', 'Deliveries are back to normal speed. Thank you for waiting! 🙏🏾'],
+  ];
+  const send = async () => {
+    setBusy(true); setMsg(null);
+    try {
+      const r = await post('/api/admin/delivery-alert', { message: text.trim(), push });
+      setMsg({ kind: 'success', text: push ? `Sent. It is on every page now and went to ${r.sent ?? 0} people's phones and inboxes.` : 'Done. It is on every page now.' });
+      setText(''); onDone();
+    } catch (e) { setMsg({ kind: 'error', text: errMsg(e) }); } finally { setBusy(false); }
+  };
+  const remove = async () => {
+    setBusy(true); setMsg(null);
+    try { await del('/api/admin/delivery-alert'); setMsg({ kind: 'success', text: 'Message removed from the pages.' }); onDone(); } catch (e) { setMsg({ kind: 'error', text: errMsg(e) }); } finally { setBusy(false); }
+  };
+  return (
+    <Panel title="Delivery alert">
+      <p className="small muted" style={{ marginTop: 0 }}>Type a message, for example "slow delivery" or "fast delivery". It shows at the top of every page for customers, agents and resellers. You can also send it to their phones.</p>
+      <div className="amount-chips" style={{ marginBottom: 10 }}>{presets.map(([l, t]) => <button key={l} type="button" className="chip" onClick={() => setText(t)}>{l}</button>)}</div>
+      <Field label="Your message"><Textarea value={text} maxLength={240} onChange={(e) => setText(e.target.value)} placeholder="Type anything, for example: MTN is slow today" style={{ minHeight: 70 }} /></Field>
+      <label className="check" style={{ margin: '10px 0' }}><input type="checkbox" checked={push} onChange={(e) => setPush(e.target.checked)} /><span><b>Also send it to everyone's phone and inbox</b> (customers, agents and resellers who turned on notifications)</span></label>
+      {msg && <div style={{ margin: '10px 0' }}><Alert kind={msg.kind}>{msg.text}</Alert></div>}
+      <div className="row" style={{ gap: 8 }}>
+        <button className="btn btn-dark btn-sm" disabled={busy || text.trim().length < 3} onClick={send}>{busy ? <Spinner /> : 'Send to everyone'}</button>
+        {live?.enabled && <button className="btn btn-light btn-sm" disabled={busy} onClick={remove}>Remove message from pages</button>}
+      </div>
+      {live?.enabled && <p className="tiny muted" style={{ marginBottom: 0 }}>Showing now: "{live.message}"</p>}
+    </Panel>
+  );
 }
 
 function PushPanel({ canEdit }: { canEdit: boolean }) {

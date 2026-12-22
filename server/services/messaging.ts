@@ -9,6 +9,7 @@ import { smsParts, smsProvider, waLink } from './sms.js';
 /** Who a message goes to. Every audience is resolved on the server; the admin never uploads a list. */
 export const zAudience = z.discriminatedUnion('type', [
   z.object({ type: z.literal('all_customers') }),
+  z.object({ type: z.literal('everyone') }),
   z.object({ type: z.literal('all_agents') }),
   z.object({ type: z.literal('all_subagents') }),
   z.object({ type: z.literal('agent_customers'), agent_id: z.number().int().positive() }),
@@ -35,6 +36,11 @@ export async function resolveAudience(a: Audience): Promise<{ label: string; rec
     case 'all_customers':
       label = 'All customers';
       rows = await q(`SELECT u.id AS user_id, u.phone, u.full_name AS name, ${P} FROM users u WHERE u.role = 'customer' AND u.status = 'active'`);
+      break;
+    case 'everyone':
+      label = 'Everyone (customers, agents and resellers)';
+      rows = await q(`SELECT u.id AS user_id, u.phone, u.full_name AS name, ${P} FROM users u
+        WHERE u.status = 'active' AND (u.role = 'customer' OR EXISTS (SELECT 1 FROM agents a WHERE a.user_id = u.id AND a.status IN ('active','paused')))`);
       break;
     case 'all_agents':
     case 'all_subagents':
