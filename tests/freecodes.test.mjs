@@ -13,9 +13,9 @@ after(async () => { await stop(); });
 
 async function agent(slug) {
   const c = new Client();
-  const r = await c.post('/api/auth/register', { full_name: 'Free Agent', email: `${slug}@example.com`, phone: '0240009999', password: 'Kelewele24x' });
+  const r = await c.post('/api/auth/register', { full_name: 'Free Agent', email: `${slug}@example.com`, phone: `02400${String([...slug].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 100000, 7)).padStart(5, '0')}`, password: 'Kelewele24x' });
   c.id = r.data.user.id;
-  const a = await c.post('/api/agent/apply', { store_name: 'Free Data Shop', whatsapp: '0241112233', slug });
+  const a = await c.post('/api/agent/apply', { store_name: 'Free Data Shop', whatsapp: `02411${String([...slug].reduce((h, ch) => (h * 17 + ch.charCodeAt(0)) % 100000, 3)).padStart(5, '0')}`, slug });
   assert.equal(a.status, 201, JSON.stringify(a.data));
   const ap = await owner.post(`/api/admin/agents/${a.data.agent.id}/status`, { action: 'approve', note: 'Checked her details' }); assert.equal(ap.status, 200);
   c.agentId = a.data.agent.id;
