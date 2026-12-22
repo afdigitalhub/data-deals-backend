@@ -1202,10 +1202,10 @@ export function AgentPromos() {
 // ---------- Store settings ----------
 export function AgentSettings() {
   const { agent, refreshAgent } = useApp();
-  const [f, setF] = useState<{ store_name: string; whatsapp: string; store_open: boolean; logo: string | null; spin_enabled: boolean; invite_enabled: boolean; whatsapp_group: string } | null>(null);
+  const [f, setF] = useState<{ store_name: string; whatsapp: string; store_open: boolean; logo: string | null; spin_enabled: boolean; invite_enabled: boolean; whatsapp_group: string; store_description: string } | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<unknown>(null);
-  useEffect(() => { if (agent && !f) setF({ store_name: agent.storeName || '', whatsapp: agent.whatsapp || '', store_open: agent.storeOpen, logo: agent.logo, spin_enabled: agent.spinEnabled !== false, invite_enabled: agent.inviteEnabled !== false, whatsapp_group: agent.whatsappGroup || '' }); }, [agent, f]);
+  useEffect(() => { if (agent && !f) setF({ store_name: agent.storeName || '', whatsapp: agent.whatsapp || '', store_open: agent.storeOpen, logo: agent.logo, spin_enabled: agent.spinEnabled !== false, invite_enabled: agent.inviteEnabled !== false, whatsapp_group: agent.whatsappGroup || '', store_description: agent.description || '' }); }, [agent, f]);
   const link = storeUrl(agent?.slug ?? '');
   const pickLogo = (file: File | undefined) => {
     if (!file) return;
@@ -1237,6 +1237,16 @@ export function AgentSettings() {
         <p className="tiny muted" style={{ margin: '0 0 14px' }}>When your customer invites a friend who buys for the first time on your store, the customer gets a discount on their next order. It is paid from your profit on that friend's sale, never more than that profit. Turn it off to stop it.</p>
         <Field label="Store name" error={fieldErr(err, 'store_name')}><Input value={f.store_name} onChange={(e) => setF({ ...f, store_name: e.target.value })} maxLength={40} /></Field>
         <Field label="WhatsApp number" error={fieldErr(err, 'whatsapp')}><Input inputMode="tel" value={f.whatsapp} onChange={(e) => setF({ ...f, whatsapp: e.target.value })} /></Field>
+        <Field label="Store description" error={fieldErr(err, 'store_description')} hint="Write what you want people to read when they see your link on WhatsApp, and at the top of your store. Up to 160 characters.">
+          <Textarea rows={3} maxLength={160} value={f.store_description} onChange={(e) => setF({ ...f, store_description: e.target.value })} placeholder="Cheap MTN, Telecel and AirtelTigo data. Pay with MoMo, delivered in minutes." />
+        </Field>
+        <div className="link-preview" aria-label="How your link looks when shared">
+          <div className="link-preview-cap">How your link looks on WhatsApp</div>
+          <div className="link-preview-card">
+            {f.logo ? <img src={f.logo} alt="" /> : <span className="link-preview-ph"><IcStore /></span>}
+            <div><b>{f.store_name || 'Your store'} | Cheap data bundles</b><span>{f.store_description.trim() || `Buy MTN, Telecel and AirtelTigo data from ${f.store_name || 'your store'}. Pay with Mobile Money and get it in minutes.`}</span><em>{location.host}</em></div>
+          </div>
+        </div>
         <Field label="Your WhatsApp group or channel link (optional)" error={fieldErr(err, 'whatsapp_group')} hint="Customers see a Join button on your store, instead of the AIG Data group. Paste the invite link from WhatsApp."><Input inputMode="url" value={f.whatsapp_group} onChange={(e) => setF({ ...f, whatsapp_group: e.target.value })} placeholder="https://chat.whatsapp.com/..." /></Field>
         <div className="field"><span className="label">Logo (optional)</span>
           <div className="row"><StoreAvatar name={f.store_name} logo={f.logo} size={56} /><label className="btn btn-light btn-sm">Choose picture<input type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => pickLogo(e.target.files?.[0])} /></label>{f.logo && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setF({ ...f, logo: null })}>Remove</button>}</div>
@@ -1311,6 +1321,7 @@ export function StorePage({ slug }: { slug: string }) {
             <FreeDataButton storeSlug={s.slug} floating />
             <StoreFlyers slug={s.slug} />
             <h2 className="store-shop-h">Buy data</h2>
+            {s.description && <p className="store-desc">{s.description}</p>}
             <p className="muted store-shop-sub">Pick a bundle, enter the number and pay. Scroll for every network.</p>
             <div className="store-tabs"><NetworkPicker value={net} onChange={jump} /></div>
             <DeliveryCard network={net} info={delivery} />

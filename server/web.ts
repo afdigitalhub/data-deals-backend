@@ -3,6 +3,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { config } from './config.js';
+import { one } from './db/pool.js';
 import type { Ctx } from './http/core.js';
 import { securityHeaders } from './http/security.js';
 import { adminAllowList, ipAllowed } from './services/security.js';
@@ -86,8 +87,19 @@ async function renderIndex(ctx: Ctx, path: string, opts: { admin?: boolean; notF
   const meta = PAGES[path];
   const isPrivate = !opts.notFound && (opts.admin || PRIVATE_PREFIXES.some((p) => path === p || path.startsWith(p + '/')));
   const known = !opts.notFound && (!!meta || isPrivate);
-  const title = meta?.title ?? (isPrivate ? 'AIG Data Solution' : 'Page not found | AIG Data Solution');
-  const desc = meta?.description ?? DEFAULT_DESC;
+  let title0: string | null = null; let desc0: string | null = null; let image0: string | null = null;
+  const sm = /^\/(?:store|join)\/([a-z0-9-]{3,40})$/.exec(path);
+  if (sm) {
+    const a = await one(`SELECT store_name, name, store_description, (logo_data IS NOT NULL) AS has_logo FROM agents WHERE slug = $1 AND status = 'active' AND removed_at IS NULL`, [sm[1]]).catch(() => null);
+    if (a) {
+      const nm = String(a.store_name || a.name);
+      title0 = path.startsWith('/join/') ? `Join ${nm} as a reseller` : `${nm} | Cheap data bundles`;
+      desc0 = String(a.store_description || '').trim() || `Buy MTN, Telecel and AirtelTigo data from ${nm}. Pay with Mobile Money and get it in minutes.`;
+      image0 = a.has_logo ? `${config.publicBaseUrl}/store-logo/${sm[1]}.png` : null;
+    }
+  }
+  const title = title0 ?? meta?.title ?? (isPrivate ? 'AIG Data Solution' : 'Page not found | AIG Data Solution');
+  const desc = desc0 ?? meta?.description ?? DEFAULT_DESC;
   const canonical = `${config.publicBaseUrl}${path === '/' ? '/' : path}`;
   const robots = meta?.index ? 'index,follow' : 'noindex,nofollow';
   const business = await getSetting('business').catch(() => null);
@@ -101,8 +113,8 @@ async function renderIndex(ctx: Ctx, path: string, opts: { admin?: boolean; notF
     `<link rel="canonical" href="${esc(canonical)}">`,
     `<meta property="og:type" content="website"><meta property="og:site_name" content="AIG Data Solution">`,
     `<meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}">`,
-    `<meta property="og:url" content="${esc(canonical)}"><meta property="og:image" content="${config.publicBaseUrl}/icons/og.png">`,
-    `<meta name="twitter:card" content="summary_large_image">`,
+    `<meta property="og:url" content="${esc(canonical)}"><meta property="og:image" content="${image0 ? esc(image0) : `${config.publicBaseUrl}/icons/og.png`}">`,
+    `<meta name="twitter:card" content="${image0 ? 'summary' : 'summary_large_image'}">`,
     path === '/' || path === '/about' ? `<script type="application/ld+json">${JSON.stringify(org).replace(/</g, '\\u003c')}</script>` : '',
   ].join('\n    ');
   const brand = await getSetting('brand').catch(() => null);
@@ -156,6 +168,17 @@ export async function serveWeb(ctx: Ctx) {
     const urls = Object.entries(PAGES).filter(([, m]) => m.index).map(([p]) => `<url><loc>${config.publicBaseUrl}${p}</loc></url>`).join('');
     ctx.res.writeHead(200, { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
     ctx.res.end(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls}</urlset>`);
+    return;
+  }
+
+  // Store picture for link previews: /store-logo/<slug>.png (the agent's own logo, served as an image).
+  const logoM = /^\/store-logo\/([a-z0-9-]{3,40})\.png$/.exec(path);
+  if (logoM) {
+    const a = await one(`SELECT logo_data FROM agents WHERE slug = $1 AND status = 'active' AND removed_at IS NULL`, [logoM[1]]).catch(() => null);
+    const m = a?.logo_data ? /^data:image\/(png|jpeg|webp);base64,(.+)$/.exec(String(a.logo_data)) : null;
+    if (!m) { ctx.res.writeHead(404, { 'Content-Type': 'text/plain' }); ctx.res.end('Not found'); return; }
+    ctx.res.writeHead(200, { 'Content-Type': `image/${m[1]}`, 'Cache-Control': 'public, max-age=3600' });
+    ctx.res.end(Buffer.from(m[2], 'base64'));
     return;
   }
 
