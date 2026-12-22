@@ -2952,3 +2952,25 @@ html body .cc-banner h1, html body .dw-h { font-feature-settings: normal; font-k
 
 .nocharge { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 10px 0 0; font-size: .82rem; font-weight: 600; color: var(--aig-green, #1A5A3C); text-align: center; }
 .nocharge svg { flex: none; }
+
+/* ---------- Dashboard quick actions: real icons, one calm colour each ---------- */
+.dh-tiles { gap: 12px 10px; }
+.dh-tile { --tc: #1A5A3C; --tb: #E3EFE7; min-height: 104px; gap: 9px; border-radius: 18px; box-shadow: 0 1px 0 rgba(255,255,255,.6) inset, 0 6px 16px rgba(17,56,38,.07); }
+.dh-tile:hover { background: var(--surface); border-color: var(--tc); }
+.dh-tile-ic { width: 50px; height: 50px; border-radius: 16px; background: var(--tb); color: var(--tc); border: 0; }
+.dh-tile-ic svg { width: 24px; height: 24px; }
+.dh-tile.t-deposit { --tc: #1A5A3C; --tb: #E1EEE5; }
+.dh-tile.t-list { --tc: #8F6A2A; --tb: #F5EACB; }
+.dh-tile.t-receipt { --tc: #A9562F; --tb: #F6E4DA; }
+.dh-tile.t-stack { --tc: #2F5D73; --tb: #DFEBF1; }
+.dh-tile.t-store { --tc: #6B4A7A; --tb: #EBE1F0; }
+.dh-tile.t-gift { --tc: #B04A4A; --tb: #F6E1E0; }
+.dh-tile.t-support { --tc: #1F6F6A; --tb: #DCEEEC; }
+.dh-tile.t-track { --tc: #5B6B2A; --tb: #E9EDD3; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .dh-tile { box-shadow: none; }
+  :root:not([data-theme="light"]) .dh-tile-ic { background: color-mix(in srgb, var(--tc) 22%, transparent); color: color-mix(in srgb, var(--tc) 35%, #FFFFFF); }
+  :root:not([data-theme="light"]) .dh-tile:hover { background: color-mix(in srgb, var(--tc) 10%, var(--surface)); border-color: color-mix(in srgb, var(--tc) 55%, transparent); }
+}
+:root[data-theme="dark"] .dh-tile { box-shadow: none; }
+:root[data-theme="dark"] .dh-tile-ic { background: color-mix(in srgb, var(--tc) 22%, transparent); color: color-mix(in srgb, var(--tc) 35%, #FFFFFF); }

@@ -8,6 +8,14 @@ import { twiGreeting, isChristmas } from '../lib/greeting';
 import { COMING_SOON, MORE_SERVICES, quickActions } from '../lib/menu';
 import { Modal } from './ui';
 import { IcArrow, IcBolt, IcBox, IcClock, IcDeposit, IcGift, IcHeadset, IcList, IcPhone, IcReceipt, IcShield, IcStore, IcTruck, IcUser } from './icons';
+import { ArrowDownToLine, Boxes, Gift, Headphones, PackageSearch, ReceiptText, Store, Truck } from 'lucide-react';
+
+// Real, professional glyphs (Lucide, the icon set many banking and fintech apps use), one calm colour per action.
+const TILE = { size: 24, strokeWidth: 1.8 } as const;
+const TILE_ICON: Record<string, ReactNode> = {
+  deposit: <ArrowDownToLine {...TILE} />, list: <PackageSearch {...TILE} />, receipt: <ReceiptText {...TILE} />, stack: <Boxes {...TILE} />, store: <Store {...TILE} />,
+  gift: <Gift {...TILE} />, support: <Headphones {...TILE} />, track: <Truck {...TILE} />,
+};
 
 const QA_ICON: Record<string, ReactNode> = { deposit: <IcDeposit />, list: <IcList />, receipt: <IcReceipt />, stack: <IcBox />, store: <IcStore /> };
 
@@ -24,10 +32,10 @@ export function DashHero({ onAgentPortal = false, tagline }: { onAgentPortal?: b
   const role = user?.role === 'owner' ? 'Owner' : user?.role === 'admin' ? 'Admin' : user?.role === 'support' ? 'Team' : isAgent ? 'Agent' : 'Member';
   const xmas = isChristmas();
   const actions = [
-    ...quickActions({ isAgent, onAgentPortal, slug: agent?.slug }).map((a) => ({ ...a, icon: QA_ICON[a.icon] })),
-    { to: '/rewards/promos', label: 'Free data', icon: <IcGift /> },
-    { to: '/support', label: 'Support', icon: <IcHeadset /> },
-    { to: '/track', label: 'Track', icon: <IcTruck /> },
+    ...quickActions({ isAgent, onAgentPortal, slug: agent?.slug }).map((a) => ({ ...a, k: a.icon, icon: TILE_ICON[a.icon] })),
+    { to: '/rewards/promos', label: 'Free data', k: 'gift', icon: TILE_ICON.gift },
+    { to: '/support', label: 'Support', k: 'support', icon: TILE_ICON.support },
+    { to: '/track', label: 'Track', k: 'track', icon: TILE_ICON.track },
   ];
   return (
     <section className="dh" aria-label="Welcome">
@@ -58,7 +66,7 @@ export function DashHero({ onAgentPortal = false, tagline }: { onAgentPortal?: b
         <div className="dh-status-chips"><span><IcBolt width={14} height={14} />Fast delivery</span><span><IcShield width={14} height={14} />Secure payments</span></div>
       </div>
       <nav className="dh-tiles" aria-label="Quick actions">
-        {actions.slice(0, 8).map((a) => <Link key={a.label} to={a.to} className="dh-tile"><span className="dh-tile-ic" aria-hidden="true">{a.icon}</span><span>{a.label}</span></Link>)}
+        {actions.slice(0, 8).map((a) => <Link key={a.label} to={a.to} className={`dh-tile t-${a.k}`}><span className="dh-tile-ic" aria-hidden="true">{a.icon}</span><span>{a.label}</span></Link>)}
       </nav>
     </section>
   );
