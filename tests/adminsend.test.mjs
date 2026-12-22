@@ -108,8 +108,29 @@ test('a number with an order still being delivered cannot be sent another from t
   const { checkout, payOrder, Client, mod } = await import('./helpers.mjs');
   const c = await checkout(new Client(), product, { recipient_phone: '0241230003' });
   await payOrder(c.data.reference); await mod.jobs.drainJobs();
-  await sql(`UPDATE orders SET status = 'processing' WHERE reference = $1`, [c.data.reference]);
+  await sql(`UPDATE orders SET status = 'processing', supplier_id = $2 WHERE reference = $1`, [c.data.reference, supplier.id]);
   const r = await owner.post('/api/admin/send-from-supplier', body({ phones: ['0241230003'], batch_key: 'batch-cccccccc' }));
   assert.equal(r.status, 409);
   assert.match(r.data.error.message, /Still being delivered/);
+});
+
+test('strict wait (until delivered) applies to DataSika orders; other suppliers use the shorter limit', async () => {
+  const { checkout, payOrder, Client, mod } = await import('./helpers.mjs');
+  const cur = (await owner.get('/api/admin/settings')).data.settings.limits;
+  assert.equal((await owner.put('/api/admin/settings/limits', { ...cur, same_number_minutes: 20, same_number_datasika_minutes: 1440 })).status, 200);
+  const c = await checkout(new Client(), product, { recipient_phone: '0241230004' });
+  await payOrder(c.data.reference); await mod.jobs.drainJobs();
+  await sql(`UPDATE orders SET status = 'processing', paid_at = now() - interval '3 hours', created_at = now() - interval '3 hours' WHERE reference = $1`, [c.data.reference]);
+  // not DataSika: 3 hours old is past the 20 minute limit, so the number is free
+  assert.equal((await checkout(new Client(), product, { recipient_phone: '0241230004' })).status, 200);
+  // DataMart: 15 minutes, so 3 hours old is free, but 5 minutes old is refused
+  await sql(`UPDATE orders SET supplier_id = (SELECT id FROM suppliers WHERE code = 'datamart'), paid_at = now() - interval '5 minutes' WHERE reference = $1`, [c.data.reference]);
+  assert.equal((await checkout(new Client(), product, { recipient_phone: '0241230004' })).status, 409);
+  await sql(`UPDATE orders SET paid_at = now() - interval '3 hours' WHERE reference = $1`, [c.data.reference]);
+  assert.equal((await checkout(new Client(), product, { recipient_phone: '0241230004' })).status, 200);
+  // DataSika: still refused after 3 hours
+  await sql(`UPDATE orders SET supplier_id = (SELECT id FROM suppliers WHERE code = 'datasika') WHERE reference = $1`, [c.data.reference]);
+  const blocked = await checkout(new Client(), product, { recipient_phone: '0241230004' });
+  assert.equal(blocked.status, 409); assert.equal(blocked.data.error.code, 'same_number_recent');
+  await owner.put('/api/admin/settings/limits', { ...cur, same_number_minutes: 0 });
 });

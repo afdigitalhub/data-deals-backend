@@ -224,11 +224,17 @@ export async function priceOrder(ctx: Ctx, input: PriceInput, db?: Queryable, lo
  */
 export async function openOrderForNumber(phone: string, db: Queryable = pool): Promise<{ reference: string; mins: number; gapMin: number } | null> {
   const limits = await getSetting('limits');
-  const gapMin = Number((limits as any)?.same_number_minutes ?? 0);
-  if (!(gapMin > 0)) return null;
-  const busy = await one<{ ref: string; mins: number }>(`SELECT reference AS ref, ceil(($2::int - extract(epoch FROM now() - COALESCE(paid_at, created_at)) / 60))::int AS mins FROM orders
-    WHERE recipient_phone = $1 AND status IN ('paid','queued','processing','needs_review') AND COALESCE(paid_at, created_at) > now() - make_interval(mins => $2) ORDER BY id DESC LIMIT 1`, [phone, gapMin], db);
-  return busy ? { reference: busy.ref, mins: Math.max(1, busy.mins), gapMin } : null;
+  const general = Number((limits as any)?.same_number_minutes ?? 0);
+  // DataSika refuses a second order for a number while the first is still open, so there the rule is strict (until delivered, 24 hours at most).
+  const sika = Number((limits as any)?.same_number_datasika_minutes ?? 1440);
+  // DataMart: 15 minutes, then a new order for the same number is allowed.
+  const mart = Number((limits as any)?.same_number_datamart_minutes ?? 15);
+  if (!(general > 0) && !(sika > 0) && !(mart > 0)) return null;
+  const busy = await one<{ ref: string; mins: number; w: number }>(`SELECT x.reference AS ref, x.w, ceil((x.w - extract(epoch FROM now() - COALESCE(x.paid_at, x.created_at)) / 60))::int AS mins FROM (
+      SELECT o.reference, o.paid_at, o.created_at, o.id, CASE WHEN s.adapter LIKE 'datasika%' THEN $3::int WHEN s.adapter LIKE 'datamart%' THEN $4::int ELSE $2::int END AS w
+      FROM orders o LEFT JOIN suppliers s ON s.id = o.supplier_id WHERE o.recipient_phone = $1 AND o.status IN ('paid','queued','processing','needs_review')) x
+    WHERE x.w > 0 AND COALESCE(x.paid_at, x.created_at) > now() - make_interval(mins => x.w) ORDER BY x.w DESC, x.id DESC LIMIT 1`, [phone, general, sika, mart], db);
+  return busy ? { reference: busy.ref, mins: Math.max(1, busy.mins), gapMin: busy.w } : null;
 }
 export function numberBusyText(b: { mins: number; gapMin: number }) {
   return b.gapMin >= 1440 ? 'The last order for this number is still being delivered. You can order again as soon as it is delivered.'

@@ -7,7 +7,7 @@ import { accessToken, humanCode, sha256 } from '../lib/crypto.js';
 import { formatGhs, noEmailFor, normalizeGhPhone } from '../lib/util.js';
 import { HttpError, type Ctx } from '../http/core.js';
 import { adapterFor, isAdapterReady, type DeliveryRequest, type DeliveryResult } from '../suppliers/adapters.js';
-import { addEvent, applyDeliveryResult, transition } from './orders.js';
+import { addEvent, applyDeliveryResult, openOrderForNumber, transition } from './orders.js';
 import { audit } from './audit.js';
 
 export const ADMIN_SEND_MAX = 30;
@@ -40,8 +40,9 @@ export async function previewAdminSend(input: Pick<AdminSendInput, 'supplierId' 
   if (bad.length) throw new HttpError(400, `These are not valid Ghana numbers: ${bad.slice(0, 5).join(', ')}${bad.length > 5 ? '…' : ''}`, 'bad_phone');
   if (!phones.length) throw new HttpError(400, 'Enter at least one phone number', 'bad_request');
   if (phones.length > ADMIN_SEND_MAX) throw new HttpError(400, `You can send up to ${ADMIN_SEND_MAX} numbers at a time`, 'too_many');
-  const busyRows = await q(`SELECT recipient_phone, reference FROM orders WHERE recipient_phone = ANY($1::text[]) AND status IN ('paid','queued','processing','needs_review') AND created_at > now() - interval '24 hours'`, [phones]);
-  if (busyRows.length) throw new HttpError(409, `Still being delivered, wait for these first: ${busyRows.slice(0, 5).map((r: any) => `${r.recipient_phone} (${r.reference})`).join(', ')}`, 'number_busy');
+  const busyRows: { phone: string; reference: string }[] = [];
+  for (const ph of phones) { const b = await openOrderForNumber(ph); if (b) busyRows.push({ phone: ph, reference: b.reference }); }
+  if (busyRows.length) throw new HttpError(409, `Still being delivered, wait for these first: ${busyRows.slice(0, 5).map((r) => `${r.phone} (${r.reference})`).join(', ')}`, 'number_busy');
   const why = adapter.unsupported?.(requestFor(product, phones[0]!, 'preview'));
   if (why) throw new HttpError(400, `${supplier.name} cannot send this bundle: ${why}`, 'unsupported');
 
