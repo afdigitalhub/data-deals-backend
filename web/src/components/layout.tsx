@@ -7,7 +7,7 @@ import { InstallBanner } from './InstallBanner';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, navigate, useLocation } from '../lib/router';
 import { useApp } from '../lib/app-state';
-import { Logo } from './ui';
+import { Logo, NetText } from './ui';
 import { House, Dices, Store, Smartphone, Clock, Gift, Trophy, Tag, BadgeCheck, Wallet, PackageSearch, Truck, ShieldCheck, UserRound, Headphones, MessageCircle, Users, BellRing, PhoneCall, Zap, UserPlus, GraduationCap, MessageSquare, Ticket, ReceiptText, ScanSearch } from 'lucide-react';
 import { buildMenu, type MenuIcon } from '../lib/menu';
 import { IcChat, IcGift, IcHeadset, IcHome, IcList, IcLogout, IcMenu, IcPhone, IcReceipt, IcSpin, IcTag, IcTrophy, IcSettings, IcStore, IcTruck, IcUser, IcWallet, IcWhatsApp, IcWifi, IcX, IcClock, IcShield } from './icons';
@@ -156,8 +156,8 @@ export function Header({ onYellow = false }: { onYellow?: boolean }) {
                 <div key={g.title} className="drawer-group">
                   <div className="drawer-label">{g.title}</div>
                   {g.items.map((i) => i.external
-                    ? <a key={i.label} href={i.to} target="_blank" rel="noopener" className="drawer-item"><IconTile to={i.to} label={i.label}>{i.icon}</IconTile><span>{i.label}</span></a>
-                    : <Link key={i.label} to={i.to} className={`drawer-item ${path === i.to.split('?')[0] ? 'active' : ''}`}><IconTile to={i.to} label={i.label}>{i.icon}</IconTile><span>{i.label}</span></Link>)}
+                    ? <a key={i.label} href={i.to} target="_blank" rel="noopener" className="drawer-item"><IconTile to={i.to} label={i.label}>{i.icon}</IconTile><span><NetText>{i.label}</NetText></span></a>
+                    : <Link key={i.label} to={i.to} className={`drawer-item ${path === i.to.split('?')[0] ? 'active' : ''}`}><IconTile to={i.to} label={i.label}>{i.icon}</IconTile><span><NetText>{i.label}</NetText></span></Link>)}
                 </div>
               ))}
               {!brand && path.startsWith('/store/') && getStoreJoin() && (
@@ -171,10 +171,10 @@ export function Header({ onYellow = false }: { onYellow?: boolean }) {
                 <div key={g.title} className="drawer-group">
                   <div className="drawer-label">{g.title}</div>
                   {g.items.map((i) => i.external
-                    ? <a key={i.label} href={i.to} target="_blank" rel="noopener" className="drawer-item"><IconTile to={i.to} label={i.label}>{i.icon}</IconTile><span>{i.label}</span></a>
+                    ? <a key={i.label} href={i.to} target="_blank" rel="noopener" className="drawer-item"><IconTile to={i.to} label={i.label}>{i.icon}</IconTile><span><NetText>{i.label}</NetText></span></a>
                     : i.soon
-                      ? <span key={i.label} className="drawer-item is-soon" aria-disabled="true"><IconTile to={i.to} label={i.label}>{i.icon}</IconTile><span>{i.label}</span><em>Soon</em></span>
-                      : <Link key={i.label} to={i.to} className={`drawer-item ${path === i.to && !i.to.includes('?') ? 'active' : ''}`}><IconTile to={i.to} label={i.label}>{i.icon}</IconTile><span>{i.label}</span></Link>)}
+                      ? <span key={i.label} className="drawer-item is-soon" aria-disabled="true"><IconTile to={i.to} label={i.label}>{i.icon}</IconTile><span><NetText>{i.label}</NetText></span><em>Soon</em></span>
+                      : <Link key={i.label} to={i.to} className={`drawer-item ${path === i.to && !i.to.includes('?') ? 'active' : ''}`}><IconTile to={i.to} label={i.label}>{i.icon}</IconTile><span><NetText>{i.label}</NetText></span></Link>)}
                 </div>
               ))}
               {!brand && user && <div className="drawer-group"><button className="drawer-item" onClick={async () => { await logout(); setOpen(false); navigate('/'); }}><IcLogout /><span>Log out</span></button></div>}
@@ -199,7 +199,7 @@ export function Footer() {
         <div className="footer-cols">
           <div>
             <Logo light />
-            <p className="small" style={{ marginTop: 12, maxWidth: '34ch', color: '#B9BBC0' }}>Data bundles and airtime for MTN, AirtelTigo and Telecel. Pay with Mobile Money or card.</p>
+            <p className="small" style={{ marginTop: 12, maxWidth: '34ch', color: '#B9BBC0' }}><NetText tone="dark">Data bundles and airtime for MTN, AirtelTigo and Telecel.</NetText> Pay with Mobile Money or card.</p>
             {(b?.supportEmail || b?.supportPhone || b?.whatsappNumber || b?.whatsappChannel) && (
               <ul className="small" style={{ listStyle: 'none', padding: 0, display: 'grid', gap: 6 }}>
                 {b?.supportPhone && <li>Call: <a href={`tel:${b.supportPhone.replace(/\s/g, '')}`}>{b.supportPhone}</a></li>}

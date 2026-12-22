@@ -168,3 +168,14 @@ export function NoChargeNote({ className }: { className?: string }) {
     </p>
   );
 }
+
+/** Writes MTN in yellow, AirtelTigo in blue and Telecel in red, wherever the words appear in a line of text. */
+export function NetText({ children, tone = 'auto' }: { children: string; tone?: 'auto' | 'dark' | 'light' }) {
+  const parts = String(children).split(/(MTN|AirtelTigo|Airtel Tigo|Telecel)/g);
+  return (
+    <>{parts.map((p, i) => {
+      const k = p === 'MTN' ? 'mtn' : p === 'AirtelTigo' || p === 'Airtel Tigo' ? 'at' : p === 'Telecel' ? 'tel' : null;
+      return k ? <span key={i} className={`nn nn-${k}${tone === 'dark' ? ' nn-on-dark' : tone === 'light' ? ' nn-on-light' : ''}`}>{p}</span> : p;
+    })}</>
+  );
+}

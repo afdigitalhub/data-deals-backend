@@ -19,7 +19,7 @@ import { NETWORK_META, dataSize, dateTime, ghs, normalizePhone } from '../lib/fo
 import { Link, navigate, useLocation, usePageTitle } from '../lib/router';
 import { SiteLayout } from '../components/layout';
 import { useChannelOverride } from '../components/ChannelFab';
-import { Alert, CopyButton, Empty, Field, Input, Loading, Modal, NetworkBadge, Select, Spinner, StatusPill, Textarea, errMsg, fieldErr } from '../components/ui';
+import { Alert, CopyButton, Empty, Field, Input, Loading, Modal, NetText, NetworkBadge, Select, Spinner, StatusPill, Textarea, errMsg, fieldErr } from '../components/ui';
 import { NetworkPicker, PhoneInput, checkoutUrl } from '../components/BuyWidget';
 import { DeliveryCard, NumberCheckLink, SizeText, validityChip } from '../components/delivery';
 import { useDelivery } from '../lib/delivery';
@@ -1305,7 +1305,7 @@ export function StorePage({ slug }: { slug: string }) {
       <section className="store-hero">
         <div className="container store-hero-inner">
           <StoreAvatar name={s.storeName} logo={s.logo} size={56} />
-          <div style={{ minWidth: 0 }}><h1>{s.storeName}</h1><p>Data bundles for MTN, Telecel and AirtelTigo</p>{s.whatsappGroup && <a className="store-wa" href={s.whatsappGroup} target="_blank" rel="noopener noreferrer"><IcWhatsApp width={15} height={15} />Join our WhatsApp group</a>}</div>
+          <div style={{ minWidth: 0 }}><h1>{s.storeName}</h1><p><NetText tone="dark">Data bundles for MTN, Telecel and AirtelTigo</NetText></p>{s.whatsappGroup && <a className="store-wa" href={s.whatsappGroup} target="_blank" rel="noopener noreferrer"><IcWhatsApp width={15} height={15} />Join our WhatsApp group</a>}</div>
         </div>
       </section>
       <div className="container store-body">

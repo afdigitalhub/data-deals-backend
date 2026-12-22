@@ -3,7 +3,7 @@ import { NOT_VERIFIED_NOTE, UNVERIFIED_BLOCK_NOTE, ghClock, ghStamp, ghTime, min
 import { Link } from '../lib/router';
 import { post } from '../lib/api';
 import { ListChecks, Zap, ChevronDown } from 'lucide-react';
-import { Modal, NetworkBadge, errMsg } from './ui';
+import { Modal, NetText, NetworkBadge, errMsg } from './ui';
 import { IcArrow, IcBadgeCheck, IcClock, IcAlert } from './icons';
 
 /** "Estimated delivery: about 5 minutes" with a clock. Renders nothing when estimates are off. */
@@ -110,7 +110,7 @@ export function DelayExplainer({ onClose }: { onClose: () => void }) {
     <Modal title="Why data sometimes takes longer" onClose={onClose}>
       <div className="explain">
         <div><b>A new number</b><p>The first bundle to a number the network has not served this way before can wait while the network registers it. You will see "Unverified". Later bundles to that number are usually fast.</p></div>
-        <div><b>Network delays</b><p>MTN, AirtelTigo and Telecel sometimes slow down at busy times or during maintenance. Your order keeps its place and is sent as soon as the network accepts it.</p></div>
+        <div><b>Network delays</b><p><NetText>MTN, AirtelTigo and Telecel</NetText> sometimes slow down at busy times or during maintenance. Your order keeps its place and is sent as soon as the network accepts it.</p></div>
         <div><b>If it fails, you get your money back</b><p>If a bundle cannot be delivered, the order shows "Failed" and we refund you: to your wallet straight away, or back to your Mobile Money or card.</p></div>
         <p className="small muted" style={{ margin: 0 }}>You can follow every order live on its page, or check if your number has anything on hold.</p>
         <div className="row"><Link to="/number-check" className="btn btn-dark btn-sm" onClick={onClose}>Check a number</Link><button className="btn btn-ghost btn-sm" onClick={onClose}>Close</button></div>

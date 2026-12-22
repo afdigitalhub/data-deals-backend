@@ -3177,3 +3177,12 @@ html body .mq-item::after { content: ''; display: inline-block; width: 6px; heig
 .instant { gap: 10px; padding: 10px 12px; }
 .instant-tx b { line-height: 1.15; font-size: .98rem; white-space: nowrap; } .instant-tx span { line-height: 1.3; }
 @media (max-width: 460px) { .instant-bars { display: none; } }
+
+/* Network names written in each network's own colour */
+:root { --nn-mtn: #C28F00; --nn-at: #1E5FC4; --nn-tel: #D6001F; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --nn-mtn: #FFCB05; --nn-at: #6DB4FF; --nn-tel: #FF5A63; } }
+:root[data-theme="dark"] { --nn-mtn: #FFCB05; --nn-at: #6DB4FF; --nn-tel: #FF5A63; }
+.nn-mtn { color: var(--nn-mtn); } .nn-at { color: var(--nn-at); } .nn-tel { color: var(--nn-tel); }
+.nn.nn-on-dark.nn-mtn { color: #FFCB05; } .nn.nn-on-dark.nn-at { color: #6DB4FF; } .nn.nn-on-dark.nn-tel { color: #FF5A63; }
+.nn.nn-on-light.nn-mtn { color: #C28F00; } .nn.nn-on-light.nn-at { color: #1E5FC4; } .nn.nn-on-light.nn-tel { color: #D6001F; }
+.nn { font-weight: inherit; }

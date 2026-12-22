@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../lib/app-state';
 import { useDelivery } from '../lib/delivery';
+import { NetText } from './ui';
 
 const NET: Record<string, string> = { MTN: 'MTN', AT: 'AirtelTigo', TELECEL: 'Telecel' };
 const SPEED_PX_S = 40;
@@ -49,14 +50,14 @@ export function Marquee({ lead }: { lead?: string | null }) {
   if (!items.length) return null;
   const row = (hidden: boolean) => (
     <div className="mq-half" ref={hidden ? undefined : half} aria-hidden={hidden || undefined}>
-      {items.map((t, i) => <span key={i} className="mq-item"><Mark />{t}</span>)}
+      {items.map((t, i) => <span key={i} className="mq-item"><Mark /><NetText tone="dark">{t}</NetText></span>)}
     </div>
   );
   return (
     <section className={`mq ${reduced ? 'is-still' : ''} ${paused ? 'is-paused' : ''}`} aria-label="What you get with AIG Data"
       onTouchStart={() => setPaused(true)}>
       {reduced ? (
-        <ul className="mq-still">{items.map((t, i) => <li key={i}><Mark />{t}</li>)}</ul>
+        <ul className="mq-still">{items.map((t, i) => <li key={i}><Mark /><NetText tone="dark">{t}</NetText></li>)}</ul>
       ) : (
         <div className="mq-track" style={dur ? { animationDuration: `${dur}s` } : undefined}>
           {row(false)}{row(true)}

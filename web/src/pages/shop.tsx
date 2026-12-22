@@ -4,7 +4,7 @@ import { validityText, CATEGORY_LABEL, NETWORK_META, dataSize, ghs, normalizePho
 import { Link, navigate, useLocation, usePageTitle } from '../lib/router';
 import { SiteLayout } from '../components/layout';
 import { BuyWidget, PhoneInput, checkoutUrl, productLabel } from '../components/BuyWidget';
-import { Alert, Empty, Modal, NetworkBadge } from '../components/ui';
+import { Alert, Empty, Modal, NetText, NetworkBadge } from '../components/ui';
 import { IcArrow, IcBolt, IcGlobe, IcHeadset, IcList, IcPhone, IcSearch, IcShield, IcTag, IcWifi } from '../components/icons';
 import { FreeDataButton } from '../components/FreeData';
 import { DeliveryCard, NumberCheckLink, SizeText, validityChip } from '../components/delivery';
@@ -97,7 +97,7 @@ export function HomePage() {
       <section className="home-hero">
         <div className="container home-hero-inner">
           <div className="home-hero-copy">
-            <p className="home-kicker">{hp?.kicker ?? 'MTN · AirtelTigo · Telecel'}</p>
+            <p className="home-kicker"><NetText tone="light">{hp?.kicker ?? 'MTN · AirtelTigo · Telecel'}</NetText></p>
             <h1 className="hero-h1"><HeadlineText text={hp?.headline || 'Buy cheap data in seconds'} /></h1>
             <p className="home-lead">{hp?.lead ?? 'Pay with Mobile Money or card. Most bundles arrive in minutes, and you can follow every order live.'}</p>
             <HeroTracker />

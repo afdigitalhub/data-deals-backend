@@ -4,7 +4,7 @@ import { useApp } from '../lib/app-state';
 import { dateTime } from '../lib/format';
 import { Link, useLocation, usePageTitle } from '../lib/router';
 import { SiteLayout, WhatsAppLink } from '../components/layout';
-import { Alert, Empty, Field, Input, Loading, Select, Spinner, StatusPill, Textarea, errMsg, fieldErr } from '../components/ui';
+import { Alert, Empty, Field, Input, Loading, NetText, Select, Spinner, StatusPill, Textarea, errMsg, fieldErr } from '../components/ui';
 import { IcAlert } from '../components/icons';
 import { RichText } from '../components/RichText';
 
@@ -187,7 +187,7 @@ export function AboutPage() {
   const { config } = useApp();
   return (
     <Legal title="About us" pageKey="about" hideDate>
-      <p className="lead">Allah Is Great Data Solution, known as AIG Data, sells data bundles and airtime for MTN, AirtelTigo and Telecel to people and businesses across Ghana.</p>
+      <p className="lead">Allah Is Great Data Solution, known as AIG Data, sells data bundles and airtime for <NetText>MTN, AirtelTigo and Telecel</NetText> to people and businesses across Ghana.</p>
       <p>We started with a simple idea: buying data should be quick, priced fairly and never leave you guessing. Every order shows its real status, from Sending to Delivered, and a person answers when something needs fixing.</p>
       {config?.business.showFounders && !!config.business.founders?.length && (
         <>
