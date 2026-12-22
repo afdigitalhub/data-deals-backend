@@ -75,7 +75,7 @@ export function registerAgentRoutes(r: Router) {
     const name = String(a.store_name || a.name || 'Data store').slice(0, 45);
     const body = {
       id: `/store/${a.slug}`, name, short_name: name.length > 14 ? name.slice(0, 14).trim() : name, description: `Buy data bundles from ${name}.`,
-      start_url: `/store/${a.slug}?source=pwa`, scope: '/', display: 'standalone', background_color: '#FFFFFF', theme_color: '#0D4F38',
+      start_url: `/store/${a.slug}?source=pwa`, scope: '/', display: 'standalone', background_color: '#0D4F38', theme_color: '#0D4F38',
       icons: [{ src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' }, { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' }, { src: '/icons/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }],
     };
     ctx.sent = true;

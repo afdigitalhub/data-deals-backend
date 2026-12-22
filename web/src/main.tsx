@@ -135,6 +135,15 @@ createRoot(document.getElementById('root')!).render(
   <RouterProvider><AppProvider><App /><UpdateBar /></AppProvider></RouterProvider>,
 );
 
+// Opening screen (the app logo in index.html): stays at least a moment so it never flashes, then fades away.
+{
+  const splash = document.getElementById('splash');
+  if (splash) {
+    const wait = Math.max(0, 900 - performance.now());
+    window.setTimeout(() => { splash.classList.add('hide'); window.setTimeout(() => splash.remove(), 700); }, wait);
+  }
+}
+
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); });
 }
