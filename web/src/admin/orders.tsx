@@ -44,6 +44,7 @@ export function OrdersPage({ queue }: { queue?: 'manual' | 'review' | 'cancelled
   const canBulk = !!user?.permissions.includes('orders.fulfil');
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [act, setAct] = useState<BulkAction | null>(null);
+  useEffect(() => { const t = window.setInterval(() => { if (document.visibilityState === 'visible') reload(); }, 12_000); return () => clearInterval(t); }, [reload]); // statuses update by themselves
   const sendOpts = useLoad<any>(canBulk ? '/api/admin/send-options' : null);
   const liveSups: any[] = canBulk ? (sendOpts.data?.suppliers || []).filter((x: any) => x.isEnabled) : [];
   const [quick, setQuick] = useState<{ ref: string; supplier: any } | null>(null);

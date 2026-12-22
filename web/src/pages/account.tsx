@@ -331,6 +331,8 @@ export function AccountOrders() {
   const [network, setNetwork] = useState('');
   const qs = `page=${pg}${status ? `&status=${status}` : ''}${network ? `&network=${network}` : ''}${term ? `&q=${encodeURIComponent(term)}` : ''}`;
   useEffect(() => { get(`/api/account/orders?${qs}`).then(setData).catch(() => setData({ orders: [], total: 0, pageSize: 20 })); }, [qs]);
+  // Statuses update by themselves while the page is open (no need to refresh to see Delivered).
+  useEffect(() => { const t = window.setInterval(() => { if (document.visibilityState === 'visible') get(`/api/account/orders?${qs}`).then(setData).catch(() => {}); }, 12_000); return () => clearInterval(t); }, [qs]);
   const guest = rememberedOrders();
   return (
     <AccountShell title="My orders">

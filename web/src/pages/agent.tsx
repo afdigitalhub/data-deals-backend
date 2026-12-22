@@ -639,6 +639,7 @@ export function AgentOrders() {
   const [msg, setMsg] = useState<string | null>(null);
   const load = () => get(`/api/agent/orders?status=${filter}${network ? `&network=${network}` : ''}${term ? `&q=${encodeURIComponent(term)}` : ''}`).then(setData).catch(() => setData({ orders: [] }));
   useEffect(() => { setData(null); load(); }, [filter, term, network]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const t = window.setInterval(() => { if (document.visibilityState === 'visible') load(); }, 12_000); return () => clearInterval(t); }); // statuses update by themselves
   return (
     <AgentShell title="Store orders">
       <h2 style={{ fontSize: '1.5rem' }}>Orders</h2>
