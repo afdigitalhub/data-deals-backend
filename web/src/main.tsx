@@ -138,7 +138,7 @@ createRoot(document.getElementById('root')!).render(
 // Opening screen (the brand in index.html): stays long enough to read, then fades away. It also shows again when the app
 // is brought back after being away for a while (a phone keeps the app alive in the background, so it would not reload).
 {
-  const SHOW_MS = 1700;
+  const SHOW_MS = 2700;
   const splash = document.getElementById('splash');
   const markup = splash ? splash.outerHTML : '';
   const hideAfter = (el: HTMLElement, ms: number) => window.setTimeout(() => { el.classList.add('hide'); window.setTimeout(() => el.remove(), 700); }, ms);
@@ -156,7 +156,7 @@ createRoot(document.getElementById('root')!).render(
     const el = wrap.firstElementChild as HTMLElement | null;
     if (!el) return;
     document.body.appendChild(el);
-    hideAfter(el, 1300);
+    hideAfter(el, 2300);
   });
 }
 
