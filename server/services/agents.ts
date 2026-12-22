@@ -245,7 +245,7 @@ export async function applyAgent(ctx: Ctx, input: ApplyInput) {
     }
     // Resellers pay the fee their agent set, kept inside the range the admin allows.
     let fee = parent ? subFeeFor(parent, s) : s.plan === 'free' ? 0 : s.fee_minor;
-    const plan = parent ? ((parent as any).recruit_plan === 'monthly' ? 'sub_monthly' : 'sub') : s.plan;
+    const plan = parent ? 'sub' : s.plan; // resellers always pay once (or join free): no monthly reseller fees
     // Refer & earn reward: enough referral sales opens a store free once (the first fee is waived).
     let freeStore = false;
     if (!parent && fee > 0) {

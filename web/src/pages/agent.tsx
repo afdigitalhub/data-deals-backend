@@ -466,11 +466,12 @@ export function AgentDashboard() {
   );
 }
 
-function Stat({ label, value, icon }: { label: string; value: string | number | null; icon: ReactNode }) {
+function Stat({ label, value, icon, note }: { label: string; value: string | number | null; icon: ReactNode; note?: string }) {
   return (
     <div className="stat">
       <div className="stat-top"><span className="stat-label">{label}</span><span className="stat-ic" aria-hidden="true">{icon}</span></div>
       <div className="stat-value">{value === null ? <span className="skeleton" style={{ display: 'inline-block', width: 64, height: 22 }} /> : value}</div>
+      {note && <div className="tiny muted" style={{ marginTop: 2 }}>{note}</div>}
     </div>
   );
 }
@@ -754,8 +755,10 @@ export function AgentProfit() {
       </form>
       <a href="#withdraw" className="btn btn-block" style={{ marginBottom: 14 }}>Withdraw my profit to Mobile Money</a>
       <div className="stat-grid four">
+        <Stat label="Total profit earned" value={p ? ghs(p.ownProfitMinor + p.teamProfitMinor + p.feesMinor) : null} icon={<IcWallet />} note={p && !p.isSubAgent && p.feesMinor > 0 ? `Includes ${ghs(p.feesMinor)} from reseller joining fees` : undefined} />
         <Stat label="Profit from my customers" value={p ? ghs(p.ownProfitMinor) : null} icon={<IcChart />} />
-        {p && !p.isSubAgent && <Stat label="Profit from my resellers" value={ghs(p.teamProfitMinor + p.feesMinor)} icon={<IcTeam />} />}
+        {p && !p.isSubAgent && <Stat label="Profit from my resellers' sales" value={ghs(p.teamProfitMinor)} icon={<IcTeam />} />}
+        {p && !p.isSubAgent && <Stat label="Reseller joining fees (your share)" value={ghs(p.feesMinor)} icon={<IcUsers />} note="Added to your profit" />}
         <Stat label="Already withdrawn" value={p ? ghs(p.withdrawnMinor) : null} icon={<IcWallet />} />
       </div>
       {p && p.waiting?.length > 0 && (
@@ -775,7 +778,7 @@ export function AgentProfit() {
       <h3 style={{ margin: '18px 0 6px' }}>Profit history</h3>
       <div className="card" style={{ paddingTop: 4, paddingBottom: 4 }}>
         {!p ? <Loading /> : p.history.length === 0 ? <Empty icon={<IcWallet />} title="No profit yet">Your profit shows here after your customers' orders are delivered.</Empty> : p.history.map((l: any) => (
-          <div key={l.id} className="list-row"><div style={{ flex: 1, minWidth: 0 }}><b>{PROFIT_LABEL[l.type] || l.type}</b><div className="tiny muted">{l.note || ''} · {dateTime(l.createdAt)}</div></div><b style={{ color: l.amountMinor >= 0 ? 'var(--success)' : 'inherit' }}>{l.amountMinor >= 0 ? '+' : ''}{ghs(l.amountMinor)}</b></div>
+          <div key={l.id} className="list-row"><div style={{ flex: 1, minWidth: 0 }}><b>{PROFIT_LABEL[l.type] || l.type}</b>{l.type === 'sub_fee' && <span className="pill pill-info" style={{ marginLeft: 8 }}>Joining fee</span>}<div className="tiny muted">{l.note || ''} · {dateTime(l.createdAt)}</div></div><b style={{ color: l.amountMinor >= 0 ? 'var(--success)' : 'inherit' }}>{l.amountMinor >= 0 ? '+' : ''}{ghs(l.amountMinor)}</b></div>
         ))}
       </div>
       <div id="withdraw" style={{ marginTop: 18 }}><AgentWithdrawals embedded /></div>
@@ -1045,7 +1048,7 @@ function RecruitSettings({ d, onSaved, onError }: { d: any; onSaved: (m: string)
   const st = d?.settings;
   const [f, setF] = useState<{ fee: string; plan: 'one_time' | 'monthly'; max: string; auto: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
-  useEffect(() => { if (st && !f) setF({ fee: (st.recruitFeeMinor / 100).toFixed(2), plan: st.recruitPlan === 'monthly' ? 'monthly' : 'one_time', max: String(st.maxSubagents), auto: st.autoApprove }); }, [st, f]);
+  useEffect(() => { if (st && !f) setF({ fee: (st.recruitFeeMinor / 100).toFixed(2), plan: 'one_time', max: String(st.maxSubagents), auto: st.autoApprove }); }, [st, f]);
   if (!st || !f) return <div className="card"><Loading /></div>;
   const fee = cedis(f.fee || '0');
   const out = !Number.isFinite(fee) || fee < st.feeMinMinor || fee > st.feeMaxMinor;
@@ -1054,14 +1057,11 @@ function RecruitSettings({ d, onSaved, onError }: { d: any; onSaved: (m: string)
   return (
     <form className="card fee-card" noValidate onSubmit={async (e) => {
       e.preventDefault(); onError(null); setBusy(true);
-      try { await patch('/api/agent/recruitment', { recruit_fee_minor: fee, recruit_plan: f.plan, max_subagents: Number(f.max) || 0, auto_approve: f.auto }); onSaved('Joining fee and settings saved.'); } catch (x) { onError(errMsg(x)); } finally { setBusy(false); }
+      try { await patch('/api/agent/recruitment', { recruit_fee_minor: fee, recruit_plan: 'one_time', max_subagents: Number(f.max) || 0, auto_approve: f.auto }); onSaved('Joining fee and settings saved.'); } catch (x) { onError(errMsg(x)); } finally { setBusy(false); }
     }}>
       <div className="fee-card-head"><b>Joining fee for resellers</b><span className="tiny muted">{st.feeMinMinor === 0 ? `Free (GHS 0) up to ${ghs(st.feeMaxMinor)}` : `Between ${ghs(st.feeMinMinor)} and ${ghs(st.feeMaxMinor)}`}</span></div>
-      <div className="seg" role="group" aria-label="How often" style={{ margin: '10px 0 12px' }}>
-        <button type="button" className={f.plan === 'one_time' ? 'active' : ''} onClick={() => setF({ ...f, plan: 'one_time' })}>One-time</button>
-        <button type="button" className={f.plan === 'monthly' ? 'active' : ''} onClick={() => setF({ ...f, plan: 'monthly' })}>Monthly</button>
-      </div>
-      <Field label={f.plan === 'monthly' ? 'Fee each month' : 'Fee, paid once'} error={out ? `Set a fee from ${st.feeMinMinor === 0 ? 'GHS 0 (free)' : ghs(st.feeMinMinor)} to ${ghs(st.feeMaxMinor)}` : null}>
+      <p className="tiny muted" style={{ margin: '8px 0 10px' }}>Resellers pay this once, or join free (enter 0). There are no monthly fees.</p>
+      <Field label="Fee, paid once (0 = free)" error={out ? `Set a fee from ${st.feeMinMinor === 0 ? 'GHS 0 (free)' : ghs(st.feeMinMinor)} to ${ghs(st.feeMaxMinor)}` : null}>
         <div className={`prefix-input ${out ? 'is-bad' : ''}`}><span>GHS</span><input inputMode="decimal" value={f.fee} onChange={(e) => setF({ ...f, fee: e.target.value.replace(/[^\d.]/g, '') })} aria-invalid={out || undefined} /></div>
       </Field>
       <div className="split-preview" aria-live="polite">
@@ -1070,7 +1070,7 @@ function RecruitSettings({ d, onSaved, onError }: { d: any; onSaved: (m: string)
           <div className="is-you"><i aria-hidden="true" /><span>You get</span><b>{out ? '—' : ghs(mine)}</b><em>{100 - st.platformBps / 100}%</em></div>
           <div><i aria-hidden="true" /><span>AIG Data</span><b>{out ? '—' : ghs(platform)}</b><em>{st.platformBps / 100}%</em></div>
         </div>
-        <p className="tiny muted">{fee === 0 ? 'Joining is free. Resellers join without paying and you approve them.' : <>Every {f.plan === 'monthly' ? 'monthly ' : ''}fee a reseller pays is split like this and added to your earnings once it is paid.</>}</p>
+        <p className="tiny muted">{fee === 0 ? 'Joining is free. Resellers join without paying and you approve them.' : <>Every joining fee a reseller pays is split like this. Your share is added to your profit once it is paid, and shows as "Joining fee" in your history.</>}</p>
       </div>
       <div className="grid-2" style={{ gap: 0, marginTop: 6 }}>
         <Field label="Maximum resellers"><Input inputMode="numeric" value={f.max} onChange={(e) => setF({ ...f, max: e.target.value.replace(/\D/g, '') })} /></Field>
@@ -1347,7 +1347,7 @@ export function JoinPage({ slug }: { slug: string }) {
             : !user ? <div className="card apply-card"><h2>Create your account first</h2><p className="muted">It takes a minute. Then come back to this page to join.</p><div className="row"><Link to={`/register?next=/join/${slug}`} className="btn btn-yellow">Create account</Link><Link to={`/login?next=/join/${slug}`} className="btn btn-outline">Log in</Link></div></div>
               : <ApplyForm prog={null} parentSlug={slug} fee={d.feeMinor} />}
         {d && <div className="join-facts">
-          <div><IcCheckCircle /><span>{d.feeMinor ? `Registration fee ${ghs(d.feeMinor)}${d.feePlan === 'monthly' ? ' a month' : ', paid once'}` : 'Free to join'}</span></div>
+          <div><IcCheckCircle /><span>{d.feeMinor ? `Registration fee ${ghs(d.feeMinor)}${', paid once'}` : 'Free to join'}</span></div>
           <div><IcCheckCircle /><span>{d.autoApprove ? 'You can start selling straight away' : `${d.storeName} approves new members`}</span></div>
           <div><IcCheckCircle /><span>Withdraw your profit to Mobile Money</span></div>
         </div>}

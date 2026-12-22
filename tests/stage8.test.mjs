@@ -340,18 +340,21 @@ test('reseller fee: inside the admin range only, split 30/70 into both ledgers e
   assert.equal((await set(0)).status, 200, 'free is possible once the admin sets the minimum to 0');
   assert.equal((await owner.put('/api/admin/settings/agents', { ...(await owner.get('/api/admin/settings')).data.settings.agents, sub_fee_min_minor: 3000, sub_fee_max_minor: 2000 })).status, 400, 'max below min');
 
-  // Monthly: the reseller store lapses without the monthly payment, and each renewal is split again.
+  // No monthly reseller fees: a stale page asking for 'monthly' is stored as one-time, and the fee is paid once with the 30/70 split.
   await setAgents({ sub_fee_min_minor: 1000, sub_fee_max_minor: 8000, sub_fee_platform_bps: 3000 });
   assert.equal((await set(1000, 'monthly')).status, 200);
+  assert.equal((await sql('SELECT recruit_plan FROM agents WHERE id = $1', [lead.agentId]))[0].recruit_plan, 'one_time');
   const m = await customer('Monthly Sub');
   await credit(m, 10000);
   const mp = await m.post('/api/agent/apply', { store_name: 'Monthly Sub', whatsapp: m.phone, slug: 'monthly-sub', parent_slug: 'fee-lead', pay_with: 'wallet' });
   assert.equal(mp.status, 201, JSON.stringify(mp.data));
-  assert.equal((await sql('SELECT plan FROM agents WHERE id = $1', [mp.data.agent.id]))[0].plan, 'sub_monthly');
-  const renew = await m.post('/api/agent/pay', { pay_with: 'wallet' });
-  assert.equal(renew.status < 300, true, JSON.stringify(renew.data));
+  assert.equal((await sql('SELECT plan, paid_until FROM agents WHERE id = $1', [mp.data.agent.id]))[0].plan, 'sub', 'a reseller never gets a monthly plan');
   const shares = await sql(`SELECT kind, agent_share_minor::int AS ag, platform_share_minor::int AS pf FROM agent_fee_payments WHERE agent_id = $1 ORDER BY id`, [mp.data.agent.id]);
-  assert.deepEqual(shares.map((s) => [s.kind, s.ag, s.pf]), [['sub_registration', 700, 300], ['sub_renewal', 700, 300]]);
+  assert.deepEqual(shares.map((x) => [x.kind, x.ag, x.pf]), [['sub_registration', 700, 300]]);
+  // The agent's 70% is part of the profit they can withdraw, and shows on the profit page as a joining fee.
+  const prof = (await lead.get('/api/agent/profit')).data;
+  assert.equal(prof.feesMinor >= 700, true);
+  assert.equal(prof.history.some((h) => h.type === 'sub_fee' && h.amountMinor === 700), true);
 });
 
 test('reseller controls: suspend, block withdrawals (enforced), reset password (never exposed), remove; admin can override; all audited', async () => {

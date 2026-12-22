@@ -95,7 +95,7 @@ export function registerAgentRoutes(r: Router) {
     const a = await agentBySlug(String(ctx.params.slug));
     if (!a || a.parent_agent_id || a.status !== 'active') throw notFound('This recruitment link is not active');
     const n = await one<{ n: number }>(`SELECT count(*)::int AS n FROM agents WHERE parent_agent_id = $1 AND status <> 'rejected'`, [a.id]);
-    return { team: { storeName: a.store_name || a.name, slug: a.slug, feeMinor: subFeeFor(a, await getSetting('agents')), feePlan: a.recruit_plan === 'monthly' ? 'monthly' : 'one_time', autoApprove: a.auto_approve_subagents, full: n!.n >= a.max_subagents } };
+    return { team: { storeName: a.store_name || a.name, slug: a.slug, feeMinor: subFeeFor(a, await getSetting('agents')), feePlan: 'one_time', autoApprove: a.auto_approve_subagents, full: n!.n >= a.max_subagents } };
   });
 
   // ---------- Becoming an agent ----------
@@ -485,7 +485,8 @@ export function registerAgentRoutes(r: Router) {
     const min = Number(st?.sub_fee_min_minor ?? 1000); const max = Number(st?.sub_fee_max_minor ?? 8000);
     const b = z.object({
       recruit_fee_minor: z.number().int().min(min, `The lowest fee you can set is ${formatGhs(min)}`).max(max, `The highest fee you can set is ${formatGhs(max)}`),
-      recruit_plan: z.enum(['one_time', 'monthly']).default('one_time'),
+      // Agents can only charge a one-time joining fee or nothing. An old 'monthly' value from a stale page is stored as one-time.
+      recruit_plan: z.enum(['one_time', 'monthly']).default('one_time').transform(() => 'one_time' as const),
       max_subagents: z.number().int().min(0).max(1000), auto_approve: z.boolean(),
     }).parse(ctx.body);
     await q(`UPDATE agents SET recruit_fee_minor = $2, max_subagents = $3, auto_approve_subagents = $4, recruit_plan = $5, updated_at = now() WHERE id = $1`, [a.id, b.recruit_fee_minor, b.max_subagents, b.auto_approve, b.recruit_plan]);
