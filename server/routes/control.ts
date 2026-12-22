@@ -329,6 +329,16 @@ export function registerControlRoutes(r: Router) {
     ctx.res.end(ctx.method === 'HEAD' ? undefined : a.bytes);
   });
 
+  // The site's current logo (the one set in Settings), for the opening screen. Falls back to the standard icon.
+  r.get('/api/public/brand-logo', async (ctx) => {
+    const b: any = await getSetting('brand').catch(() => null);
+    const a = b?.logo_asset_id ? await one('SELECT mime, bytes, sha256 FROM site_assets WHERE id = $1', [Number(b.logo_asset_id)]) : null;
+    ctx.sent = true;
+    if (!a) { ctx.res.writeHead(302, { Location: '/icons/icon-192.png', 'Cache-Control': 'public, max-age=60' }); ctx.res.end(); return; }
+    ctx.res.writeHead(200, { 'Content-Type': a.mime, 'Cache-Control': 'public, max-age=300', ETag: `"${a.sha256.slice(0, 16)}"`, 'Content-Length': String(a.bytes.length) });
+    ctx.res.end(ctx.method === 'HEAD' ? undefined : a.bytes);
+  });
+
   r.get('/api/public/page/:key', async (ctx) => {
     const key = ctx.params.key;
     if (!['about', 'terms', 'privacy', 'refund_policy', 'faq'].includes(key)) throw notFound('Page not found');
