@@ -3143,3 +3143,9 @@ html body .mq-item::after { content: ''; display: inline-block; width: 6px; heig
 .dcard-why { color: #F5D98B; }
 .dcard-why:focus-visible { outline-color: #F5D98B; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .dcard { background: linear-gradient(150deg, #0E4630 0%, #166043 100%); border: 0; } :root:not([data-theme="light"]) .dcard.slow { background: linear-gradient(150deg, #5A3A10 0%, #8A5A1C 100%); } }
+
+/* Network names in the network's own colour */
+.htrack-rows li[data-net="MTN"] .htrack-net, .htrack-detail[data-net="MTN"] .htrack-detail-head > b, .dcard-title[data-net="MTN"] { color: #FFCB05; }
+.htrack-rows li[data-net="AT"] .htrack-net, .htrack-detail[data-net="AT"] .htrack-detail-head > b, .dcard-title[data-net="AT"] { color: #6DB4FF; }
+.htrack-rows li[data-net="TELECEL"] .htrack-net, .htrack-detail[data-net="TELECEL"] .htrack-detail-head > b, .dcard-title[data-net="TELECEL"] { color: #FF5A63; }
+.htrack-rows li[data-net="MTN"] .htrack-time, .htrack-rows li[data-net="AT"] .htrack-time, .htrack-rows li[data-net="TELECEL"] .htrack-time { color: #F5D98B; }

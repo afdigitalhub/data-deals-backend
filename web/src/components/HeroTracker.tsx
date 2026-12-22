@@ -61,7 +61,7 @@ export function HeroTracker({ inApp = false }: { inApp?: boolean }) {
         const fast = !slow && d.minutes <= 10 && (d.recent?.[0]?.tookSeconds ?? 0) <= 300;
         const rows = live?.mode === 'fixed' ? [] : (d.recent?.length ? d.recent : d.lastOrder ? [{ ref: '', tookSeconds: d.lastOrder.tookSeconds, deliveredAt: d.lastOrder.deliveredAt }] : []);
         return (
-          <div className={`htrack-detail${slow ? ' slow' : ''}`} aria-live="polite">
+          <div className={`htrack-detail${slow ? ' slow' : ''}`} data-net={sel} aria-live="polite">
             <div className="htrack-detail-head"><b>{name} delivery</b><span>{fast ? '🔥 ' : ''}{slow ? <>Slower than usual: about <b>{minutesText(d.minutes)}</b></> : fast ? <b>Fast: arriving within minutes</b> : <>Arriving in under <b>{minutesText(d.minutes)}</b></>}</span></div>
             {rows.map((o, k) => (
               <div key={k} className="htrack-detail-lane">

@@ -66,7 +66,7 @@ export function DeliveryCard({ network, info }: { network: string | null; info: 
   return (
     <div className={`dcard ${slow ? 'slow' : ''}${fast ? ' fast' : ''}`} role="status" aria-live="polite">
       <div className="dcard-top">
-        <span className="dcard-title"><NetworkBadge code={network} size="sm" />{NET_LABEL[network] || network} delivery</span>
+        <span className="dcard-title" data-net={network}><NetworkBadge code={network} size="sm" />{NET_LABEL[network] || network} delivery</span>
         <span className="dcard-live"><i aria-hidden="true" />Live</span>
       </div>
       {d.style === 'datamart' ? (
