@@ -33,7 +33,7 @@ export function ChannelFab({ url: own }: { url?: string | null } = {}) {
   const brand = useStoreBrand();
   const onStore = path.startsWith('/store/') || !!search.get('store') || !!brand;
   // Resellers never see the AIG Data group, on their dashboard or anywhere else.
-  const url = own !== undefined ? own : ov !== undefined ? (ov || null) : onStore || agent?.isSubAgent ? null : config?.business?.whatsappChannel;
+  const url = own !== undefined ? own : ov !== undefined ? (ov || null) : brand ? (brand.group || null) : onStore || agent?.isSubAgent ? null : config?.business?.whatsappChannel;
   const [seen, setSeen] = useState(() => !!safeStorage().get(KEY));
   // Hold the button and move it anywhere on the screen; it remembers where it was left.
   const box = useRef<HTMLDivElement>(null);
@@ -60,7 +60,7 @@ export function ChannelFab({ url: own }: { url?: string | null } = {}) {
     window.addEventListener('pointermove', mv); window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end);
   };
   const onRight = !pos || pos.x + (box.current?.offsetWidth ?? 60) / 2 > window.innerWidth / 2;
-  const label = ov ? 'Join our WhatsApp group' : 'Join our WhatsApp channel';
+  const label = ov || (brand && brand.group) ? 'Join our WhatsApp group' : 'Join our WhatsApp channel';
   return (
     <div ref={box} className={`chan-fab chan-drag${onRight ? ' on-right' : ''}${pos ? ' placed' : ''}`} style={pos ? { left: pos.x, top: pos.y, right: 'auto', bottom: 'auto' } : undefined}
       onPointerDown={down}>
