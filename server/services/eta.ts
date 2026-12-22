@@ -11,6 +11,15 @@ const RECENT_WINDOW = 20;
 const CACHE_MS = 60_000;
 const cache = new Map<string, { at: number; value: Eta }>();
 
+/** The supplier currently handling a network (Suppliers & routing: the network's own pick, else the default), or null if none is set. */
+export async function activeSupplierId(net: string): Promise<number | null> {
+  const routing: any = await getSetting('routing').catch(() => null);
+  const id = routing?.networks?.[net] ?? routing?.default_supplier_id ?? null;
+  return id ? Number(id) : null;
+}
+/** SQL test: the order was delivered by supplier $n (no filter when no supplier is set). */
+const BY_SUPPLIER = (n: number) => `($${n}::int IS NULL OR orders.supplier_id = $${n}::int)`;
+
 export function clearEtaCache() { cache.clear(); liveCache.clear(); }
 
 /** "under a minute", "about 5 minutes", "about 1 hour", "about 2 hours 30 minutes" */
@@ -35,7 +44,8 @@ export async function estimateDelivery(network: string): Promise<Eta | null> {
   const net = network as EtaNetwork;
   const typed = s.minutes?.[net];
   if (!typed) return null;
-  const key = `${net}:${s.use_recent}:${typed}`;
+  const sup = await activeSupplierId(net);
+  const key = `${net}:${s.use_recent}:${typed}:${sup ?? 0}`;
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.value;
 
@@ -45,8 +55,8 @@ export async function estimateDelivery(network: string): Promise<Eta | null> {
     const includeTest = paymentsMode() !== 'live';
     const r = await one<{ n: number; median: number | null }>(`SELECT count(*)::int AS n, percentile_cont(0.5) WITHIN GROUP (ORDER BY secs) AS median FROM (
         SELECT extract(epoch FROM delivered_at - paid_at) AS secs FROM orders
-        WHERE network_code = $1 AND status = 'successful' AND paid_at IS NOT NULL AND delivered_at >= paid_at AND ($2 OR NOT is_test)
-        ORDER BY delivered_at DESC LIMIT ${RECENT_WINDOW}) t`, [net, includeTest]);
+        WHERE network_code = $1 AND status = 'successful' AND paid_at IS NOT NULL AND delivered_at >= paid_at AND ($2 OR NOT is_test) AND delivered_at > now() - interval '72 hours' AND ${BY_SUPPLIER(3)}
+        ORDER BY delivered_at DESC LIMIT ${RECENT_WINDOW}) t`, [net, includeTest, sup]);
     if (r && r.n >= ETA_MIN_SAMPLE && r.median !== null) {
       const secs = Math.max(0, Math.round(Number(r.median)));
       value = { network: net, minutes: Math.max(1, Math.ceil(secs / 60)), seconds: secs, source: 'recent', sample: r.n,
@@ -96,13 +106,14 @@ export async function liveDelivery(network: string): Promise<LiveDelivery | null
   const net = network as EtaNetwork;
   const typed = s.minutes?.[net];
   if (!typed) return null;
-  const hit = liveCache.get(net);
+  const sup = await activeSupplierId(net);
+  const hit = liveCache.get(`${net}:${sup ?? 0}`);
   if (hit && Date.now() - hit.at < 30_000) return hit.value;
   const includeTest = paymentsMode() !== 'live';
   const r = await one<{ n: number; median: number | null; n2: number; median2: number | null; last_secs: number | null; last_at: Date | null; held: number }>(`
     WITH d AS (SELECT extract(epoch FROM delivered_at - paid_at) AS secs, delivered_at FROM orders
                WHERE network_code = $1 AND status = 'successful' AND paid_at IS NOT NULL AND delivered_at >= paid_at AND ($2 OR NOT is_test)
-                 AND delivered_at > now() - interval '24 hours' ORDER BY delivered_at DESC LIMIT 20)
+                 AND delivered_at > now() - interval '72 hours' AND ${BY_SUPPLIER(3)} ORDER BY delivered_at DESC LIMIT 20)
     SELECT (SELECT count(*)::int FROM d) AS n,
            (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY secs) FROM d) AS median,
            (SELECT count(*)::int FROM d WHERE delivered_at > now() - interval '2 hours') AS n2,
@@ -110,7 +121,7 @@ export async function liveDelivery(network: string): Promise<LiveDelivery | null
            (SELECT secs FROM d ORDER BY delivered_at DESC LIMIT 1) AS last_secs,
            (SELECT delivered_at FROM d ORDER BY delivered_at DESC LIMIT 1) AS last_at,
            (SELECT count(*)::int FROM orders WHERE network_code = $1 AND status IN ('queued','needs_review') AND paid_at > now() - interval '6 hours' AND ($2 OR NOT is_test)) AS held`,
-    [net, includeTest]);
+    [net, includeTest, sup]);
   const useRecent = s.use_recent && r && r.n >= 3 && r.median !== null;
   const medMin = useRecent ? Math.max(1, Math.ceil(Number(r!.median) / 60)) : typed;
   const recentMin = r && r.n2 >= 3 && r.median2 !== null ? Math.ceil(Number(r.median2) / 60) : null;
@@ -124,6 +135,6 @@ export async function liveDelivery(network: string): Promise<LiveDelivery | null
     lastOrder: r?.last_at ? { tookSeconds: Math.max(0, Math.round(Number(r.last_secs))), deliveredAt: new Date(r.last_at).toISOString() } : null,
     held: r?.held ?? 0,
   };
-  liveCache.set(net, { at: Date.now(), value });
+  liveCache.set(`${net}:${sup ?? 0}`, { at: Date.now(), value });
   return value;
 }

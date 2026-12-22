@@ -1,3 +1,4 @@
+import { log } from '../lib/log.js';
 import { config } from '../config.js';
 
 /**
@@ -160,10 +161,13 @@ export function interpretDatamartPurchase(http: number, json: any): DeliveryResu
 
 /** The time DataMart says the order finished, if its reply carries one. Never trusted blindly: orders.ts keeps it between payment and now. */
 function supplierTime(d: any): string | null {
-  for (const k of ['completedAt', 'completed_at', 'deliveredAt', 'delivered_at', 'updatedAt', 'updated_at']) {
-    const t = d?.[k] ? new Date(d[k]) : null;
-    if (t && !Number.isNaN(t.getTime())) return t.toISOString();
+  const ok = (v: unknown) => { const t = typeof v === 'string' || typeof v === 'number' ? new Date(v as any) : null; return t && !Number.isNaN(t.getTime()) && t.getFullYear() > 2020 ? t.toISOString() : null; };
+  for (const k of ['completedAt', 'completed_at', 'deliveredAt', 'delivered_at', 'finishedAt', 'finished_at', 'fulfilledAt', 'fulfilled_at', 'processedAt', 'processed_at']) { const t = ok(d?.[k]); if (t) return t; }
+  // Any other field that names the finish (e.g. statusTimestamps.completed), one level deep.
+  for (const [k, v] of Object.entries(d ?? {})) {
+    if (/complet|deliver|finish|fulfil/i.test(k)) { const t = ok(v); if (t) return t; if (v && typeof v === 'object') for (const [k2, v2] of Object.entries(v as any)) { if (/complet|deliver|finish|fulfil/i.test(k2)) { const t2 = ok(v2); if (t2) return t2; } } }
   }
+  for (const k of ['updatedAt', 'updated_at']) { const t = ok(d?.[k]); if (t) return t; }
   return null;
 }
 
@@ -176,7 +180,12 @@ export function interpretDatamartStatus(http: number, json: any, ref: string | n
   const d = json.data;
   const st = String(d.orderStatus || '').toLowerCase();
   const sref = String(d.reference || ref || '') || null;
-  if (st === 'completed' || st === 'delivered' || st === 'successful' || st === 'success') return { outcome: 'success', supplierReference: sref, costMinor: toMinor(d.price), message: 'DataMart: delivered', deliveredAt: supplierTime(d) };
+  if (st === 'completed' || st === 'delivered' || st === 'successful' || st === 'success') {
+    const at = supplierTime(d);
+    // Field NAMES only (never values): shows in the logs which time field DataMart really sends, so the tracker can match its dashboard exactly.
+    if (!at) log.warn('datamart status carries no finish time', { keys: Object.keys(d).slice(0, 30) });
+    return { outcome: 'success', supplierReference: sref, costMinor: toMinor(d.price), message: 'DataMart: delivered', deliveredAt: at };
+  }
   if (st === 'failed' || st === 'refunded' || st === 'cancelled' || st === 'canceled') return { outcome: 'failed', supplierReference: sref, message: `DataMart: order ${st}` };
   return { outcome: 'pending', supplierReference: sref, message: `DataMart: ${st || 'processing'}` };
 }

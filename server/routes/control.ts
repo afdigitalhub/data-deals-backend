@@ -13,6 +13,8 @@ import { audit } from '../services/audit.js';
 import { adminCancelOrder, adminSetState, customerCancelOrder } from '../services/orders.js';
 import { customerStatus } from '../services/status.js';
 import { getSetting, getSettings, putSetting } from '../services/settings.js';
+import { clearEtaCache } from '../services/eta.js';
+import { clearMemo } from '../lib/memo.js';
 import { previewMessage, sendMessage, smsStatus, zAudience, zMessage } from '../services/messaging.js';
 import { isEnforcedRole, newSecret, matchTotp, openSecret, otpauthUri, replaceBackupCodes, sealSecret, verifySecondFactor } from '../services/totp.js';
 
@@ -109,6 +111,7 @@ export function registerControlRoutes(r: Router) {
       if (found.length !== new Set(ids).size) throw notFound('Supplier not found');
     }
     const before = await putSetting('routing', b, ctx.user!.id);
+    clearEtaCache(); clearMemo('delivery'); clearMemo('eta');
     await audit(ctx, 'routing.update', 'setting', 'routing', before, b);
     return { ok: true, routing: b };
   });

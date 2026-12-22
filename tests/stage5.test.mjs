@@ -60,6 +60,27 @@ test('delivery card: typed minutes, then real recent times rounded up, last orde
   await owner.put('/api/admin/settings/eta', { ...e, enabled: true });
 });
 
+test('delivery card follows the supplier that is switched on: a switch shows that supplier\'s own times at once', async () => {
+  // The delivered orders above were handled by one supplier. Find who.
+  const ids = (await sql(`SELECT id FROM suppliers ORDER BY id LIMIT 2`)).map((r) => Number(r.id));
+  assert.equal(ids.length, 2, 'two suppliers exist');
+  const [who, other] = ids;
+  await sql(`UPDATE orders SET supplier_id = $1 WHERE status = 'successful' AND network_code = 'MTN'`, [who]);
+  assert.ok(other, 'there is a second supplier');
+  const put = (mtnId) => owner.put('/api/admin/routing', { default_supplier_id: null, networks: { MTN: mtnId, AT: null, TELECEL: null } });
+  try {
+    assert.equal((await put(Number(who))).status, 200);
+    let d = (await new Client().get('/api/public/delivery')).data.networks.MTN;
+    assert.equal(d.source, 'recent');
+    assert.ok(d.lastOrder, 'the supplier that is on shows its own last order');
+    // Switch MTN to a supplier that has delivered nothing: its card must not show the other supplier\'s time.
+    assert.equal((await put(Number(other))).status, 200);
+    d = (await new Client().get('/api/public/delivery')).data.networks.MTN;
+    assert.equal(d.source, 'typical');
+    assert.equal(d.lastOrder, null);
+  } finally { await put(null); }
+});
+
 test('number check: network detected, mismatch warning, verified status, only that number held (masked), rate limited', async () => {
   const c = new Client();
   const a = (await c.post('/api/public/number-check', { phone: '0241500001' })).data;
