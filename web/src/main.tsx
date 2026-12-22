@@ -92,6 +92,30 @@ function AccountOrdersOrGuest() {
   return user ? <AccountOrders /> : <GuestOrdersPage />;
 }
 
+/** A deploy happened while this page was open: offer a one-tap refresh so nobody keeps working on an old version. */
+function UpdateBar() {
+  const [stale, setStale] = useState(false);
+  useEffect(() => {
+    const mine = document.querySelector('script[type="module"][src*="/assets/"]')?.getAttribute('src');
+    if (!mine) return;
+    let off = false;
+    const check = async () => {
+      try {
+        const t = await (await fetch('/', { cache: 'no-store' })).text();
+        const m = t.match(/<script[^>]+type="module"[^>]+src="([^"]+)"/);
+        if (!off && m && m[1] !== mine) setStale(true);
+      } catch { /* offline: try again later */ }
+    };
+    const onVis = () => { if (document.visibilityState === 'visible') check(); };
+    document.addEventListener('visibilitychange', onVis);
+    const every = window.setInterval(check, 3 * 60_000);
+    const first = window.setTimeout(check, 15_000);
+    return () => { off = true; document.removeEventListener('visibilitychange', onVis); clearInterval(every); clearTimeout(first); };
+  }, []);
+  if (!stale) return null;
+  return <div className="update-bar" role="status"><span>A new version is ready.</span><button type="button" onClick={() => location.reload()}>Refresh now</button></div>;
+}
+
 function App() {
   const { path } = useLocation();
   const isAdmin = path === '/admin' || path.startsWith('/admin/');
@@ -108,7 +132,7 @@ function App() {
 }
 
 createRoot(document.getElementById('root')!).render(
-  <RouterProvider><AppProvider><App /></AppProvider></RouterProvider>,
+  <RouterProvider><AppProvider><App /><UpdateBar /></AppProvider></RouterProvider>,
 );
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {

@@ -331,6 +331,7 @@ function SettingForm<T>({ k, title, value, canEdit, onSaved, render }: { k: stri
       {msg && <div style={{ marginBottom: 10 }}><Alert kind="success">{msg}</Alert></div>}
       {err && <div style={{ marginBottom: 10 }}><Alert>{err}</Alert></div>}
       {canEdit && <button className="btn btn-dark btn-sm" disabled={!dirty || busy} onClick={async () => { setBusy(true); setErr(null); try { await put(`/api/admin/settings/${k}`, v); setMsg('Saved'); onSaved(); } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); } }}>{busy ? <Spinner /> : 'Save'}</button>}
+      {canEdit && !dirty && !msg && !busy && <span className="tiny muted" style={{ marginLeft: 10 }}>Change a value to turn Save on</span>}
     </Panel>
   );
 }
