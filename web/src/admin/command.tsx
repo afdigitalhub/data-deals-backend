@@ -2,11 +2,12 @@
 // Money at a glance with comparison, charts (hand-built SVG), live activity, who is online, health and quick actions.
 // Support staff get the same page without money: health, activity (no amounts) and people.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { get, post, put } from '../lib/api';
+import { get, post, put, safeStorage } from '../lib/api';
 import { useApp } from '../lib/app-state';
 import { NETWORK_META, dataSize } from '../lib/format';
 import { Link, usePageTitle } from '../lib/router';
 import { Alert, Loading, Spinner, errMsg } from '../components/ui';
+import { Burst } from '../components/Burst';
 import { IcAlert, IcArrow, IcBell, IcCart, IcCheckCircle, IcClock, IcDeposit, IcFile, IcLock, IcPlug, IcRefund, IcSearch, IcSettings, IcShare, IcSpin, IcStore, IcTag, IcTruck, IcUser, IcWallet } from '../components/icons';
 
 type Range = 'today' | 'yesterday' | 'week' | 'month' | 'custom';
@@ -43,6 +44,31 @@ function useNow(ms = 15_000) {
   return now;
 }
 function greeting(d = new Date()) { const h = d.getHours(); return h < 4 ? 'Good night' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; }
+
+// ---------- a small surprise: today's delivery milestones ----------
+const MILESTONES = [10, 25, 50, 100, 150, 200, 300, 500, 1000];
+function Milestone({ delivered, name }: { delivered: number; name: string }) {
+  const [hit, setHit] = useState<number | null>(null);
+  useEffect(() => {
+    const top = [...MILESTONES].reverse().find((m) => delivered >= m);
+    if (!top) return;
+    const key = `aig-milestone-${new Date().toISOString().slice(0, 10)}`;
+    let seen = 0;
+    try { seen = Number(safeStorage().get(key) || 0); } catch { /* ignore */ }
+    if (top <= seen) return;
+    try { safeStorage().set(key, String(top)); } catch { /* ignore */ }
+    setHit(top);
+    const t = window.setTimeout(() => setHit(null), 14_000);
+    return () => clearTimeout(t);
+  }, [delivered]);
+  if (!hit) return null;
+  return (
+    <div className="cc-milestone" role="status" onClick={() => setHit(null)}>
+      <div className="status-icon ok celebrate"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg><Burst /></div>
+      <div><b>{hit} orders delivered today</b><span>Well done{name ? `, ${name}` : ''}. Your customers are getting what they paid for.</span></div>
+    </div>
+  );
+}
 
 // ---------- small parts ----------
 function Delta({ v, invert = false, label }: { v: number | null | undefined; invert?: boolean; label: string }) {
@@ -451,6 +477,7 @@ export function CommandCenter() {
   return (
     <div className="cc">
       <ChannelPostCard />
+      {canMoney && range === 'today' && c && <Milestone delivered={Number(c.delivered || 0)} name={first} />}
       <header className="cc-head">
         <div className="cc-title">
           <p className="cc-eyebrow">Command center</p>
