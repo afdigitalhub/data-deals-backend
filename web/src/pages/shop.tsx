@@ -19,6 +19,27 @@ export function HomePage() {
   const { user, userLoaded, products, loadProducts, config } = useApp();
   const hp = config?.homepage;
   useEffect(() => { loadProducts().catch(() => {}); }, [loadProducts]);
+  // Gentle 3D tilt that follows the mouse on the network tiles and the hero picture. Mouse devices only, never with reduced motion.
+  useEffect(() => {
+    if (typeof matchMedia === 'undefined' || !matchMedia('(hover: hover) and (pointer: fine)').matches || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const cleanups: (() => void)[] = [];
+    document.querySelectorAll<HTMLElement>('[data-tilt]').forEach((el) => {
+      const max = Number(el.dataset.tilt) || 8;
+      let raf = 0;
+      const move = (e: PointerEvent) => {
+        cancelAnimationFrame(raf);
+        raf = requestAnimationFrame(() => {
+          const r = el.getBoundingClientRect();
+          const x = (e.clientX - r.left) / r.width - 0.5; const y = (e.clientY - r.top) / r.height - 0.5;
+          el.style.setProperty('--ry', `${(x * max).toFixed(2)}deg`); el.style.setProperty('--rx', `${(-y * max).toFixed(2)}deg`);
+        });
+      };
+      const leave = () => { cancelAnimationFrame(raf); el.style.setProperty('--rx', '0deg'); el.style.setProperty('--ry', '0deg'); };
+      el.addEventListener('pointermove', move); el.addEventListener('pointerleave', leave);
+      cleanups.push(() => { cancelAnimationFrame(raf); el.removeEventListener('pointermove', move); el.removeEventListener('pointerleave', leave); });
+    });
+    return () => cleanups.forEach((c) => c());
+  }, []);
   const popular = useMemo(() => {
     const data = (products || []).filter((p) => p.kind === 'data');
     return ['MTN', 'AT', 'TELECEL'].flatMap((n) => data.filter((p) => p.network === n).slice(0, 2));
@@ -39,7 +60,7 @@ export function HomePage() {
             </dl>
             <div className="home-free"><FreeDataButton /></div>
           </div>
-          <figure className="home-lady"><img src="/images/hero-lady.webp" alt="A customer buying data on her phone" width="372" height="540" decoding="async" fetchPriority="high" /></figure>
+          <figure className="home-lady" data-tilt="6"><img src="/images/hero-lady.webp" alt="A customer buying data on her phone" width="372" height="540" decoding="async" fetchPriority="high" /></figure>
           <BuyWidget />
         </div>
       </section>
@@ -72,7 +93,7 @@ export function HomePage() {
           <div className="home-sec-head"><h2>Choose your network</h2></div>
           <div className="net-pick">
             {[{ code: 'MTN', name: 'MTN', sub: 'Non-expiry bundles' }, { code: 'AT', name: 'AirtelTigo', sub: 'AT data bundles' }, { code: 'TELECEL', name: 'Telecel', sub: 'Data bundles' }].map((n) => (
-              <Link key={n.code} to={`/data-bundles?network=${n.code}`} className="net-pick-tile">
+              <Link key={n.code} to={`/data-bundles?network=${n.code}`} className="net-pick-tile" data-tilt="10">
                 <NetworkBadge code={n.code} size="lg" /><span className="net-pick-name">{n.name}</span><span className="net-pick-sub">{n.sub}</span>
               </Link>
             ))}

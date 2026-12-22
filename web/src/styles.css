@@ -2596,3 +2596,19 @@ html body .agent-hero .home-kicker { color: var(--aig-gold); } html body .agent-
   .bcard[data-net], .ot-tile { transform-style: preserve-3d; transition: transform .25s ease, box-shadow .25s ease; }
   .bcard[data-net]:hover { transform: translateY(-3px) rotateX(3deg) rotateY(-2deg); box-shadow: 0 16px 30px rgba(16,24,40,.22); }
 }
+
+/* Homepage depth: network tiles look raised and press down; the hero picture floats and tilts with the mouse */
+.net-pick { perspective: 900px; }
+.net-pick-tile { position: relative; transform: perspective(700px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transform-style: preserve-3d; transition: transform .18s ease, box-shadow .18s ease, border-color .15s ease;
+  box-shadow: 0 1px 0 rgba(255,255,255,.9) inset, 0 4px 0 rgba(16,24,40,.07), 0 12px 22px rgba(16,24,40,.1); will-change: transform; }
+.net-pick-tile:hover { transform: perspective(700px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(-3px); box-shadow: 0 1px 0 rgba(255,255,255,.9) inset, 0 6px 0 rgba(16,24,40,.07), 0 18px 30px rgba(16,24,40,.16); }
+.net-pick-tile:active { transform: translateY(3px); box-shadow: 0 1px 0 rgba(255,255,255,.9) inset, 0 1px 0 rgba(16,24,40,.07), 0 4px 10px rgba(16,24,40,.1); }
+.net-pick-tile .net-badge { transform: translateZ(26px); box-shadow: 0 8px 14px rgba(16,24,40,.22); }
+@keyframes hero-float { 0%, 100% { translate: 0 0; } 50% { translate: 0 -7px; } }
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .home-lady { transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform .2s ease; animation: hero-float 7s ease-in-out infinite; will-change: transform; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .net-pick-tile, .net-pick-tile:hover, .net-pick-tile:active { transform: none; transition: none; }
+  .net-pick-tile .net-badge { transform: none; }
+}
