@@ -520,3 +520,17 @@ test('withdrawal limits: resellers can have their own; DataMart finish time is r
   assert.ok((await cl.phoneStanding('0245550101')).delivered >= 1);
   assert.ok((await cl.phoneStanding('+233245550101')).delivered >= 1);
 });
+
+test('a phone number that already belongs to an agent cannot open another account', async () => {
+  const mk = async (email, phone) => { const c = new Client(); const r = await c.post('/api/auth/register', { full_name: 'Phone Tester', email, phone, password: 'Passw0rd!xyz1' }); return { c, r }; };
+  const first = await mk('phone-a@example.com', '0245550101');
+  assert.equal(first.r.status, 201);
+  const ap = await first.c.post('/api/agent/apply', { store_name: 'Phone Data', whatsapp: '0245550101', slug: 'phone-data' });
+  assert.equal(ap.status, 201);
+  const again = await mk('phone-b@example.com', '0245550101');
+  assert.equal(again.r.status, 409, 'same phone as an agent cannot register');
+  const other = await mk('phone-c@example.com', '0245550102');
+  assert.equal(other.r.status, 201);
+  const sneaky = await other.c.post('/api/agent/apply', { store_name: 'Sneaky Data', whatsapp: '0245550101', slug: 'sneaky-data' });
+  assert.equal(sneaky.status, 409, 'cannot apply using an existing agent phone');
+});

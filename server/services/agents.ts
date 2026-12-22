@@ -208,12 +208,22 @@ async function lockAgent(db: Queryable, agentId: number) {
 // ---------- Becoming an agent ----------
 export interface ApplyInput { storeName: string; whatsapp: string; slug: string; parentSlug?: string; payWith?: 'wallet' | 'mobile_money' | 'card' }
 
+/** True when this phone number already belongs to an agent or reseller (their login phone or agent phone), other than the given user. */
+export async function phoneBelongsToAgent(phone: string, exceptUserId: number | null, db?: any): Promise<boolean> {
+  const row = await one(`SELECT 1 FROM agents a LEFT JOIN users u ON u.id = a.user_id
+    WHERE a.status <> 'rejected' AND ($2::bigint IS NULL OR a.user_id IS DISTINCT FROM $2) AND (a.phone = $1 OR u.phone = $1) LIMIT 1`, [phone, exceptUserId], db);
+  return !!row;
+}
+
 export async function applyAgent(ctx: Ctx, input: ApplyInput) {
   const s = await getSetting('agents');
   if (!s?.enabled) throw conflict('The agent programme is not open yet');
   const user = ctx.user!;
   const slug = input.slug.toLowerCase();
   if (!slugOk(slug)) throw new HttpError(400, 'Store link: use 3 to 30 letters, numbers or dashes', 'bad_slug', { slug: 'Use 3 to 30 letters, numbers or dashes' });
+  for (const ph of new Set([user.phone, input.whatsapp].filter(Boolean) as string[])) {
+    if (await phoneBelongsToAgent(ph, user.id)) throw new HttpError(409, 'This phone number already belongs to an agent or reseller account. Each person can have only one. Please log in to that account.', 'phone_is_agent', { whatsapp: 'Already used by another agent or reseller' });
+  }
   const existing = await agentByUser(user.id);
   if (existing && existing.status !== 'pending_payment') throw conflict(existing.status === 'rejected' ? 'Your application was not approved. Please contact support.' : 'You already have an agent account');
 

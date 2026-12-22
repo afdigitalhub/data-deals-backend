@@ -18,7 +18,7 @@ import { estimateAll, estimateDelivery } from '../services/eta.js';
 import { checkNumber, numberBlocked, recordBlockedNumber, registeredName } from '../services/numbers.js';
 import { verifySecondFactor } from '../services/totp.js';
 import { assertNotLocked, clearFailedLogins, recordFailedLogin, recordStaffDevice } from '../services/security.js';
-import { storeQuote } from '../services/agents.js';
+import { storeQuote, phoneBelongsToAgent } from '../services/agents.js';
 import { getSetting, getSettings, foundersOf, channelOf } from '../services/settings.js';
 import { config } from '../config.js';
 import { tx } from '../db/pool.js';
@@ -226,6 +226,7 @@ export function registerPublicRoutes(r: Router) {
   // ---------- Auth ----------
   r.post('/api/auth/register', rateLimit('register', 10, 60 * 60_000), async (ctx) => {
     const b = z.object({ full_name: zName, email: zEmail, phone: zPhone, password: zPassword, ref: z.string().trim().max(12).optional() }).parse(ctx.body);
+    if (await phoneBelongsToAgent(b.phone, null)) throw conflict('This phone number already belongs to an agent or reseller account. Please log in instead.', 'phone_is_agent');
     const hash = await hashPassword(b.password);
     let user: SessionUser | undefined;
     try {
