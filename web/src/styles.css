@@ -3067,3 +3067,12 @@ html body .mq-item { font-family: 'Plus Jakarta Sans', var(--font); font-weight:
 html body .mq-item .mq-mark { display: none; }
 html body .mq-item::after { content: ''; display: inline-block; width: 6px; height: 6px; margin: 0 22px; background: #E2BC7A; transform: rotate(45deg); flex: none; }
 @media (min-width: 768px) { html body .mq { height: 44px; } html body .mq-item { font-size: .88rem; } }
+.htrack-err { margin: 10px 0 0; font-size: .84rem; color: #FFB4A8; }
+.htrack-res { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
+.htrack-res li { padding: 12px; border-radius: 14px; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.14); color: #F4F1E8; }
+.htrack-res-top { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.htrack-res-top b { flex: 1; min-width: 0; font-size: .95rem; }
+.htrack-res-line { font-size: .8rem; color: rgba(244,241,232,.8); line-height: 1.5; }
+.htrack-res-line.ok { color: #9BE8B9; font-weight: 700; }
+.htrack-res-more { display: inline-block; margin-top: 6px; font-size: .8rem; font-weight: 700; color: #F5D98B; }
+.htrack-form input { text-transform: none; }

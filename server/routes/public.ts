@@ -210,11 +210,11 @@ export function registerPublicRoutes(r: Router) {
     if (!ref && !phone) throw new HttpError(400, 'Enter your order number or your phone number', 'need_one');
     if (ref && ref.length < 6) throw new HttpError(400, 'That order number looks too short. It starts with AIG.', 'bad_ref');
     if (b.phone && !phone) throw new HttpError(400, 'Enter a valid Ghana mobile number, e.g. 0241234567', 'bad_phone');
-    const rows = await q(`SELECT reference, status, network_code, product_snapshot->>'name' AS product, created_at, paid_at, delivered_at FROM orders
+    const rows = await q(`SELECT reference, status, network_code, recipient_phone, product_snapshot->>'name' AS product, created_at, paid_at, delivered_at FROM orders
       WHERE status NOT IN ('pending_payment','expired','payment_failed') AND (($1::text IS NOT NULL AND reference = $1) OR ($1::text IS NULL AND (recipient_phone = $2 OR contact_phone = $2) AND created_at > now() - interval '60 days'))
       ORDER BY created_at DESC LIMIT 10`, [ref || null, phone]);
     if (!rows.length) throw notFound(ref ? 'We could not find an order with that number.' : 'We could not find recent orders for that phone number.');
-    return { orders: rows.map((o: any) => { const s = customerStatus(o.status); return { reference: o.reference, status: s.status, statusLabel: s.label, network: o.network_code, product: o.product, placedAt: o.paid_at ?? o.created_at, deliveredAt: o.delivered_at ?? null }; }) };
+    return { orders: rows.map((o: any) => { const s = customerStatus(o.status); return { reference: o.reference, status: s.status, statusLabel: s.label, network: o.network_code, product: o.product, placedAt: o.paid_at ?? o.created_at, deliveredAt: o.delivered_at ?? null, recipient: o.recipient_phone ? String(o.recipient_phone).replace(/^(\d{3})\d+(\d{3})$/, '$1****$2') : null }; }) };
   });
 
   r.post('/api/orders/:ref/pay', rateLimit('pay-again', 10, 10 * 60_000), async (ctx) => {
