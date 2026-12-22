@@ -25,6 +25,7 @@ export function NotifyCard({ variant = 'dashboard', orderReference, orderToken }
     try { await enablePush({ marketing: daily, orderReference, orderToken }); await refresh(); } catch (e) { setErr(e instanceof Error ? e.message : 'Could not turn on notifications'); } finally { setBusy(false); }
   };
 
+
   if (st.state === 'on') {
     if (variant === 'order') return <div className="notify-card notify-on"><span className="notify-ic"><IcBell /></span><div className="notify-body"><b>Notifications are on.</b> We'll alert this phone when the order is delivered.</div></div>;
     if (variant === 'dashboard') return null; // keep the dashboard clean once enabled; manage it under Profile & security or /notifications
@@ -49,8 +50,8 @@ export function NotifyCard({ variant = 'dashboard', orderReference, orderToken }
       <div className="notify-card">
         <span className="notify-ic"><IcBell /></span>
         <div className="notify-body">
-          <b>{variant === 'order' ? 'Want a delivery alert?' : 'Get AIG Data Solution notifications on your iPhone'}</b>
-          <div className="small">Tap the <b>Share</b> button in Safari, choose <b>Add to Home Screen</b>, then open AIG Data Solution from your home screen and turn notifications on.</div>
+          <b>{variant === 'order' ? 'Want a delivery alert?' : 'Get notifications on your iPhone'}</b>
+          <div className="small">iPhone only allows notifications from an app on the home screen. Do this:<ol style={{ paddingLeft: 18, margin: '6px 0 0', lineHeight: 1.7 }}><li>Open this page in <b>Safari</b>.</li><li>Tap the <b>Share</b> button, then <b>Add to Home Screen</b>, then <b>Add</b>.</li><li>Open the app from your <b>home screen</b> (not Safari).</li><li>Come back to this page and tap <b>Turn on notifications</b>, then <b>Allow</b>.</li></ol></div>
         </div>
       </div>
     );
