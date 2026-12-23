@@ -34,7 +34,7 @@ const crumbs = (items: Array<[string, string]>) => ({ '@context': 'https://schem
 async function pageMeta(path: string): Promise<Meta> {
   const s = await getStore().catch(() => null);
   const name = s?.name || '3D Interactive';
-  const base = { image: `${config.publicBaseUrl}/icons/og.png`, index: true, status: 200 };
+  const base = { image: `${config.publicBaseUrl}/icons/og.png?v=2`, index: true, status: 200 };
   const general = `${name} builds websites, apps, data platforms, chatbots and design in Ghana. Order on WhatsApp.`;
   if (path === '/') {
     const shop: Record<string, unknown> = { '@context': 'https://schema.org', '@type': 'ClothingStore', name, url: `${config.publicBaseUrl}/`, image: base.image, ...(s ? { telephone: '+' + waNumber(s.whatsapp) } : {}),
