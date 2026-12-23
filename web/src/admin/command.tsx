@@ -375,17 +375,12 @@ function Health({ h }: { h: any }) {
 // ---------- quick actions ----------
 function Actions({ h, canSettings, canAgents }: { h: any; canSettings: boolean; canAgents: boolean }) {
   const [eta, setEta] = useState<any>(null);
-  const [maint, setMaint] = useState<any>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  useEffect(() => { if (canSettings) get('/api/admin/settings').then((r) => { setEta(r.settings.eta); setMaint(r.settings.maintenance); }).catch(() => {}); }, [canSettings]);
+  useEffect(() => { if (canSettings) get('/api/admin/settings').then((r) => setEta(r.settings.eta)).catch(() => {}); }, [canSettings]);
   const toggle = async () => {
     if (!eta) return; setBusy(true); setErr(null);
     try { const next = { ...eta, enabled: !eta.enabled }; await put('/api/admin/settings/eta', next); setEta(next); } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); }
-  };
-  const toggleBuying = async () => {
-    if (!maint) return; setBusy(true); setErr(null);
-    try { const next = { ...maint, enabled: !maint.enabled, message: maint.message?.trim() || 'Buying is paused for a short while. Please check back soon.' }; await put('/api/admin/settings/maintenance', next); setMaint(next); } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); }
   };
   const A = ({ to, icon, title, sub }: { to: string; icon: ReactNode; title: string; sub: string }) => (
     <Link to={to} className="cc-action"><span className="cc-action-ic" aria-hidden="true">{icon}</span><span><b>{title}</b><em>{sub}</em></span><IcArrow width={16} height={16} className="cc-action-go" /></Link>
@@ -397,13 +392,6 @@ function Actions({ h, canSettings, canAgents }: { h: any; canSettings: boolean; 
         <A to="/admin/holds" icon={<IcClock />} title="View holds" sub={h ? `${h.held} held or registering` : 'Orders on hold'} />
         <A to="/admin/suppliers" icon={<IcPlug />} title="Supplier routing" sub="Switch which API serves each network" />
         <A to="/admin/messages" icon={<IcBell />} title="Send a message" sub="SMS or WhatsApp to customers and agents" />
-        {canSettings && (
-          <div className="cc-action is-switch">
-            <span className="cc-action-ic" aria-hidden="true"><IcClock /></span>
-            <span><b>Pause buying</b><em>{maint ? (maint.enabled ? 'Paused. Only admins can buy.' : 'Open. Customers can buy.') : 'Loading…'}</em></span>
-            <button type="button" role="switch" aria-checked={!!maint?.enabled} aria-label="Pause buying for customers" className={`cc-switch ${maint?.enabled ? 'on' : ''}`} disabled={!maint || busy} onClick={toggleBuying}><i /></button>
-          </div>
-        )}
         {canSettings && (
           <div className="cc-action is-switch">
             <span className="cc-action-ic" aria-hidden="true"><IcTruck /></span>
@@ -438,6 +426,26 @@ function ChannelPostCard() {
         <button type="button" className="btn btn-dark btn-sm" onClick={copy}>{copied ? 'Copied' : 'Copy post'}</button>
         {d.channelUrl && <a className="btn btn-light btn-sm" href={d.channelUrl} target="_blank" rel="noopener">Open the channel</a>}
       </div>
+    </section>
+  );
+}
+
+/** Big, easy-to-find switch at the top of the home page: pauses buying for customers while admins can still buy. */
+function BuyingSwitch() {
+  const [maint, setMaint] = useState<any>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => { get('/api/admin/settings').then((r) => setMaint(r.settings.maintenance)).catch(() => {}); }, []);
+  const toggle = async () => {
+    if (!maint) return; setBusy(true); setErr(null);
+    try { const next = { ...maint, enabled: !maint.enabled, message: maint.message?.trim() || 'Buying is paused for a short while. Please check back soon.' }; await put('/api/admin/settings/maintenance', next); setMaint(next); } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); }
+  };
+  const paused = !!maint?.enabled;
+  return (
+    <section className={`cc-pause${paused ? ' is-paused' : ''}`} aria-label="Pause buying">
+      <span className="cc-pause-ic" aria-hidden="true"><IcClock width={20} height={20} /></span>
+      <span className="cc-pause-text"><b>{paused ? 'Buying is paused' : 'Buying is open'}</b><em>{maint ? (paused ? 'Customers can look around but cannot buy. Only admins can buy.' : 'Turn this on to stop customers buying while you test or show the site.') : 'Loading…'}</em>{err && <em style={{ color: 'var(--danger, #b42318)' }}>{err}</em>}</span>
+      <button type="button" role="switch" aria-checked={paused} aria-label="Pause buying for customers" className={`cc-switch ${paused ? 'on' : ''}`} disabled={!maint || busy} onClick={toggle}><i /></button>
     </section>
   );
 }
@@ -504,6 +512,7 @@ export function CommandCenter() {
           </p>
         </div>
       </section>
+      {perms.includes('settings.manage') && <BuyingSwitch />}
       <header className="cc-head cc-head-controls">
         <div className="cc-controls">
           {canMoney && <div className="cc-seg cc-range" role="tablist" aria-label="Period">{RANGES.map(([k, l]) => <button key={k} role="tab" aria-selected={range === k} className={range === k ? 'active' : ''} onClick={() => setRange(k)}>{l}</button>)}</div>}
