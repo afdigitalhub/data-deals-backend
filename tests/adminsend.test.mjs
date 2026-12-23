@@ -145,3 +145,14 @@ test('send page lists recent owner tests with sent and delivered times', async (
   assert.ok(r.reference && r.phone && r.sentAt);
   assert.ok(r.deliveredAt === null || typeof r.minutes === 'number');
 });
+
+test('owner supplier tests show on the public delivery tracker', async () => {
+  const eta = await sql(`SELECT value FROM settings WHERE key='eta'`);
+  const v = { ...(eta[0]?.value ?? {}), enabled: true, mode: 'live', use_recent: true, minutes: { MTN: 10, AT: 10, TELECEL: 10 } };
+  await sql(`INSERT INTO settings (key, value) VALUES ('eta', $1) ON CONFLICT (key) DO UPDATE SET value = $1`, [JSON.stringify(v)]);
+  const net = (await sql(`SELECT network_code FROM orders WHERE is_test AND product_snapshot->>'admin_placed'='true' AND status='successful' LIMIT 1`))[0]?.network_code;
+  assert.ok(net);
+  const d = await owner.get('/api/public/delivery');
+  const n = d.data.networks[net];
+  assert.ok(n && n.recent.length >= 1, JSON.stringify(d.data));
+});
