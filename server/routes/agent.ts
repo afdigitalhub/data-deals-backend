@@ -36,7 +36,7 @@ function agentView(a: AgentRow, extra: Record<string, unknown> = {}) {
   return {
     id: Number(a.id), status: a.status, storeName: a.store_name, slug: a.slug, whatsapp: a.whatsapp, whatsappGroup: a.whatsapp_group || null, description: a.store_description || null, freeClaimEnabled: a.free_claim_enabled !== false, logo: a.logo_data, storeOpen: a.store_open, spinEnabled: a.spin_enabled !== false, inviteEnabled: a.invite_enabled !== false, isSubAgent: !!a.parent_agent_id,
     plan: a.plan, feeMinor: Number(a.fee_minor), paidUntil: a.paid_until, closedReason: storeClosedReason(a), lapsed: agentLapsed(a), recruitFeeMinor: Number(a.recruit_fee_minor),
-    maxSubagents: a.max_subagents, autoApproveSubagents: a.auto_approve_subagents, referralCode: a.referral_code, createdAt: a.created_at, ...extra,
+    maxSubagents: a.max_subagents, autoApproveSubagents: a.auto_approve_subagents, referralCode: a.referral_code, birthDate: a.birth_date ?? null, createdAt: a.created_at, ...extra,
   };
 }
 
@@ -436,6 +436,18 @@ export function registerAgentRoutes(r: Router) {
     }
     await q(`UPDATE agents SET store_name = $2, whatsapp = $3, store_open = $4, logo_data = CASE WHEN $5::boolean THEN $6 ELSE logo_data END, spin_enabled = COALESCE($7, spin_enabled), whatsapp_group = CASE WHEN $8::boolean THEN NULLIF($9,'') ELSE whatsapp_group END, invite_enabled = COALESCE($10, invite_enabled), store_description = CASE WHEN $11::boolean THEN NULLIF($12,'') ELSE store_description END, updated_at = now() WHERE id = $1`,
       [a.id, b.store_name, b.whatsapp, b.store_open, b.logo !== undefined, b.logo ?? null, b.spin_enabled ?? null, b.whatsapp_group !== undefined, b.whatsapp_group ?? '', b.invite_enabled ?? null, b.store_description !== undefined, b.store_description ?? '']);
+    return { agent: agentView((await agentByUser(ctx.user!.id))!) };
+  });
+
+  // ---------- Portal: my birthday (the app and the owners send greetings on the day) ----------
+  r.put('/api/agent/birthday', requireUser, rateLimit('agent-birthday', 10, 60 * 60_000), async (ctx) => {
+    const a = await requireAgent(ctx);
+    const b = z.object({ birth_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Choose your date of birth') }).parse(ctx.body);
+    const d = new Date(`${b.birth_date}T00:00:00Z`);
+    const ok = !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === b.birth_date;
+    const age = (Date.now() - d.getTime()) / (365.25 * 86_400_000);
+    if (!ok || age < 13 || age > 100) throw new HttpError(400, 'Please check the date of birth', 'bad_dob', { birth_date: 'Please check the date of birth' });
+    await q('UPDATE agents SET birth_date = $2, birthday_greeted_year = CASE WHEN birth_date IS DISTINCT FROM $2 THEN NULL ELSE birthday_greeted_year END WHERE id = $1', [a.id, b.birth_date]);
     return { agent: agentView((await agentByUser(ctx.user!.id))!) };
   });
 

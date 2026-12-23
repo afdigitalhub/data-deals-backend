@@ -156,6 +156,7 @@ export function AgentDetailPage({ id }: { id: string }) {
           <dl className="kv">
             <dt>Owner</dt><dd>{a.full_name} · {a.email}</dd>
             <dt>Phone / WhatsApp</dt><dd>{a.user_phone || a.phone} · {a.whatsapp || '—'}</dd>
+            <dt>Birthday</dt><dd>{a.birth_date ? new Date(a.birth_date + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }) : "Not given yet"}</dd>
             <dt>Plan</dt><dd>{PLAN_LABEL[a.plan]}{a.plan !== 'free' && a.plan !== 'sub' ? ` · ${ghs(a.fee_minor)}` : ''}{a.plan === 'monthly' ? ` · paid until ${a.paid_until ? dateTime(a.paid_until) : 'not paid'}` : ''}</dd>
             <dt>Store</dt><dd>{a.store_open ? 'Open' : 'Closed by the agent'}</dd>
             <dt>Earnings balance</dt><dd><b>{ghs(data.balanceMinor)}</b></dd>

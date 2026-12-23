@@ -724,6 +724,7 @@ export async function periodicTasks() {
   // 7) Slow supplier: sent, accepted, but still not delivered after 15 minutes. One alert an hour per supplier.
   await checkSlowSuppliers().catch((e) => log.warn('slow supplier check failed', { err: e }));
   await checkFasterSupplier().catch((e) => log.warn('supplier speed check failed', { err: e }));
+  await birthdayGreetings().catch((e) => log.warn('birthday greetings failed', { err: e }));
   await pollServiceOrders().catch((e) => log.warn('service orders poll failed', { err: e }));
   await refreshAllSupplierBalances().catch((e) => log.warn('supplier balances failed', { err: e }));
   // 6) Owners' daily report on their phones (yesterday's orders and sales), once each morning.
@@ -1128,3 +1129,23 @@ export async function adminSetState(ctx: Ctx, reference: string, target: AdminTa
 // ---------- Job registration ----------
 registerJob('fulfil', async (p) => fulfil(Number(p.orderId), { retry: !!p.retry }));
 registerJob('check_delivery', async (p) => checkDelivery(Number(p.attemptId), Number(p.n || 1)));
+
+/** Agents whose birthday is today (Ghana time is UTC): the agent gets a greeting and the owners are told to wish them well. Once a year each. */
+export async function birthdayGreetings() {
+  const now = new Date();
+  const md = now.toISOString().slice(5, 10);
+  const year = now.getUTCFullYear();
+  const rows = await q<any>(`UPDATE agents SET birthday_greeted_year = $2 WHERE birth_date IS NOT NULL AND substr(birth_date, 6, 5) = $1 AND status IN ('active','paused') AND COALESCE(birthday_greeted_year, 0) < $2
+      RETURNING id, user_id, store_name, name`, [md, year]);
+  if (!rows.length) return;
+  const staff = (await q<{ id: number }>(`SELECT id FROM users WHERE role <> 'customer' AND status = 'active'`)).map((u) => Number(u.id));
+  for (const a of rows) {
+    const first = String(a.name || '').trim().split(/\s+/)[0] || 'friend';
+    const title = `Happy birthday, ${first}! \u{1F382}`;
+    const body = 'Everyone at AIG Data Solution wishes you a blessed year ahead. Thank you for selling with us.';
+    await notify({ userId: Number(a.user_id), type: 'birthday', title, body });
+    await queueUserPush([Number(a.user_id)], { title, body, url: '/agent', tag: 'birthday' }, `birthday:${a.id}:${year}`);
+    for (const sid of staff) await notify({ userId: sid, type: 'birthday', title: `\u{1F382} Birthday today: ${a.store_name || a.name}`, body: `${a.name} is celebrating a birthday today. Send them a message to say congratulations.` }).catch(() => {});
+    if (staff.length) await queueUserPush(staff, { title: `\u{1F382} Birthday today: ${a.store_name || a.name}`, body: `${a.name} (${a.store_name || 'agent'}) is celebrating a birthday today. Send them a message to say congratulations.`, url: '/admin/agents', tag: 'birthday-admin' }, `birthday-admin:${a.id}:${year}`);
+  }
+}

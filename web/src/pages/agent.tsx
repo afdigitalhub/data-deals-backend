@@ -1242,6 +1242,29 @@ export function AgentPromos() {
   );
 }
 
+/** The agent's date of birth: the app and the owners send a greeting on the day. */
+function BirthdayCard() {
+  const { agent, refreshAgent } = useApp();
+  const [v, setV] = useState(agent?.birthDate || '');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<unknown>(null);
+  const today = new Date().toISOString().slice(0, 10);
+  return (
+    <form className="card" style={{ marginBottom: 12 }} noValidate onSubmit={async (e) => {
+      e.preventDefault(); setBusy(true); setErr(null); setMsg(null);
+      try { await put('/api/agent/birthday', { birth_date: v }); await refreshAgent(); setMsg('Saved. We will wish you on your day.'); } catch (x) { setErr(x); } finally { setBusy(false); }
+    }}>
+      <b>Your birthday</b>
+      <p className="tiny muted" style={{ margin: '4px 0 10px' }}>On your birthday the app sends you a greeting and the team is told to wish you well.</p>
+      <Field label="Date of birth" error={fieldErr(err, 'birth_date')}><Input type="date" value={v} max={today} onChange={(e) => setV(e.target.value)} /></Field>
+      {msg && <div style={{ margin: '8px 0' }}><Alert kind="success">{msg}</Alert></div>}
+      {err && !fieldErr(err, 'birth_date') ? <div style={{ margin: '8px 0' }}><Alert>{errMsg(err)}</Alert></div> : null}
+      <button className="btn btn-dark" disabled={busy || !v}>{busy ? <Spinner /> : agent?.birthDate ? 'Update birthday' : 'Save birthday'}</button>
+    </form>
+  );
+}
+
 // ---------- Store settings ----------
 export function AgentSettings() {
   const { agent, refreshAgent } = useApp();
@@ -1263,6 +1286,7 @@ export function AgentSettings() {
         <div className="store-link-bar flat"><span className="mono">{link.replace(/^https?:\/\//, '')}</span><CopyButton text={link} label="Copy" /></div>
         <a className="btn btn-whatsapp btn-block" href={waShare(`Buy cheap data from my store: ${link}`)} target="_blank" rel="noopener"><IcWhatsApp width={18} height={18} />Share on WhatsApp</a>
       </div>
+      <BirthdayCard />
       {f && <form className="card" noValidate onSubmit={async (e) => { e.preventDefault(); setErr(null); setMsg(null); try { await patch('/api/agent/store', { ...f, logo: f.logo }); await refreshAgent(); setMsg('Saved'); } catch (e2) { setErr(e2); } }}>
         <label className="switch-row" style={{ marginBottom: 14 }}>
           <span className="switch-label">Store is open</span>
