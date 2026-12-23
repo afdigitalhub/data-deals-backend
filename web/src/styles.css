@@ -3252,3 +3252,10 @@ html body .mq-item::after { content: ''; display: inline-block; width: 6px; heig
 .logo-mark-wrap { position: relative; display: inline-flex; flex: none; }
 .logo-mark-wrap .xhat { display: none; position: absolute; width: 32px; height: auto; left: -6px; top: -9px; transform: rotate(-14deg); transform-origin: 70% 90%; pointer-events: none; filter: drop-shadow(0 2px 2px rgba(0,0,0,.35)); z-index: 2; }
 html.xmas .logo-mark-wrap .xhat { display: block; }
+
+/* Dashboard on a laptop: welcome banner on the left, status and tracker stacked on the right (no empty gap) */
+@media (min-width: 900px) {
+  html body .dh > .dw { grid-column: 1; grid-row: 1 / span 2; }
+  html body .dh > .dh-status { grid-column: 2; grid-row: 1; align-self: start; }
+  html body .dh > .htrack { grid-column: 2; grid-row: 2; }
+}
