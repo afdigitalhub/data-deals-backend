@@ -19,6 +19,7 @@ test('unpaid order: owners are told once, with details, after 10 minutes', async
   assert.ok(n.length >= 1);
   assert.match(n[0].body, new RegExp(ref));
   assert.match(n[0].body, /0551234567/);
+  assert.equal((await sql(`SELECT 1 FROM order_events WHERE event_type='unpaid_alert'`)).length, 1, 'recorded on the order');
   await orders.unpaidOrderAlerts();
   assert.equal((await sql(`SELECT 1 FROM notifications WHERE type='unpaid_order'`)).length, n.length, 'only once');
 });

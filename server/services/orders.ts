@@ -1161,17 +1161,24 @@ export async function unpaidOrderAlerts() {
       WHERE o.status = 'pending_payment' AND o.unpaid_alerted_at IS NULL AND o.created_at < now() - interval '10 minutes' AND o.created_at > now() - interval '12 hours'
         AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.order_id = o.id AND p.status = 'success')
       RETURNING o.id, o.reference, o.recipient_phone, o.contact_phone, o.contact_email, o.total_minor, o.network_code, o.created_at, o.is_test, o.payment_source,
-        o.product_snapshot->>'name' AS product, (SELECT u.full_name FROM users u WHERE u.id = o.user_id) AS buyer,
+        o.product_snapshot->>'name' AS product, (SELECT u.full_name FROM users u WHERE u.id = o.user_id) AS buyer, (SELECT a.user_id FROM agents a WHERE a.id = o.agent_id) AS store_user,
         (SELECT p.provider_reference FROM payments p WHERE p.order_id = o.id ORDER BY p.id DESC LIMIT 1) AS pay_ref,
         (SELECT p.channel FROM payments p WHERE p.order_id = o.id ORDER BY p.id DESC LIMIT 1) AS pay_channel`);
   if (!rows.length) return;
-  const staff = (await q<{ id: number }>(`SELECT id FROM users WHERE role <> 'customer' AND status = 'active'`)).map((u) => Number(u.id));
+  const staff = (await q<{ id: number }>(`SELECT id FROM users WHERE role IN ('owner', 'admin') AND status = 'active'`)).map((u) => Number(u.id));
   for (const o of rows) {
     const t = new Date(o.created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Accra' });
     const contact = o.contact_phone || (String(o.contact_email || '').startsWith('guest') ? null : o.contact_email) || 'guest';
     const title = `Unpaid order at ${t}: ${o.product || 'bundle'} ${o.network_code}`;
     const body = `Order ${o.reference}${o.is_test ? ' (test)' : ''} was started at ${t} but not paid. Bundle: ${o.product || '?'} ${o.network_code} for ${o.recipient_phone}, GHS ${(Number(o.total_minor) / 100).toFixed(2)}. Customer: ${o.buyer ? o.buyer + ', ' : ''}${contact}. Payment ref: ${o.pay_ref || 'none'}${o.pay_channel ? ' (' + o.pay_channel + ')' : ''}.`;
+    await q(`INSERT INTO order_events (order_id, event_type, message, actor_type, data) VALUES ($1,'unpaid_alert',$2,'system',$3)`, [o.id, `Not paid 10 minutes after it was started at ${t}. Admins were notified. Paystack ref: ${o.pay_ref || 'none'}.`, JSON.stringify({ payRef: o.pay_ref, recipient: o.recipient_phone, contact: contact })]).catch(() => {});
     for (const sid of staff) await notify({ userId: sid, type: 'unpaid_order', title, body }).catch(() => {});
     if (staff.length) await queueUserPush(staff, { title, body, url: '/admin/orders', tag: 'unpaid-order' }, `unpaid:${o.id}`);
+    // The store owner is told too (bundle, number, amount, time only). The record with the payment reference stays with the admins.
+    if (o.store_user) {
+      const sbody = `An order from your store was started at ${t} but not paid: ${o.product || 'bundle'} ${o.network_code} for ${o.recipient_phone}, GHS ${(Number(o.total_minor) / 100).toFixed(2)}.`;
+      await notify({ userId: Number(o.store_user), type: 'unpaid_order', title, body: sbody }).catch(() => {});
+      await queueUserPush([Number(o.store_user)], { title, body: sbody, url: '/agent', tag: 'unpaid-order' }, `unpaid-store:${o.id}`).catch(() => {});
+    }
   }
 }

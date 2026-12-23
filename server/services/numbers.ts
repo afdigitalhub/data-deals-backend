@@ -21,6 +21,8 @@ export function setSupplierNumberCheck(fn: SupplierNumberCheck | null) { supplie
  * delivery can take longer because the network may register it first. Payment is allowed either way.
  */
 const sikaCache = new Map<string, { at: number; status: NumberStatus; pending?: boolean }>();
+/** When DataSika first said "still checking" for a number. */
+const stillChecking = new Map<string, number>();
 let sikaOn: { at: number; on: boolean; avail: boolean } | null = null;
 /** 'active': DataSika delivers MTN now, so its answer both blocks and verifies. 'helper': DataSika is only asked to confirm a number is fine. */
 async function dataSikaMode(): Promise<'active' | 'helper' | null> {
@@ -50,6 +52,14 @@ export async function checkNumber(phone: string, network: string | null = null):
     const fresh = !!hit && Date.now() - hit.at < (hit.status === 'verified' ? 30 * 60_000 : hit.pending ? 20_000 : 60_000);
     const d = fresh ? { status: hit!.status, pending: !!hit!.pending } : await datasikaNumberCheckDetail(phone).catch(() => null);
     if (d && !fresh) sikaCache.set(phone, { at: Date.now(), status: d.status, pending: d.pending });
+    // Mohammed's rule: if DataSika is STILL checking a number on the second try (at least 2 minutes after the first "still checking"), let the customer in.
+    if (d && !fresh) {
+      if (d.pending) {
+        const first = stillChecking.get(phone);
+        if (!first || Date.now() - first > 6 * 3600_000) stillChecking.set(phone, Date.now());
+        else if (Date.now() - first >= 2 * 60_000) return { phone, status: 'verified', source: 'supplier', pending: false };
+      } else stillChecking.delete(phone);
+    } else if (d && d.pending && Date.now() - (stillChecking.get(phone) ?? Date.now()) >= 2 * 60_000) return { phone, status: 'verified', source: 'supplier', pending: false };
     // While DataMart (or another supplier) delivers, DataSika can only confirm a number is fine. It never blocks or counts against one.
     if (d && (mode === 'active' || d.status === 'verified')) return { phone, status: d.status, source: 'supplier', pending: d.pending };
   }
