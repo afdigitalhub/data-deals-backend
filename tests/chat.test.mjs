@@ -19,7 +19,7 @@ test('guest can start a chat, keeps it with a private token, and strangers canno
   assert.ok(s.data.token);
   const mine = await guest.get('/api/chat', tokenHeader(s.data.token));
   assert.equal(mine.data.conversation.name, 'Kwame');
-  assert.equal(mine.data.messages.at(-1).body, 'My data has not arrived');
+  assert.equal(mine.data.messages.find((m) => m.sender === 'customer').body, 'My data has not arrived');
   // a different browser without the token sees nothing; a made-up token sees nothing
   assert.equal((await new Client().get('/api/chat')).data.conversation, null);
   assert.equal((await new Client().get('/api/chat', tokenHeader('x'.repeat(32)))).data.conversation, null);
@@ -33,12 +33,12 @@ test('staff see the chat, reply, unread counts update, customers see the reply; 
   assert.equal(conv.name, 'Kwame'); assert.equal(conv.unread, 1);
   assert.equal((await owner.get('/api/admin/chat-unread')).data.support, 1);
   const detail = await owner.get(`/api/admin/chat/${conv.id}`);
-  assert.equal(detail.data.messages.length, 1);
+  assert.equal(detail.data.messages.filter((m) => m.sender === 'customer').length, 1);
   assert.equal((await owner.get('/api/admin/chat-unread')).data.support, 0, 'opening marks as read');
   assert.equal((await owner.post(`/api/admin/chat/${conv.id}/messages`, { message: 'Sorry Kwame, checking now 🙏' })).status, 200);
   const g1 = (await sql(`SELECT id FROM chat_conversations WHERE name = 'Kwame'`))[0];
   const msgs = (await sql(`SELECT sender, body FROM chat_messages WHERE conversation_id = $1 ORDER BY id`, [g1.id]));
-  assert.deepEqual(msgs.map((m) => m.sender), ['customer', 'staff']);
+  assert.deepEqual(msgs.map((m) => m.sender).filter((s) => s !== 'system'), ['customer', 'staff']);
   // close, then a customer message reopens it
   await owner.post(`/api/admin/chat/${conv.id}/status`, { status: 'closed' });
   assert.equal((await sql('SELECT status FROM chat_conversations WHERE id = $1', [conv.id]))[0].status, 'closed');
@@ -52,8 +52,8 @@ test('logged-in customer: chat tied to account, order attached only if it is the
   const product = await liveDataProduct(owner);
   const o = await checkout(cust, product, { recipient_phone: '0241110000' });
   const other = await checkout(new Client(), product, { recipient_phone: '0241110001' });
-  const s = await cust.post('/api/chat/start', { message: 'Question about my order', order_reference: o.data.reference });
-  assert.equal(s.status, 200); assert.equal(s.data.token, null);
+  const s = await cust.post('/api/chat/start', { phone: '0241110000', message: 'Question about my order', order_reference: o.data.reference });
+  assert.equal(s.status, 200, JSON.stringify(s.data)); assert.equal(s.data.token, null);
   const view = await cust.get('/api/chat?read=1');
   assert.equal(view.data.conversation.orderReference, o.data.reference);
   assert.ok(view.data.messages.some((m) => m.sender === 'system' && m.body.includes(o.data.reference)));

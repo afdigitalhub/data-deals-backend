@@ -164,10 +164,10 @@ export class Router {
   async run(ctx: Ctx, route: Route) {
     for (const h of route.handlers) {
       const out = await h(ctx);
-      if (ctx.sent) return;
+      if (ctx.sent || ctx.res.headersSent) return;
       if (out !== undefined) { ctx.json(200, out); return; }
     }
-    if (!ctx.sent) ctx.json(204, null);
+    if (!ctx.sent && !ctx.res.headersSent) ctx.json(204, null);
   }
 }
 
