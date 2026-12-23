@@ -168,8 +168,8 @@ export function NoChargeNote({ className }: { className?: string }) {
   if (!config?.noCharge?.enabled) return null;
   return (
     <p className={`nocharge ${className || ''}`} role="note">
-      <svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><path d="M4.5 10.5l3.4 3.4 7.6-8" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
-      {config.noCharge.message}
+      <span className="nocharge-ic" aria-hidden="true"><svg viewBox="0 0 20 20" width="14" height="14"><path d="M4.5 10.5l3.4 3.4 7.6-8" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg></span>
+      <span className="nocharge-tx">{config.noCharge.message}</span>
     </p>
   );
 }

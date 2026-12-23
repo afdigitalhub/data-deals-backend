@@ -726,6 +726,7 @@ export async function periodicTasks() {
   await checkSlowSuppliers().catch((e) => log.warn('slow supplier check failed', { err: e }));
   await checkFasterSupplier().catch((e) => log.warn('supplier speed check failed', { err: e }));
   await birthdayGreetings().catch((e) => log.warn('birthday greetings failed', { err: e }));
+  await unpaidOrderAlerts().catch((e) => log.warn('unpaid order alerts failed', { err: e }));
   await pollServiceOrders().catch((e) => log.warn('service orders poll failed', { err: e }));
   await refreshAllSupplierBalances().catch((e) => log.warn('supplier balances failed', { err: e }));
   // 6) Owners' daily report on their phones (yesterday's orders and sales), once each morning.
@@ -1148,5 +1149,29 @@ export async function birthdayGreetings() {
     await queueUserPush([Number(a.user_id)], { title, body, url: '/agent', tag: 'birthday' }, `birthday:${a.id}:${year}`);
     for (const sid of staff) await notify({ userId: sid, type: 'birthday', title: `\u{1F382} Birthday today: ${a.store_name || a.name}`, body: `${a.name} is celebrating a birthday today. Send them a message to say congratulations.` }).catch(() => {});
     if (staff.length) await queueUserPush(staff, { title: `\u{1F382} Birthday today: ${a.store_name || a.name}`, body: `${a.name} (${a.store_name || 'agent'}) is celebrating a birthday today. Send them a message to say congratulations.`, url: '/admin/agents', tag: 'birthday-admin' }, `birthday-admin:${a.id}:${year}`);
+  }
+}
+
+/**
+ * An order was started but not paid within 10 minutes: tell the owners and staff once, with the order, the numbers and the
+ * Paystack reference, so a customer who got stuck (or paid the wrong way) can be followed up.
+ */
+export async function unpaidOrderAlerts() {
+  const rows = await q<any>(`UPDATE orders o SET unpaid_alerted_at = now()
+      WHERE o.status = 'pending_payment' AND o.unpaid_alerted_at IS NULL AND o.created_at < now() - interval '10 minutes' AND o.created_at > now() - interval '12 hours'
+        AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.order_id = o.id AND p.status = 'success')
+      RETURNING o.id, o.reference, o.recipient_phone, o.contact_phone, o.contact_email, o.total_minor, o.network_code, o.created_at, o.is_test, o.payment_source,
+        o.product_snapshot->>'name' AS product, (SELECT u.full_name FROM users u WHERE u.id = o.user_id) AS buyer,
+        (SELECT p.provider_reference FROM payments p WHERE p.order_id = o.id ORDER BY p.id DESC LIMIT 1) AS pay_ref,
+        (SELECT p.channel FROM payments p WHERE p.order_id = o.id ORDER BY p.id DESC LIMIT 1) AS pay_channel`);
+  if (!rows.length) return;
+  const staff = (await q<{ id: number }>(`SELECT id FROM users WHERE role <> 'customer' AND status = 'active'`)).map((u) => Number(u.id));
+  for (const o of rows) {
+    const t = new Date(o.created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Accra' });
+    const contact = o.contact_phone || (String(o.contact_email || '').startsWith('guest') ? null : o.contact_email) || 'guest';
+    const title = `Unpaid order at ${t}: ${o.product || 'bundle'} ${o.network_code}`;
+    const body = `Order ${o.reference}${o.is_test ? ' (test)' : ''} was started at ${t} but not paid. Bundle: ${o.product || '?'} ${o.network_code} for ${o.recipient_phone}, GHS ${(Number(o.total_minor) / 100).toFixed(2)}. Customer: ${o.buyer ? o.buyer + ', ' : ''}${contact}. Payment ref: ${o.pay_ref || 'none'}${o.pay_channel ? ' (' + o.pay_channel + ')' : ''}.`;
+    for (const sid of staff) await notify({ userId: sid, type: 'unpaid_order', title, body }).catch(() => {});
+    if (staff.length) await queueUserPush(staff, { title, body, url: '/admin/orders', tag: 'unpaid-order' }, `unpaid:${o.id}`);
   }
 }

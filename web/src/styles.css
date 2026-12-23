@@ -3321,3 +3321,14 @@ html.xmas .logo-mark-wrap .xhat { display: block; }
 .pay-wait-note i{width:9px;height:9px;border-radius:50%;background:#1E9E5A;flex:none;animation:attn-blink 1s ease-in-out infinite}
 @keyframes pay-ring{0%{box-shadow:0 0 0 0 rgba(212,160,23,.6)}70%{box-shadow:0 0 0 14px rgba(212,160,23,0)}100%{box-shadow:0 0 0 0 rgba(212,160,23,0)}}
 @media (prefers-reduced-motion:reduce){.btn.pay-wait,.btn.pay-wait svg,.btn.pay-wait .spinner,.pay-wait-note i{animation:none}}
+
+/* "No extra charges" reassurance: a green pill with a pulsing tick, so customers notice it on every page and store link */
+.nocharge{position:relative;overflow:hidden;justify-content:center;gap:10px;margin:12px 0 0;padding:10px 14px;border-radius:14px;background:linear-gradient(135deg,#E6F5EC,#F6F1D8);border:1.5px solid #8CCBA6;color:#0E4630;font-size:.9rem;font-weight:800;line-height:1.3;text-align:left;box-shadow:0 4px 14px rgba(26,90,60,.14)}
+.nocharge:after{content:'';position:absolute;top:0;bottom:0;left:-40%;width:35%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.75),transparent);animation:nc-shine 3.2s ease-in-out infinite;pointer-events:none}
+.nocharge-ic{position:relative;flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:#1E9E5A;color:#fff;animation:nc-ring 1.8s ease-out infinite}
+.nocharge-tx{min-width:0;animation:attn-blink 2s ease-in-out infinite}
+@keyframes nc-ring{0%{box-shadow:0 0 0 0 rgba(30,158,90,.55)}70%{box-shadow:0 0 0 10px rgba(30,158,90,0)}100%{box-shadow:0 0 0 0 rgba(30,158,90,0)}}
+@keyframes nc-shine{0%{left:-40%}55%,100%{left:120%}}
+:root[data-theme="dark"] .nocharge{background:linear-gradient(135deg,#123526,#2A2A12);border-color:#2F7A53;color:#CFF2DC}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .nocharge{background:linear-gradient(135deg,#123526,#2A2A12);border-color:#2F7A53;color:#CFF2DC}}
+@media (prefers-reduced-motion:reduce){.nocharge:after,.nocharge-ic,.nocharge-tx{animation:none}}
