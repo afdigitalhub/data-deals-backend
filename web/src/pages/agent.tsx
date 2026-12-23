@@ -1280,7 +1280,7 @@ export function AgentSettings() {
         <div className="link-preview" aria-label="How your link looks when shared">
           <div className="link-preview-cap">How your link looks on WhatsApp</div>
           <div className="link-preview-card">
-            <img src="/images/logo-aig.png" alt="" />
+            <img src="/images/aig-app-icon.png" alt="" />
             <div><b>{f.store_name || 'Your store'} | Cheap data bundles</b><span>{f.store_description.trim() || `Buy MTN, Telecel and AirtelTigo data from ${f.store_name || 'your store'}. Pay with Mobile Money and get it in minutes.`}</span><em>{location.host}</em></div>
           </div>
         </div>

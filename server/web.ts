@@ -87,9 +87,8 @@ async function renderIndex(ctx: Ctx, path: string, opts: { admin?: boolean; notF
   const meta = PAGES[path];
   const isPrivate = !opts.notFound && (opts.admin || PRIVATE_PREFIXES.some((p) => path === p || path.startsWith(p + '/')));
   const known = !opts.notFound && (!!meta || isPrivate);
-  let title0: string | null = null; let desc0: string | null = null; let image0: string | null = null;
-  const OFFICIAL_LOGO = `${config.publicBaseUrl}/images/logo-aig-share.jpg`;
-  if (path === '/') image0 = OFFICIAL_LOGO;
+  const OFFICIAL_LOGO = `${config.publicBaseUrl}/images/aig-app-icon.png`; // every shared link shows the AIG app icon
+  let title0: string | null = null; let desc0: string | null = null; let image0: string | null = OFFICIAL_LOGO;
   const sm = /^\/(?:store|join)\/([a-z0-9-]{3,40})$/.exec(path);
   if (sm) {
     const a = await one(`SELECT store_name, name, store_description, (logo_data IS NOT NULL) AS has_logo FROM agents WHERE slug = $1 AND status = 'active' AND removed_at IS NULL`, [sm[1]]).catch(() => null);
