@@ -231,7 +231,7 @@ export function SettingsPage() {
       )} />}
       {s.nocharge && <SettingForm k="nocharge" title="No extra charges notice" value={s.nocharge} canEdit={canEdit} onSaved={reload} render={(v, set) => (
         <>
-          <p className="small muted" style={{ marginTop: 0 }}>A small line under the price at checkout, on the website and on store pages, telling customers they pay only the price shown. It does not appear on agent or reseller dashboards.</p>
+          <p className="small muted" style={{ marginTop: 0 }}>A small line under the price at checkout, on the website and on store pages, telling customers they pay only the price shown. It does not appear on agent or sub agent dashboards.</p>
           <label className="check" style={{ marginBottom: 12 }}><input type="checkbox" checked={v.enabled} onChange={(e) => set({ ...v, enabled: e.target.checked })} /><span><b>Show the no extra charges line</b></span></label>
           <Field label="Wording"><Input value={v.message} maxLength={160} onChange={(e) => set({ ...v, message: e.target.value })} /></Field>
         </>
@@ -305,13 +305,13 @@ export function SettingsPage() {
             <Field label="Agent price: default discount off retail (%)" hint="Used for bundles without their own agent price (Agents → Agent prices)"><Input inputMode="decimal" value={String((v.default_discount_bps ?? 0) / 100)} onChange={(e) => set({ ...v, default_discount_bps: Math.round(Number(e.target.value) * 100) || 0 })} /></Field>
             <Field label="Agents: minimum withdrawal (GHS)"><MoneyInput inputMode="decimal" minor={v.min_withdrawal_minor} onMinor={(m) => set({ ...v, min_withdrawal_minor: m })} /></Field>
             <Field label="Agents: maximum withdrawal (GHS)" hint="Most one request can be. 0 means no limit."><MoneyInput inputMode="decimal" minor={v.max_withdrawal_minor || 0} onMinor={(m) => set({ ...v, max_withdrawal_minor: m })} /></Field>
-            <Field label="Withdrawal service charge (%)" hint="Kept on every agent and reseller withdrawal. They see what they will receive before they tap Withdraw. 0 = no charge."><Input inputMode="decimal" value={String((v.withdraw_fee_bps ?? 300) / 100)} onChange={(e) => set({ ...v, withdraw_fee_bps: Math.min(2000, Math.max(0, Math.round(Number(e.target.value) * 100) || 0)) })} /></Field>
-            <Field label="Resellers: minimum withdrawal (GHS)" hint="0 = same as agents"><MoneyInput inputMode="decimal" minor={v.sub_min_withdrawal_minor || 0} onMinor={(m) => set({ ...v, sub_min_withdrawal_minor: m })} /></Field>
-            <Field label="Resellers: maximum withdrawal (GHS)" hint="0 = same as agents"><MoneyInput inputMode="decimal" minor={v.sub_max_withdrawal_minor || 0} onMinor={(m) => set({ ...v, sub_max_withdrawal_minor: m })} /></Field>
+            <Field label="Withdrawal service charge (%)" hint="Kept on every agent and sub agent withdrawal. They see what they will receive before they tap Withdraw. 0 = no charge."><Input inputMode="decimal" value={String((v.withdraw_fee_bps ?? 300) / 100)} onChange={(e) => set({ ...v, withdraw_fee_bps: Math.min(2000, Math.max(0, Math.round(Number(e.target.value) * 100) || 0)) })} /></Field>
+            <Field label="Sub agents: minimum withdrawal (GHS)" hint="0 = same as agents"><MoneyInput inputMode="decimal" minor={v.sub_min_withdrawal_minor || 0} onMinor={(m) => set({ ...v, sub_min_withdrawal_minor: m })} /></Field>
+            <Field label="Sub agents: maximum withdrawal (GHS)" hint="0 = same as agents"><MoneyInput inputMode="decimal" minor={v.sub_max_withdrawal_minor || 0} onMinor={(m) => set({ ...v, sub_max_withdrawal_minor: m })} /></Field>
           </div>
           <div style={{ marginTop: 10 }}><Switch checked={v.withdraw_email_code !== false} onChange={(on) => set({ ...v, withdraw_email_code: on })} label="Send a code to the email before a withdrawal (off = PIN only)" /></div>
           <div className="sub-fee-admin">
-            <b>Reseller joining fee</b>
+            <b>Sub agent joining fee</b>
             <p className="tiny muted" style={{ margin: '2px 0 10px' }}>Agents choose a fee inside this range, one-time or monthly. Every fee paid is split between AIG Data and the agent, once.</p>
             <div className="grid-3">
               <Field label="Lowest fee (GHS)" hint="0 allows free joining"><MoneyInput inputMode="decimal" minor={v.sub_fee_min_minor ?? 1000} onMinor={(m) => set({ ...v, sub_fee_min_minor: m })} /></Field>
@@ -398,7 +398,7 @@ function DeliveryAlert({ live, onDone }: { live: any; onDone: () => void }) {
       <p className="small muted" style={{ marginTop: 0 }}>Type a message, for example "slow delivery" or "fast delivery". It shows at the top of every page for customers, agents and resellers. You can also send it to their phones.</p>
       <div className="amount-chips" style={{ marginBottom: 10 }}>{presets.map(([l, t]) => <button key={l} type="button" className="chip" onClick={() => setText(t)}>{l}</button>)}</div>
       <Field label="Your message"><Textarea value={text} maxLength={240} onChange={(e) => setText(e.target.value)} placeholder="Type anything, for example: MTN is slow today" style={{ minHeight: 70 }} /></Field>
-      <label className="check" style={{ margin: '10px 0' }}><input type="checkbox" checked={push} onChange={(e) => setPush(e.target.checked)} /><span><b>Also send it to everyone's phone and inbox</b> (customers, agents and resellers who turned on notifications)</span></label>
+      <label className="check" style={{ margin: '10px 0' }}><input type="checkbox" checked={push} onChange={(e) => setPush(e.target.checked)} /><span><b>Also send it to everyone's phone and inbox</b> (customers, agents and sub agents who turned on notifications)</span></label>
       {msg && <div style={{ margin: '10px 0' }}><Alert kind={msg.kind}>{msg.text}</Alert></div>}
       <div className="row" style={{ gap: 8 }}>
         <button className="btn btn-dark btn-sm" disabled={busy || text.trim().length < 3} onClick={send}>{busy ? <Spinner /> : 'Send to everyone'}</button>

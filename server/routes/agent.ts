@@ -55,7 +55,7 @@ export function registerAgentRoutes(r: Router) {
     const a = await agentBySlug(String(ctx.params.slug));
     if (!a || ['pending', 'pending_payment', 'rejected'].includes(a.status)) throw notFound('This store does not exist');
     let joinSlug = a.slug;
-    if (a.parent_agent_id) joinSlug = null; // resellers cannot recruit, so their store has no reseller invitation
+    if (a.parent_agent_id) joinSlug = null; // sub agents cannot recruit, so their store has no sub agent invitation
     const view = { ...storeView(a), joinSlug, freeData: (await freeAvailable(a.slug || undefined)).enabled };
     if (view.closedReason) return { store: view, products: [], eta: { enabled: false, networks: {} } };
     const own = !!ctx.user && Number(a.user_id) === ctx.user.id;
@@ -215,7 +215,7 @@ export function registerAgentRoutes(r: Router) {
   const priceItems = z.object({ items: z.array(z.object({ product_id: z.number().int().positive(), price_minor: zMoney.nullable() })).min(1).max(300) });
   async function savePrices(ctx: Ctx, table: 'agent_prices' | 'agent_sub_prices') {
     const a = await requireAgent(ctx);
-    if (table === 'agent_sub_prices' && a.parent_agent_id) throw forbidden('Resellers cannot have resellers');
+    if (table === 'agent_sub_prices' && a.parent_agent_id) throw forbidden('Sub agents cannot have resellers');
     const b = priceItems.parse(ctx.body);
     const prices = new Map((await storePrices(a)).map((p) => [p.productId, p]));
     const errors: Record<string, string> = {};
@@ -242,7 +242,7 @@ export function registerAgentRoutes(r: Router) {
     const a = await requireAgent(ctx);
     const b = z.object({ target: z.enum(['sell', 'sub']).default('sell'), mode: z.enum(['fixed', 'percent']), value: z.number().min(0).max(100_000) }).parse(ctx.body);
     if (b.mode === 'percent' && b.value > 500) throw new HttpError(400, 'Use a markup of at most 500%');
-    if (b.target === 'sub' && a.parent_agent_id) throw forbidden('Resellers cannot have resellers');
+    if (b.target === 'sub' && a.parent_agent_id) throw forbidden('Sub agents cannot have resellers');
     const table = b.target === 'sub' ? 'agent_sub_prices' : 'agent_prices';
     const prices = await storePrices(a);
     await tx(async (db) => {
@@ -311,7 +311,7 @@ export function registerAgentRoutes(r: Router) {
     const b = z.object({ audience: z.enum(['subagents', 'subagent', 'customers', 'customer']), target: z.string().trim().max(120).optional(), title: zText(80, 2), body: zText(500, 2) }).parse(ctx.body);
     let ids: number[] = [];
     if (b.audience.startsWith('subagent')) {
-      if (a.parent_agent_id) throw forbidden('Resellers cannot message a team');
+      if (a.parent_agent_id) throw forbidden('Sub agents cannot message a team');
       const rows = await q(`SELECT s.user_id FROM agents s WHERE s.parent_agent_id = $1 AND s.status = 'active' AND s.removed_at IS NULL AND ($2::bigint IS NULL OR s.id = $2)`, [a.id, b.audience === 'subagent' ? (Number(b.target) || 0) : null]);
       ids = rows.map((x) => Number(x.user_id));
     } else {
@@ -467,7 +467,7 @@ export function registerAgentRoutes(r: Router) {
   // ---------- Portal: resellers (top-level agents only) ----------
   async function requireRecruiter(ctx: Ctx) {
     const a = await requireAgent(ctx);
-    if (a.parent_agent_id) throw forbidden('Resellers cannot recruit resellers');
+    if (a.parent_agent_id) throw forbidden('Sub agents cannot recruit resellers');
     return a;
   }
   r.get('/api/agent/subagents', requireUser, async (ctx) => {
@@ -517,7 +517,7 @@ export function registerAgentRoutes(r: Router) {
     const a = await requireRecruiter(ctx);
     const id = Number(ctx.params.id) || 0;
     const s = await one<any>('SELECT s.id, s.store_name, s.slug, s.status, s.created_at, u.full_name, u.phone, u.email FROM agents s JOIN users u ON u.id = s.user_id WHERE s.id = $1 AND s.parent_agent_id = $2', [id, a.id]);
-    if (!s) throw notFound('Reseller not found');
+    if (!s) throw notFound('Sub agent not found');
     const [orders, earned] = await Promise.all([
       q(`SELECT o.* FROM orders o WHERE o.agent_id = $1 AND o.via_store ORDER BY o.id DESC LIMIT 25`, [id]),
       q(`SELECT l.type, l.amount_minor, l.created_at, l.note FROM agent_ledger l LEFT JOIN orders o ON o.id = l.order_id WHERE l.agent_id = $1 AND l.type IN ('sub_profit','sub_fee') AND (o.agent_id = $2 OR l.type = 'sub_fee') ORDER BY l.id DESC LIMIT 15`, [a.id, id]),
@@ -531,15 +531,15 @@ export function registerAgentRoutes(r: Router) {
     const id = Number(ctx.params.id) || 0;
     if (action === 'reset_password') {
       const s = await one<AgentRow & { email: string; full_name: string }>('SELECT a.*, u.email, u.full_name FROM agents a JOIN users u ON u.id = a.user_id WHERE a.id = $1 AND a.parent_agent_id = $2', [id, a.id]);
-      if (!s) throw notFound('Reseller not found');
+      if (!s) throw notFound('Sub agent not found');
       const sent = await sendSubagentReset(ctx, s);
       await audit(ctx, 'subagent.reset_password', 'agent', s.id, null, { by_agent: a.id, sent });
       return { ok: true, sent };
     }
     await tx(async (db) => {
       const s = await one<AgentRow>('SELECT * FROM agents WHERE id = $1 AND parent_agent_id = $2 FOR NO KEY UPDATE', [id, a.id], db);
-      if (!s) throw notFound('Reseller not found');
-      if (s.removed_at) throw conflict('This reseller was removed');
+      if (!s) throw notFound('Sub agent not found');
+      if (s.removed_at) throw conflict('This sub agent was removed');
       if (action === 'block_withdrawals' || action === 'unblock_withdrawals') {
         await db.query('UPDATE agents SET withdrawals_blocked = $2, updated_at = now() WHERE id = $1', [s.id, action === 'block_withdrawals']);
       } else if (action === 'remove') {
@@ -548,7 +548,7 @@ export function registerAgentRoutes(r: Router) {
         await notify({ userId: Number(s.user_id), type: 'agent', title: 'Your store was closed by your agent', body: `${a.store_name} removed you from their team. Your order history stays, and you can still withdraw what you earned.` }, db);
       } else {
         const from: Record<string, string[]> = { approve: ['pending'], reject: ['pending', 'pending_payment'], pause: ['active'], restore: ['paused'] };
-        if (!from[action].includes(s.status)) throw conflict(`This reseller is ${s.status.replace('_', ' ')}`);
+        if (!from[action].includes(s.status)) throw conflict(`This sub agent is ${s.status.replace('_', ' ')}`);
         const to = action === 'approve' || action === 'restore' ? 'active' : action === 'reject' ? 'rejected' : 'paused';
         await db.query(`UPDATE agents SET status = $2, approved_at = CASE WHEN $2 = 'active' AND approved_at IS NULL THEN now() ELSE approved_at END, status_note = CASE WHEN $2 = 'paused' THEN 'Paused by their agent' ELSE status_note END, updated_at = now() WHERE id = $1`, [s.id, to]);
       }
@@ -603,7 +603,7 @@ export function registerAgentRoutes(r: Router) {
   r.post('/api/agent/promos', requireUser, async (ctx) => {
     const a = await requireAgent(ctx);
     const b = promoBody.parse(ctx.body);
-    if (b.audience === 'subagents' && a.parent_agent_id) throw forbidden('Resellers cannot make team codes');
+    if (b.audience === 'subagents' && a.parent_agent_id) throw forbidden('Sub agents cannot make team codes');
     const value = Math.round(b.value * 100); // percent -> basis points; GHS -> pesewas
     try {
       const row = await one(`INSERT INTO store_promos (agent_id, code, kind, value, max_uses, expires_at, active, audience) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`, [a.id, b.code, b.kind, value, b.max_uses ?? null, b.expires_at ?? null, b.active, b.audience]);

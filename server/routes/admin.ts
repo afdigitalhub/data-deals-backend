@@ -68,7 +68,7 @@ function adminOrderRow(o: any, ctx: Ctx) {
     payRef: o.pay_ref ?? null, paidAt: o.paid_at ?? null, gb: o.product_snapshot?.data_mb ? Math.round((Number(o.product_snapshot.data_mb) / 1024) * 100) / 100 : null,
     escalated: o.escalated, isTest: o.is_test, createdAt: o.created_at, deliveredAt: o.delivered_at ?? null, updatedAt: o.updated_at,
     cancelledBy: o.cancelled_at ? o.cancelled_by_name || 'Agent' : null, cancelledByRole: o.cancelled_by_role ?? null, cancelledAt: o.cancelled_at ?? null,
-    store: o.via_store ? o.store_name ?? 'Agent store' : null, sellerRole: o.via_store ? (o.store_is_reseller ? 'Reseller' : 'Agent') : null, parentStore: o.via_store && o.store_is_reseller ? o.parent_store ?? null : null, discountMinor: Number(o.discount_minor ?? 0),
+    store: o.via_store ? o.store_name ?? 'Agent store' : null, sellerRole: o.via_store ? (o.store_is_reseller ? 'Sub agent' : 'Agent') : null, parentStore: o.via_store && o.store_is_reseller ? o.parent_store ?? null : null, discountMinor: Number(o.discount_minor ?? 0),
   };
 }
 

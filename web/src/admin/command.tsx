@@ -300,8 +300,8 @@ function Feed({ money: canMoney, reveal, compactList = false }: { money: boolean
 }
 
 // ---------- people ----------
-const KINDS: [string, string][] = [['all', 'Everyone'], ['customer', 'Customers'], ['agent', 'Agents'], ['subagent', 'Resellers'], ['staff', 'Staff']];
-const KIND_LABEL: Record<string, string> = { customer: 'Customer', agent: 'Agent', subagent: 'Reseller', staff: 'Staff' };
+const KINDS: [string, string][] = [['all', 'Everyone'], ['customer', 'Customers'], ['agent', 'Agents'], ['subagent', 'Sub agents'], ['staff', 'Staff']];
+const KIND_LABEL: Record<string, string> = { customer: 'Customer', agent: 'Agent', subagent: 'Sub agent', staff: 'Staff' };
 
 function People({ reveal }: { reveal: boolean }) {
   const [kind, setKind] = useState('all');
@@ -523,11 +523,11 @@ export function CommandCenter() {
               </Card>
               <div className="cc-kpis">
                 <Tile tone="brand" label="Gross sales" value={money(c.grossSalesMinor)} delta={<Delta v={ch.grossSalesMinor} label={cmp} />} foot={`${int(c.orders)} paid order${c.orders === 1 ? '' : 's'}`}
-                  info="Everything customers paid for orders in this period, on the main site and on every agent and reseller store, after discounts. Refunds are shown separately." />
+                  info="Everything customers paid for orders in this period, on the main site and on every agent and sub agent store, after discounts. Refunds are shown separately." />
                 <Tile label="Platform profit" value={money(c.platformProfitMinor)} delta={<Delta v={ch.platformProfitMinor} label={cmp} />} foot={margin !== null ? `${margin}% of delivered sales` : 'No deliveries yet'}
-                  info="Delivered sales, minus supplier cost, minus what agents and resellers earn on those sales, minus reward cash credited to wallets (spin prizes, referral commission). Discounts are already out of the sale price. Fee income is shown on its own." />
-                <Tile label="Agent and reseller fees" value={money(c.feeIncomeMinor)} delta={<Delta v={ch.feeIncomeMinor} label={cmp} />} foot={`${money(c.subFeeShareMinor)} reseller share · ${money(c.agentFeesMinor)} agent fees`}
-                  info="Agent sign-up and renewal fees, plus the platform share (30% by default) of every reseller joining or monthly fee." />
+                  info="Delivered sales, minus supplier cost, minus what agents and sub agents earn on those sales, minus reward cash credited to wallets (spin prizes, referral commission). Discounts are already out of the sale price. Fee income is shown on its own." />
+                <Tile label="Agent and sub agent fees" value={money(c.feeIncomeMinor)} delta={<Delta v={ch.feeIncomeMinor} label={cmp} />} foot={`${money(c.subFeeShareMinor)} sub agent share · ${money(c.agentFeesMinor)} agent fees`}
+                  info="Agent sign-up and renewal fees, plus the platform share (30% by default) of every sub agent joining or monthly fee." />
                 <Tile label="Wallet top-ups" value={money(c.topupsMinor)} delta={<Delta v={ch.topupsMinor} label={cmp} />} foot={`${int(c.topups)} top-up${c.topups === 1 ? '' : 's'}`}
                   info="Money customers and agents added to their wallets in this period (confirmed payments only)." />
                 <Tile label="Refunds" value={money(c.refundsMinor)} delta={<Delta v={ch.refundsMinor} invert label={cmp} />} foot={`${int(c.refunds)} refund${c.refunds === 1 ? '' : 's'} completed`}
@@ -565,7 +565,7 @@ export function CommandCenter() {
                       <Bars accent="gold" rows={charts.bundles.slice(0, 6).map((b: any, i: number) => ({ key: `${b.network}${b.name}${i}`, label: <><Net code={b.network} /> <span className="cc-muted">{b.mb ? dataSize(b.mb) : b.name}</span></>, value: b.orders, note: money(b.salesMinor) }))} fmt={(v) => int(v)} />
                     </Card>
                     <Card title="Sales by store" sub="Main site and the top agent stores">
-                      <Bars rows={charts.stores.map((s: any) => ({ key: s.store, highlight: s.store === 'Main site', label: <>{s.store}{s.sub && <span className="cc-tag">Reseller</span>}</>, value: s.salesMinor, note: `${int(s.orders)} order${s.orders === 1 ? '' : 's'}` }))} fmt={money} />
+                      <Bars rows={charts.stores.map((s: any) => ({ key: s.store, highlight: s.store === 'Main site', label: <>{s.store}{s.sub && <span className="cc-tag">Sub agent</span>}</>, value: s.salesMinor, note: `${int(s.orders)} order${s.orders === 1 ? '' : 's'}` }))} fmt={money} />
                     </Card>
                     <Card title="Delivery speed" sub="Median minutes from payment to delivery">
                       <Bars accent="gold" rows={charts.speed.map((s: any) => ({ key: s.network, label: <Net code={s.network} />, value: s.medianMin ?? 0, note: `${int(s.delivered)} delivered` }))} fmt={(v) => `${v.toLocaleString('en-GH', { maximumFractionDigits: 1 })} min`} />

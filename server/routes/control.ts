@@ -302,7 +302,7 @@ export function registerControlRoutes(r: Router) {
     if (ctx.query.get('format') === 'csv') {
       await audit(ctx, 'contacts.export', 'user', null, null, { role, rows: list.length });
       return sendCsv(ctx, `contacts-${role}.csv`, toCsv(['Name', 'Phone', 'Email', 'Role', 'Store', 'Under agent', 'Last order', 'Delivered orders', 'Joined', 'Promotions off'],
-        list.map((x) => [x.name, x.phone, x.email, x.role === 'sub_agent' ? 'Reseller' : x.role === 'agent' ? 'Agent' : 'Customer', x.store, x.parentStore, x.lastOrderAt, x.delivered, x.joinedAt, x.promoOptOut ? 'yes' : 'no'])));
+        list.map((x) => [x.name, x.phone, x.email, x.role === 'sub_agent' ? 'Sub agent' : x.role === 'agent' ? 'Agent' : 'Customer', x.store, x.parentStore, x.lastOrderAt, x.delivered, x.joinedAt, x.promoOptOut ? 'yes' : 'no'])));
     }
     const counts = { all: rows.length, customers: rows.filter((x) => x.role === 'customer').length, agents: rows.filter((x) => x.role === 'agent').length, subagents: rows.filter((x) => x.role === 'sub_agent').length };
     return { contacts: list.slice(0, 300), counts, total: list.length };

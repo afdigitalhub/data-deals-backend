@@ -38,7 +38,7 @@ export function buildMenu(v: MenuViewer): MenuGroup[] {
   g.push({ title: 'More services', items: [...MORE_SERVICES, ...COMING_SOON] });
   if (v.isAgent) g.push({ title: 'My business', items: [
     { to: '/agent/products', label: 'Prices', icon: 'tag' },
-    ...(v.isSubAgent ? [] : [{ to: '/agent/subagents', label: 'Resellers', icon: 'users' as const }]),
+    ...(v.isSubAgent ? [] : [{ to: '/agent/subagents', label: 'Sub agents', icon: 'users' as const }]),
     { to: '/agent/customers', label: 'Customers', icon: 'users' },
     { to: '/agent/messages', label: 'Messages', icon: 'msg' },
     { to: '/agent/free', label: 'Free data codes', icon: 'gift' },

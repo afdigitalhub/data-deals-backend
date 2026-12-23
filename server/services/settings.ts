@@ -109,7 +109,7 @@ export const settingSchemas = {
     free_window_days: z.number().int().min(0).max(365).default(0),
     free_min_orders_agent: z.number().int().min(0).max(1000).default(0),
   }).refine((v) => v.plan === 'free' || v.fee_minor >= 100, { message: 'Set a fee of at least GHS 1.00 for a paid plan', path: ['fee_minor'] })
-    .refine((v) => v.sub_fee_max_minor >= v.sub_fee_min_minor, { message: 'The highest reseller fee must be at least the lowest', path: ['sub_fee_max_minor'] }),
+    .refine((v) => v.sub_fee_max_minor >= v.sub_fee_min_minor, { message: 'The highest sub agent fee must be at least the lowest', path: ['sub_fee_max_minor'] }),
   wallet: z.object({
     enabled: z.boolean(),
     min_deposit_minor: z.number().int().min(100, 'Minimum deposit cannot be below GHS 1.00').max(1_000_000),

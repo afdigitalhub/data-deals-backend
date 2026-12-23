@@ -15,7 +15,7 @@ export function InstallPage() {
   return (
     <SiteLayout>
       <div className={`container${store ? ` storeapp ${store.joinSlug ? 'is-agent' : 'is-reseller'}` : ''}`} style={{ maxWidth: 520, padding: '24px 16px 48px' }}>
-        <div className="eyebrow">{store ? (store.joinSlug ? 'Agent store app' : 'Reseller store app') : 'Free'}</div>
+        <div className="eyebrow">{store ? (store.joinSlug ? 'Agent store app' : 'Sub agent store app') : 'Free'}</div>
         <h1>{store ? `Get the ${store.name} app` : 'Get the AIG Data app'}</h1>
         {store ? <NotifyCard variant="settings" /> : <NotifyCard variant="dashboard" />}
         <p className="muted">It is the same website, saved on your home screen like an app. Open it in one tap, with no download from a store.</p>

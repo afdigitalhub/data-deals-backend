@@ -44,7 +44,7 @@ function useMenu(): { title: string; items: DrawerItem[] }[] {
 const TONES = ['green', 'gold', 'blue', 'violet', 'rose', 'teal', 'orange'] as const;
 const TONE_BY_LABEL: Record<string, (typeof TONES)[number]> = {
   Dashboard: 'green', Home: 'green', 'Spin & win': 'rose', 'Get the app': 'blue', 'Phone notifications': 'orange', 'Buy airtime': 'teal',
-  'MTN MashUp': 'gold', 'AFA registration': 'violet', 'Result checkers': 'blue', 'Agent store': 'violet', Prices: 'gold', Resellers: 'teal', Customers: 'blue', Messages: 'green',
+  'MTN MashUp': 'gold', 'AFA registration': 'violet', 'Result checkers': 'blue', 'Agent store': 'violet', Prices: 'gold', 'Sub agents': 'teal', Customers: 'blue', Messages: 'green',
   'Free data codes': 'rose', 'Profit & withdrawals': 'green', 'Refer & earn': 'rose', Leaderboard: 'gold', 'Promo codes': 'orange', 'Claim a code': 'violet',
   Transactions: 'orange', Orders: 'gold', 'Track an order': 'teal', 'Verify a number': 'blue', 'Become an agent': 'violet', 'Security & two-step': 'green', Profile: 'blue', Support: 'teal', 'WhatsApp us': 'green',
 };
@@ -163,8 +163,8 @@ export function Header({ onYellow = false }: { onYellow?: boolean }) {
               {!brand && path.startsWith('/store/') && getStoreJoin() && (
                 <div className="drawer-group">
                   <div className="drawer-label">Sell with us</div>
-                  <Link to={`/join/${getStoreJoin()}`} className="drawer-item"><IcStore /><span>Become a reseller</span></Link>
-                  <Link to="/login?next=/agent" className="drawer-item"><IcUser /><span>Reseller login</span></Link>
+                  <Link to={`/join/${getStoreJoin()}`} className="drawer-item"><IcStore /><span>Become a sub agent</span></Link>
+                  <Link to="/login?next=/agent" className="drawer-item"><IcUser /><span>Sub agent login</span></Link>
                 </div>
               )}
               {!brand && menu.map((g) => (

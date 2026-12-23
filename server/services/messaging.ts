@@ -42,7 +42,7 @@ export async function resolveAudience(a: Audience): Promise<{ label: string; rec
       rows = await q(`SELECT u.id AS user_id, u.phone, u.full_name AS name, ${P} FROM users u WHERE u.role = 'customer' AND u.status = 'active' AND NOT EXISTS (SELECT 1 FROM agents a WHERE a.user_id = u.id)`);
       break;
     case 'everyone':
-      label = 'Everyone (customers, agents and resellers)';
+      label = 'Everyone (customers, agents and sub agents)';
       rows = await q(`SELECT u.id AS user_id, u.phone, u.full_name AS name, ${P} FROM users u
         WHERE u.status = 'active' AND (u.role = 'customer' OR EXISTS (SELECT 1 FROM agents a WHERE a.user_id = u.id AND a.status IN ('active','paused')))`);
       break;

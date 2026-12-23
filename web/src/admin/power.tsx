@@ -249,7 +249,7 @@ export function HoldsPage() {
   return (
     <>
       <div className="admin-head"><h1>Hold list</h1><button className="btn btn-light btn-sm" onClick={reload}>{loading ? <Spinner /> : 'Refresh'}</button></div>
-      <p className="muted small" style={{ marginTop: -6 }}>Every paid order that is not on its way yet, grouped by number. Customers, agents and resellers see these as Unverified or Sending.</p>
+      <p className="muted small" style={{ marginTop: -6 }}>Every paid order that is not on its way yet, grouped by number. Customers, agents and sub agents see these as Unverified or Sending.</p>
       {!data ? <Loading /> : (
         <>
           <div className="hold-stats">
@@ -302,7 +302,7 @@ export function HoldsPage() {
 // =====================================================================================
 // Cancelled orders and refunds
 // =====================================================================================
-const ROLE_LABEL: Record<string, string> = { customer: 'Customer', agent: 'Agent', sub_agent: 'Reseller', admin: 'Admin' };
+const ROLE_LABEL: Record<string, string> = { customer: 'Customer', agent: 'Agent', sub_agent: 'Sub agent', admin: 'Admin' };
 function DateRange({ from, to, set }: { from: string; to: string; set: (f: string, t: string) => void }) {
   return <><input className="input" type="date" aria-label="From" value={from} onChange={(e) => set(e.target.value, to)} /><input className="input" type="date" aria-label="To" value={to} onChange={(e) => set(from, e.target.value)} /></>;
 }
@@ -441,7 +441,7 @@ export function MessagesPage() {
         <div className="panel">
           <h2>New message</h2>
           <Field label="Send to"><Select value={aud.type} onChange={(e) => { setWho(null); setAud({ type: e.target.value, days: 30 }); }}>{aud.type === 'phones' && <option value="phones">{aud.phones?.length} numbers you chose</option>}{Object.entries(AUD_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>
-          {aud.type === 'agent_customers' && <Field label="Agent"><Select value={aud.agent_id ?? ''} onChange={(e) => setAud({ ...aud, agent_id: Number(e.target.value) || undefined })}><option value="">Choose an agent</option>{(data?.agents || []).map((a: any) => <option key={a.id} value={a.id}>{a.name}{a.is_sub ? ' (reseller)' : ''}</option>)}</Select></Field>}
+          {aud.type === 'agent_customers' && <Field label="Agent"><Select value={aud.agent_id ?? ''} onChange={(e) => setAud({ ...aud, agent_id: Number(e.target.value) || undefined })}><option value="">Choose an agent</option>{(data?.agents || []).map((a: any) => <option key={a.id} value={a.id}>{a.name}{a.is_sub ? ' (sub agent)' : ''}</option>)}</Select></Field>}
           {aud.type === 'single' && <Field label="Phone number"><Input inputMode="tel" value={aud.phone ?? ''} onChange={(e) => setAud({ ...aud, phone: e.target.value.replace(/\D/g, '').slice(0, 10) })} placeholder="0244123456" /></Field>}
           {aud.type === 'recent_buyers' && <Field label="Bought in the last"><Select value={aud.days} onChange={(e) => setAud({ ...aud, days: Number(e.target.value) })}>{[1, 7, 14, 30, 60, 90].map((d) => <option key={d} value={d}>{d} day{d > 1 ? 's' : ''}</option>)}</Select></Field>}
           <Field label="Type of message"><Seg value={kind} set={setKind} options={[['promo', 'Promotion'], ['service', 'Order or service update']]} /></Field>
@@ -468,7 +468,7 @@ export function MessagesPage() {
                 <dt>WhatsApp</dt><dd>{pv.whatsapp.tooMany ? `${pv.whatsapp.reachable} numbers, too many for links` : `${pv.whatsapp.reachable} numbers`}</dd>
               </dl>
               <button type="button" className="btn btn-light btn-sm" disabled={whoBusy} onClick={async () => { setWhoBusy(true); try { setWho(await post('/api/admin/messages/audience', { audience })); } catch { setWho(null); } finally { setWhoBusy(false); } }}>{whoBusy ? 'Loading…' : 'See who will get it'}</button>
-              {who && <div className="pv-sample" style={{ maxHeight: 320, overflow: 'auto' }}>{([['customer', 'Customers'], ['agent', 'Agents'], ['reseller', 'Resellers'], ['other', 'Other numbers (no account)']] as const).map(([k, l]) => who.groups[k]?.length ? <div key={k} style={{ marginTop: 8 }}><b className="small">{l} ({who.groups[k].length})</b>{who.groups[k].map((x: any, i: number) => <div key={i} className="small">{x.name || 'No name'} <span className="muted mono">{x.phone || 'no phone'}</span></div>)}</div> : null)}</div>}
+              {who && <div className="pv-sample" style={{ maxHeight: 320, overflow: 'auto' }}>{([['customer', 'Customers'], ['agent', 'Agents'], ['reseller', 'Sub agents'], ['other', 'Other numbers (no account)']] as const).map(([k, l]) => who.groups[k]?.length ? <div key={k} style={{ marginTop: 8 }}><b className="small">{l} ({who.groups[k].length})</b>{who.groups[k].map((x: any, i: number) => <div key={i} className="small">{x.name || 'No name'} <span className="muted mono">{x.phone || 'no phone'}</span></div>)}</div> : null)}</div>}
               {pv.sample.length > 0 && !who && <div className="pv-sample"><span className="tiny muted">For example</span>{pv.sample.map((s: any, i: number) => <div key={i} className="small">{s.name || 'Guest'} <span className="muted mono">{s.phone || ''}</span></div>)}</div>}
               {(title || body) && <div className="pv-msg"><b>{title || 'Title'}</b><p>{body || 'Your message'}</p></div>}
             </>
@@ -523,8 +523,8 @@ export function ContactsPage() {
   return (
     <>
       <div className="admin-head"><h1>Saved contacts</h1><a className="btn btn-dark btn-sm" href={`/api/admin/contacts?role=${role}&format=csv`} download>Download CSV</a></div>
-      <p className="muted small" style={{ marginTop: -6 }}>Every customer, agent and reseller number, with their store and last order. The download opens in Excel or Google Sheets.</p>
-      <div style={{ marginBottom: 14 }}><Seg value={role} set={setRole} options={[['all', `Everyone${c ? ` · ${c.all}` : ''}`], ['customers', `Customers${c ? ` · ${c.customers}` : ''}`], ['agents', `Agents${c ? ` · ${c.agents}` : ''}`], ['subagents', `Resellers${c ? ` · ${c.subagents}` : ''}`]]} /></div>
+      <p className="muted small" style={{ marginTop: -6 }}>Every customer, agent and sub agent number, with their store and last order. The download opens in Excel or Google Sheets.</p>
+      <div style={{ marginBottom: 14 }}><Seg value={role} set={setRole} options={[['all', `Everyone${c ? ` · ${c.all}` : ''}`], ['customers', `Customers${c ? ` · ${c.customers}` : ''}`], ['agents', `Agents${c ? ` · ${c.agents}` : ''}`], ['subagents', `Sub agents${c ? ` · ${c.subagents}` : ''}`]]} /></div>
       {error && <Alert>{error}</Alert>}
       {!data ? <Loading /> : (
         <div className="table-wrap"><table className="table">
@@ -532,7 +532,7 @@ export function ContactsPage() {
           <tbody>{data.contacts.map((x: any) => (
             <tr key={x.id} className="clickable" onClick={() => navigate(`/admin/customers/${x.id}`)}>
               <td><b>{x.name}</b><div className="tiny muted">{x.email}</div></td><td className="mono small">{x.phone || '—'}</td>
-              <td className="small">{x.role === 'sub_agent' ? 'Reseller' : x.role === 'agent' ? 'Agent' : 'Customer'}</td>
+              <td className="small">{x.role === 'sub_agent' ? 'Sub agent' : x.role === 'agent' ? 'Agent' : 'Customer'}</td>
               <td className="small">{x.store || '—'}{x.parentStore ? <div className="tiny muted">under {x.parentStore}</div> : null}</td>
               <td className="small nowrap">{x.lastOrderAt ? dateOnly(x.lastOrderAt) : '—'}</td><td className="num">{x.delivered}</td><td className="small">{x.promoOptOut ? 'Off' : 'On'}</td>
             </tr>
@@ -736,7 +736,7 @@ function MarqueeEditor({ initial, edit, onSaved }: { initial: any; edit: boolean
   return (
     <div className="panel" style={{ marginTop: 16, maxWidth: 760 }}>
       <h2>Moving words</h2>
-      <p className="small muted" style={{ marginTop: -6 }}>The strip that scrolls under the buy box on the home page, under the wallet on the dashboard, and on every agent and reseller store.</p>
+      <p className="small muted" style={{ marginTop: -6 }}>The strip that scrolls under the buy box on the home page, under the wallet on the dashboard, and on every agent and sub agent store.</p>
       <Switch label="Show the moving words" on={v.enabled} set={(x) => setV({ ...v, enabled: x })} disabled={!edit} />
       <Switch label="Add live delivery times when there are real recent deliveries" on={v.live_facts} set={(x) => setV({ ...v, live_facts: x })} disabled={!edit} />
       <div className="mq-edit">

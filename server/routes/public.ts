@@ -228,7 +228,7 @@ export function registerPublicRoutes(r: Router) {
   // ---------- Auth ----------
   r.post('/api/auth/register', rateLimit('register', 10, 60 * 60_000), async (ctx) => {
     const b = z.object({ full_name: zName, email: zEmail, phone: zPhone, password: zPassword, ref: z.string().trim().max(12).optional() }).parse(ctx.body);
-    if (await phoneBelongsToAgent(b.phone, null)) throw conflict('This phone number already belongs to an agent or reseller account. Please log in instead.', 'phone_is_agent');
+    if (await phoneBelongsToAgent(b.phone, null)) throw conflict('This phone number already belongs to an agent or sub agent account. Please log in instead.', 'phone_is_agent');
     const hash = await hashPassword(b.password);
     let user: SessionUser | undefined;
     try {
