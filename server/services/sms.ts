@@ -72,15 +72,18 @@ const sailup: SmsProvider = {
       // Sailup validates the number format. International with + is tried first, then without +, then local.
       const formats: string[][] = [phones.map((p) => '+' + intl(p)), phones.map(intl), phones];
       let http = 0; let json: any = null;
-      for (const to of formats) {
-        ({ http, json } = await post(url, auth, { from: sender, to, body: message }));
-        // The sender name must be registered with Sailup. If it is not yet, send with the project's default sender instead.
-        if (!(http >= 200 && http < 300) && http >= 400 && http < 500 && http !== 401 && http !== 402 && http !== 429) {
-          ({ http, json } = await post(url, auth, { to, body: message }));
+      // "from" is required. If the sender name is not registered with Sailup yet, fall back to Sailup's shared sender.
+      const senders = sender && sender !== 'Sailup' ? [sender, 'Sailup'] : ['Sailup'];
+      let firstErr: { http: number; json: any } | null = null;
+      outer: for (const from of senders) {
+        for (const to of formats) {
+          ({ http, json } = await post(url, auth, { from, to, body: message }));
+          if (http >= 200 && http < 300) break outer;
+          if (!firstErr) firstErr = { http, json };
+          if (http === 401 || http === 402 || http === 429) break outer;
         }
-        if (http >= 200 && http < 300) break;
-        if (http === 401 || http === 402 || http === 429) break;
       }
+      if (!(http >= 200 && http < 300) && firstErr) ({ http, json } = firstErr);
       const ok = http >= 200 && http < 300;
       const why = json?.message || json?.error?.message || json?.detail || (typeof json?.error === 'string' ? json.error : '');
       const detail = !ok && (json?.errors || json?.details || json?.data) ? ' ' + JSON.stringify(json.errors || json.details || json.data).slice(0, 220) : '';
