@@ -10,6 +10,7 @@ export function InstallPage() {
   usePageTitle('Get the app');
   const { standalone, ios, canPrompt, install } = useInstall();
   const [done, setDone] = useState(false);
+  const [help, setHelp] = useState(false);
   const store = useStoreBrand();
   useStoreManifest(store?.slug);
   return (
@@ -21,7 +22,8 @@ export function InstallPage() {
         <p className="muted">It is the same website, saved on your home screen like an app. Open it in one tap, with no download from a store.</p>
         {standalone || done ? <Alert kind="success">The app is already on this phone. Open it from your home screen.</Alert> : (
           <>
-            {canPrompt && <button className="btn btn-yellow btn-block btn-lg" onClick={async () => { if (await install()) setDone(true); }}>Install the app now</button>}
+            {!ios && <button className="btn btn-yellow btn-block btn-lg" onClick={async () => { if (canPrompt) { if (await install()) setDone(true); } else { setHelp(true); setTimeout(() => document.getElementById('android-steps')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50); } }}>Install the app now</button>}
+            {!ios && !canPrompt && help && <Alert kind="info">Your browser did not offer the one-tap install. Follow the Android steps below. If you opened this link inside WhatsApp or Telegram, open it in Chrome first.</Alert>}
             <div className="card" style={{ marginTop: 14, borderColor: ios ? 'var(--brand, #1a5c3a)' : undefined }}>
               <h3 style={{ marginTop: 0 }}>iPhone: how to set it up</h3>
               <p className="small" style={{ marginTop: 0 }}>iPhone only shows alerts, such as "your data was delivered", for an app saved on the home screen. It takes one minute.</p>
@@ -35,7 +37,7 @@ export function InstallPage() {
               </ol>
               <p className="tiny muted" style={{ marginBottom: 0 }}>Your iPhone must be on iOS 16.4 or newer. Seeing a link inside WhatsApp? Tap the three dots or the compass icon and choose <b>Open in Safari</b> first.</p>
             </div>
-            <div className="card" style={{ marginTop: 14, borderColor: !ios ? 'var(--brand, #1a5c3a)' : undefined }}>
+            <div id="android-steps" className="card" style={{ marginTop: 14, borderColor: !ios ? 'var(--brand, #1a5c3a)' : undefined }}>
               <h3 style={{ marginTop: 0 }}>Android: how to set it up</h3>
               <ol className="small" style={{ paddingLeft: 18, lineHeight: 1.8, margin: 0 }}>
                 <li>Open this website in <b>Chrome</b>.</li>
