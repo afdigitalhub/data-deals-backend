@@ -35,11 +35,11 @@ async function pageMeta(path: string): Promise<Meta> {
   const s = await getStore().catch(() => null);
   const name = s?.name || '3D Interactive';
   const base = { image: `${config.publicBaseUrl}/icons/og.png`, index: true, status: 200 };
-  const general = `${name} sells sneakers, outfits, bags and accessories in Ghana. Order on WhatsApp and get it delivered.`;
+  const general = `${name} builds websites, apps, data platforms, chatbots and design in Ghana. Order on WhatsApp.`;
   if (path === '/') {
     const shop: Record<string, unknown> = { '@context': 'https://schema.org', '@type': 'ClothingStore', name, url: `${config.publicBaseUrl}/`, image: base.image, ...(s ? { telephone: '+' + waNumber(s.whatsapp) } : {}),
       ...(s?.location ? { address: { '@type': 'PostalAddress', streetAddress: s.location, addressCountry: 'GH' } } : {}) };
-    return { ...base, title: `${name} | Sneakers, outfits and accessories in Ghana`, description: general, ld: [shop] };
+    return { ...base, title: `${name} | Websites, apps and digital services in Ghana`, description: general, ld: [shop] };
   }
   const pol = /^\/policy\/([a-z]+)$/.exec(path);
   if (pol) {

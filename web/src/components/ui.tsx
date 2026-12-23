@@ -120,7 +120,7 @@ export function ProductCard({ p }: { p: Product }) {
   const quick = () => {
     if (needsChoice) { openQuick(p); return; }
     add(p, p.sizes[0] || '', p.colours[0] || '', 1);
-    say(`${p.name} is in your bag`, '/bag', 'View bag');
+    say(`${p.name} is on your order`, '/bag', 'View order');
   };
   return (
     <article className={`pcard ${p.soldOut ? 'is-out' : ''}`}>

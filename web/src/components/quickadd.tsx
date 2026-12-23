@@ -36,7 +36,7 @@ export function QuickAdd() {
     if (p.colours.length && !colour) { setNeed('Choose a colour'); return; }
     add(p, size, colour, 1);
     openQuick(null);
-    say(`${p.name} is in your bag`, '/bag', 'View bag');
+    say(`${p.name} is on your order`, '/bag', 'View order');
   };
   return (
     <div className="sheet" role="dialog" aria-modal="true" aria-label={`Add ${p.name}`}>
@@ -50,7 +50,7 @@ export function QuickAdd() {
         <Options label="Size" values={p.sizes} value={size} onPick={(v) => { setSize(v); setNeed(null); }} />
         <Options label="Colour" values={p.colours} value={colour} onPick={(v) => { setColour(v); setNeed(null); }} colour />
         {need && <p className="sheet-need" role="alert">{need}</p>}
-        <button className="btn btn-gold btn-wide" onClick={go}>Add to bag</button>
+        <button className="btn btn-gold btn-wide" onClick={go}>Add to order</button>
         <Link to={`/item/${p.slug}`} className="sheet-more" onClick={() => openQuick(null)}>See full details</Link>
       </div>
     </div>

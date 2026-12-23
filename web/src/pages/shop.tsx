@@ -81,7 +81,7 @@ interface HomeData { runway: Product[]; newDrops: Product[]; edit: (Collection &
 
 export function HomePage() {
   const { config } = useShop();
-  usePageTitle('3D Interactive | Sneakers, outfits and accessories in Ghana');
+  usePageTitle('3D Interactive | Websites, apps and digital services in Ghana');
   const [data, setData] = useState<HomeData | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => { let off = false; get<HomeData>('/api/home').then((r) => { if (!off) setData(r); }).catch((e) => { if (!off) setError(errMsg(e)); }); return () => { off = true; }; }, []);
@@ -108,10 +108,10 @@ export function HomePage() {
         {withPhoto.map((p, i) => <img key={p.id} className={`hero-bg ${p.id === lead?.id ? 'on' : ''}`} src={p.image!} alt="" loading={i ? 'lazy' : undefined} decoding="async" />)}
         <div className="hero-in">
           <div className="hero-copy">
-            <h1>Dress well, wherever you are in Ghana.</h1>
-            <p>Sneakers, outfits and shoes, all ordered online. Choose what you like, order on WhatsApp, and pay when we confirm.</p>
+            <h1>Everything online. Built for Ghana.</h1>
+            <p>Websites, apps, data platforms, chatbots and design. Choose what you need, order on WhatsApp, and pay when we confirm.</p>
             <div className="hero-cta">
-              <Link to="/shop" className="btn btn-gold">See the shop<IcArrow width={18} height={18} /></Link>
+              <Link to="/shop" className="btn btn-gold">See what I build<IcArrow width={18} height={18} /></Link>
               {s && <a className="btn btn-ghost" href={waLink(s.whatsappIntl, `Hello ${s.name}, I have a question.`)} target="_blank" rel="noopener"><IcWhatsApp />Chat with us</a>}
             </div>
           </div>
@@ -125,8 +125,8 @@ export function HomePage() {
       </section>
 
       {rowA.length >= 4 && (
-        <section className="runway" aria-label="In the shop now">
-          <div className="wrap"><div className="band-head"><h2>In the shop now</h2><Link to="/shop" className="more">See everything</Link></div></div>
+        <section className="runway" aria-label="What I build">
+          <div className="wrap"><div className="band-head"><h2>What I build</h2><Link to="/shop" className="more">See everything</Link></div></div>
           {[rowA, rowB].map((row, r) => row.length >= 4 && (
             <div className={`run ${r ? 'run-back' : ''}`} key={r}>
               <div className="run-track" style={{ animationDuration: `${row.length * 5.5}s` }}>
@@ -160,9 +160,9 @@ export function HomePage() {
 
       <section className="band">
         <div className="wrap">
-          <div className="band-head"><h2>New drops</h2>{data && data.newDrops.length > 0 && <Link to="/shop" className="more">See everything</Link>}</div>
+          <div className="band-head"><h2>Latest work and services</h2>{data && data.newDrops.length > 0 && <Link to="/shop" className="more">See everything</Link>}</div>
           {error ? <Notice>{error}</Notice> : !data ? <Loading text="Loading the latest pieces" /> : data.newDrops.length === 0
-            ? <EmptyShelf title="The first pieces are on their way" body="We're adding our sneakers and outfits to the site. Until then, message us and we'll send you photos and prices of what's in stock." />
+            ? <EmptyShelf title="Services are being added" body="We're adding our services to the site. Until then, message us on WhatsApp and we'll send you the details and prices." />
             : <div className="grid grid-5">{data.newDrops.map((p) => <ProductCard key={p.id} p={p} />)}</div>}
         </div>
       </section>
@@ -207,11 +207,11 @@ export function HomePage() {
 
       <section className="trust">
         <div className="wrap trust-row">
-          <Link to="/policy/delivery"><IcTruck /><span><b>Delivery across Ghana</b>Fee confirmed before you pay</span></Link>
+          <Link to="/policy/delivery"><IcTruck /><span><b>Delivered online</b>Anywhere in Ghana</span></Link>
           <Link to="/policy/terms"><IcWallet /><span><b>Pay after we confirm</b>Nothing charged on the site</span></Link>
-          <Link to="/policy/returns"><IcShield /><span><b>Exchanges</b>Tell us within 48 hours</span></Link>
+          <Link to="/policy/returns"><IcShield /><span><b>Free fixes</b>First month after launch</span></Link>
           <Link to="/track"><IcSearch /><span><b>Track your order</b>With your order number</span></Link>
-          {s?.location ? <Link to="/delivery"><IcPin /><span><b>Visit us</b>{s.location}</span></Link> : null}
+          {s?.location ? <Link to="/delivery"><IcPin /><span><b>Find us</b>{s.location}</span></Link> : null}
         </div>
       </section>
     </>
@@ -351,14 +351,14 @@ export function DeliveryPage() {
   return (
     <section className="band">
       <div className="wrap prose">
-        <h1>Delivery and contact</h1>
+        <h1>How it works and contact</h1>
         <h2>Delivery</h2>
-        <p>{s?.deliveryNote || 'We deliver across Ghana. The delivery fee depends on your location and is confirmed on WhatsApp before you pay.'}</p>
+        <p>{s?.deliveryNote || 'Everything is delivered online, anywhere in Ghana. No delivery fee. We agree the details with you on WhatsApp before you pay.'}</p>
         <h2>How to order</h2>
-        <p>Add what you want to your bag, fill in your name and delivery location, and tap "Send order on WhatsApp". We reply to confirm that your size is in stock, the delivery fee and how to pay.</p>
-        <h2>Sizes</h2>
-        <p>Not sure about a size? Message us before you order and we'll help you choose.</p>
-        <p><Link to="/policy/delivery">Full delivery policy</Link> and <Link to="/policy/returns">returns and exchanges</Link>.</p>
+        <p>Add what you want to your order, fill in your name and location, and tap "Send order on WhatsApp". We reply to confirm the details, the timeline and how to pay.</p>
+        <h2>Not sure what you need?</h2>
+        <p>Message us before you order and we'll help you choose the right package.</p>
+        <p><Link to="/policy/delivery">Full delivery policy</Link> and <Link to="/policy/returns">fixes and refunds</Link>.</p>
         <h2>Track your order</h2>
         <p>After you send an order you get an order number. <Link to="/track">Check where your order is</Link> at any time.</p>
         {s?.about ? <><h2>About {s.name}</h2><p>{s.about}</p></> : null}

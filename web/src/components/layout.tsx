@@ -18,7 +18,7 @@ export function Layout({ children }: { children: ReactNode }) {
   return (
     <div className="site">
       <a href="#main" className="skip">Skip to content</a>
-      <div className="strap"><IcTruck width={17} height={17} /><span>Delivery across Ghana. Order on WhatsApp, pay after we confirm.</span></div>
+      <div className="strap"><IcTruck width={17} height={17} /><span>Everything online. Order on WhatsApp, pay after we confirm.</span></div>
       <header className="top">
         <div className="top-in">
           <Wordmark light row />
@@ -48,8 +48,8 @@ export function Layout({ children }: { children: ReactNode }) {
               {(config?.collections || []).filter((k) => k.kind === 'vibe').map((k) => <Link key={k.slug} to={`/vibe/${k.slug}`} className="sub">{k.name}</Link>)}
               <Link to="/my-space">My space</Link>
               <Link to="/track">Track an order</Link>
-              <Link to="/delivery">Delivery and contact</Link>
-              <Link to="/policy/returns">Returns and exchanges</Link>
+              <Link to="/delivery">How it works and contact</Link>
+              <Link to="/policy/returns">Fixes and support</Link>
             </nav>
             {s && <a className="btn btn-gold" href={waLink(s.whatsappIntl, `Hello ${s.name}, I have a question.`)} target="_blank" rel="noopener"><IcWhatsApp />Chat on WhatsApp</a>}
           </div>
@@ -71,7 +71,7 @@ export function Layout({ children }: { children: ReactNode }) {
         <div className="foot-in">
           <div className="foot-brand">
             <Wordmark light />
-            <p>{s?.tagline || 'Sneakers, outfits and the finishing touches.'}</p>
+            <p>{s?.tagline || 'Everything online. Order on WhatsApp.'}</p>
           </div>
           <div className="foot-col">
             <h2>Shop</h2>
@@ -89,7 +89,7 @@ export function Layout({ children }: { children: ReactNode }) {
             {s?.phones.map((p) => <a key={p} href={`tel:${p}`}><IcPhone width={16} height={16} />{prettyPhone(p)}</a>)}
             {s && <a href={waLink(s.whatsappIntl, `Hello ${s.name}, I have a question.`)} target="_blank" rel="noopener"><IcWhatsApp width={16} height={16} />WhatsApp</a>}
             {s?.location ? <span><IcPin width={16} height={16} />{s.location}</span> : null}
-            <Link to="/delivery">Delivery and contact</Link>
+            <Link to="/delivery">How it works and contact</Link>
           </div>
         </div>
         <div className="foot-base"><span>© {new Date().getFullYear()} {s?.name || '3D Interactive'}</span><Link to="/admin">Staff</Link></div>

@@ -182,7 +182,7 @@ export function ItemPage({ slug }: { slug: string }) {
                 <span aria-live="polite">{qty}</span>
                 <button type="button" onClick={() => setQty((q) => Math.min(20, q + 1))} aria-label="One more"><IcPlus /></button>
               </div>
-              <button className="btn btn-dark btn-wide" onClick={addToBag}>Add to bag</button>
+              <button className="btn btn-dark btn-wide" onClick={addToBag}>Add to order</button>
             </div>
           )}
           {need && <Notice>{need}</Notice>}
@@ -192,7 +192,7 @@ export function ItemPage({ slug }: { slug: string }) {
           <ul className="assure">
             <li>{s?.deliveryNote}</li>
             <li>Nothing is charged on the site. You pay after we confirm your order.</li>
-            <li>Wrong size? Tell us within 48 hours. <Link to="/policy/returns">Returns and exchanges</Link></li>
+            <li>First month after launch is free. <Link to="/policy/returns">Fixes and support</Link></li>
           </ul>
         </div>
       </section>

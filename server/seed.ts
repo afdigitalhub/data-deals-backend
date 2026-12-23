@@ -83,6 +83,7 @@ export async function seedOnce(): Promise<void> {
   for (const b of BATCHES) await importBatch(b);
   await once('collections_1', seedCollections);
   await once('pairings_1', seedPairings);
+  await once('services_1', seedServices);
   await once('policies_1', async (db) => {
     await db.query(`INSERT INTO settings (key, value) VALUES ('policies', $1::jsonb) ON CONFLICT (key) DO NOTHING`, [JSON.stringify(DEFAULT_POLICIES)]);
     return Object.keys(DEFAULT_POLICIES).length;
@@ -143,6 +144,54 @@ const COLLECTIONS: Array<{ kind: 'vibe' | 'edit'; name: string; slug: string; ta
     'white-button-front-maxi-dress', 'white-long-sleeve-shirt-red-heart', 'white-tie-front-shirt-trousers-set', 'white-short-sleeve-shirt-chest-pockets', 'white-shirt-dress-check-trim',
     'white-trousers-leopard-side-panel', 'white-halter-top-gold-neck-ring'] },
 ];
+
+
+// 3D Interactive: the owner's own services replace the fashion items that came with the copied shop.
+// Runs once. The three photos kept from the old shop go onto one "Pmsomel Enterprise" entry (a site the owner built).
+const SERVICE_CATS: Array<[name: string, slug: string, sort: number]> = [
+  ['Websites and apps', 'websites-apps', 0], ['Add-ons', 'add-ons', 1], ['Design', 'design', 2], ['Sites I built', 'sites-built', 3],
+];
+const SERVICES: Array<[name: string, slug: string, cat: string, desc: string, priceMinor: number, unit: string]> = [["Complete data and airtime platform", "complete-data-and-airtime-platform", "websites-apps", "Agents, sub agents, wallet, Mobile Money payments and a full admin panel. Built like AIG Data.", 200000, "one time"], ["Web or mobile app (PWA)", "web-or-mobile-app-pwa", "websites-apps", "A custom app that installs on the phone, with login, dashboard and payments.", 200000, "starting from"], ["Data-selling website", "data-selling-website", "websites-apps", "Your own store for data bundles with your brand, prices and Mobile Money checkout.", 150000, "one time"], ["Online shop", "online-shop", "websites-apps", "Products, cart, Mobile Money and card checkout, and an order dashboard.", 120000, "one time"], ["School, church or NGO website", "school-church-or-ngo-website", "websites-apps", "Pages, events, gallery, contact form and WhatsApp tap-to-chat.", 70000, "one time"], ["Business website", "business-website", "websites-apps", "A clear website for your shop, service or brand, with WhatsApp tap-to-chat.", 60000, "one time"], ["USSD add-on", "ussd-add-on", "add-ons", "Let customers buy from any phone by dialling a short code, with no internet needed.", 50000, "add-on"], ["WhatsApp or website chatbot", "whatsapp-or-website-chatbot", "add-ons", "Answers customer questions and takes orders automatically.", 50000, "one time"], ["Portfolio website", "portfolio-website", "websites-apps", "A personal site like this one, with your photos, work and contact.", 40000, "one time"], ["Landing page", "landing-page", "websites-apps", "One focused page to sell a single product or service.", 30000, "one time"], ["Paystack and Mobile Money setup", "paystack-and-mobile-money-setup", "add-ons", "Connect payments to your site so customers can pay you.", 30000, "add-on"], ["Google and SEO setup", "google-and-seo-setup", "add-ons", "Search Console, sitemap and basics so people can find you on Google.", 20000, "add-on"], ["Logo and brand kit", "logo-and-brand-kit", "design", "A clean logo, colours and fonts for your business.", 20000, "one time"], ["Domain and hosting setup", "domain-and-hosting-setup", "add-ons", "Your .com name pointed to your site and live on the internet.", 15000, "one time"], ["CV preparation", "cv-preparation", "design", "A professional, clean CV that is ready to send to employers.", 15000, "one time"], ["Flyers and social media posts", "flyers-and-social-media-posts", "design", "Clean designs for WhatsApp, Instagram and print.", 5000, "per design"], ["Monthly care", "monthly-care", "add-ons", "Updates, fixes and support after launch. The first month is free. This one is optional.", 15000, "per month"]];
+const KEEP_FROM_OLD = ['black-white-low-top-sneakers-red-sole', 'oversized-hoodie-joggers-set', 'pink-blazer-dress-white-lapel'];
+
+async function seedServices(db: Db): Promise<number> {
+  for (const [name, slug, sort] of SERVICE_CATS) {
+    await db.query('INSERT INTO categories (name, slug, sort_order, is_active) VALUES ($1,$2,$3,true) ON CONFLICT (slug) DO UPDATE SET name = $1, sort_order = $3', [name, slug, sort]);
+  }
+  const cat = async (slug: string) => (await db.query('SELECT id FROM categories WHERE slug = $1', [slug])).rows[0].id;
+  let n = 0;
+  for (let i = SERVICES.length - 1; i >= 0; i--) {
+    const [name, slug, catSlug, desc, price, unit] = SERVICES[i];
+    let photo: Buffer;
+    try { photo = readFileSync(join(process.cwd(), 'seed', '3d', `${slug}.jpg`)); } catch { log.warn('service photo missing', { slug }); continue; }
+    const p = await db.query(
+      `INSERT INTO products (name, slug, category_id, description, price_minor, sizes, colours, status, is_featured, badges, created_at)
+       VALUES ($1,$2,$3,$4,$5,'{}','{}','live',$6,$7, now() + ($8 || ' milliseconds')::interval) ON CONFLICT (slug) DO NOTHING RETURNING id`,
+      [name, slug, await cat(catSlug), `${desc} Price: ${unit}.`, price, i < 6, [unit], String(n)]);
+    if (!p.rows.length) continue;
+    await db.query(`INSERT INTO product_images (product_id, position, mime, bytes) VALUES ($1, 0, 'image/jpeg', $2)`, [p.rows[0].id, photo]);
+    n++;
+  }
+  // A site the owner built: Pmsomel Enterprise, shown with three of its photos.
+  const sites = await cat('sites-built');
+  const pm = await db.query(
+    `INSERT INTO products (name, slug, category_id, description, price_minor, sizes, colours, status, is_featured, badges, created_at)
+     VALUES ('Pmsomel Enterprise', 'pmsomel-enterprise', $1, 'A fashion shop I built for a client in Ghana. Sneakers, outfits and shoes, ordered online and sent to WhatsApp. Built by 3D Interactive.', 0, '{}', '{}', 'live', true, '{Site I built}', now()) ON CONFLICT (slug) DO NOTHING RETURNING id`, [sites]);
+  if (pm.rows.length) {
+    await db.query(
+      `INSERT INTO product_images (product_id, position, mime, bytes, thumb)
+       SELECT $1, row_number() OVER (ORDER BY array_position($2::text[], p.slug)) - 1, i.mime, i.bytes, i.thumb
+       FROM products p JOIN LATERAL (SELECT * FROM product_images WHERE product_id = p.id ORDER BY position, id LIMIT 1) i ON true
+       WHERE p.slug = ANY($2::text[])`, [pm.rows[0].id, KEEP_FROM_OLD]);
+    n++;
+  }
+  // Everything else from the old shop goes: its items, its looks and its categories.
+  await db.query(`DELETE FROM collection_products`);
+  await db.query(`DELETE FROM collections`);
+  await db.query(`DELETE FROM products WHERE slug <> ALL($1::text[])`, [[...SERVICES.map((s) => s[1]), 'pmsomel-enterprise']]);
+  await db.query(`DELETE FROM categories WHERE slug <> ALL($1::text[])`, [SERVICE_CATS.map((c) => c[1])]);
+  return n;
+}
 
 async function seedCollections(db: Db): Promise<number> {
   let n = 0;

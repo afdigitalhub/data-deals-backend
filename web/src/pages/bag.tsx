@@ -53,7 +53,7 @@ export function BagPage() {
   const [error, setError] = useState<string | null>(null);
 
   if (bag.length === 0) {
-    return <section className="band"><div className="wrap"><div className="empty"><h2>Your bag is empty</h2><p>Add a pair of sneakers or an outfit and it will show up here.</p><Link to="/shop" className="btn btn-dark">Shop everything</Link></div></div></section>;
+    return <section className="band"><div className="wrap"><div className="empty"><h2>Your order is empty</h2><p>Add a service and it will show up here.</p><Link to="/shop" className="btn btn-dark">See all services</Link></div></div></section>;
   }
 
   const store = config?.store;
