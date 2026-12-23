@@ -215,7 +215,7 @@ export function Footer() {
           </div>
           <div>
             <h4>Help</h4>
-            <ul><li><Link to="/support">Support & FAQs</Link></li><li><Link to="/support#contact">Report a problem</Link></li><li><Link to="/contact">Contact</Link></li><li><Link to="/track">Track an order</Link></li><li><Link to="/hold-list">Hold list</Link></li></ul>
+            <ul><li><Link to="/support">Support & FAQs</Link></li><li><Link to="/support#contact">Report a problem</Link></li><li><Link to="/contact">Contact</Link></li><li><Link to="/app">Get the app (iPhone and Android)</Link></li><li><Link to="/track">Track an order</Link></li><li><Link to="/hold-list">Hold list</Link></li></ul>
           </div>
           <div>
             <h4>Company</h4>

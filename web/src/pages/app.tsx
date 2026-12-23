@@ -22,14 +22,28 @@ export function InstallPage() {
         {standalone || done ? <Alert kind="success">The app is already on this phone. Open it from your home screen.</Alert> : (
           <>
             {canPrompt && <button className="btn btn-yellow btn-block btn-lg" onClick={async () => { if (await install()) setDone(true); }}>Install the app now</button>}
-            <div className="card" style={{ marginTop: 14 }}>
-              <h3 style={{ marginTop: 0 }}>{ios ? 'On iPhone (Safari)' : 'On Android (Chrome)'}</h3>
-              {ios ? (
-                <ol className="small" style={{ paddingLeft: 18, lineHeight: 1.7 }}><li>Tap the <b>Share</b> button at the bottom of Safari.</li><li>Scroll and tap <b>Add to Home Screen</b>.</li><li>Tap <b>Add</b>. The icon appears on your home screen.</li></ol>
-              ) : (
-                <ol className="small" style={{ paddingLeft: 18, lineHeight: 1.7 }}><li>Open this website in <b>Chrome</b>.</li><li>Tap the <b>three dots</b> at the top right.</li><li>Tap <b>Install app</b> (or <b>Add to Home screen</b>).</li><li>Tap <b>Install</b>. The icon appears on your home screen.</li></ol>
-              )}
-              <p className="tiny muted" style={{ marginBottom: 0 }}>{ios ? 'On Android, open the website in Chrome.' : 'On iPhone, open the website in Safari.'} If you do not see the option, update Chrome and try again.</p>
+            <div className="card" style={{ marginTop: 14, borderColor: ios ? 'var(--brand, #1a5c3a)' : undefined }}>
+              <h3 style={{ marginTop: 0 }}>iPhone: how to set it up</h3>
+              <p className="small" style={{ marginTop: 0 }}>iPhone only shows alerts, such as "your data was delivered", for an app saved on the home screen. It takes one minute.</p>
+              <ol className="small" style={{ paddingLeft: 18, lineHeight: 1.8, margin: 0 }}>
+                <li>Open this website in <b>Safari</b> (the blue compass). It does not work from Chrome or from inside WhatsApp.</li>
+                <li>Tap the <b>Share</b> button: the square with an arrow, at the bottom of the screen.</li>
+                <li>Scroll down and tap <b>Add to Home Screen</b>.</li>
+                <li>Tap <b>Add</b> at the top right. The icon is now on your home screen.</li>
+                <li>Open the app from the <b>home screen icon</b> and log in.</li>
+                <li>Go to <b>Notifications</b> (or Profile), tap <b>Turn on notifications</b>, then tap <b>Allow</b>.</li>
+              </ol>
+              <p className="tiny muted" style={{ marginBottom: 0 }}>Your iPhone must be on iOS 16.4 or newer. Seeing a link inside WhatsApp? Tap the three dots or the compass icon and choose <b>Open in Safari</b> first.</p>
+            </div>
+            <div className="card" style={{ marginTop: 14, borderColor: !ios ? 'var(--brand, #1a5c3a)' : undefined }}>
+              <h3 style={{ marginTop: 0 }}>Android: how to set it up</h3>
+              <ol className="small" style={{ paddingLeft: 18, lineHeight: 1.8, margin: 0 }}>
+                <li>Open this website in <b>Chrome</b>.</li>
+                <li>Tap the <b>three dots</b> at the top right.</li>
+                <li>Tap <b>Install app</b> (or <b>Add to Home screen</b>), then <b>Install</b>.</li>
+                <li>Open the app, go to <b>Notifications</b> and tap <b>Turn on notifications</b>, then <b>Allow</b>.</li>
+              </ol>
+              <p className="tiny muted" style={{ marginBottom: 0 }}>If you do not see the option, update Chrome and try again.</p>
             </div>
           </>
         )}
