@@ -59,6 +59,18 @@ const NET_LABEL: Record<string, string> = { MTN: 'MTN', AT: 'AirtelTigo', TELECE
  * Live delivery card for one network: "MTN delivery · Live", "Arriving in under 10 minutes", and the last
  * delivered order. Calm amber when the network is slower than usual. Hidden when the owner switched times off.
  */
+/** Speed tier 1 (fast) to 6 (delayed) from the real latest delivery time. Same rule the card uses. */
+export function tierFor(info: DeliveryInfo | null, network: string): number {
+  const d = info?.enabled ? info.networks[network] : null;
+  if (!d) return 1;
+  const slow = d.state === 'slow';
+  const rows = info!.mode === 'fixed' ? [] : (d.recent?.length ? d.recent : d.lastOrder ? [{ tookSeconds: d.lastOrder.tookSeconds }] : []);
+  const secs = rows.length ? rows[0].tookSeconds : null;
+  const head = secs === null ? null : secs < 60 ? 0 : Math.round(secs / 60);
+  const m = slow ? d.minutes : (head ?? d.minutes);
+  return m <= 15 ? 1 : m <= 30 ? 2 : m <= 60 ? 3 : m <= 120 ? 4 : m <= 240 ? 5 : 6;
+}
+
 export function DeliveryCard({ network, info }: { network: string | null; info: DeliveryInfo | null }) {
   const [why, setWhy] = useState(false);
   const [open, setOpen] = useState(false);

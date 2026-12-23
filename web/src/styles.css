@@ -3368,3 +3368,18 @@ html.xmas .logo-mark-wrap .xhat { display: block; }
 .htrack-detail.t3 .htrack-detail-head span b,.htrack-detail.t4 .htrack-detail-head span b,.htrack-detail.t5 .htrack-detail-head span b,.htrack-detail.t6 .htrack-detail-head span b{color:#FFE9B0}
 .dcard .tl{margin-top:12px}.dcard .htrack-form{margin-top:0}.dcard .htrack-form button{background:var(--acc,#F5D98B);color:#2A2208}
 .htrack > .dcard{margin-top:12px;box-shadow:none}
+
+/* Home tracker: the whole tracker changes colour with speed; network choice is a slim tab row */
+.htrack-tabs{display:flex;gap:6px;margin:2px 0 4px;flex-wrap:wrap}
+.htrack-tabs button{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 12px 0 8px;border-radius:99px;border:1px solid rgba(255,255,255,.22);background:rgba(0,0,0,.18);color:#fff;font:inherit;font-size:.82rem;font-weight:700;cursor:pointer}
+.htrack-tabs button.on{background:#fff;color:#14231B;border-color:#fff}
+.htrack.tt{transition:background .4s}
+.htrack.tt > .dcard{background:none!important;box-shadow:none;padding:12px 0 0;border-radius:0}
+.htrack.tt > .dcard:before,.htrack.tt > .dcard:after{display:none}
+.htrack.tt.t1{background:radial-gradient(120% 90% at 100% 0%,rgba(245,200,90,.38),transparent 55%),repeating-linear-gradient(115deg,rgba(255,255,255,.055) 0 2px,transparent 2px 15px),linear-gradient(150deg,#0A3B28,#126B43)}
+.htrack.tt.t2{background:radial-gradient(90% 80% at 0% 100%,rgba(120,220,220,.22),transparent 60%),linear-gradient(150deg,#0C4A52,#14707A)}
+.htrack.tt.t3{background:radial-gradient(100% 80% at 100% 100%,rgba(255,214,120,.25),transparent 60%),linear-gradient(150deg,#4A3804,#7C5D0E)}
+.htrack.tt.t4{background:radial-gradient(100% 90% at 0% 0%,rgba(255,170,120,.24),transparent 60%),linear-gradient(150deg,#64290F,#9A4822)}
+.htrack.tt.t5{background:radial-gradient(90% 90% at 100% 0%,rgba(150,160,255,.30),transparent 60%),linear-gradient(150deg,#26255F,#463E92)}
+.htrack.tt.t6{background:radial-gradient(90% 90% at 0% 100%,rgba(120,170,230,.22),transparent 60%),linear-gradient(150deg,#1E2A3C,#33475F)}
+.htrack.tt.t3 .dcard,.htrack.tt.t4 .dcard,.htrack.tt.t5 .dcard,.htrack.tt.t6 .dcard{--acc:#FFE9B0}

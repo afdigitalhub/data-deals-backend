@@ -998,14 +998,16 @@ export function registerAdminRoutes(r: Router) {
     }
     const sms = await smsStatus();
     let smsResult = 'not_connected';
+    let smsWhy = '';
     const phone = w.agent_phone || w.momo_number;
     if (sms.connected && phone) {
       const r = await smsProvider(sms.provider).send([phone], `${body} AIG Data`, sms.senderId);
       smsResult = r.ok ? 'sent' : 'failed';
+      if (!r.ok) smsWhy = r.message;
     }
     await q('UPDATE agent_withdrawals SET receipt_sent_at = now(), receipt_sms = $2 WHERE id = $1', [id, smsResult]);
-    await audit(ctx, 'withdrawal.receipt', 'agent_withdrawal', id, null, { sms: smsResult });
-    return { ok: true, sms: smsResult };
+    await audit(ctx, 'withdrawal.receipt', 'agent_withdrawal', id, null, { sms: smsResult, why: smsWhy || undefined });
+    return { ok: true, sms: smsResult, smsWhy };
   });
 
   // Staff session info (used by the dashboard shell)
