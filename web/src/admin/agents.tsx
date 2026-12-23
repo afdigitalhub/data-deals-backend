@@ -367,6 +367,7 @@ function AnnouncementsAdmin() {
 /** Month codes: free, made by the admin. One code opens a new agent store or renews a monthly one for 30 days. */
 function VouchersPanel() {
   const list = useLoad<any>('/api/admin/agent-vouchers');
+  useEffect(() => { const id = setInterval(() => list.reload(), 20000); const f = () => { if (document.visibilityState === 'visible') list.reload(); }; document.addEventListener('visibilitychange', f); return () => { clearInterval(id); document.removeEventListener('visibilitychange', f); }; }, []); // eslint-disable-line
   const [count, setCount] = useState('1');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -393,12 +394,12 @@ function VouchersPanel() {
           </div>
         )}
       </Panel>
-      <Panel title="All codes">
+      <Panel title="All codes" action={<button className="btn btn-light btn-sm" onClick={() => list.reload()}>Refresh</button>}>
         {list.error && <Alert>{list.error}</Alert>}
         {!list.data ? <Loading /> : vs.length === 0 ? <div className="small muted">No codes yet.</div> : vs.map((v) => (
           <div key={v.id} className="list-row" style={{ flexWrap: 'wrap' }}>
             <div style={{ flex: 1, minWidth: 180 }}><span className="mono" style={{ fontWeight: 700 }}>{v.code}</span>{v.note && <span className="tiny muted"> · {v.note}</span>}<div className="tiny muted">Made {dateTime(v.created_at)}</div></div>
-            {v.redeemed_at ? <span className="small">Used by <b>{v.store_name || 'an agent'}</b> · {dateTime(v.redeemed_at)}</span>
+            {v.redeemed_at ? <span className="small"><b style={{ color: '#b42318' }}>USED</b> by <b>{v.store_name || 'an agent'}</b> · {dateTime(v.redeemed_at)}</span>
               : v.void_at ? <span className="small muted">Cancelled</span>
               : <div className="row" style={{ gap: 6 }}><CopyButton text={v.code} /><button className="btn btn-light btn-sm" onClick={async () => { try { await post(`/api/admin/agent-vouchers/${v.id}/void`); list.reload(); } catch { /* shown on reload */ } }}>Cancel</button></div>}
           </div>
