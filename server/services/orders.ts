@@ -760,7 +760,7 @@ export async function checkSlowSuppliers() {
     if (slowIds.has(sid)) continue;
     const d = await one<{ minutes: number; name: string }>(`SELECT (extract(epoch FROM o.delivered_at - o.paid_at) / 60)::int AS minutes, s.name
         FROM orders o JOIN suppliers s ON s.id = o.supplier_id
-        WHERE o.supplier_id = $1 AND o.status = 'delivered' AND o.delivered_at > to_timestamp($2) AND o.paid_at IS NOT NULL AND NOT o.is_test
+        WHERE o.supplier_id = $1 AND o.status = 'successful' AND o.delivered_at > to_timestamp($2) AND o.paid_at IS NOT NULL AND NOT o.is_test
         ORDER BY o.delivered_at DESC LIMIT 1`, [sid, since / 1000]);
     if (Date.now() - since > 6 * 3600_000) slowSince.delete(sid);
     if (!d) continue;
@@ -781,10 +781,12 @@ export async function checkFasterSupplier() {
     GROUP BY s.code`, [SPEED_WINDOW_HOURS]);
   const dm = rows.find((r) => r.code === 'datamart'), ds = rows.find((r) => r.code === 'datasika');
   if (!dm || !ds || dm.n < SPEED_MIN_ORDERS || ds.n < SPEED_MIN_ORDERS) return;
-  if (!(Number(dm.median) <= Number(ds.median) * 0.75 && Number(ds.median) - Number(dm.median) >= 1)) return;
-  lastSpeedAlert = Date.now();
   const m = (v: number) => `${Math.round(Number(v) * 10) / 10} min`;
-  await alertAdmins('DataMart is faster than Data Sika', `In the last ${SPEED_WINDOW_HOURS} hours DataMart delivered in ${m(dm.median)} on average (${dm.n} orders). Data Sika took ${m(ds.median)} (${ds.n} orders). DataMart is running faster right now.`);
+  const faster = (a: typeof dm, b: typeof dm) => Number(a.median) <= Number(b.median) * 0.75 && Number(b.median) - Number(a.median) >= 1;
+  const [fast, slow, fn, sn] = faster(dm, ds) ? [dm, ds, 'DataMart', 'Data Sika'] : faster(ds, dm) ? [ds, dm, 'Data Sika', 'DataMart'] : [null, null, '', ''];
+  if (!fast || !slow) return;
+  lastSpeedAlert = Date.now();
+  await alertAdmins(`${fn} is faster than ${sn}`, `In the last ${SPEED_WINDOW_HOURS} hours ${fn} delivered in ${m(fast.median)} on average (${fast.n} orders). ${sn} took ${m(slow.median)} (${slow.n} orders). ${fn} is running faster right now, so you can send more orders its way in Suppliers & routing.`);
 }
 
 export async function reconcileRefunds() {

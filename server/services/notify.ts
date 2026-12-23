@@ -68,6 +68,11 @@ export async function alertAdmins(subject: string, body: string) {
   log.warn('admin alert', { subject });
   try {
     const staff = await q<{ id: number }>(`SELECT id FROM users WHERE role <> 'customer' AND status = 'active'`);
+    // Also kept in the app's notification list for owners and admins, once per subject per hour.
+    for (const u of await q<{ id: number }>(`SELECT id FROM users WHERE role IN ('owner', 'admin') AND status = 'active'`)) {
+      const dup = await q(`SELECT 1 FROM notifications WHERE user_id = $1 AND type = 'admin_alert' AND title = $2 AND created_at > now() - interval '1 hour' LIMIT 1`, [u.id, subject]);
+      if (!dup.length) await notify({ userId: Number(u.id), type: 'admin_alert', title: subject, body }).catch(() => {});
+    }
     if (staff.length) {
       // One phone alert per subject every 10 minutes, so a run of failures does not spam the team.
       await queueUserPush(staff.map((u) => Number(u.id)), { title: `⚠️ ${subject}`, body: body.slice(0, 160), url: '/admin', tag: 'admin-alert' }, `admin-alert:${subject}:${Math.floor(Date.now() / 600_000)}`);
