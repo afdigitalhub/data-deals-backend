@@ -67,6 +67,30 @@ function RewardSettings() {
           <Field label="Free store: from at least (people)"><Input inputMode="numeric" value={String(r.free_store_min_buyers)} onChange={(e) => set('referral', { free_store_min_buyers: int(e.target.value) })} /></Field>
         </div>
       </> })}
+      {Box({ title: 'Prize when someone joins with a referral code or link', children: (() => {
+        const jb = r.join_bonus ?? { enabled: false, kind: 'wallet', amount_minor: 100, discount_bps: 2000, network: 'MTN', data_mb: 1024, valid_days: 30, max_per_day: 10 };
+        const upd = (patch: any) => set('referral', { join_bonus: { ...jb, ...patch } });
+        const preset = jb.kind === 'wallet' ? (jb.amount_minor === 50 ? 'w50' : 'w100') : jb.kind === 'free_bundle' ? 'b1' : `p${Math.round(jb.discount_bps / 100)}`;
+        const pick = (k: string) => {
+          if (k === 'w100') upd({ kind: 'wallet', amount_minor: 100 });
+          else if (k === 'w50') upd({ kind: 'wallet', amount_minor: 50 });
+          else if (k === 'b1') upd({ kind: 'free_bundle', data_mb: 1024 });
+          else upd({ kind: 'percent_off', discount_bps: Number(k.slice(1)) * 100 });
+        };
+        return <>
+          <Toggle on={jb.enabled} set={(x) => upd({ enabled: x })} label="Give a prize when a new person signs up with someone's code or link" />
+          <div className="grid-3">
+            <Field label="Prize"><Select value={preset} onChange={(e) => pick(e.target.value)}>
+              <option value="w100">GHS 1.00 in their wallet</option><option value="w50">GHS 0.50 in their wallet</option><option value="b1">1GB free data</option>
+              <option value="p20">20% discount</option><option value="p25">25% discount</option><option value="p30">30% discount</option>
+            </Select></Field>
+            {jb.kind === 'free_bundle' && <Field label="Network for the free data"><Select value={jb.network} onChange={(e) => upd({ network: e.target.value })}><option value="MTN">MTN</option><option value="AT">AirtelTigo</option><option value="TELECEL">Telecel</option></Select></Field>}
+            {jb.kind !== 'wallet' && <Field label="Code valid for (days)"><Input inputMode="numeric" value={String(jb.valid_days)} onChange={(e) => upd({ valid_days: int(e.target.value) || 1 })} /></Field>}
+            <Field label="Most prizes per person per day" hint="Stops fake sign-ups"><Input inputMode="numeric" value={String(jb.max_per_day)} onChange={(e) => upd({ max_per_day: int(e.target.value) || 1 })} /></Field>
+          </div>
+          <p className="muted small" style={{ marginBottom: 0 }}>Cash goes straight to the wallet. Free data and discounts come as a one-time code that the person gets in their notifications.</p>
+        </>;
+      })() })}
       {Box({ title: 'Invite a friend', children: <>
         <Toggle on={v.invite.enabled} set={(x) => set('invite', { enabled: x })} label="Invite a friend is on" />
         <Field label="Credit for each first-time buyer (GHS)" hint="On agent stores it comes out of that sale's agent profit; the platform covers the rest"><MoneyInput inputMode="decimal" minor={v.invite.amount_minor} onMinor={(m) => set('invite', { amount_minor: m })} /></Field>

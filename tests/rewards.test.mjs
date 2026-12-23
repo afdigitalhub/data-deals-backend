@@ -248,3 +248,24 @@ test('customer leaderboard ranks weekly buyers with masked names and shows your 
   await rewards({ leaderboard: { enabled: false } });
   assert.equal((await B.get('/api/rewards/leaderboard')).data.enabled, false);
 });
+
+test('join bonus: referrer wins the admin-chosen prize when someone signs up with their code, capped per day', async () => {
+  const jb = (patch) => rewards({ referral: { join_bonus: { enabled: true, kind: 'wallet', amount_minor: 100, discount_bps: 2000, network: 'MTN', data_mb: 1024, valid_days: 30, max_per_day: 2, ...patch } } });
+  const R = await customer('Referrer Joy');
+  const code = (await R.get('/api/rewards/referral')).data.referral.code;
+  await jb({});
+  const before = await wallet(R);
+  await customer('Friend One', { ref: code });
+  assert.equal(await wallet(R), before + 100, 'GHS 1.00 credited');
+  assert.equal((await sql(`SELECT * FROM notifications WHERE user_id = $1 AND type = 'referral_bonus'`, [R.id])).length, 1);
+  await jb({ kind: 'percent_off', discount_bps: 2500 });
+  await customer('Friend Two', { ref: code });
+  const promo = (await sql(`SELECT value, max_uses, source FROM promo_codes WHERE personal_user_id = $1 AND source = 'referral'`, [R.id]))[0];
+  assert.equal(promo.value, 2500); assert.equal(promo.max_uses, 1);
+  await customer('Friend Three', { ref: code }); // over the daily cap of 2: linked, but no prize
+  assert.equal((await sql(`SELECT * FROM notifications WHERE user_id = $1 AND type = 'referral_bonus'`, [R.id])).length, 2);
+  assert.equal((await sql(`SELECT count(*)::int AS n FROM referrals WHERE referrer_user_id = $1`, [R.id]))[0].n, 3);
+  const shown = (await R.get('/api/rewards/referral')).data.referral.joinBonus;
+  assert.equal(shown.kind, 'percent_off');
+  await jb({ enabled: false });
+});

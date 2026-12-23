@@ -126,6 +126,17 @@ export const settingSchemas = {
       discount_bps: z.number().int().min(0).max(2000),
       free_store_total_minor: z.number().int().min(0).max(100_000_000),
       free_store_min_buyers: z.number().int().min(1).max(1000),
+      // A prize the referrer wins the moment someone signs up with their code or link. The admin picks the kind.
+      join_bonus: z.object({
+        enabled: z.boolean(),
+        kind: z.enum(['wallet', 'percent_off', 'free_bundle']),
+        amount_minor: z.number().int().min(0).max(100_000),
+        discount_bps: z.number().int().min(0).max(10_000),
+        network: z.string().max(10),
+        data_mb: z.number().int().min(0).max(1_000_000),
+        valid_days: z.number().int().min(1).max(365),
+        max_per_day: z.number().int().min(1).max(1000),
+      }).default({ enabled: false, kind: 'wallet', amount_minor: 100, discount_bps: 2000, network: 'MTN', data_mb: 1024, valid_days: 30, max_per_day: 10 }),
     }),
     invite: z.object({ enabled: z.boolean(), amount_minor: z.number().int().min(1).max(10_000) }),
     promos: z.object({ allow_stacking: z.boolean() }),

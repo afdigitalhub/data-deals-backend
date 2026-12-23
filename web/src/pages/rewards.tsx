@@ -84,6 +84,12 @@ export function ReferPage() {
             <div className="store-link-bar flat"><span className="mono">{link.replace(/^https?:\/\//, '')}</span><CopyButton text={link} label="Copy link" /></div>
             <a className="btn btn-whatsapp btn-block" href={wa(`Buy cheap data on AIG Data Solution. Sign up with my link: ${link}`)} target="_blank" rel="noopener"><IcWhatsApp width={18} height={18} />Share on WhatsApp</a>
           </div>
+          {r.joinBonus && (
+            <div className="card-soft" style={{ margin: '12px 0' }}>
+              <b>Win when someone joins with your code</b>
+              <div className="small muted">Every new person who signs up with your code or link wins you {r.joinBonus.kind === 'wallet' ? `GHS ${(r.joinBonus.amountMinor / 100).toFixed(2)} in your wallet` : r.joinBonus.kind === 'free_bundle' ? `a free ${r.joinBonus.dataMb / 1024}GB ${r.joinBonus.network} bundle` : `${r.joinBonus.discountPercent}% off your next order`}.</div>
+            </div>
+          )}
           <div className="rw-counters">
             <div><b>{r.joined}</b><span>Joined</span></div>
             <div><b>{r.verified}</b><span>Verified</span></div>

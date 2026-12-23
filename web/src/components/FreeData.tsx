@@ -14,6 +14,15 @@ export function FreeDataButton({ storeSlug, floating = false }: { storeSlug?: st
   const [err, setErr] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   const [won, setWon] = useState<{ gb: number; network: string; to: string } | null>(null);
+  // The floating gift button comes and goes by itself so it never nags: visible 30 seconds, hidden 3 minutes, again and again.
+  const [peek, setPeek] = useState(true);
+  useEffect(() => {
+    if (!floating) return;
+    let t: number;
+    const cycle = (show: boolean) => { setPeek(show); t = window.setTimeout(() => cycle(!show), show ? 30_000 : 180_000); };
+    cycle(true);
+    return () => window.clearTimeout(t);
+  }, [floating]);
   const close = () => { setOpen(false); setWon(null); setErr(null); };
   useEffect(() => { get(`/api/free/available${storeSlug ? `?store=${encodeURIComponent(storeSlug)}` : ''}`).then((r) => setOn(!!r.available?.enabled)).catch(() => {}); }, [storeSlug]);
   if (!on) return null;
@@ -27,7 +36,7 @@ export function FreeDataButton({ storeSlug, floating = false }: { storeSlug?: st
   return (
     <>
       <button type="button" className="free-data-btn" onClick={() => setOpen(true)}><IcGift width={20} height={20} /><span>FREE DATA</span><i className="free-live" aria-hidden="true">LIVE</i></button>
-      {floating && <button type="button" className="free-fab" aria-label="Claim free data" onClick={() => setOpen(true)}><IcGift width={22} height={22} /><span>FREE</span></button>}
+      {floating && (peek || open) && <button type="button" className="free-fab" aria-label="Claim free data" onClick={() => setOpen(true)}><IcGift width={22} height={22} /><span>FREE</span></button>}
       {open && (
         <div className="fc-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}>
           <div className="fc-card" role="dialog" aria-modal="true" aria-label="Claim free data">
