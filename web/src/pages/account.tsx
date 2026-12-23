@@ -188,7 +188,7 @@ export function AccountDeposit() {
             </div>
           )}
           {err && <div style={{ marginBottom: 12 }}><Alert>{err}</Alert></div>}
-          <button className="btn btn-yellow btn-block btn-lg" disabled={busy}>{busy ? <><Spinner /> Opening secure payment…</> : valid ? `Deposit ${ghs(minor)}` : 'Deposit'}</button>
+          <button className={`btn btn-yellow btn-block btn-lg${busy ? ' pay-wait' : ''}`} disabled={busy}>{busy ? <><Spinner /> Opening secure payment…</> : valid ? `Deposit ${ghs(minor)}` : 'Deposit'}</button>
           <p className="tiny muted" style={{ margin: '12px 0 0', textAlign: 'center' }}>You confirm the payment on Paystack's secure page. The money is added as soon as Paystack confirms it, usually within seconds.</p>
         </form>
       )}

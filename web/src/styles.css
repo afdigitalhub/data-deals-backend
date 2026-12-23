@@ -3312,3 +3312,12 @@ html.xmas .logo-mark-wrap .xhat { display: block; }
 .dcard[class*=" t"] .dcard-live{background:rgba(255,255,255,.16)}
 .dcard-tag{display:inline-flex;align-items:center;gap:6px;margin-top:10px;padding:4px 11px 4px 9px;border-radius:99px;background:rgba(255,255,255,.16);color:var(--acc,#fff);font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
 .dcard.t1 .dcard-tag{background:var(--acc);color:#3A2A06}
+
+/* Payment is opening: the button and a note blink so the customer knows to wait */
+.btn.pay-wait{animation:pay-ring 1.5s ease-out infinite}
+.btn.pay-wait:disabled{opacity:1}
+.btn.pay-wait svg,.btn.pay-wait .spinner{animation:attn-blink 1.1s ease-in-out infinite}
+.pay-wait-note{display:flex;align-items:center;justify-content:center;gap:8px;margin:2px 0 0;font-size:14px;font-weight:700;color:var(--brand-text,#1A5A3C);text-align:center}
+.pay-wait-note i{width:9px;height:9px;border-radius:50%;background:#1E9E5A;flex:none;animation:attn-blink 1s ease-in-out infinite}
+@keyframes pay-ring{0%{box-shadow:0 0 0 0 rgba(212,160,23,.6)}70%{box-shadow:0 0 0 14px rgba(212,160,23,0)}100%{box-shadow:0 0 0 0 rgba(212,160,23,0)}}
+@media (prefers-reduced-motion:reduce){.btn.pay-wait,.btn.pay-wait svg,.btn.pay-wait .spinner,.pay-wait-note i{animation:none}}

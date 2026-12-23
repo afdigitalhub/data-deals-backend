@@ -183,9 +183,10 @@ export function CheckoutPage() {
             {config?.payments.enabled && config.payments.testMode && method !== 'wallet' && <Alert kind="info">Test mode: no real money will be taken and nothing will be delivered.</Alert>}
             {error ? <Alert>{errMsg(error)}</Alert> : null}
 
-            <button className="btn btn-yellow btn-block btn-lg" onClick={pay} disabled={busy || !!check?.blocked || (method !== 'wallet' && !config?.payments.enabled) || (!!config?.maintenance.enabled && !user?.permissions?.includes('settings.manage'))}>
+            <button className={`btn btn-yellow btn-block btn-lg${busy ? ' pay-wait' : ''}`} onClick={pay} disabled={busy || !!check?.blocked || (method !== 'wallet' && !config?.payments.enabled) || (!!config?.maintenance.enabled && !user?.permissions?.includes('settings.manage'))}>
               {busy ? <><Spinner /> {method === 'wallet' ? 'Paying from your wallet…' : 'Opening secure payment…'}</> : method === 'wallet' ? `Pay ${ghs(quote.totalMinor)} from wallet` : `Pay ${ghs(quote.totalMinor)}`}
             </button>
+            {busy && <p className="pay-wait-note" role="status"><i aria-hidden="true" />Please wait. Do not close or refresh this page.</p>}
             <div className="row tiny muted" style={{ justifyContent: 'center' }}><IcLock width={14} height={14} />{method === 'wallet' ? 'Paid from your wallet balance' : 'Secured by Paystack'}</div>
             <p className="tiny muted" style={{ textAlign: 'center' }}>By paying you agree to our <Link to="/terms" className="link">Terms</Link> and <Link to="/refund-policy" className="link">Refund policy</Link>.</p>
           </div>
