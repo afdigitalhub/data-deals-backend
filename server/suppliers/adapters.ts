@@ -401,18 +401,23 @@ function makeDatasika(prefix: string | null): SupplierAdapter {
  */
 let dsEligLogged = 0;
 export async function datasikaNumberCheck(phone: string): Promise<'verified' | 'not_verified' | null> {
+  return (await datasikaNumberCheckDetail(phone))?.status ?? null;
+}
+/** Same check, plus whether DataSika is still working it out ("retry in a few minutes") as opposed to a final no. */
+export async function datasikaNumberCheckDetail(phone: string): Promise<{ status: 'verified' | 'not_verified'; pending: boolean } | null> {
   const e = dsEnv(null);
   if (!e.apiKey) return null;
   const { http, json } = await dsCall(e, 'GET', `/api-eligibility?recipient=${encodeURIComponent(phone)}&service=data_bundles`);
   if (dsEligLogged < 5) { dsEligLogged++; console.log(JSON.stringify({ level: 'info', msg: 'datasika eligibility sample', http, body: JSON.stringify(json)?.slice(0, 400) })); }
-  if (http === 403 && ['number_not_eligible', 'number_not_verified'].includes(dsErr(json))) return 'not_verified';
+  if (http === 403 && ['number_not_eligible', 'number_not_verified'].includes(dsErr(json))) return { status: 'not_verified', pending: false };
   if (http !== 200 || !json) return null;
-  if (typeof json.eligible === 'boolean') return json.eligible ? 'verified' : 'not_verified';
-  // "unable_to_verify" (eligible: null, can_order_now: false): DataSika will refuse the order, so we must not take payment either.
-  if (json.can_order_now === false) return 'not_verified';
+  const wait = json.retry_after_sec != null || String(json.check_state ?? '').toLowerCase() === 'still_checking' || String(json.status ?? '').toLowerCase() === 'unable_to_verify';
+  if (typeof json.eligible === 'boolean') return json.eligible ? { status: 'verified', pending: false } : { status: 'not_verified', pending: wait };
+  // "unable_to_verify" (eligible: null, can_order_now: false): DataSika will refuse the order, so we must not take payment either. It is still checking, so the customer is told to retry shortly.
+  if (json.can_order_now === false) return { status: 'not_verified', pending: wait };
   const st = String(json.status ?? json.check_state ?? json.state ?? '').toLowerCase();
-  if (['ready', 'eligible', 'verified', 'ok', 'served', 'known'].includes(st)) return 'verified';
-  if (['not_eligible', 'not_verified', 'still_checking', 'unknown', 'new', 'unverified', 'check_expired', 'unable_to_verify'].includes(st)) return 'not_verified';
+  if (['ready', 'eligible', 'verified', 'ok', 'served', 'known'].includes(st)) return { status: 'verified', pending: false };
+  if (['not_eligible', 'not_verified', 'still_checking', 'unknown', 'new', 'unverified', 'check_expired', 'unable_to_verify'].includes(st)) return { status: 'not_verified', pending: wait };
   return null;
 }
 

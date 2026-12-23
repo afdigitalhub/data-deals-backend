@@ -158,7 +158,7 @@ export function registerPublicRoutes(r: Router) {
     const name = ctx.user ? await registeredName(b.phone, b.network ?? null) : null;
     const blocked = await numberBlocked(c);
     if (supplierUnverified(c)) await recordBlockedNumber(c.phone, b.network ?? null, 'check', null, blocked);
-    return { phone: c.phone, status: c.status, verified: c.status === 'verified', firstTime: c.status !== 'verified', blocked, ...(name ? { name } : {}) };
+    return { phone: c.phone, status: c.status, verified: c.status === 'verified', firstTime: c.status !== 'verified', blocked, pending: !!c.pending, ...(name ? { name } : {}) };
   });
 
   // Estimated delivery time per network (empty when the owner has switched it off).

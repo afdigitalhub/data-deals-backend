@@ -14,7 +14,7 @@ import { scheduleEndOfDayReport, scheduleOwnerReport } from './report.js';
 import { getSetting } from './settings.js';
 import { audit } from './audit.js';
 import { pollServiceOrders } from './serviceorders.js';
-import { UNVERIFIED_BLOCK_TEXT, checkNumber, numberBlocked, recordBlockedNumber, supplierUnverified } from './numbers.js';
+import { UNVERIFIED_BLOCK_TEXT, UNVERIFIED_PENDING_TEXT, checkNumber, numberBlocked, recordBlockedNumber, supplierUnverified } from './numbers.js';
 import { creditRefund, debitForOrder, reconcileDeposits } from './wallet.js';
 import { reconcileServicePayments } from './storeservices.js';
 import { agentBySlug, agentByUser, creditStoreProfit, normalizeCode, promoUses, reconcileFeePayments, reverseStoreProfit, storeQuote, agentRenewalReminders } from './agents.js';
@@ -257,7 +257,8 @@ export async function createOrder(ctx: Ctx, input: CreateOrderInput) {
   // Every number the supplier calls unverified is saved for the admin, whether we stop the sale or let it through.
   if (numChk && supplierUnverified(numChk)) await recordBlockedNumber(input.recipientPhone!, input.networkCode, 'checkout', input.storeSlug, numBlocked);
   if (numBlocked) {
-    throw new HttpError(422, UNVERIFIED_BLOCK_TEXT, 'number_unverified', { recipient_phone: UNVERIFIED_BLOCK_TEXT });
+    const msg = numChk?.pending ? UNVERIFIED_PENDING_TEXT : UNVERIFIED_BLOCK_TEXT;
+    throw new HttpError(422, msg, 'number_unverified', { recipient_phone: msg });
   }
   // Agent store checkout offers Mobile Money only; a card request is turned into Mobile Money.
   if (input.storeSlug && input.paymentMethod === 'card') input = { ...input, paymentMethod: 'mobile_money' };

@@ -25,20 +25,27 @@ export function useEta(): EtaInfo | null {
 export type NumberStatus = 'verified' | 'not_verified';
 
 /** Server check of a recipient number before payment: verified (delivered to before) or not verified. */
-export function useNumberCheck(phone: string | null, network?: string | null, delayMs = 300): { phone: string; status: NumberStatus; name?: string; blocked?: boolean } | null {
-  const [res, setRes] = useState<{ phone: string; status: NumberStatus; name?: string; blocked?: boolean } | null>(null);
+export function useNumberCheck(phone: string | null, network?: string | null, delayMs = 300): { phone: string; status: NumberStatus; name?: string; blocked?: boolean; pending?: boolean } | null {
+  const [res, setRes] = useState<{ phone: string; status: NumberStatus; name?: string; blocked?: boolean; pending?: boolean } | null>(null);
+  const [again, setAgain] = useState(0);
   useEffect(() => {
     if (!phone) { setRes(null); return; }
     let off = false;
     const t = setTimeout(() => {
-      post<{ phone: string; status: NumberStatus; name?: string; blocked?: boolean }>('/api/checkout/recipient-check', { phone, ...(network ? { network } : {}) })
-        .then((r) => { if (!off) setRes({ phone, status: r.status, name: r.name, blocked: r.blocked }); }).catch(() => {});
-    }, delayMs);
+      post<{ phone: string; status: NumberStatus; name?: string; blocked?: boolean; pending?: boolean }>('/api/checkout/recipient-check', { phone, ...(network ? { network } : {}) })
+        .then((r) => {
+          if (off) return;
+          setRes({ phone, status: r.status, name: r.name, blocked: r.blocked, pending: r.pending });
+          // The network is still checking this number: ask again every 20 seconds (up to 8 times) so it flips to Verified by itself.
+          if (r.pending && r.blocked && again < 8) setTimeout(() => { if (!off) setAgain((n) => n + 1); }, 20_000);
+        }).catch(() => {});
+    }, again === 0 ? delayMs : 0);
     return () => { off = true; clearTimeout(t); };
-  }, [phone, network, delayMs]);
+  }, [phone, network, delayMs, again]);
   return res && res.phone === phone ? res : null;
 }
 
+export const UNVERIFIED_PENDING_NOTE = 'We are still verifying this number with the network. This takes a few minutes. You are not charged. This page checks again by itself.';
 export const UNVERIFIED_BLOCK_NOTE = 'This number is not verified for data bundles yet, so we cannot take payment for it. Please check the number, or try again later.';
 export const NOT_VERIFIED_NOTE = 'This number has not received a bundle from us before. The first delivery to a new number can take longer, because the network may need to register it first. You can still pay now and follow the delivery live on your order page.';
 

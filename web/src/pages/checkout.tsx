@@ -122,7 +122,7 @@ export function CheckoutPage() {
               <div className="row between"><span style={{ fontWeight: 800 }}>Recipient number</span><button className="link-amber" onClick={() => history.back()}>Change</button></div>
               <div style={{ fontSize: '1.15rem', fontWeight: 700, marginTop: 6 }} className="row"><IcPhone width={18} height={18} />{phone}</div>
               <div className="tiny muted" style={{ marginTop: 4 }}>Please double-check. Top-ups sent to a wrong number cannot be reversed.</div>
-              {check ? <div style={{ marginTop: 12 }}><NumberStatusNote status={check.status} blocked={check.blocked} network={network} /></div> : <div className="row tiny muted" style={{ marginTop: 12 }}><Spinner /> Checking this number…</div>}
+              {check ? <div style={{ marginTop: 12 }}><NumberStatusNote status={check.status} blocked={check.blocked} pending={check.pending} network={network} /></div> : <div className="row tiny muted" style={{ marginTop: 12 }}><Spinner /> Checking this number…</div>}
               {eta?.enabled && eta.networks[network] && <div style={{ marginTop: 10 }}><EtaLine eta={eta.networks[network]} /></div>}
             </div>
 

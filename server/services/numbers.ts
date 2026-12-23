@@ -1,10 +1,10 @@
 import { one, q } from '../db/pool.js';
-import { datasikaNumberCheck } from '../suppliers/adapters.js';
+import { datasikaNumberCheckDetail } from '../suppliers/adapters.js';
 import { getSetting } from './settings.js';
 import { activeSupplierId } from './eta.js';
 
 export type NumberStatus = 'verified' | 'not_verified';
-export interface NumberCheck { phone: string; status: NumberStatus; source: 'history' | 'supplier' }
+export interface NumberCheck { phone: string; status: NumberStatus; source: 'history' | 'supplier'; /** DataSika is still checking this number: try again in a minute or two. */ pending?: boolean }
 
 /**
  * Optional supplier number check (e.g. a supplier API that says whether a number is registered for data).
@@ -20,7 +20,7 @@ export function setSupplierNumberCheck(fn: SupplierNumberCheck | null) { supplie
  * once before, so the network already knows it. A number we have never delivered to is "not verified": its first
  * delivery can take longer because the network may register it first. Payment is allowed either way.
  */
-const sikaCache = new Map<string, { at: number; status: NumberStatus }>();
+const sikaCache = new Map<string, { at: number; status: NumberStatus; pending?: boolean }>();
 let sikaOn: { at: number; on: boolean; avail: boolean } | null = null;
 /** 'active': DataSika delivers MTN now, so its answer both blocks and verifies. 'helper': DataSika is only asked to confirm a number is fine. */
 async function dataSikaMode(): Promise<'active' | 'helper' | null> {
@@ -47,11 +47,11 @@ export async function checkNumber(phone: string, network: string | null = null):
   const mode = network === 'MTN' ? await dataSikaMode() : null;
   if (mode) {
     const hit = sikaCache.get(phone);
-    const fresh = !!hit && Date.now() - hit.at < (hit.status === 'verified' ? 30 * 60_000 : 60_000);
-    const s = fresh ? hit!.status : await datasikaNumberCheck(phone).catch(() => null);
-    if (s && !fresh) sikaCache.set(phone, { at: Date.now(), status: s });
+    const fresh = !!hit && Date.now() - hit.at < (hit.status === 'verified' ? 30 * 60_000 : hit.pending ? 20_000 : 60_000);
+    const d = fresh ? { status: hit!.status, pending: !!hit!.pending } : await datasikaNumberCheckDetail(phone).catch(() => null);
+    if (d && !fresh) sikaCache.set(phone, { at: Date.now(), status: d.status, pending: d.pending });
     // While DataMart (or another supplier) delivers, DataSika can only confirm a number is fine. It never blocks or counts against one.
-    if (s && (mode === 'active' || s === 'verified')) return { phone, status: s, source: 'supplier' };
+    if (d && (mode === 'active' || d.status === 'verified')) return { phone, status: d.status, source: 'supplier', pending: d.pending };
   }
   return { phone, status: 'not_verified', source: 'history' };
 }
@@ -91,6 +91,7 @@ export async function registeredName(phone: string, network: string | null): Pro
 /** True when the supplier itself says the number is not verified (whether or not we block it). */
 export const supplierUnverified = (c: NumberCheck) => c.status === 'not_verified' && c.source === 'supplier';
 
+export const UNVERIFIED_PENDING_TEXT = 'We are still verifying this number with the network. This takes a few minutes. You have not been charged. Please try again in 2 minutes.';
 export const UNVERIFIED_BLOCK_TEXT = 'This number is not verified for data bundles yet, so we cannot take payment for it. Please check the number, or try again later.';
 /** True when the supplier says the number is not verified and the owner has not switched the block off (default on). */
 export async function numberBlocked(c: NumberCheck): Promise<boolean> {
