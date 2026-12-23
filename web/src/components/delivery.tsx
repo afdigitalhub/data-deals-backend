@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { NOT_VERIFIED_NOTE, UNVERIFIED_BLOCK_NOTE, UNVERIFIED_PENDING_NOTE, ghClock, ghStamp, ghTime, minutesText, tookText, type DeliveryInfo, type Eta, type NumberStatus } from '../lib/delivery';
 import { Link } from '../lib/router';
 import { post } from '../lib/api';
-import { ListChecks, Zap, ChevronDown } from 'lucide-react';
+import { ListChecks, Zap, ChevronDown, Flame, Gauge, Clock, Hourglass, ShieldCheck } from 'lucide-react';
 import { Modal, NetText, NetworkBadge, errMsg } from './ui';
 import { IcArrow, IcBadgeCheck, IcClock, IcAlert } from './icons';
 
@@ -72,17 +72,30 @@ export function DeliveryCard({ network, info }: { network: string | null; info: 
   // The headline is the real time of the latest delivery when there is one. Fire shows for anything up to 15 minutes.
   const headMin = lastSecs === null ? null : lastSecs < 60 ? 0 : Math.round(lastSecs / 60);
   const hot = !slow && (headMin === null ? d.minutes <= 15 : headMin <= 15);
+  // The card changes colour and wording with the real delivery time. Calm colours only: nothing here should scare a buyer.
+  const mins = slow ? d.minutes : (headMin ?? d.minutes);
+  const tier = mins <= 15 ? 1 : mins <= 30 ? 2 : mins <= 60 ? 3 : mins <= 120 ? 4 : mins <= 240 ? 5 : 6;
+  const TIERS = [
+    { tag: 'Fast', Icon: Flame, text: <><b>Delivering in minutes.</b> Bundles are landing fast.</> },
+    { tag: 'Steady', Icon: Gauge, text: <><b>Steady and on time.</b> Most bundles arrive within {minutesText(d.minutes)}.</> },
+    { tag: 'Busy', Icon: Clock, text: <><b>A little busier than usual.</b> Your bundle is on its way.</> },
+    { tag: 'Slower', Icon: Clock, text: <><b>The network is a bit slow right now.</b> Your payment is safe and the bundle will arrive.</> },
+    { tag: 'In line', Icon: Hourglass, text: <><b>The network is slow right now.</b> Your order keeps its place and is sent as soon as it can be. Payment is safe.</> },
+    { tag: 'Delayed', Icon: ShieldCheck, text: <><b>The network is very slow today.</b> Your order keeps its place. If it cannot be delivered you get a full refund.</> },
+  ][tier - 1];
+  const TierIcon = TIERS.Icon;
   return (
-    <div className={`dcard ${slow ? 'slow' : ''}${fast ? ' fast' : ''}`} role="status" aria-live="polite">
+    <div className={`dcard t${tier} ${slow ? 'slow' : ''}${fast ? ' fast' : ''}`} role="status" aria-live="polite" data-tier={tier}>
       {fast && <InstantStrip name={NET_LABEL[network] || network} minutes={d.minutes} />}
       <div className="dcard-top">
         <span className="dcard-title" data-net={network}><NetworkBadge code={network} size="sm" />{NET_LABEL[network] || network} delivery</span>
         <span className="dcard-live"><i aria-hidden="true" />Live</span>
       </div>
+      <div className="dcard-tag"><TierIcon aria-hidden="true" size={14} strokeWidth={2.4} />{TIERS.tag}</div>
       <div className="dcard-big-row">
         <div>
           <div className="dcard-big">{slow ? '~' + minutesText(d.minutes) : headMin === null ? '< ' + minutesText(d.minutes) : headMin === 0 ? 'Instant' : '~' + headMin + ' min'}{hot ? <span className="dcard-fire" role="img" aria-label="Fast">🔥</span> : null}</div>
-          <div className="dcard-sub">{slow ? <><b>Slower than usual right now.</b> Your payment stays safe and the bundle will arrive.</> : hot ? <><b>Delivering in minutes.</b> Bundles are landing fast.</> : <><b>Usual delivery time.</b> Most bundles arrive within {minutesText(d.minutes)}.</>}</div>
+          <div className="dcard-sub">{TIERS.text}</div>
         </div>
         {info.mode !== 'fixed' && rows.length > 0 && <button type="button" className="dcard-details" aria-expanded={open} onClick={() => setOpen(!open)}>Details <i aria-hidden="true">{open ? '▴' : '▾'}</i></button>}
       </div>
