@@ -3230,3 +3230,25 @@ html body .mq-item::after { content: ''; display: inline-block; width: 6px; heig
 .cc-pause-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .cc-pause-text b { font-size: 16px; }
 .cc-pause-text em { font-style: normal; font-size: 13px; color: #475467; }
+
+/* ---------- Home: laptop hero is copy + buy card; today's five photos get their own large row ---------- */
+.home-faces { display: none; }
+@media (min-width: 980px) {
+  html body .home-hero-inner { grid-template-columns: minmax(0, 1fr) 430px; gap: 56px; padding-top: 44px; padding-bottom: 44px; }
+  .home-lady { display: none !important; }
+  .home-faces { display: block; padding-top: 38px; padding-bottom: 28px; }
+  .faces-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 32px; margin-bottom: 22px; }
+  .faces-head h2 { margin: 0; font-size: clamp(1.7rem, 2.5vw, 2.3rem); line-height: 1.08; letter-spacing: -0.03em; color: var(--aig-dark); max-width: 16ch; }
+  .faces-head p { margin: 0; max-width: 38ch; color: #4b5a53; font-size: 1rem; line-height: 1.5; }
+  .faces-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; align-items: start; padding-bottom: 34px; }
+  .face { margin: 0; aspect-ratio: 3 / 4.2; border-radius: 22px; overflow: hidden; background: var(--aig-green); box-shadow: 0 14px 34px rgba(17,56,38,.16); animation: face-in .6s ease both; }
+  .face:nth-child(even) { transform: translateY(32px); }
+  .face img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 18%; }
+}
+@keyframes face-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .face { animation: none; } }
+
+/* Christmas hat on the header logo (festive season only: html.xmas is set in theme.js) */
+.logo-mark-wrap { position: relative; display: inline-flex; flex: none; }
+.logo-mark-wrap .xhat { display: none; position: absolute; width: 32px; height: auto; left: -6px; top: -9px; transform: rotate(-14deg); transform-origin: 70% 90%; pointer-events: none; filter: drop-shadow(0 2px 2px rgba(0,0,0,.35)); z-index: 2; }
+html.xmas .logo-mark-wrap .xhat { display: block; }
