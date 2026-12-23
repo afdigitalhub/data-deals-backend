@@ -69,14 +69,22 @@ const sailup: SmsProvider = {
     try {
       const url = 'https://api.sailup.io/v1/sms/';
       const auth = { Authorization: `Bearer ${process.env.SAILUP_API_KEY}` };
-      let { http, json } = await post(url, auth, { from: sender, to: phones, body: message });
-      // The sender name must be registered with Sailup. If it is not yet, send with the project's default sender instead.
-      if (!(http >= 200 && http < 300) && http >= 400 && http < 500 && http !== 401 && http !== 402 && http !== 429) {
-        ({ http, json } = await post(url, auth, { to: phones, body: message }));
+      // Sailup validates the number format. International with + is tried first, then without +, then local.
+      const formats: string[][] = [phones.map((p) => '+' + intl(p)), phones.map(intl), phones];
+      let http = 0; let json: any = null;
+      for (const to of formats) {
+        ({ http, json } = await post(url, auth, { from: sender, to, body: message }));
+        // The sender name must be registered with Sailup. If it is not yet, send with the project's default sender instead.
+        if (!(http >= 200 && http < 300) && http >= 400 && http < 500 && http !== 401 && http !== 402 && http !== 429) {
+          ({ http, json } = await post(url, auth, { to, body: message }));
+        }
+        if (http >= 200 && http < 300) break;
+        if (http === 401 || http === 402 || http === 429) break;
       }
       const ok = http >= 200 && http < 300;
       const why = json?.message || json?.error?.message || json?.detail || (typeof json?.error === 'string' ? json.error : '');
-      return { ok, message: ok ? 'Sent' : `Sailup: ${why || `HTTP ${http}`}` };
+      const detail = !ok && (json?.errors || json?.details || json?.data) ? ' ' + JSON.stringify(json.errors || json.details || json.data).slice(0, 220) : '';
+      return { ok, message: ok ? 'Sent' : `Sailup: ${why || `HTTP ${http}`}${detail}` };
     } catch (e) {
       log.warn('sailup send failed', { err: e instanceof Error ? e.message : String(e) });
       return { ok: false, message: 'Sailup could not be reached' };
