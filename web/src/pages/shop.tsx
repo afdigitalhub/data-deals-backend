@@ -34,7 +34,7 @@ function HeroPhoto({ w, h, fetchPriority }: { w: number; h: number; fetchPriorit
   }, []);
   const ok = HERO_PEOPLE.map((_, k) => k).filter((k) => !bad.includes(k));
   const cur = ok.length ? ok[i % ok.length] : -1;
-  if (cur < 0) return <img src="/images/hero-lady.webp" alt="A customer smiling at her phone" width={w} height={h} />;
+  if (cur < 0) return <img src="https://images.unsplash.com/photo-1645736593731-4eef033ac37a?fit=crop&crop=faces%2Ctop&fm=jpg&q=70&w=720&h=720" alt="A smiling customer" width={w} height={h} />;
   return (
     <div className="hero-rotor">
       {HERO_PEOPLE.map((p, k) => (

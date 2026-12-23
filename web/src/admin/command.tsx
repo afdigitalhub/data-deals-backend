@@ -502,7 +502,7 @@ export function CommandCenter() {
       <ChannelPostCard />
       {canMoney && range === 'today' && c && <Milestone delivered={Number(c.delivered || 0)} name={first} />}
       <section className="cc-banner" aria-label="Welcome">
-        <div className="cc-banner-photo"><PeopleRotor people={xmas ? [XMAS[0], OFFICE.suit, XMAS[1], OFFICE.laptop, XMAS[2]] : [OFFICE.suit, OFFICE.laptop]} w={900} h={560} priority /></div>
+        <div className="cc-banner-photo"><PeopleRotor people={xmas ? [OFFICE.suit, XMAS[0], OFFICE.laptop, XMAS[1]] : [OFFICE.suit, OFFICE.laptop]} w={900} h={560} priority /></div>
         <div className="cc-title">
           <p className="cc-eyebrow">{xmas ? 'Afehyia pa · Command center' : 'Command center'}</p>
           <h1>{xmas ? 'Merry Christmas' : greeting()}<span className="cm">,</span> {first}</h1>

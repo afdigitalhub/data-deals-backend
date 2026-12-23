@@ -398,7 +398,7 @@ function WatchGuide() {
 }
 
 const AGENT_PHOTO = 'photo-1718765989186-1142a74441a6';
-const RESELLER_PHOTO = 'photo-1768244016569-1b4553623961';
+const RESELLER_PHOTO = 'photo-1645736593731-4eef033ac37a';
 
 /** Top band of the agent and sub agent dashboards: the business name, the role, today's numbers and a real photo. */
 function AgentBand({ agent, d }: { agent: MyAgent | null; d: any }) {
@@ -417,7 +417,7 @@ function AgentBand({ agent, d }: { agent: MyAgent | null; d: any }) {
           <div><span>Orders today</span><b>{today ? today.orders : '—'}</b></div>
         </div>
       </div>
-      {!bad && <img className="abnd-photo" src={`https://images.unsplash.com/${photo}?auto=format&fit=crop&w=420&h=520&q=75`} alt={sub ? 'A woman checking her phone' : 'A man on a phone call'} width={210} height={260} loading="eager" onError={() => setBad(true)} />}
+      {!bad && <img className="abnd-photo" src={`https://images.unsplash.com/${photo}?auto=format&fit=crop&w=420&h=520&q=75`} alt={sub ? 'A man in a suit' : 'A man on a phone call'} width={210} height={260} loading="eager" onError={() => setBad(true)} />}
     </section>
   );
 }
@@ -859,9 +859,40 @@ export function AgentMoneyBody() {
 }
 
 // Defined outside the page so typing in a field never remounts it (that dropped focus after every digit).
+/** One withdrawal: reference, amounts, where it goes, and a plain line saying what happened. */
+function WithdrawalCard({ w }: { w: any }) {
+  const [open, setOpen] = useState(false);
+  const stage = w.status === 'paid' ? 'paid' : w.status === 'rejected' ? 'rejected' : 'processing';
+  const ref = `WD-${String(w.id).padStart(5, '0')}`;
+  const net = w.amount_minor - (w.fee_minor || 0);
+  return (
+    <div className={`wd-card is-${stage}`}>
+      <div className="wd-top"><span className="wd-ref">{ref}</span><span className={`wd-pill is-${stage}`}>{stage === 'paid' ? 'completed' : stage === 'rejected' ? 'rejected' : 'processing'}</span></div>
+      <div className="wd-mid"><div><b className="wd-amt">{ghs(w.amount_minor)}</b><div className="wd-net">Net {ghs(net)}</div></div><div className="wd-to"><b>{w.momo_network ? `${w.momo_network} MoMo` : 'Mobile Money'}</b><span>{w.momo_number}</span></div></div>
+      <div className="wd-date">{dateTime(w.created_at)}</div>
+      <div className="wd-note">
+        {stage === 'paid' && <><b>Paid to {w.momo_number}.</b> This withdrawal was sent to your Mobile Money. Please check your MoMo messages around {dateTime(w.processed_at || w.created_at)}.</>}
+        {stage === 'processing' && <><b>Processing.</b> We are sending your money by hand. This usually takes up to 24 hours. You will get a notification when it is paid.</>}
+        {stage === 'rejected' && <><b>Not paid.</b> {ghs(w.amount_minor)} was returned to "Profit ready to withdraw".{w.note ? ` ${w.note}` : ''}</>}
+      </div>
+      <button type="button" className="wd-view" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide details' : 'View details'}</button>
+      {open && <dl className="wd-details">
+        <div><dt>Reference</dt><dd>{ref}</dd></div>
+        <div><dt>Asked for</dt><dd>{ghs(w.amount_minor)}</dd></div>
+        <div><dt>Service charge</dt><dd>{ghs(w.fee_minor || 0)}</dd></div>
+        <div><dt>You receive</dt><dd>{ghs(net)}</dd></div>
+        <div><dt>Account name</dt><dd>{w.momo_name || '-'}</dd></div>
+        {w.payout_reference && <div><dt>MoMo transaction ID</dt><dd>{w.payout_reference}</dd></div>}
+        {w.processed_at && <div><dt>{stage === 'paid' ? 'Paid on' : 'Closed on'}</dt><dd>{dateTime(w.processed_at)}</dd></div>}
+      </dl>}
+    </div>
+  );
+}
+
 function WithdrawShell({ embedded, children }: { embedded?: boolean; children: ReactNode }) { return embedded ? <>{children}</> : <AgentShell title="Withdrawals">{children}</AgentShell>; }
 
 export function AgentWithdrawals({ embedded }: { embedded?: boolean } = {}) {
+  const [wdFilter, setWdFilter] = useState<'all' | 'paid' | 'processing' | 'rejected'>('all');
   const { user } = useApp();
   const [d, setD] = useState<any>(null);
   const [f, setF] = useState({ amount: '', network: 'MTN', number: user?.phone || '', name: user?.fullName || '' });
@@ -883,7 +914,7 @@ export function AgentWithdrawals({ embedded }: { embedded?: boolean } = {}) {
       <div className="bal-strip"><span className="small muted">Available to withdraw</span><b>{d ? ghs(d.availableMinor) : '—'}</b></div>
       <form className="card" noValidate onSubmit={async (e) => {
         e.preventDefault(); setErr(null); setMsg(null); setBusy(true);
-        try { await post('/api/agent/withdrawals', { amount_minor: cedis(f.amount), network: f.network, number: f.number, name: f.name, pin: auth.pin || undefined, code: auth.code || undefined }); setAuth({ pin: '', code: '' }); setMsg('Request sent. We pay withdrawals to Mobile Money by hand, usually within 24 hours.'); setF({ ...f, amount: '' }); load(); } catch (e2) { setErr(e2); } finally { setBusy(false); }
+        try { await post('/api/agent/withdrawals', { amount_minor: cedis(f.amount), network: f.network, number: f.number, name: f.name, pin: auth.pin || undefined, code: auth.code || undefined }); setAuth({ pin: '', code: '' }); setMsg('Request received. Status: Processing. We pay withdrawals to Mobile Money by hand, usually within 24 hours. You will get a notification when it is paid.'); setF({ ...f, amount: '' }); load(); } catch (e2) { setErr(e2); } finally { setBusy(false); }
       }}>
         <Field label="Amount" error={fieldErr(err, 'amount_minor')} hint={d ? `Minimum ${ghs(d.minWithdrawalMinor)}${d.maxWithdrawalMinor ? `, maximum ${ghs(d.maxWithdrawalMinor)} at once` : ''}` : undefined}><div className="prefix-input"><span>GHS</span><input inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value.replace(/[^\d.]/g, '') })} placeholder="0.00" /></div></Field>
         {d && d.feeBps > 0 && (() => { const amt = cedis(f.amount); const fee = Math.round(amt * d.feeBps / 10000); return (
@@ -922,15 +953,11 @@ export function AgentWithdrawals({ embedded }: { embedded?: boolean } = {}) {
         {setupMsg && <div style={{ marginBottom: 10 }}><Alert kind={setupMsg.ok ? 'success' : 'error'}>{setupMsg.t}</Alert></div>}
         <button className="btn btn-dark btn-block" disabled={setup.pin.length < 4 || !setup.password}>{sec?.hasPin ? 'Change PIN' : 'Save PIN'}</button>
       </form>
-      <h3 style={{ marginTop: 20 }}>History</h3>
-      <div className="card" style={{ paddingTop: 4, paddingBottom: 4 }}>
-        {!d ? <Loading /> : d.withdrawals.length === 0 ? <Empty icon={<IcWallet />} title="No withdrawals yet" /> : d.withdrawals.map((w: any) => (
-          <div key={w.id} className="list-row">
-            <div style={{ flex: 1, minWidth: 0 }}><b>{ghs(w.amount_minor - (w.fee_minor || 0))}</b>{w.fee_minor > 0 && <span className="tiny muted"> after {ghs(w.fee_minor)} service charge (asked {ghs(w.amount_minor)})</span>}<div className="tiny muted">{w.momo_network ? `${w.momo_network} ` : ''}{w.momo_number}{w.momo_name ? ` · ${w.momo_name}` : ''} · {dateTime(w.created_at)}</div>{w.payout_reference && <div className="tiny muted">Paid, ref {w.payout_reference}</div>}{w.status === 'rejected' && w.note && <div className="tiny muted">{w.note}</div>}</div>
-            <StatusPill status={w.status === 'requested' ? 'pending' : w.status} label={w.status === 'requested' ? 'Waiting' : w.status === 'processing' ? 'Processing' : w.status === 'paid' ? 'Paid' : 'Rejected, returned'} />
-          </div>
-        ))}
+      <h3 style={{ marginTop: 20 }}>Withdrawal history</h3>
+      <div className="wd-filters" role="tablist" aria-label="Filter withdrawals">
+        {([['all', 'All'], ['paid', 'Completed'], ['processing', 'Processing'], ['rejected', 'Rejected']] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={wdFilter === k} className={wdFilter === k ? 'on' : ''} onClick={() => setWdFilter(k)}>{l}</button>)}
       </div>
+      {!d ? <Loading /> : d.withdrawals.length === 0 ? <div className="card"><Empty icon={<IcWallet />} title="No withdrawals yet" /></div> : d.withdrawals.filter((w: any) => wdFilter === 'all' || (wdFilter === 'processing' ? (w.status === 'requested' || w.status === 'processing') : w.status === wdFilter)).map((w: any) => <WithdrawalCard key={w.id} w={w} />)}
     </WithdrawShell>
   );
 }

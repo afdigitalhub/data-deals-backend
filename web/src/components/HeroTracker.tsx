@@ -8,6 +8,8 @@ import { NetworkBadge, StatusPill, errMsg } from './ui';
 
 const TRACK_NETS: { code: string; name: string }[] = [{ code: 'MTN', name: 'MTN' }, { code: 'AT', name: 'AirtelTigo' }, { code: 'TELECEL', name: 'Telecel' }];
 
+const tierOf = (m: number) => (m <= 15 ? 1 : m <= 30 ? 2 : m <= 60 ? 3 : m <= 120 ? 4 : m <= 240 ? 5 : 6);
+
 const took = (from: string, to: string) => {
   const s = Math.max(0, Math.round((new Date(to).getTime() - new Date(from).getTime()) / 1000));
   return s < 90 ? `${s} seconds` : s < 5400 ? `${Math.round(s / 60)} minutes` : `${Math.round(s / 3600)} hours`;
@@ -62,7 +64,7 @@ export function HeroTracker({ inApp = false }: { inApp?: boolean }) {
         const fast = !slow && (d.recent?.[0]?.tookSeconds ?? d.minutes * 60) <= 900;
         const rows = live?.mode === 'fixed' ? [] : (d.recent?.length ? d.recent : d.lastOrder ? [{ ref: '', tookSeconds: d.lastOrder.tookSeconds, deliveredAt: d.lastOrder.deliveredAt }] : []);
         return (
-          <div className={`htrack-detail${slow ? ' slow' : ''}`} data-net={sel} aria-live="polite">
+          <div className={`htrack-detail t${tierOf(d.minutes)}${slow ? ' slow' : ''}`} data-net={sel} aria-live="polite">
             {fast && <InstantStrip name={name} minutes={d.minutes} />}
             <div className="htrack-detail-head"><b>{name} delivery</b><span>{fast ? '🔥 ' : ''}{slow ? <>Slower than usual: about <b>{minutesText(d.minutes)}</b></> : fast ? <b>Fast: arriving within minutes</b> : <>Arriving in under <b>{minutesText(d.minutes)}</b></>}</span></div>
             {rows.map((o, k) => (

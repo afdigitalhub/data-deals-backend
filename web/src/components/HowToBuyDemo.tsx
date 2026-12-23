@@ -160,7 +160,7 @@ export function HeroStage() {
   return (
     <div className="stage">
       <div className="stage-glow" aria-hidden="true" />
-      <img className="stage-lady" src="/images/hero-lady.webp" alt="Smiling customer buying data on her phone" width="372" height="540" decoding="async" fetchPriority="high" />
+      <img className="stage-lady" src="https://images.unsplash.com/photo-1649532345697-12f864b9062b?fit=crop&crop=faces%2Ctop&fm=jpg&q=70&w=420&h=640" alt="A customer buying data on his phone" width="280" height="425" decoding="async" fetchPriority="high" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
       <div className="stage-copy">
         <span className="stage-pill">⚡ Instant top-up</span>
         <div className="stage-line">Buy</div>

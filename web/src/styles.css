@@ -3332,3 +3332,37 @@ html.xmas .logo-mark-wrap .xhat { display: block; }
 :root[data-theme="dark"] .nocharge{background:linear-gradient(135deg,#123526,#2A2A12);border-color:#2F7A53;color:#CFF2DC}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .nocharge{background:linear-gradient(135deg,#123526,#2A2A12);border-color:#2F7A53;color:#CFF2DC}}
 @media (prefers-reduced-motion:reduce){.nocharge:after,.nocharge-ic,.nocharge-tx{animation:none}}
+
+/* The hero stage photo is a real picture of a man, not a cut-out: it fills the right side and fades into the card on the left. */
+.stage-lady{animation:none;object-fit:cover;object-position:50% 12%;height:100%;width:44%;right:0;bottom:0;-webkit-mask-image:linear-gradient(to right,transparent 0,#000 40%);mask-image:linear-gradient(to right,transparent 0,#000 40%)}
+@media (min-width:420px){.stage-lady{height:100%;right:0;bottom:0}}
+
+/* Agent withdrawal history cards */
+.wd-filters{display:flex;gap:8px;overflow-x:auto;padding:2px 0 10px;margin:0 -2px}
+.wd-filters button{flex:none;border:1px solid var(--line,#e2ddd0);background:var(--surface,#fff);color:var(--ink,#18221A);border-radius:12px;padding:9px 16px;font-weight:700;font-size:.95rem;cursor:pointer}
+.wd-filters button.on{background:#1A5A3C;border-color:#1A5A3C;color:#fff}
+.wd-card{background:var(--surface,#fff);border:1px solid var(--line,#e2ddd0);border-radius:16px;padding:14px;margin-bottom:12px;display:grid;gap:8px}
+.wd-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.wd-ref{font-family:ui-monospace,Menlo,monospace;font-size:.85rem;color:var(--ink-2,#4a4a42)}
+.wd-pill{font-size:.8rem;font-weight:800;padding:4px 12px;border-radius:99px;text-transform:lowercase}
+.wd-pill.is-paid{background:#DDF5E6;color:#0E5C32}.wd-pill.is-processing{background:#FFF0C9;color:#7A5200}.wd-pill.is-rejected{background:#FBE0DE;color:#8E2A22}
+.wd-mid{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.wd-amt{font-size:1.7rem;letter-spacing:-.02em}.wd-net{color:#12814A;font-weight:700;font-size:.95rem}
+.wd-to{text-align:right;display:grid;gap:2px}.wd-to span{color:var(--ink-2,#4a4a42);font-variant-numeric:tabular-nums}
+.wd-date{color:var(--ink-3,#6b6b63);font-size:.88rem}
+.wd-note{border-radius:12px;padding:10px 12px;font-size:.92rem;line-height:1.4}
+.wd-card.is-paid .wd-note{background:#EAF8EF;border:1px solid #BFE5CD;color:#0E4630}
+.wd-card.is-processing .wd-note{background:#FFF8E1;border:1px solid #F0D98C;color:#5C4300}
+.wd-card.is-rejected .wd-note{background:#FDECEA;border:1px solid #F2C4BF;color:#7A231C}
+.wd-view{border:0;border-radius:12px;background:#2563EB;color:#fff;font-weight:800;font-size:1rem;padding:12px;cursor:pointer}
+.wd-details{margin:0;display:grid;gap:6px}.wd-details div{display:flex;justify-content:space-between;gap:12px;font-size:.92rem}.wd-details dt{color:var(--ink-3,#6b6b63)}.wd-details dd{margin:0;font-weight:700;text-align:right;overflow-wrap:anywhere}
+
+/* Home tracker panel follows the same speed colours as the delivery card */
+.htrack-detail.t1,.htrack-detail.t2,.htrack-detail.t3,.htrack-detail.t4,.htrack-detail.t5,.htrack-detail.t6{border:0;color:#fff}
+.htrack-detail.t1{background:radial-gradient(120% 90% at 100% 0%,rgba(245,200,90,.38),transparent 55%),repeating-linear-gradient(115deg,rgba(255,255,255,.055) 0 2px,transparent 2px 15px),linear-gradient(150deg,#0B5A34,#12834B)}
+.htrack-detail.t2{background:radial-gradient(90% 80% at 0% 100%,rgba(120,220,220,.22),transparent 60%),linear-gradient(150deg,#0C4A52,#14707A)}
+.htrack-detail.t3{background:radial-gradient(100% 80% at 100% 100%,rgba(255,214,120,.25),transparent 60%),linear-gradient(150deg,#4A3804,#7C5D0E)}
+.htrack-detail.t4{background:radial-gradient(100% 90% at 0% 0%,rgba(255,170,120,.24),transparent 60%),linear-gradient(150deg,#64290F,#9A4822)}
+.htrack-detail.t5{background:radial-gradient(90% 90% at 100% 0%,rgba(150,160,255,.30),transparent 60%),linear-gradient(150deg,#26255F,#463E92)}
+.htrack-detail.t6{background:radial-gradient(90% 90% at 0% 100%,rgba(120,170,230,.22),transparent 60%),linear-gradient(150deg,#1E2A3C,#33475F)}
+.htrack-detail.t3 .htrack-detail-head span b,.htrack-detail.t4 .htrack-detail-head span b,.htrack-detail.t5 .htrack-detail-head span b,.htrack-detail.t6 .htrack-detail-head span b{color:#FFE9B0}
