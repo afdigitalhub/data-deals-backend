@@ -25,7 +25,8 @@ let sikaOn: { at: number; on: boolean; avail: boolean } | null = null;
 /** 'active': DataSika delivers MTN now, so its answer both blocks and verifies. 'helper': DataSika is only asked to confirm a number is fine. */
 async function dataSikaMode(): Promise<'active' | 'helper' | null> {
   if (!sikaOn || Date.now() - sikaOn.at >= 15_000) await refreshSika();
-  return sikaOn!.on ? 'active' : sikaOn!.avail ? 'helper' : null;
+  // Mohammed's rule: every MTN number goes through DataSika's verification, whichever supplier delivers it.
+  return sikaOn!.avail || sikaOn!.on ? 'active' : null;
 }
 async function dataSikaOn() { return (await dataSikaMode()) === 'active'; }
 async function refreshSika() {
