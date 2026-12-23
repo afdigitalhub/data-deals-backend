@@ -380,6 +380,43 @@ async function applyFeeEffects(db: Queryable, pay: any) {
   await notify({ userId: Number(agent.user_id), type: 'agent_fee', title: `Payment received: ${formatGhs(Number(pay.amount_minor))}`, body: pay.kind === 'renewal' ? 'Your store has been renewed for another month.' : 'Thank you. Your agent account is being set up.' }, db);
 }
 
+
+// ---------- Month vouchers (made by the admin, free of charge) ----------
+export async function createAgentVouchers(ctx: Ctx, count: number, note: string | null) {
+  const codes: string[] = [];
+  await tx(async (db) => {
+    while (codes.length < count) {
+      const code = `AGM-${humanCode(4)}-${humanCode(4)}`;
+      const r = await db.query('INSERT INTO agent_vouchers (code, note, created_by) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', [code, note, ctx.user?.id ?? null]);
+      if (r.rowCount) codes.push(code);
+    }
+    await audit(ctx, 'agent_voucher.create', 'agent_voucher', 0, null, { count, note }, db);
+  });
+  return codes;
+}
+
+/** Uses a voucher: opens a store that is waiting for payment, or adds one month to a monthly plan. One use only. */
+export async function redeemAgentVoucher(ctx: Ctx, agentId: number, rawCode: string) {
+  const code = rawCode.trim().toUpperCase().replace(/\s+/g, '');
+  return tx(async (db) => {
+    const v = await one<any>('SELECT * FROM agent_vouchers WHERE code = $1 FOR UPDATE', [code], db);
+    if (!v || v.void_at) throw conflict('That code is not valid. Check it and try again.');
+    if (v.redeemed_at) throw conflict('That code has already been used.');
+    const a = await lockAgent(db, agentId);
+    if (a.parent_agent_id) throw conflict('Reseller fees are paid to your agent. This code is for agents.');
+    const sets: string[] = [];
+    if (a.status === 'pending_payment') sets.push(`status = 'active'`, 'approved_at = now()');
+    else if (a.plan !== 'monthly') throw conflict('Your plan does not need renewing.');
+    else if (a.status !== 'active') throw conflict('Your store is not active, so this code cannot be used now.');
+    if (a.plan === 'monthly') sets.push(`paid_until = GREATEST(COALESCE(paid_until, now()), now()) + interval '${MONTH_DAYS * Number(v.months)} days'`);
+    if (!sets.length) throw conflict('Your plan does not need renewing.');
+    await db.query(`UPDATE agents SET ${sets.join(', ')}, updated_at = now() WHERE id = $1`, [a.id]);
+    await db.query('UPDATE agent_vouchers SET redeemed_agent_id = $2, redeemed_at = now() WHERE id = $1', [v.id, a.id]);
+    await notify({ userId: Number(a.user_id), type: 'agent_fee', title: 'Code accepted', body: a.status === 'pending_payment' ? 'Your store is open. Welcome!' : 'Your store has been renewed for another month.' }, db);
+    return { opened: a.status === 'pending_payment' };
+  });
+}
+
 /** Confirms a Paystack fee payment with Paystack's API and applies it exactly once. */
 export async function confirmFeePayment(reference: string, source: string): Promise<string> {
   const provider = paymentProvider();

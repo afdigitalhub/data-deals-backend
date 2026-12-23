@@ -20,7 +20,7 @@ import {
 } from '../services/orders.js';
 import { adminAdjustWallet, confirmDeposit, walletBalance } from '../services/wallet.js';
 import { clearEtaCache } from '../services/eta.js';
-import { adminAgentPlan, adminAgentStatus, agentBalance, leaderboard, storePrices, type AgentRow } from '../services/agents.js';
+import { createAgentVouchers, adminAgentPlan, adminAgentStatus, agentBalance, leaderboard, storePrices, type AgentRow } from '../services/agents.js';
 import { getSetting, getSettings, putSetting, settingSchemas, type SettingKey } from '../services/settings.js';
 import { smsStatus } from '../services/messaging.js';
 import { smsProvider } from '../services/sms.js';
@@ -877,6 +877,18 @@ export function registerAdminRoutes(r: Router) {
       await audit(ctx, 'agent.store_renamed', 'agent', id, { store_name: a.store_name }, { store_name: b.store_name });
     }
     if (b.clear_pin) await adminClearWithdrawPin(ctx, Number(a.user_id));
+    return { ok: true };
+  });
+  r.get('/api/admin/agent-vouchers', requirePerm('agents.manage'), async () => {
+    const rows = await q(`SELECT v.id, v.code, v.note, v.created_at, v.redeemed_at, v.void_at, a.store_name FROM agent_vouchers v LEFT JOIN agents a ON a.id = v.redeemed_agent_id ORDER BY v.id DESC LIMIT 200`);
+    return { vouchers: rows };
+  });
+  r.post('/api/admin/agent-vouchers', requirePerm('agents.manage'), async (ctx) => {
+    const b = z.object({ count: z.number().int().min(1).max(50), note: z.string().trim().max(80).optional() }).parse(ctx.body);
+    return { codes: await createAgentVouchers(ctx, b.count, b.note || null) };
+  });
+  r.post('/api/admin/agent-vouchers/:id/void', requirePerm('agents.manage'), async (ctx) => {
+    await q('UPDATE agent_vouchers SET void_at = now() WHERE id = $1 AND redeemed_at IS NULL', [zId.parse(ctx.params.id)]);
     return { ok: true };
   });
   r.post('/api/admin/agents/:id/plan', requirePerm('agents.manage'), async (ctx) => {

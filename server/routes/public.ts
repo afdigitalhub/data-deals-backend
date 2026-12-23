@@ -7,6 +7,7 @@ import { log } from '../lib/log.js';
 import { maskPhone, normalizeGhPhone, page, zEmail, zId, zName, zNetwork, zPassword, zPhone, zText } from '../lib/util.js';
 import { HttpError, conflict, notFound, type Ctx, type Router } from '../http/core.js';
 import { hit, loginFailure, rateLimit } from '../http/security.js';
+import { passkeyList, registrationOptions, registrationVerify, loginOptions, loginVerify } from '../services/passkeys.js';
 import { createSession, destroySession, permissionsFor, requireUser, revokeAllSessions, type SessionUser } from '../auth/sessions.js';
 import { paymentProvider } from '../payments/provider.js';
 import { audit } from '../services/audit.js';
@@ -287,6 +288,33 @@ export function registerPublicRoutes(r: Router) {
     await recordStaffDevice(ctx, user);
     if (user.role !== 'customer') await audit({ ...ctx, user } as Ctx, 'admin.login', 'user', user.id, null, { ip: ctx.ip, second_step: used });
     return { user: publicUser(user) };
+  });
+
+  // ---------- Fingerprint login (passkeys) ----------
+  r.post('/api/auth/passkey/login/options', rateLimit('pk-login-opt', 30, 15 * 60_000), async (ctx) => loginOptions(ctx));
+  r.post('/api/auth/passkey/login', rateLimit('pk-login', 20, 15 * 60_000), async (ctx) => {
+    const b = z.object({ challenge_id: z.string().min(10).max(80), response: z.any() }).parse(ctx.body);
+    const user = await loginVerify(ctx, b.challenge_id, b.response);
+    await createSession(ctx, { ...user, totp: false });
+    await q('UPDATE users SET last_login_at = now() WHERE id = $1', [user.id]);
+    return { user: publicUser(user) };
+  });
+  r.get('/api/account/passkeys', requireUser, async (ctx) => { const u = ctx.user!; return { passkeys: await passkeyList(u.id), allowed: u.role === 'customer' }; });
+  r.post('/api/account/passkeys/options', requireUser, rateLimit('pk-reg-opt', 20, 15 * 60_000), async (ctx) => {
+    const u = ctx.user!;
+    if (u.role !== 'customer') throw new HttpError(403, 'Staff accounts sign in with a password and code.', 'passkey_staff');
+    return registrationOptions(ctx, u);
+  });
+  r.post('/api/account/passkeys', requireUser, rateLimit('pk-reg', 20, 15 * 60_000), async (ctx) => {
+    const u = ctx.user!;
+    const b = z.object({ challenge_id: z.string().min(10).max(80), response: z.any(), name: z.string().trim().max(60).optional() }).parse(ctx.body);
+    await registrationVerify(ctx, u.id, b.challenge_id, b.response, b.name || null);
+    return { ok: true };
+  });
+  r.post('/api/account/passkeys/:id/delete', requireUser, async (ctx) => {
+    const u = ctx.user!;
+    await q('DELETE FROM passkeys WHERE id = $1 AND user_id = $2', [zId.parse(ctx.params.id), u.id]);
+    return { ok: true };
   });
 
   r.post('/api/auth/logout', async (ctx) => { await destroySession(ctx); return { ok: true }; });

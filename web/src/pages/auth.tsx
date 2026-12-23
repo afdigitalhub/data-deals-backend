@@ -1,3 +1,4 @@
+import { PasskeyLogin } from '../components/Passkeys';
 import { useEffect, useState, type FormEvent } from 'react';
 import { get, post, safeStorage } from '../lib/api';
 import { useApp, type User } from '../lib/app-state';
@@ -66,6 +67,7 @@ export function LoginForm({ onDone, cta = 'Log in' }: { onDone: (u: User) => voi
       <Field label="Password"><Input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required /></Field>
       {err ? <div style={{ marginBottom: 12 }}><Alert>{errMsg(err)}</Alert></div> : null}
       <button className="btn btn-dark btn-block btn-lg" disabled={busy}>{busy ? <Spinner /> : cta}</button>
+      <PasskeyLogin onUser={finish} />
     </form>
   );
 }

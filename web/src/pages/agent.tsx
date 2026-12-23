@@ -120,6 +120,26 @@ function AgentShell({ title, children }: { title: string; children: ReactNode })
   );
 }
 
+/** "I have a code": a month voucher from the admin opens the store or renews it without payment. */
+function RedeemCode() {
+  const { refreshAgent } = useApp();
+  const [open, setOpen] = useState(false);
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  if (!open) return <button type="button" className="btn btn-ghost btn-sm" style={{ marginTop: 12 }} onClick={() => setOpen(true)}>I have a code</button>;
+  return (
+    <form style={{ marginTop: 14, textAlign: 'left' }} onSubmit={async (e) => {
+      e.preventDefault(); setBusy(true); setErr(null);
+      try { await post('/api/agent/redeem', { code }); await refreshAgent(); } catch (x) { setErr(errMsg(x)); } finally { setBusy(false); }
+    }}>
+      <Field label="Your code"><Input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="AGM-XXXX-XXXX" autoCapitalize="characters" /></Field>
+      {err && <Alert>{err}</Alert>}
+      <button className="btn btn-dark btn-block" disabled={busy || code.trim().length < 4}>{busy ? <Spinner /> : 'Use code'}</button>
+    </form>
+  );
+}
+
 /** Renew by wallet or Mobile Money / card. Used on the lock screen and on the one-week warning. */
 function RenewButtons() {
   const { refreshAgent } = useApp();
@@ -136,6 +156,7 @@ function RenewButtons() {
         <button className="btn btn-dark" disabled={busy} onClick={() => go('wallet')}>{busy ? <Spinner /> : 'Renew from my wallet'}</button>
         <button className="btn btn-light" disabled={busy} onClick={() => go('mobile_money')}>Pay with MoMo or card</button>
       </div>
+      <RedeemCode />
       {err && <div className="small" style={{ marginTop: 8, color: 'var(--danger, #b42318)' }}>{err}</div>}
     </>
   );
@@ -301,6 +322,7 @@ function PayFee({ agent, prog }: { agent: MyAgent; prog: Programme }) {
         setBusy(true); setErr(null);
         try { const r = await post('/api/agent/pay', { pay_with: method }); if (r.payment.authorizationUrl) { location.href = r.payment.authorizationUrl; return; } await refreshAgent(); } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); }
       }}>{busy ? <Spinner /> : `Pay ${ghs(agent.feeMinor)}`}</button>
+      {!agent.isSubAgent && <div style={{ textAlign: 'center' }}><RedeemCode /></div>}
     </div>
   );
 }
@@ -752,6 +774,7 @@ export function AgentProfit() {
   return (
     <AgentShell title="Profit & withdrawals">
       <h2 style={{ fontSize: '1.5rem' }}>Profit & withdrawals</h2>
+      {p?.isSubAgent && <p className="small" style={{ margin: '-4px 0 12px' }}><span className="role-pill is-sub">Reseller</span> You are a reseller{agent?.parentName ? <> under <b>{agent.parentName}</b></> : ''}. Your profit is what you earn on your own store sales.</p>}
       <div className="grid-2" style={{ marginBottom: 14, gap: 12 }}>
         <div className="wal-card">
           <div className="small muted">My wallet</div>
@@ -764,6 +787,11 @@ export function AgentProfit() {
           <div className="tiny muted">{p && p.pendingMinor > 0 ? <><b>{ghs(p.pendingMinor)}</b> more is coming. It is added when those orders are delivered. If an order fails and is refunded, its profit is cancelled.</> : 'Withdraw it, or move it to your wallet.'}</div>
         </div>
       </div>
+      <a href="#withdraw" className="withdraw-cta" onClick={(e) => { const el = document.getElementById('withdraw'); if (el) { e.preventDefault(); el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }}>
+        <span className="wc-ic"><IcWallet /></span>
+        <span className="wc-tx"><b>Withdraw my profit</b><small>{p ? `${ghs(p.availableMinor)} ready to send to your Mobile Money` : 'Send your profit to Mobile Money'}</small></span>
+        <span className="wc-go" aria-hidden="true">Tap</span>
+      </a>
       <form id="transfer" className="card" noValidate style={{ marginBottom: 14 }} onSubmit={async (e) => {
         e.preventDefault(); setTErr(null); setTMsg(null); setTBusy(true);
         try { const r: any = await post('/api/agent/profit/transfer', { amount_minor: cedis(tAmt) }); setTAmt(''); setTMsg(`Done. Your wallet now has ${ghs(r.walletMinor)} and your profit is ${ghs(r.profitMinor)}.`); loadP(); } catch (e2) { setTErr(e2); } finally { setTBusy(false); }
@@ -776,7 +804,6 @@ export function AgentProfit() {
         {tMsg && <p className="notice success">{tMsg}</p>}
         <button className="btn btn-yellow btn-block" disabled={tBusy || !tAmt}>{tBusy ? 'Moving…' : 'Move to wallet'}</button>
       </form>
-      <a href="#withdraw" className="btn btn-block" style={{ marginBottom: 14 }}>Withdraw my profit to Mobile Money</a>
       <div className="stat-grid four">
         <Stat label="Total profit earned" value={p ? ghs(p.ownProfitMinor + p.teamProfitMinor + p.feesMinor) : null} icon={<IcWallet />} note={p && !p.isSubAgent && p.feesMinor > 0 ? `Includes ${ghs(p.feesMinor)} from reseller joining fees` : undefined} />
         <Stat label="Profit from my customers" value={p ? ghs(p.ownProfitMinor) : null} icon={<IcChart />} />

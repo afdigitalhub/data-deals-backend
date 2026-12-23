@@ -18,7 +18,7 @@ export function CustomersPage() {
   return (
     <>
       <div className="admin-head"><h1>All accounts</h1></div>
-      <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>{[['', 'Everyone'], ['customer', 'Customers'], ['agent', 'Agents'], ['subagent', 'Sub-agents'], ['suspended', 'Suspended']].map(([k, l]) => <button key={k} type="button" className={`btn btn-sm ${kind === k ? 'btn-dark' : 'btn-light'}`} onClick={() => { setKind(k); setPage(1); }}>{l}</button>)}</div>
+      <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>{[['', 'Everyone'], ['customer', 'Customers'], ['agent', 'Agents'], ['subagent', 'Resellers'], ['suspended', 'Suspended']].map(([k, l]) => <button key={k} type="button" className={`btn btn-sm ${kind === k ? 'btn-dark' : 'btn-light'}`} onClick={() => { setKind(k); setPage(1); }}>{l}</button>)}</div>
       <form className="toolbar" onSubmit={(e) => { e.preventDefault(); setTerm(q.trim()); setPage(1); }}><input className="input" placeholder="Search name, email, phone or store" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search customers" /><button className="btn btn-dark btn-sm">Search</button></form>
       {error && <Alert>{error}</Alert>}
       {!data ? <Loading /> : data.customers.length === 0 ? <div className="panel empty">No accounts here.</div> : (
@@ -46,7 +46,7 @@ export function CustomerDetailPage({ id }: { id: string }) {
   return (
     <>
       <button className="btn btn-ghost btn-sm" onClick={() => navigate('/admin/customers')} style={{ paddingLeft: 0 }}><IcBack width={18} height={18} />All accounts</button>
-      <div className="admin-head"><div><h1>{c.full_name}</h1><div className="row small" style={{ gap: 8, marginTop: 4 }}><StatusPill status={c.status} />{data.agent && <span className="small"><b>{data.agent.parent_agent_id ? 'Sub-agent' : 'Agent'}</b> · {data.agent.store_name} ({data.agent.status})</span>}<span className="muted">Joined {dateTime(c.created_at)} · last login {c.last_login_at ? timeAgo(c.last_login_at) : 'never'}</span></div></div>
+      <div className="admin-head"><div><h1>{c.full_name}</h1><div className="row small" style={{ gap: 8, marginTop: 4 }}><StatusPill status={c.status} />{data.agent && <span className="small"><b>{data.agent.parent_agent_id ? 'Reseller' : 'Agent'}</b> · {data.agent.store_name} ({data.agent.status})</span>}<span className="muted">Joined {dateTime(c.created_at)} · last login {c.last_login_at ? timeAgo(c.last_login_at) : 'never'}</span></div></div>
         {canRestrict && <div className="row">
           {c.status === 'active' ? <button className="btn btn-light btn-sm" onClick={() => setAct('restrict')}>Suspend account</button> : <button className="btn btn-dark btn-sm" onClick={async () => { try { await post(`/api/admin/customers/${id}/restore`); setMsg('Account reactivated'); reload(); } catch (e) { setMsg(errMsg(e)); } }}>Reactivate account</button>}
           <button className="btn btn-light btn-sm" onClick={async () => { try { const r = await post(`/api/admin/customers/${id}/reset-link`); setLink(r.link); } catch (e) { setMsg(errMsg(e)); } }}>Create password reset link</button>

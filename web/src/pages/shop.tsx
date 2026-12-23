@@ -160,7 +160,13 @@ export function HomePage() {
 
       <section className="home-sec">
         <div className="container">
-          <div className="home-sec-head"><div><h2>Popular bundles</h2><p className="home-sec-sub">What most customers buy.</p></div><Link to="/data-bundles" className="link small">See all prices</Link></div>
+          <div className="home-sec-head"><div><h2>Popular bundles</h2><p className="home-sec-sub">What most customers buy.</p></div></div>
+          <nav className="net-seg" aria-label="See every price by network">
+            <Link to="/data-bundles?network=MTN" className="ns-mtn">MTN</Link>
+            <Link to="/data-bundles?network=AT" className="ns-at">AirtelTigo</Link>
+            <Link to="/data-bundles?network=TELECEL" className="ns-tel">Telecel</Link>
+          </nav>
+          <p className="net-seg-note"><span>Tap a network to see every price</span></p>
           {products === null ? <div className="bcard-grid">{[0, 1, 2].map((i) => <div key={i} className="skeleton" style={{ height: 84 }} />)}</div>
             : popular.length ? <div className="bcard-grid">{popular.map((p) => <BundleCard key={p.id} p={p} />)}</div>
             : <div className="card-soft"><Empty icon={<IcWifi />} title="Bundles are being set up">Prices will appear here as soon as they are approved for sale.</Empty></div>}

@@ -19,7 +19,7 @@ import { estimateAll } from '../services/eta.js';
 import { agentCancelOrder, agentVerifyPayment } from '../services/orders.js';
 import {
   agentBalance, agentBySlug, agentByUser, applyAgent, normalizeCode, promoUses, storeQuote, confirmFeePayment, leaderboard, payAgentFee, requestWithdrawal, transferProfitToWallet, slugOk, storeClosedReason, storePrices, type AgentRow,
-  subFeeFor, splitSubFee, sendSubagentReset, withdrawLimits, withdrawFeeBps, agentLapsed,
+  redeemAgentVoucher, subFeeFor, splitSubFee, sendSubagentReset, withdrawLimits, withdrawFeeBps, agentLapsed,
 } from '../services/agents.js';
 
 const zSlug = z.string().trim().toLowerCase().min(3, 'Use at least 3 characters').max(30, 'Use at most 30 characters').refine(slugOk, 'Use letters, numbers and single dashes only');
@@ -145,6 +145,12 @@ export function registerAgentRoutes(r: Router) {
     }
     if (a.plan !== 'monthly') throw conflict('There is nothing to pay');
     return { payment: await payAgentFee(ctx, a, 'renewal', b.pay_with) };
+  });
+
+  r.post('/api/agent/redeem', requireUser, rateLimit('agent-redeem', 8, 10 * 60_000), async (ctx) => {
+    const a = await requireAgent(ctx, true);
+    const b = z.object({ code: z.string().trim().min(4).max(40) }).parse(ctx.body);
+    return redeemAgentVoucher(ctx, a.id, b.code);
   });
 
   r.get('/api/agent/fees/:ref', requireUser, async (ctx) => {

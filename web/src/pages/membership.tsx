@@ -8,6 +8,7 @@ import { Alert, CopyButton, Field, Input, Loading, NetworkBadge, Select, Spinner
 import { IcShield, IcTrash, IcTrophy } from '../components/icons';
 import { TwoStepSetup, BackupCodes } from '../components/TwoStep';
 import { AccountShell } from './account';
+import { PasskeySetup } from '../components/Passkeys';
 
 const money = (m: number) => (m / 100).toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const NET_NAME: Record<string, string> = { MTN: 'MTN MoMo', TELECEL: 'Telecel Cash', AT: 'AT Money' };
@@ -119,6 +120,7 @@ export function AccountSecurity() {
   const act = async (fn: () => Promise<void>) => { setBusy(true); setErr(null); try { await fn(); setForm(null); setPw(''); setCode(''); load(); } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); } };
   return (
     <AccountShell title="Security">
+      <PasskeySetup />
       <h2>Two-step verification</h2>
       <div className="card" style={{ marginBottom: 16 }}>
         {!d ? <Loading /> : d.me.enabled ? (

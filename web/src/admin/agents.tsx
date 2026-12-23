@@ -19,7 +19,7 @@ const pill = (s: string) => (s === 'pending_payment' || s === 'pending' ? 'pendi
 export function AgentsPage() {
   usePageTitle('Agents');
   const { search } = useLocation();
-  const [tab, setTab] = useState<'pending' | 'active' | 'all' | 'withdrawals' | 'leaderboard' | 'fees' | 'groups' | 'free' | 'spin' | 'announce'>(() => (['withdrawals', 'fees', 'groups', 'free', 'spin', 'announce', 'active', 'all', 'leaderboard'].includes(search.get('tab') || '') ? search.get('tab') as any : 'pending'));
+  const [tab, setTab] = useState<'pending' | 'active' | 'all' | 'withdrawals' | 'leaderboard' | 'fees' | 'groups' | 'free' | 'spin' | 'announce' | 'vouchers'>(() => (['withdrawals', 'fees', 'groups', 'free', 'spin', 'announce', 'active', 'all', 'leaderboard'].includes(search.get('tab') || '') ? search.get('tab') as any : 'pending'));
   const list = useLoad<any>(`/api/admin/agents${tab === 'pending' || tab === 'active' ? `?status=${tab}` : ''}`);
   const lb = useLoad<any>(tab === 'leaderboard' ? '/api/admin/agents/leaderboard' : null);
   const fees = useLoad<any>(tab === 'fees' ? '/api/admin/sub-fees' : null);
@@ -31,7 +31,7 @@ export function AgentsPage() {
     <>
       <div className="admin-head"><h1>Agents</h1><div className="row"><Link to="/admin/agents/pricing" className="btn btn-light btn-sm">Agent prices</Link><Link to="/admin/settings" className="btn btn-light btn-sm">Subscription settings</Link></div></div>
       <div className="seg" style={{ marginBottom: 14 }}>
-        {([['pending', `Approvals${d?.counts?.pending ? ` (${d.counts.pending})` : ''}`], ['active', 'Active'], ['all', 'All agents'], ['withdrawals', `Withdrawals${d?.counts?.open_withdrawals ? ` (${d.counts.open_withdrawals})` : ''}`], ['leaderboard', 'Leaderboard'], ['fees', 'Reseller fees'], ['groups', 'Groups'], ['free', 'Free data'], ['spin', 'Spin wheel'], ['announce', 'Announcements']] as const).map(([v, l]) => <button key={v} className={tab === v ? 'active' : ''} onClick={() => setTab(v)}>{l}</button>)}
+        {([['pending', `Approvals${d?.counts?.pending ? ` (${d.counts.pending})` : ''}`], ['active', 'Active'], ['all', 'All agents'], ['withdrawals', `Withdrawals${d?.counts?.open_withdrawals ? ` (${d.counts.open_withdrawals})` : ''}`], ['leaderboard', 'Leaderboard'], ['fees', 'Reseller fees'], ['groups', 'Groups'], ['free', 'Free data'], ['spin', 'Spin wheel'], ['vouchers', 'Month codes'], ['announce', 'Announcements']] as const).map(([v, l]) => <button key={v} className={tab === v ? 'active' : ''} onClick={() => setTab(v)}>{l}</button>)}
       </div>
       {list.error && <Alert>{list.error}</Alert>}
       {d?.profitTotals && (tab === 'active' || tab === 'all' || tab === 'pending' || tab === 'withdrawals') && (
@@ -41,7 +41,7 @@ export function AgentsPage() {
           ))}
         </div>
       )}
-      {tab === 'announce' ? <AnnouncementsAdmin /> : tab === 'spin' ? <SpinPromoManager admin /> : tab === 'free' ? <FreeCodesManager admin /> : tab === 'groups' ? <GroupsPanel /> : tab === 'withdrawals' ? (
+      {tab === 'vouchers' ? <VouchersPanel /> : tab === 'announce' ? <AnnouncementsAdmin /> : tab === 'spin' ? <SpinPromoManager admin /> : tab === 'free' ? <FreeCodesManager admin /> : tab === 'groups' ? <GroupsPanel /> : tab === 'withdrawals' ? (
         <Panel title="Withdrawal requests">
           {!d ? <Loading /> : d.withdrawals.length === 0 ? <div className="small muted">None yet.</div> : d.withdrawals.map((w: any) => (
             <div key={w.id} className="list-row" style={{ flexWrap: 'wrap' }}>
@@ -352,5 +352,49 @@ function AnnouncementsAdmin() {
         <button className="btn btn-dark" disabled={busy} onClick={save}>{busy ? <Spinner /> : 'Save'}</button>
       </div>
     </Panel>
+  );
+}
+
+/** Month codes: free, made by the admin. One code opens a new agent store or renews a monthly one for 30 days. */
+function VouchersPanel() {
+  const list = useLoad<any>('/api/admin/agent-vouchers');
+  const [count, setCount] = useState('1');
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [fresh, setFresh] = useState<string[]>([]);
+  const vs: any[] = list.data?.vouchers ?? [];
+  return (
+    <>
+      <Panel title="Make month codes">
+        <p className="small muted" style={{ marginTop: 0 }}>Each code is free and works once. An agent enters it instead of paying: it opens a new store or renews a monthly store for 30 days. Codes cost you nothing to make.</p>
+        <div className="row" style={{ gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+          <Field label="How many"><Input inputMode="numeric" value={count} onChange={(e) => setCount(e.target.value.replace(/\D/g, '').slice(0, 2))} style={{ width: 90 }} /></Field>
+          <Field label="Note (optional)"><Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="For Kofi" maxLength={80} /></Field>
+          <button className="btn btn-dark" disabled={busy || !Number(count)} onClick={async () => {
+            setBusy(true); setErr(null);
+            try { const r = await post('/api/admin/agent-vouchers', { count: Number(count), note: note || undefined }); setFresh(r.codes); setNote(''); list.reload(); } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); }
+          }}>{busy ? <Spinner /> : 'Make codes'}</button>
+        </div>
+        {err && <Alert>{err}</Alert>}
+        {fresh.length > 0 && (
+          <div style={{ marginTop: 12 }}>
+            <div className="small muted">New codes. Copy and send them.</div>
+            {fresh.map((c) => <div key={c} className="list-row"><span className="mono" style={{ fontWeight: 700, flex: 1 }}>{c}</span><CopyButton text={c} /></div>)}
+          </div>
+        )}
+      </Panel>
+      <Panel title="All codes">
+        {list.error && <Alert>{list.error}</Alert>}
+        {!list.data ? <Loading /> : vs.length === 0 ? <div className="small muted">No codes yet.</div> : vs.map((v) => (
+          <div key={v.id} className="list-row" style={{ flexWrap: 'wrap' }}>
+            <div style={{ flex: 1, minWidth: 180 }}><span className="mono" style={{ fontWeight: 700 }}>{v.code}</span>{v.note && <span className="tiny muted"> · {v.note}</span>}<div className="tiny muted">Made {dateTime(v.created_at)}</div></div>
+            {v.redeemed_at ? <span className="small">Used by <b>{v.store_name || 'an agent'}</b> · {dateTime(v.redeemed_at)}</span>
+              : v.void_at ? <span className="small muted">Cancelled</span>
+              : <div className="row" style={{ gap: 6 }}><CopyButton text={v.code} /><button className="btn btn-light btn-sm" onClick={async () => { try { await post(`/api/admin/agent-vouchers/${v.id}/void`); list.reload(); } catch { /* shown on reload */ } }}>Cancel</button></div>}
+          </div>
+        ))}
+      </Panel>
+    </>
   );
 }

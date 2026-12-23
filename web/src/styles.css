@@ -3186,3 +3186,21 @@ html body .mq-item::after { content: ''; display: inline-block; width: 6px; heig
 .nn.nn-on-dark.nn-mtn { color: #FFCB05; } .nn.nn-on-dark.nn-at { color: #6DB4FF; } .nn.nn-on-dark.nn-tel { color: #FF5A63; }
 .nn.nn-on-light.nn-mtn { color: #C28F00; } .nn.nn-on-light.nn-at { color: #1E5FC4; } .nn.nn-on-light.nn-tel { color: #D6001F; }
 .nn { font-weight: inherit; }
+
+/* Network segment bar: tap a colour to see every bundle of that network */
+.net-seg{display:flex;width:100%;max-width:520px;border-radius:999px;overflow:hidden;margin:4px 0 6px;box-shadow:0 6px 18px rgba(0,0,0,.12)}
+.net-seg a{flex:1 1 0;min-height:54px;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:1rem;text-decoration:none;transition:filter .15s}
+.net-seg a:hover,.net-seg a:focus-visible{filter:brightness(1.08)}
+.net-seg .ns-mtn{background:#FFCB05;color:#1A1500}
+.net-seg .ns-at{background:#1E5FC4;color:#fff}
+.net-seg .ns-tel{background:#D6001F;color:#fff}
+.net-seg-note{margin:0 0 14px;font-size:.82rem;color:var(--muted,#667)}
+
+.withdraw-cta{display:flex;align-items:center;gap:14px;margin:0 0 14px;padding:16px 18px;border-radius:18px;background:linear-gradient(135deg,#0D4F38,#157A52);color:#fff;text-decoration:none;box-shadow:0 8px 22px rgba(13,79,56,.28)}
+.withdraw-cta .wc-ic{flex:none;width:46px;height:46px;border-radius:14px;background:#F5C518;color:#10200F;display:flex;align-items:center;justify-content:center}
+.withdraw-cta .wc-ic svg{width:24px;height:24px}
+.withdraw-cta .wc-tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.withdraw-cta .wc-tx b{font-size:1.05rem}
+.withdraw-cta .wc-tx small{opacity:.9;font-size:.82rem;line-height:1.35}
+.withdraw-cta .wc-go{flex:none;padding:9px 16px;border-radius:999px;background:#fff;color:#0D4F38;font-weight:800;font-size:.9rem}
+.passkey-btn{display:flex;align-items:center;justify-content:center;gap:8px}
