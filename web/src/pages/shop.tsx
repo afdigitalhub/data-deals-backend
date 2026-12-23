@@ -77,9 +77,9 @@ export function ContinueExploring({ exclude }: { exclude?: number }) {
   );
 }
 
-const SITES: Array<{ name: string; host: string; url: string | null; to?: string; img: string | null; tag: string; text: string }> = [
+const SITES: Array<{ name: string; host: string; url: string | null; to?: string; img: string | null; portrait?: boolean; tag: string; text: string }> = [
   { name: 'AIG Data Solution', host: 'aigdatasolution.com', url: 'https://aigdatasolution.com', img: '/img/aiga.jpg', tag: 'Data and airtime store', text: 'A full data and airtime store for Ghana. Customers pay with Mobile Money. Agents and sub agents earn profit and withdraw it. The owner runs everything from an admin panel.' },
-  { name: 'AF Digital Hub Academy', host: 'afdigitalhubacademy.com', url: 'https://afdigitalhubacademy.com', img: '/img/academy.jpg', tag: 'Learning platform', text: 'Learn. Build. Sell. Grow. The learning home of AF Digital Hub.' },
+  { name: 'AF Digital Hub Academy', host: 'afdigitalhubacademy.com', url: 'https://afdigitalhubacademy.com', img: '/img/academy.jpg', portrait: true, tag: 'Learning platform', text: 'Learn. Build. Sell. Grow. The learning home of AF Digital Hub.' },
   { name: 'Pmsomel Enterprise', host: 'Online fashion store', url: null, to: '/item/pmsomel-enterprise', img: '/img/pmsomel.jpg', tag: 'Online store', text: 'Sneakers, outfits and shoes, ordered online and sent to WhatsApp.' },
 ];
 
@@ -118,7 +118,7 @@ export function HomePage() {
             {SITES.map((x) => {
               const inner = (
                 <>
-                  <span className="scard-pic">{x.img ? <img src={x.img} alt={x.name} loading="lazy" /> : <span className="scard-mono">{x.name.split(' ').map((w) => w[0]).slice(0, 3).join('')}</span>}</span>
+                  <span className={`scard-pic${x.portrait ? ' portrait' : ''}`}>{x.img ? <img src={x.img} alt={x.name} loading="lazy" /> : <span className="scard-mono">{x.name.split(' ').map((w) => w[0]).slice(0, 3).join('')}</span>}</span>
                   <span className="scard-body">
                     <span className="scard-tag">{x.tag}</span>
                     <b>{x.name}</b>

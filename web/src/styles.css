@@ -1045,3 +1045,6 @@ body { background: #fff; }
 .scard-text { font-size: .94rem; color: #3b3b37; margin-bottom: 10px; }
 .scard-go { margin-top: auto; align-self: flex-start; min-height: 44px; }
 .scard:hover .scard-go { background: #111; color: #fff; }
+
+.scard-pic.portrait { aspect-ratio: 4 / 5; }
+.scard-pic.portrait img { object-position: center; }
