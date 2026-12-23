@@ -201,3 +201,41 @@ export function blockedGuard(ctx: Ctx) {
 }
 
 export function resetBans() { strikes.clear(); banned.clear(); attackers.clear(); }
+
+
+// ---------- Decoy and time-wasting for attackers ----------
+// An address already caught attacking does not get a quick "no". Its request is held for a while, then answered with a
+// believable but empty fake (a made-up .env, a fake login page), so scanners and hackers lose time and learn nothing.
+// Nothing real is ever in these answers. A cap keeps the held connections from using up the server.
+let held = 0;
+const HOLD_CAP = 300;
+export const isAttacker = (ip: string) => attackers.has(ip) && banned.has(ip);
+const junk = (n: number) => { let s = ''; const c = 'abcdefghijklmnopqrstuvwxyz0123456789'; for (let i = 0; i < n; i++) s += c[Math.floor(Math.random() * c.length)]; return s; };
+export function decoyFor(path: string): { type: string; body: string } {
+  const p = path.toLowerCase();
+  if (/\.env|\.ini|\.bak|\.old|\.sql|\.swp/.test(p)) {
+    return { type: 'text/plain', body: ['APP_ENV=production', 'APP_DEBUG=false', `APP_KEY=base64:${junk(43)}=`, 'DB_HOST=10.0.3.14', 'DB_DATABASE=shop_live', 'DB_USERNAME=shop_admin', `DB_PASSWORD=${junk(18)}`, `ADMIN_TOKEN=${junk(32)}`, `PAYMENT_SECRET=sk_live_${junk(24)}`, ''].join('\n') };
+  }
+  if (/\.git/.test(p)) return { type: 'text/plain', body: `[core]\n\trepositoryformatversion = 0\n\tfilemode = true\n[remote "origin"]\n\turl = git@github.com:internal/${junk(8)}.git\n` };
+  if (/passwd|shadow|proc\//.test(p)) return { type: 'text/plain', body: `root:x:0:0:root:/root:/bin/bash\nwww-data:x:33:33:www-data:/var/www:/usr/sbin/nologin\n${junk(6)}:x:1000:1000::/home/${junk(6)}:/bin/bash\n` };
+  if (/wp-|xmlrpc|\.php|phpmyadmin|pma|admin/.test(p)) {
+    return { type: 'text/html', body: '<!doctype html><html><head><title>Log In</title></head><body style="font-family:sans-serif;max-width:320px;margin:80px auto"><h2>Administrator login</h2><form method="post" action="?"><p><input name="log" placeholder="Username" style="width:100%"></p><p><input name="pwd" type="password" placeholder="Password" style="width:100%"></p><p><button>Log in</button></p></form></body></html>' };
+  }
+  return { type: 'application/json', body: JSON.stringify({ status: 'ok', version: '2.4.1', node: junk(6), debug: false }) };
+}
+/** Holds the request, then sends the decoy. Returns false (nothing sent) when the hold cap is full, so the caller answers at once. */
+export function wasteTime(res: ServerResponse, path: string): boolean {
+  const ms = Number(process.env.TARPIT_MS ?? 12_000);
+  if (ms <= 0 || held >= HOLD_CAP) return false;
+  held++;
+  const d = decoyFor(path);
+  const done = () => { clearTimeout(timer); held = Math.max(0, held - 1); };
+  const timer = setTimeout(() => {
+    done();
+    if (res.writableEnded) return;
+    res.writeHead(200, { 'Content-Type': d.type, 'Cache-Control': 'no-store' });
+    res.end(d.body);
+  }, ms);
+  res.once('close', () => { if (held > 0 && !res.writableEnded) done(); });
+  return true;
+}

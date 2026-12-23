@@ -23,3 +23,25 @@ test('an address that keeps hitting limits is shut out, others are not', async (
     assert.notEqual((await new Client().get('/api/products', { 'x-forwarded-for': '203.0.113.99' })).status, 429, 'a different visitor is unaffected');
   } finally { delete process.env.RATE_LIMITS; security.resetRateLimits(); }
 });
+
+test('a hacker is held, then fed a fake file; real visitors are never touched', async () => {
+  process.env.RATE_LIMITS = 'on'; process.env.TARPIT_MS = '600'; security.resetRateLimits();
+  try {
+    const bad = { 'x-forwarded-for': '203.0.113.50' };
+    const c = new Client();
+    const t0 = Date.now();
+    const r = await c.get('/.env', bad);
+    assert.ok(Date.now() - t0 >= 500, 'held before answering');
+    assert.equal(r.status, 200);
+    assert.match(String(r.data), /DB_PASSWORD=/);
+    assert.ok(!String(r.data).includes(process.env.APP_SECRET), 'nothing real inside');
+    const t1 = Date.now();
+    const w = await c.get('/wp-login.php', bad);
+    assert.ok(Date.now() - t1 >= 500);
+    assert.match(String(w.data), /Administrator login/);
+    // A normal visitor from another address is served normally and fast.
+    const t2 = Date.now();
+    assert.equal((await new Client().get('/api/public/config', { 'x-forwarded-for': '203.0.113.51' })).status, 200);
+    assert.ok(Date.now() - t2 < 500);
+  } finally { delete process.env.RATE_LIMITS; delete process.env.TARPIT_MS; security.resetRateLimits(); }
+});

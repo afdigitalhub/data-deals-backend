@@ -3,6 +3,8 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { start, stop, Client } from './helpers.mjs';
 
+process.env.TARPIT_MS = '0'; // these tests check the instant block; the decoy has its own test in ipblock.test.mjs
+
 const security = await import('../dist/server/http/security.js');
 let base;
 before(async () => { base = await start(); });
