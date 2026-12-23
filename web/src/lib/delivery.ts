@@ -25,17 +25,17 @@ export function useEta(): EtaInfo | null {
 export type NumberStatus = 'verified' | 'not_verified';
 
 /** Server check of a recipient number before payment: verified (delivered to before) or not verified. */
-export function useNumberCheck(phone: string | null, network?: string | null, delayMs = 300): { phone: string; status: NumberStatus; name?: string; blocked?: boolean; pending?: boolean } | null {
-  const [res, setRes] = useState<{ phone: string; status: NumberStatus; name?: string; blocked?: boolean; pending?: boolean } | null>(null);
+export function useNumberCheck(phone: string | null, network?: string | null, delayMs = 300): { phone: string; status: NumberStatus; name?: string; blocked?: boolean; pending?: boolean; trial?: boolean } | null {
+  const [res, setRes] = useState<{ phone: string; status: NumberStatus; name?: string; blocked?: boolean; pending?: boolean; trial?: boolean } | null>(null);
   const [again, setAgain] = useState(0);
   useEffect(() => {
     if (!phone) { setRes(null); return; }
     let off = false;
     const t = setTimeout(() => {
-      post<{ phone: string; status: NumberStatus; name?: string; blocked?: boolean; pending?: boolean }>('/api/checkout/recipient-check', { phone, ...(network ? { network } : {}) })
+      post<{ phone: string; status: NumberStatus; name?: string; blocked?: boolean; pending?: boolean; trial?: boolean }>('/api/checkout/recipient-check', { phone, ...(network ? { network } : {}) })
         .then((r) => {
           if (off) return;
-          setRes({ phone, status: r.status, name: r.name, blocked: r.blocked, pending: r.pending });
+          setRes({ phone, status: r.status, name: r.name, blocked: r.blocked, pending: r.pending, trial: r.trial });
           // The network is still checking this number: ask again every 20 seconds (up to 8 times) so it flips to Verified by itself.
           if (r.pending && r.blocked && again < 8) setTimeout(() => { if (!off) setAgain((n) => n + 1); }, 20_000);
         }).catch(() => {});

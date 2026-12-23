@@ -46,6 +46,9 @@ export function CheckoutPage() {
   const submitted = useRef(false);
   // Number check before payment (verified / not verified) and the estimated delivery time for this network.
   const check = useNumberCheck(phone, network, 0);
+  // Temporary 1GB trial for a number the network has not confirmed: the customer accepts a warning and gives a Mobile Money number for any refund.
+  const [trialOk, setTrialOk] = useState(false);
+  const [refundMomo, setRefundMomo] = useState('');
   const eta = useEta();
   const delivery = useDelivery();
   // Logged-in customers can pay from their wallet balance.
@@ -68,7 +71,7 @@ export function CheckoutPage() {
   useEffect(() => { loadProducts().catch(() => {}); }, [loadProducts]);
   useEffect(() => {
     if (!productId || !phone) { setLoadError('Some purchase details are missing. Please start again.'); return; }
-    post<{ quote: Quote }>('/api/checkout/quote', { product_id: productId, amount_minor: amount, store_slug: storeSlug, payer_phone: storeSlug && payer ? normalizePhone(payer) || undefined : undefined, group_slug: storeSlug ? undefined : safeStorage().get('dd_grp') || undefined, promo_code: promo || undefined, recipient_phone: phone, invite_token: inviteToken })
+    post<{ quote: Quote }>('/api/checkout/quote', { product_id: productId, amount_minor: amount, store_slug: storeSlug, payer_phone: storeSlug && payer ? normalizePhone(payer) || undefined : undefined, group_slug: storeSlug ? undefined : safeStorage().get('dd_grp') || undefined, trial_accepted: trialMode && trialOk ? true : undefined, refund_momo: trialMode && trialOk ? normalizePhone(refundMomo) || undefined : undefined, promo_code: promo || undefined, recipient_phone: phone, invite_token: inviteToken })
       .then((r) => { setQuote(r.quote); setPromoBusy(false); })
       .catch((e) => {
         setPromoBusy(false);
@@ -79,6 +82,8 @@ export function CheckoutPage() {
   }, [productId, phone, amount, storeSlug, promo, inviteToken]);
 
   const product = products?.find((p) => p.id === productId);
+  const trialMode = !!check?.blocked && !!check?.trial && !check?.pending && Number(product?.dataMb ?? 0) > 0 && Number(product?.dataMb) <= 1024;
+  const momoOk = !!normalizePhone(refundMomo);
   const pay = async () => {
     if (submitted.current) return;
     setError(null);
@@ -87,7 +92,7 @@ export function CheckoutPage() {
     try {
       const r = await post<{ reference: string; accessToken: string; authorizationUrl: string | null; status: string }>('/api/checkout/orders', {
         idempotency_key: idemKey, product_id: productId, network_code: network, recipient_phone: phone, amount_minor: amount,
-        email: user ? undefined : email.trim() || undefined, payment_method: method, referral_code: storeSlug ? undefined : safeStorage().get('dd_ref') || undefined, store_slug: storeSlug, promo_code: promo || undefined, invite_token: inviteToken,
+        email: user ? undefined : email.trim() || undefined, payment_method: method, referral_code: storeSlug ? undefined : safeStorage().get('dd_ref') || undefined, store_slug: storeSlug, trial_accepted: trialMode && trialOk ? true : undefined, refund_momo: trialMode && trialOk ? normalizePhone(refundMomo) || undefined : undefined, promo_code: promo || undefined, invite_token: inviteToken,
       });
       rememberOrder(r.reference, r.accessToken);
       try { sessionStorage.removeItem(storageKey); } catch { /* the next order for this number gets a fresh key */ }
@@ -123,7 +128,14 @@ export function CheckoutPage() {
               <div className="row between"><span style={{ fontWeight: 800 }}>Recipient number</span><button className="link-amber" onClick={() => history.back()}>Change</button></div>
               <div style={{ fontSize: '1.15rem', fontWeight: 700, marginTop: 6 }} className="row"><IcPhone width={18} height={18} />{phone}</div>
               <div className="tiny muted" style={{ marginTop: 4 }}>Please double-check. Top-ups sent to a wrong number cannot be reversed.</div>
-              {check ? <div style={{ marginTop: 12 }}><NumberStatusNote status={check.status} blocked={check.blocked} pending={check.pending} network={network} /></div> : <div className="row tiny muted" style={{ marginTop: 12 }}><Spinner /> Checking this number…</div>}
+              {check && trialMode ? (
+                <div className="trial-box" role="alert">
+                  <b>We could not confirm this number yet</b>
+                  <p>You can try 1GB or less. It may not arrive right away. If it cannot be delivered, you get a full refund.</p>
+                  <Field label="Mobile Money number for your refund"><Input inputMode="tel" placeholder="0551234567" value={refundMomo} onChange={(e) => setRefundMomo(e.target.value)} /></Field>
+                  <label className="check"><input type="checkbox" checked={trialOk} onChange={(e) => setTrialOk(e.target.checked)} /><span><b>I accept.</b> I understand it may be delayed and I will be refunded if it fails.</span></label>
+                </div>
+              ) : check ? <div style={{ marginTop: 12 }}><NumberStatusNote status={check.status} blocked={check.blocked} pending={check.pending} network={network} /></div> : <div className="row tiny muted" style={{ marginTop: 12 }}><Spinner /> Checking this number…</div>}
               {eta?.enabled && eta.networks[network] && <div style={{ marginTop: 10 }}><EtaLine eta={eta.networks[network]} live={liveEtaText(delivery, network)} /></div>}
             </div>
 
@@ -183,7 +195,7 @@ export function CheckoutPage() {
             {config?.payments.enabled && config.payments.testMode && method !== 'wallet' && <Alert kind="info">Test mode: no real money will be taken and nothing will be delivered.</Alert>}
             {error ? <Alert>{errMsg(error)}</Alert> : null}
 
-            <button className={`btn btn-yellow btn-block btn-lg${busy ? ' pay-wait' : ''}`} onClick={pay} disabled={busy || !!check?.blocked || (method !== 'wallet' && !config?.payments.enabled) || (!!config?.maintenance.enabled && !user?.permissions?.includes('settings.manage'))}>
+            <button className={`btn btn-yellow btn-block btn-lg${busy ? ' pay-wait' : ''}`} onClick={pay} disabled={busy || (trialMode ? !(trialOk && momoOk) : !!check?.blocked) || (method !== 'wallet' && !config?.payments.enabled) || (!!config?.maintenance.enabled && !user?.permissions?.includes('settings.manage'))}>
               {busy ? <><Spinner /> {method === 'wallet' ? 'Paying from your wallet…' : 'Opening secure payment…'}</> : method === 'wallet' ? `Pay ${ghs(quote.totalMinor)} from wallet` : `Pay ${ghs(quote.totalMinor)}`}
             </button>
             {busy && <p className="pay-wait-note" role="status"><i aria-hidden="true" />Please wait. Do not close or refresh this page.</p>}

@@ -14,7 +14,7 @@ import { scheduleEndOfDayReport, scheduleOwnerReport } from './report.js';
 import { getSetting } from './settings.js';
 import { audit } from './audit.js';
 import { pollServiceOrders } from './serviceorders.js';
-import { UNVERIFIED_BLOCK_TEXT, UNVERIFIED_PENDING_TEXT, checkNumber, numberBlocked, recordBlockedNumber, supplierUnverified } from './numbers.js';
+import { TRIAL_MAX_MB, TRIAL_WARNING, trialEnabled, UNVERIFIED_BLOCK_TEXT, UNVERIFIED_PENDING_TEXT, checkNumber, numberBlocked, recordBlockedNumber, supplierUnverified } from './numbers.js';
 import { creditRefund, debitForOrder, reconcileDeposits } from './wallet.js';
 import { reconcileServicePayments } from './storeservices.js';
 import { agentBySlug, agentByUser, creditStoreProfit, normalizeCode, promoUses, reconcileFeePayments, reverseStoreProfit, storeQuote, agentRenewalReminders } from './agents.js';
@@ -150,7 +150,7 @@ export async function quote(productId: number, amountMinor: number | undefined, 
 
 // ---------- Create order + start payment ----------
 export type PayMethod = 'mobile_money' | 'card' | 'wallet';
-export interface CreateOrderInput { idempotencyKey: string; productId: number; networkCode: string; recipientPhone: string; amountMinor?: number; email?: string; contactPhone?: string; referralCode?: string; paymentMethod?: PayMethod; storeSlug?: string; promoCode?: string; promoCodes?: string[]; inviteToken?: string }
+export interface CreateOrderInput { idempotencyKey: string; productId: number; networkCode: string; recipientPhone: string; amountMinor?: number; email?: string; contactPhone?: string; referralCode?: string; paymentMethod?: PayMethod; storeSlug?: string; promoCode?: string; promoCodes?: string[]; inviteToken?: string; trialAccepted?: boolean; refundMomo?: string }
 
 export interface PriceInput { productId: number; amountMinor?: number; storeSlug?: string; promoCodes?: string[]; recipientPhone?: string | null; contactPhone?: string | null; email?: string | null; inviteToken?: string }
 
@@ -256,9 +256,19 @@ export async function createOrder(ctx: Ctx, input: CreateOrderInput) {
   const numBlocked = numChk ? await numberBlocked(numChk) : false;
   // Every number the supplier calls unverified is saved for the admin, whether we stop the sale or let it through.
   if (numChk && supplierUnverified(numChk)) await recordBlockedNumber(input.recipientPhone!, input.networkCode, 'checkout', input.storeSlug, numBlocked);
+  let trial: { accepted_at: string; refund_momo: string } | null = null;
   if (numBlocked) {
-    const msg = numChk?.pending ? UNVERIFIED_PENDING_TEXT : UNVERIFIED_BLOCK_TEXT;
-    throw new HttpError(422, msg, 'number_unverified', { recipient_phone: msg });
+    const small = Number((await one('SELECT data_mb FROM products WHERE id = $1', [input.productId]))?.data_mb ?? 0);
+    const canTry = !numChk?.pending && (await trialEnabled()) && small > 0 && small <= TRIAL_MAX_MB;
+    if (!canTry) {
+      const msg = numChk?.pending ? UNVERIFIED_PENDING_TEXT : UNVERIFIED_BLOCK_TEXT;
+      throw new HttpError(422, msg, 'number_unverified', { recipient_phone: msg });
+    }
+    if (!input.trialAccepted || !input.refundMomo) throw new HttpError(422, TRIAL_WARNING, 'number_unverified_trial', { recipient_phone: TRIAL_WARNING });
+    // One open trial per number: a second one waits until the first is delivered, failed or refunded.
+    const open = await one(`SELECT reference FROM orders WHERE recipient_phone = $1 AND product_snapshot ? 'trial' AND status IN ('paid','queued','processing','needs_review') AND idempotency_key <> $2 LIMIT 1`, [input.recipientPhone, input.idempotencyKey]);
+    if (open) throw new HttpError(409, 'A trial order for this number is still being delivered. Please wait until it is delivered.', 'trial_open');
+    trial = { accepted_at: new Date().toISOString(), refund_momo: input.refundMomo };
   }
   // Agent store checkout offers Mobile Money only; a card request is turned into Mobile Money.
   if (input.storeSlug && input.paymentMethod === 'card') input = { ...input, paymentMethod: 'mobile_money' };
@@ -298,7 +308,7 @@ export async function createOrder(ctx: Ctx, input: CreateOrderInput) {
   }
   const commission = agent ? bpsOf(qt.priceMinor, agent.commission_bps ?? agentSettings.default_commission_bps) : 0;
 
-  const snapshot = { name: product.name, kind: product.kind, network: product.network_code, data_mb: product.data_mb, validity_label: product.validity_label, category: product.category };
+  const snapshot = { name: product.name, kind: product.kind, network: product.network_code, data_mb: product.data_mb, validity_label: product.validity_label, category: product.category, ...(trial ? { trial } : {}) };
   let order: any;
   for (let i = 0; i < 5 && !order; i++) {
     const reference = `AIG${humanCode(7)}`;
@@ -313,6 +323,7 @@ export async function createOrder(ctx: Ctx, input: CreateOrderInput) {
             qt.network, qt.productId, qt.kind, snapshot, qt.faceValueMinor, qt.priceMinor, qt.feeMinor, qt.totalMinor, qt.expectedCostMinor, qt.currency,
             agent?.id ?? null, commission, paymentsMode() !== 'live', ctx.ip], db);
         await addEvent(db, o.id, 'created', `Order created for ${qt.name} to ${input.recipientPhone}`, { type: ctx.user ? 'customer' : 'system', userId: ctx.user?.id }, { total_minor: qt.totalMinor, discounts: pr.lines });
+        if (trial) await addEvent(db, o.id, 'trial_accepted', `Trial order for an unverified number. The customer accepted this warning: "${TRIAL_WARNING}" Refund Mobile Money number: ${trial.refund_momo}.`, { type: 'customer', userId: ctx.user?.id }, trial);
         if (pr.platform || pr.rewardDiscount || pr.credit || pr.inviteTokenId) {
           await db.query(`UPDATE orders SET platform_promo_id = $2, platform_discount_minor = $3, reward_discount_minor = $4, invite_credit_minor = $5, invite_token_id = $6 WHERE id = $1`,
             [o.id, pr.platform ? pr.platform.promo.id : null, pr.platform?.discountMinor ?? 0, pr.rewardDiscount, pr.credit?.minor ?? 0, pr.inviteTokenId]);
@@ -510,7 +521,7 @@ export async function fulfil(orderId: number, opts: { retry?: boolean } = {}) {
     if (!order) return null;
     if (!(order.status === 'paid' || (order.status === 'queued' && opts.retry))) return null;
     const product = (await one('SELECT * FROM products WHERE id = $1', [order.product_id], db))!;
-    if (order.status === 'paid' && order.kind === 'data' && (await getSetting('agents'))?.hold_unverified_numbers) {
+    if (order.status === 'paid' && order.kind === 'data' && !order.product_snapshot?.trial && (await getSetting('agents'))?.hold_unverified_numbers) {
       const chk = await checkNumber(order.recipient_phone, order.network_code);
       if (chk.status === 'not_verified') {
         await recordBlockedNumber(order.recipient_phone, order.network_code, 'held', null, false);
@@ -1183,4 +1194,27 @@ export async function unpaidOrderAlerts() {
       await queueUserPush([Number(o.store_user)], { title, body: sbody, url: '/agent', tag: 'unpaid-order' }, `unpaid-store:${o.id}`).catch(() => {});
     }
   }
+}
+
+
+/** The admin sent the refund by hand (for example to the customer's Mobile Money) and marks the failed order as refunded. */
+export async function adminMarkRefunded(ctx: Ctx, reference: string, input: { note: string }) {
+  await tx(async (db) => {
+    const o = await loadForUpdate(db, reference);
+    if (o.status !== 'failed') throw conflict(o.status === 'refunded' ? 'This order is already marked as refunded.' : 'Only a failed order can be marked as refunded. Mark the delivery as failed first.');
+    const unresolved = await one(`SELECT 1 FROM delivery_attempts WHERE order_id = $1 AND status IN ('sending','pending','unknown')`, [o.id], db);
+    if (unresolved) throw conflict('A supplier request has no final result. It may have been delivered. Resolve it first.');
+    const payment = await one(`SELECT * FROM payments WHERE order_id = $1 AND status = 'success' ORDER BY id LIMIT 1`, [o.id], db);
+    const open = await one(`SELECT 1 FROM refunds WHERE order_id = $1 AND status NOT IN ('rejected','failed')`, [o.id], db);
+    if (open) throw conflict('A refund is already open for this order.');
+    const amount = Number(payment?.amount_minor ?? o.total_minor);
+    await db.query(`INSERT INTO refunds (order_id, payment_id, amount_minor, reason, status, requested_by_type, requested_by_user_id, reviewed_by_user_id, reviewed_at, processed_at, notes)
+      VALUES ($1,$2,$3,$4,'processed','admin',$5,$5,now(),now(),$4)`, [o.id, payment?.id ?? null, amount, `Refunded by hand: ${input.note}`, ctx.user!.id]);
+    await transition(db, o, 'refund_pending', { type: 'admin', userId: ctx.user!.id }, 'refund_started', `Admin refunded ${formatGhs(amount)} by hand: ${input.note}`);
+    await transition(db, o, 'refunded', { type: 'admin', userId: ctx.user!.id }, 'refunded', `Marked as refunded by the admin (${formatGhs(amount)}). ${input.note}`);
+    await reverseStoreProfit(db, o);
+    await rewardsOnRefund(db, o);
+    await audit(ctx, 'order.mark_refunded', 'order', o.reference, null, input, db);
+    await notify({ userId: o.user_id, email: o.contact_email, orderId: o.id, type: 'order_refunded', title: `Refunded: order ${o.reference}`, body: `This order could not be delivered and your ${formatGhs(amount)} has been refunded.` });
+  });
 }

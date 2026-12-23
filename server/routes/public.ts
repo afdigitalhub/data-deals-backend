@@ -16,7 +16,7 @@ import { confirmPayment, createOrder, priceOrder, retryPayment } from '../servic
 import { attachReferral } from '../services/rewards.js';
 import { customerStatus, customerTimeline } from '../services/status.js';
 import { estimateAll, estimateDelivery } from '../services/eta.js';
-import { checkNumber, numberBlocked, recordBlockedNumber, registeredName, supplierUnverified } from '../services/numbers.js';
+import { checkNumber, numberBlocked, recordBlockedNumber, registeredName, supplierUnverified, trialEnabled } from '../services/numbers.js';
 import { verifySecondFactor } from '../services/totp.js';
 import { assertNotLocked, clearFailedLogins, recordFailedLogin, recordStaffDevice } from '../services/security.js';
 import { storeQuote, phoneBelongsToAgent } from '../services/agents.js';
@@ -91,6 +91,8 @@ const checkoutSchema = z.object({
   invite_token: z.string().trim().max(16).optional(),
   group_slug: z.string().trim().toLowerCase().max(30).optional(),
   payer_phone: zPhone.optional(),
+  trial_accepted: z.boolean().optional(),
+  refund_momo: zPhone.optional(),
 });
 
 export function registerPublicRoutes(r: Router) {
@@ -158,7 +160,7 @@ export function registerPublicRoutes(r: Router) {
     const name = ctx.user ? await registeredName(b.phone, b.network ?? null) : null;
     const blocked = await numberBlocked(c);
     if (supplierUnverified(c)) await recordBlockedNumber(c.phone, b.network ?? null, 'check', null, blocked);
-    return { phone: c.phone, status: c.status, verified: c.status === 'verified', firstTime: c.status !== 'verified', blocked, pending: !!c.pending, ...(name ? { name } : {}) };
+    return { phone: c.phone, status: c.status, verified: c.status === 'verified', firstTime: c.status !== 'verified', blocked, pending: !!c.pending, trial: blocked && !c.pending && (await trialEnabled()), ...(name ? { name } : {}) };
   });
 
   // Estimated delivery time per network (empty when the owner has switched it off).
@@ -172,7 +174,7 @@ export function registerPublicRoutes(r: Router) {
     if (ctx.user && ctx.user.status !== 'active') throw new HttpError(403, 'Your account is restricted. Please contact support.', 'restricted');
     const res = await createOrder(ctx, {
       idempotencyKey: b.idempotency_key, productId: b.product_id, networkCode: b.network_code, recipientPhone: b.recipient_phone,
-      amountMinor: b.amount_minor, email: b.email, contactPhone: b.contact_phone, referralCode: b.referral_code, paymentMethod: b.payment_method, storeSlug: b.store_slug || undefined, promoCode: b.promo_code || undefined, promoCodes: b.promo_codes, inviteToken: b.invite_token || undefined,
+      amountMinor: b.amount_minor, email: b.email, contactPhone: b.contact_phone, referralCode: b.referral_code, paymentMethod: b.payment_method, storeSlug: b.store_slug || undefined, promoCode: b.promo_code || undefined, promoCodes: b.promo_codes, trialAccepted: b.trial_accepted, refundMomo: b.refund_momo, inviteToken: b.invite_token || undefined,
     });
     // Link-group attribution: only main-site orders (agent store orders count under the agent's own group).
     if (b.payer_phone) await q(`UPDATE payments SET gateway_response = COALESCE(gateway_response, '') || $2 WHERE order_id = (SELECT id FROM orders WHERE reference = $1) AND gateway_response IS NULL`, [res.reference, `payer ${b.payer_phone}`]);

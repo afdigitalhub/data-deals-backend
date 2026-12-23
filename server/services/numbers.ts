@@ -45,6 +45,8 @@ export async function checkNumber(phone: string, network: string | null = null):
   }
   const seen = await one(`SELECT 1 FROM orders WHERE recipient_phone = $1 AND status = 'successful' LIMIT 1`, [phone]);
   if (seen) return { phone, status: 'verified', source: 'history' };
+  const always = await one(`SELECT 1 FROM verified_numbers WHERE phone = $1`, [phone]).catch(() => null);
+  if (always) return { phone, status: 'verified', source: 'history' };
   // Not seen here before: ask Data Sika (when it is switched on) whether it can serve this MTN number.
   const mode = network === 'MTN' ? await dataSikaMode() : null;
   if (mode) {
@@ -109,6 +111,14 @@ export async function numberBlocked(c: NumberCheck): Promise<boolean> {
   const l: any = await getSetting('limits').catch(() => null);
   return l?.block_unverified !== false;
 }
+
+export const TRIAL_MAX_MB = 1024;
+/** True when the owner has switched on the 1GB trial for unverified numbers (Settings, off by default). */
+export async function trialEnabled(): Promise<boolean> {
+  const l: any = await getSetting('limits').catch(() => null);
+  return l?.trial_unverified === true && l?.block_unverified !== false;
+}
+export const TRIAL_WARNING = 'We could not confirm this number yet. You can try 1GB or less. It may not arrive right away. If it cannot be delivered, you get a full refund. Please give a Mobile Money number for the refund and tap Accept.';
 
 /**
  * Keeps a record of a number we could not take payment for (not verified by the supplier), so the admin can see every one.

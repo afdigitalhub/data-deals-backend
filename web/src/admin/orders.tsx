@@ -19,7 +19,7 @@ const CUSTOMER_WORD: Record<string, [string, string]> = {
 
 const STATUSES = ['pending_payment', 'paid', 'queued', 'processing', 'needs_review', 'successful', 'failed', 'refund_pending', 'refunded', 'payment_failed', 'expired'];
 
-export function OrdersPage({ queue }: { queue?: 'manual' | 'review' | 'cancelled' }) {
+export function OrdersPage({ queue }: { queue?: 'manual' | 'review' | 'cancelled' | 'trial' }) {
   const { search } = useLocation();
   const q2 = queue || (search.get('queue') as any) || '';
   usePageTitle(q2 === 'manual' ? 'Manual delivery queue' : q2 === 'review' ? 'Needs review' : q2 === 'cancelled' ? 'Cancelled by agents' : 'Orders');
@@ -53,9 +53,10 @@ export function OrdersPage({ queue }: { queue?: 'manual' | 'review' | 'cancelled
   return (
     <>
       <div className="admin-head">
-        <h1>{q2 === 'manual' ? 'Manual delivery queue' : q2 === 'review' ? 'Needs review' : q2 === 'escalated' ? 'Escalated orders' : q2 === 'cancelled' ? 'Cancelled by agents' : 'Orders'}</h1>
-        <button className="btn btn-light btn-sm" onClick={reload}>{loading ? <Spinner /> : 'Refresh'}</button>
+        <h1>{q2 === 'manual' ? 'Manual delivery queue' : q2 === 'review' ? 'Needs review' : q2 === 'escalated' ? 'Escalated orders' : q2 === 'cancelled' ? 'Cancelled by agents' : q2 === 'trial' ? 'Trial orders (unverified numbers)' : 'Orders'}</h1>
+        <div className="row" style={{ gap: 8 }}>{q2 === 'trial' ? <Link to="/admin/orders" className="btn btn-light btn-sm">All orders</Link> : <Link to="/admin/orders?queue=trial" className="btn btn-light btn-sm">Trial orders</Link>}<button className="btn btn-light btn-sm" onClick={reload}>{loading ? <Spinner /> : 'Refresh'}</button></div>
       </div>
+      {q2 === 'trial' && <Alert kind="info">Orders up to 1GB placed to unverified numbers after the customer accepted the warning. If one fails, open it, send it to another supplier, or mark it refunded after you send the money. Once one is delivered, the number becomes verified by itself.</Alert>}
       {q2 === 'manual' && <Alert kind="info">Paid orders waiting for an admin to deliver them. Oldest first. Only record a delivery after the recipient actually received it.</Alert>}
       {q2 === 'cancelled' && <Alert kind="info">Held orders that an agent cancelled for a refund, newest first. Each shows who cancelled. Open the order to approve the refund request.</Alert>}
       {q2 === 'review' && <Alert kind="warn">These orders have an uncertain supplier result or a payment issue. Check with the supplier or Paystack before marking them delivered or failed. Never send them again blindly.</Alert>}
@@ -111,7 +112,7 @@ export function OrdersPage({ queue }: { queue?: 'manual' | 'review' | 'cancelled
   );
 }
 
-type ActionKind = 'deliver' | 'fail' | 'retry' | 'refund' | 'escalate' | 'reconcile' | 'message' | 'registering' | null;
+type ActionKind = 'markrefund' | 'verifyalways' | 'deliver' | 'fail' | 'retry' | 'refund' | 'escalate' | 'reconcile' | 'message' | 'registering' | null;
 
 export function OrderDetailPage({ reference }: { reference: string }) {
   usePageTitle(`Order ${reference}`);
@@ -141,6 +142,8 @@ export function OrderDetailPage({ reference }: { reference: string }) {
           {a.cancel && <button className="btn btn-light btn-sm danger-text" onClick={() => setCtl('cancel')}>Cancel and refund</button>}
           {a.retry && <button className="btn btn-dark btn-sm" onClick={() => setAction('retry')}>Retry delivery</button>}
           {a.refund && <button className="btn btn-light btn-sm" onClick={() => setAction('refund')}>Refund</button>}
+          {o.status === 'failed' && <button className="btn btn-light btn-sm" onClick={() => setAction('markrefund')}>Mark refunded (sent by hand)</button>}
+          {o.kind === 'data' && <button className="btn btn-light btn-sm" onClick={() => setAction('verifyalways')}>Always verify this number</button>}
           {a.reconcile && <button className="btn btn-light btn-sm" onClick={() => setAction('reconcile')}>Check Paystack / supplier</button>}
           <button className="btn btn-yellow btn-sm" onClick={() => setAction('message')}><IcChat width={16} height={16} /> Message customer</button>
           {!o.escalated && <button className="btn btn-ghost btn-sm" onClick={() => setAction('escalate')}>Escalate</button>}
@@ -230,6 +233,8 @@ export function OrderDetailPage({ reference }: { reference: string }) {
 
       {action === 'deliver' && <DeliverModal o={o} unknown={a.supplierCheckRequired} onClose={() => setAction(null)} onDone={() => done('Delivery recorded.')} />}
       {action === 'fail' && <FailModal o={o} unknown={a.supplierCheckRequired} onClose={() => setAction(null)} onDone={() => done('Order marked as failed.')} />}
+      {action === 'markrefund' && <ReasonAction title="Mark as refunded" label="How you refunded (for example: MoMo to 0551234567, ref 123)" confirmLabel="Mark refunded" onClose={() => setAction(null)} body={<Alert kind="warn">Only tap this after you have really sent {ghs(o.total_minor)} back to the customer. The order will show as Refunded.</Alert>} run={(note) => post(`/api/admin/orders/${o.reference}/mark-refunded`, { note })} onDone={() => done('Order marked as refunded.')} />}
+      {action === 'verifyalways' && <ReasonAction title="Always verify this number" label="Note (why)" confirmLabel="Verify always" onClose={() => setAction(null)} body={<p className="small">{o.recipient_phone} will always be treated as verified and customers can buy for it without the warning.</p>} run={(note) => post('/api/admin/numbers/verified', { phone: o.recipient_phone, note })} onDone={() => done('Number is verified always.')} />}
       {action === 'message' && <MessageCustomer reference={o.reference} onClose={() => setAction(null)} />}
       {action === 'retry' && <SimpleAction title="Retry delivery" onClose={() => setAction(null)} confirmLabel="Retry now" body={<p>The previous supplier request was a confirmed failure, so it is safe to try again. A new request will be created (or it goes to the manual queue if no supplier is connected).</p>} run={() => post(`/api/admin/orders/${o.reference}/retry`)} onDone={() => done('Retry queued.')} />}
       {action === 'refund' && (a.refundToWallet

@@ -5,7 +5,7 @@ import { EXPIRY_MINUTES, batchCodes, generateCodes, listBatches } from '../servi
 import { config, paymentsMode } from '../config.js';
 import { one, q, tx } from '../db/pool.js';
 import { randomToken, sha256 } from '../lib/crypto.js';
-import { dateRange, isNoEmail, maskEmail, maskPhone, page, zId, zNetwork, zText, formatGhs } from '../lib/util.js';
+import { dateRange, isNoEmail, maskEmail, maskPhone, page, zId, zNetwork, zPhone, zText, formatGhs } from '../lib/util.js';
 import { HttpError, conflict, forbidden, notFound, type Ctx, type Router } from '../http/core.js';
 import { can, requirePerm, requireStaff, revokeAllSessions } from '../auth/sessions.js';
 import { adapterFor } from '../suppliers/adapters.js';
@@ -15,7 +15,7 @@ import { adminClearWithdrawPin } from '../services/withdrawsecurity.js';
 import { dailyReport, isoDay } from '../services/report.js';
 import { audit as booksAudit } from '../services/books.js';
 import {
-  STATUS_LABEL, adminEscalate, adminMarkFailed, adminReconcile, adminRecordDelivery, adminRefund, adminRetry, adminSetRegistering, type OrderStatus,
+  STATUS_LABEL, adminEscalate, adminMarkFailed, adminReconcile, adminRecordDelivery, adminMarkRefunded, adminRefund, adminRetry, adminSetRegistering, type OrderStatus,
   orderRecord,
 } from '../services/orders.js';
 import { adminAdjustWallet, confirmDeposit, walletBalance } from '../services/wallet.js';
@@ -235,7 +235,7 @@ export function registerAdminRoutes(r: Router) {
         AND ($3::text IS NULL OR o.reference ILIKE '%' || $3 || '%' OR o.recipient_phone LIKE '%' || $3 || '%' OR o.contact_email ILIKE '%' || $3 || '%' OR o.supplier_reference ILIKE '%' || $3 || '%' OR EXISTS (SELECT 1 FROM payments sp WHERE sp.order_id = o.id AND sp.provider_reference ILIKE '%' || $3 || '%') OR EXISTS (SELECT 1 FROM delivery_attempts sa WHERE sa.order_id = o.id AND (sa.supplier_reference ILIKE '%' || $3 || '%' OR sa.request_id ILIKE '%' || $3 || '%')) OR st.store_name ILIKE '%' || $3 || '%')
         AND ($10::text IS NULL OR ($10 = 'main' AND NOT o.via_store) OR ($10 = 'store' AND o.via_store))
         AND ($11::bigint IS NULL OR (o.via_store AND o.agent_id = $11))
-        AND ($4::text IS NULL OR ($4 = 'manual' AND o.status = 'queued' AND o.fulfilment_mode = 'manual') OR ($4 = 'review' AND o.status = 'needs_review') OR ($4 = 'escalated' AND o.escalated AND o.status NOT IN ('successful','refunded')) OR ($4 = 'cancelled' AND o.cancelled_at IS NOT NULL))
+        AND ($4::text IS NULL OR ($4 = 'manual' AND o.status = 'queued' AND o.fulfilment_mode = 'manual') OR ($4 = 'review' AND o.status = 'needs_review') OR ($4 = 'escalated' AND o.escalated AND o.status NOT IN ('successful','refunded')) OR ($4 = 'cancelled' AND o.cancelled_at IS NOT NULL) OR ($4 = 'trial' AND o.product_snapshot ? 'trial'))
         AND o.created_at BETWEEN $5 AND $6 AND ($7 OR NOT o.is_test)
       ORDER BY o.created_at ${queue ? 'ASC' : 'DESC'} LIMIT $8 OFFSET $9`, [status, network, search, queue || null, from, to, includeTest, limit, offset, sellerMode, sellerId]);
     const sellers = await q(`SELECT id, store_name, (parent_agent_id IS NOT NULL) AS reseller FROM agents WHERE slug IS NOT NULL AND status <> 'rejected' ORDER BY store_name`);
@@ -304,6 +304,20 @@ export function registerAdminRoutes(r: Router) {
     return { ok: true };
   });
   r.post('/api/admin/orders/:ref/reconcile', requirePerm('orders.fulfil'), async (ctx) => ({ results: await adminReconcile(ctx, ctx.params.ref.toUpperCase()) }));
+  r.post('/api/admin/orders/:ref/mark-refunded', requirePerm('refunds.manage'), async (ctx) => {
+    const b = z.object({ note: note }).parse(ctx.body);
+    await adminMarkRefunded(ctx, ctx.params.ref.toUpperCase(), { note: b.note });
+    return { ok: true };
+  });
+  // "Verified always": the number is treated as verified from now on (a trial order was delivered, or the admin decided).
+  r.post('/api/admin/numbers/verified', requirePerm('orders.fulfil'), async (ctx) => {
+    const b = z.object({ phone: zPhone, note: z.string().trim().max(200).optional() }).parse(ctx.body);
+    await q(`INSERT INTO verified_numbers (phone, note, added_by) VALUES ($1,$2,$3) ON CONFLICT (phone) DO UPDATE SET note = EXCLUDED.note`, [b.phone, b.note ?? null, ctx.user!.id]);
+    await q(`UPDATE blocked_numbers SET blocked = false WHERE phone = $1`, [b.phone]).catch(() => {});
+    await audit(ctx, 'number.verified_always', 'number', b.phone, null, b);
+    return { ok: true };
+  });
+
   r.post('/api/admin/orders/:ref/refund', requirePerm('refunds.manage'), async (ctx) => {
     const b = z.object({ reason: note, refund_id: z.number().int().positive().optional() }).parse(ctx.body);
     return adminRefund(ctx, ctx.params.ref.toUpperCase(), { reason: b.reason, refundId: b.refund_id });
