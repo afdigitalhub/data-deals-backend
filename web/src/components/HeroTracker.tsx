@@ -59,7 +59,7 @@ export function HeroTracker({ inApp = false }: { inApp?: boolean }) {
         if (!d) return null;
         const name = TRACK_NETS.find((n) => n.code === sel)?.name || sel;
         const slow = d.state === 'slow';
-        const fast = !slow && d.minutes <= 10 && (d.recent?.[0]?.tookSeconds ?? 0) <= 300;
+        const fast = !slow && (d.recent?.[0]?.tookSeconds ?? d.minutes * 60) <= 900;
         const rows = live?.mode === 'fixed' ? [] : (d.recent?.length ? d.recent : d.lastOrder ? [{ ref: '', tookSeconds: d.lastOrder.tookSeconds, deliveredAt: d.lastOrder.deliveredAt }] : []);
         return (
           <div className={`htrack-detail${slow ? ' slow' : ''}`} data-net={sel} aria-live="polite">

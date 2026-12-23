@@ -3281,3 +3281,15 @@ html.xmas .logo-mark-wrap .xhat { display: block; }
 .net-pick-tile::after { animation: none !important; }
 .bcard[data-net], .bcard { will-change: auto !important; }
 .site-footer, .home-faces ~ section { content-visibility: auto; contain-intrinsic-size: auto 600px; }
+
+/* Delivery card: big real time, fire when fast, details on tap */
+.dcard-big-row{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-top:6px}
+.dcard-big{font-size:34px;font-weight:800;line-height:1.1;letter-spacing:-.02em}
+.dcard-fire{margin-left:8px;font-size:30px;display:inline-block;transform-origin:50% 90%}
+.dcard-sub{margin-top:4px;font-size:14px;color:var(--muted,#667085)}
+.dcard-sub b{color:#15803d}
+.dcard.slow .dcard-sub b{color:#b45309}
+.dcard-details{background:none;border:0;padding:6px 0 6px 8px;font-weight:700;font-size:14px;color:#15803d;cursor:pointer;white-space:nowrap}
+.dcard-detail-list{margin-top:8px;display:grid;gap:8px}
+@media (prefers-reduced-motion:no-preference){.dcard-fire{animation:dfire 1.6s ease-in-out infinite}}
+@keyframes dfire{0%,100%{transform:scale(1) rotate(-2deg)}50%{transform:scale(1.1) rotate(2deg)}}

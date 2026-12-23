@@ -186,6 +186,8 @@ export function sendError(ctx: Ctx, e: unknown) {
     ctx.json(400, { error: { message: first ? `${first[0] === '_' ? '' : humanField(first[0]) + ': '}${first[1]}` : 'Invalid input', code: 'validation', details: fields } });
     return;
   }
+  // A phone that lost signal mid-request is not a server fault: nothing to log, nobody left to answer.
+  if ((e as any)?.code === 'ECONNRESET' || (e as any)?.message === 'aborted') return;
   log.error('unhandled error', { reqId: ctx.id, path: ctx.path, err: e });
   ctx.json(500, { error: { message: 'Something went wrong on our side. Please try again.', code: 'server_error', requestId: ctx.id } });
 }
