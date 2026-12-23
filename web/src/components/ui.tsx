@@ -9,6 +9,7 @@ const S = (p: P & { children: ReactNode }) => <svg viewBox="0 0 24 24" width="22
 export const IcBag = (p: P) => <S {...p}><path d="M5 8h14l-1 12H6L5 8Z" /><path d="M9 8V6a3 3 0 0 1 6 0v2" /></S>;
 export const IcMenu = (p: P) => <S {...p}><path d="M4 7h16M4 12h16M4 17h10" /></S>;
 export const IcClose = (p: P) => <S {...p}><path d="m6 6 12 12M18 6 6 18" /></S>;
+export const IcTheme = (p: P) => <S {...p}><circle cx="12" cy="12" r="8" /><path d="M12 4a8 8 0 0 1 0 16Z" fill="currentColor" /></S>;
 export const IcSearch = (p: P) => <S {...p}><circle cx="11" cy="11" r="6.5" /><path d="m20 20-4.2-4.2" /></S>;
 export const IcBack = (p: P) => <S {...p}><path d="m14 6-6 6 6 6" /></S>;
 export const IcPlus = (p: P) => <S {...p}><path d="M12 5v14M5 12h14" /></S>;

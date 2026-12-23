@@ -1,3 +1,4 @@
+try { const t = localStorage.getItem('3d-theme'); if (t === 'mono') document.documentElement.dataset.theme = 'mono'; } catch { /* storage blocked */ }
 import { createRoot } from 'react-dom/client';
 import './styles.css';
 import { RouterProvider, match, useLocation } from './lib/router';

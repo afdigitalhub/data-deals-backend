@@ -2,8 +2,20 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation } from '../lib/router';
 import { useShop } from '../lib/store';
 import { prettyPhone } from '../lib/format';
-import { IcBag, IcClose, IcGrid, IcHeart, IcHome, IcMenu, IcPhone, IcPin, IcSearch, IcTruck, IcUser, IcWhatsApp, Wordmark } from './ui';
+import { IcBag, IcClose, IcGrid, IcHeart, IcHome, IcMenu, IcPhone, IcPin, IcSearch, IcTheme, IcTruck, IcUser, IcWhatsApp, Wordmark } from './ui';
 import { QuickAdd, Toast } from './quickadd';
+
+/** Switches between the white and light yellow look and the black and white look. The choice is kept on this phone. */
+function ThemeButton() {
+  const [mono, setMono] = useState(() => document.documentElement.dataset.theme === 'mono');
+  const flip = () => {
+    const next = !mono;
+    setMono(next);
+    if (next) document.documentElement.dataset.theme = 'mono'; else delete document.documentElement.dataset.theme;
+    try { localStorage.setItem('3d-theme', next ? 'mono' : 'light'); } catch { /* storage blocked */ }
+  };
+  return <button type="button" className="hbtn ring" onClick={flip} aria-label={mono ? 'Switch to white and yellow' : 'Switch to black and white'} title={mono ? 'White and yellow' : 'Black and white'}><IcTheme /></button>;
+}
 
 export function waLink(intl: string, text: string) { return `https://wa.me/${intl}?text=${encodeURIComponent(text)}`; }
 
@@ -29,6 +41,7 @@ export function Layout({ children }: { children: ReactNode }) {
             <Link to="/track" className={path === '/track' ? 'on' : ''}>Track order</Link>
           </nav>
           <div className="top-tools">
+            <ThemeButton />
             <Link to="/shop" className="hbtn ring" aria-label="Search the shop"><IcSearch /></Link>
             <Link to="/my-space" className="hbtn ring hide-sm" aria-label="My space"><IcUser /></Link>
             <Link to="/my-space/saved" className="hbtn ring hide-sm" aria-label={`Saved items, ${saved.length}`}><IcHeart />{saved.length > 0 && <span className="bag-count">{saved.length}</span>}</Link>
