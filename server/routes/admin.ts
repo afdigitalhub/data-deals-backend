@@ -992,7 +992,8 @@ export function registerAdminRoutes(r: Router) {
     const earned = formatGhs(Number(w.earned_minor));
     const title = 'Payment sent to your Mobile Money';
     const body = `${business}: you have earned ${earned} so far. ${paid} has been paid to ${w.momo_number}. Payment ID: ${w.payout_reference}.`;
-    if (w.agent_user_id) {
+    const smsOnly = !!(ctx.body as any)?.smsOnly;
+    if (w.agent_user_id && !smsOnly) {
       await notify({ userId: Number(w.agent_user_id), type: 'withdrawal', title, body });
       queueUserPush([Number(w.agent_user_id)], { title: '💸 ' + title, body, tag: 'withdrawal' } as any, `wd-receipt-${id}-${Date.now()}`).catch(() => {});
     }
