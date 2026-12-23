@@ -85,7 +85,7 @@ export function PhotoBlank({ name }: { name: string }) {
 }
 
 const SWATCH: Record<string, string> = {
-  black: '#111', white: '#f7f7f5', cream: '#E2E1DF', beige: '#CBCAC8', taupe: '#8F8E8D', brown: '#4C4947', olive: '#7b7a35', yellow: '#FFD900', grey: '#9a9a9a', gray: '#9a9a9a',
+  black: '#111', white: '#f7f7f5', cream: '#E2E1DF', beige: '#CBCAC8', taupe: '#8F8E8D', brown: '#4C4947', olive: '#7b7a35', yellow: '#111111', grey: '#9a9a9a', gray: '#9a9a9a',
   blue: '#2046c9', navy: '#1b2550', red: '#d2301f', green: '#1f5a36', wine: '#6a1526', pink: '#e58aa6', orange: '#F8D300', purple: '#6a3d9a', gold: '#ECCF27', silver: '#c8c8c8',
 };
 export const swatch = (name: string) => SWATCH[name.trim().toLowerCase()] || null;

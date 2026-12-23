@@ -77,131 +77,73 @@ export function ContinueExploring({ exclude }: { exclude?: number }) {
   );
 }
 
-interface HomeData { runway: Product[]; newDrops: Product[]; edit: (Collection & { products: Product[] }) | null }
+const SITES: Array<{ name: string; host: string; url: string | null; to?: string; img: string | null; tag: string; text: string }> = [
+  { name: 'AIG Data Solution', host: 'aigdatasolution.com', url: 'https://aigdatasolution.com', img: '/img/aiga.jpg', tag: 'Data and airtime store', text: 'A full data and airtime store for Ghana. Customers pay with Mobile Money. Agents and sub agents earn profit and withdraw it. The owner runs everything from an admin panel.' },
+  { name: 'AF Digital Hub Academy', host: 'afdigitalhubacademy.com', url: 'https://afdigitalhubacademy.com', img: null, tag: 'Learning platform', text: 'Learn. Build. Sell. Grow. The learning home of AF Digital Hub.' },
+  { name: 'Pmsomel Enterprise', host: 'Online fashion store', url: null, to: '/item/pmsomel-enterprise', img: '/img/pmsomel.jpg', tag: 'Online store', text: 'Sneakers, outfits and shoes, ordered online and sent to WhatsApp.' },
+];
 
 export function HomePage() {
   const { config } = useShop();
   usePageTitle('3D Interactive | Websites, apps and digital services in Ghana');
-  const [data, setData] = useState<HomeData | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => { let off = false; get<HomeData>('/api/home').then((r) => { if (!off) setData(r); }).catch((e) => { if (!off) setError(errMsg(e)); }); return () => { off = true; }; }, []);
+  const { data, error } = useProducts('');
   const s = config?.store;
-  const cats = config?.categories || [];
-  const vibes = (config?.collections || []).filter((k) => k.kind === 'vibe');
-  const [pick, setPick] = useState(0);
-  const [held, setHeld] = useState(false);
-  const withPhoto = (data?.runway || []).filter((p) => p.image).slice(0, 5);
-  const lead = withPhoto[pick % Math.max(1, withPhoto.length)] || null;
-  // The hero photo changes by itself every few seconds. It stops once the visitor picks one, and for people who turn motion off.
-  useEffect(() => {
-    if (held || withPhoto.length < 2) return;
-    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const t = setInterval(() => setPick((n) => (n + 1) % withPhoto.length), 4200);
-    return () => clearInterval(t);
-  }, [held, withPhoto.length]);
-  const strip = (data?.runway || []).slice(5);
-  const rowA = strip.filter((_, i) => i % 2 === 0), rowB = strip.filter((_, i) => i % 2 === 1);
-  const edit = data?.edit || null;
+  const services = (data || []).filter((p) => p.slug !== 'pmsomel-enterprise');
+  const wa = s ? waLink(s.whatsappIntl, `Hello ${s.name}, I want a website or app. Please send me the details.`) : '#';
   return (
     <>
-      <section className={`hero ${lead ? 'has-photo' : ''}`}>
-        {withPhoto.map((p, i) => <img key={p.id} className={`hero-bg ${p.id === lead?.id ? 'on' : ''}`} src={p.image!} alt="" loading={i ? 'lazy' : undefined} decoding="async" />)}
-        <div className="hero-in">
-          <div className="hero-copy">
+      <section className="h2">
+        <div className="wrap h2-in">
+          <div className="h2-copy">
+            <span className="h2-label">3D Interactive</span>
             <h1>Everything online. Built for Ghana.</h1>
             <p>Websites, apps, data platforms, chatbots and design. Choose what you need, order on WhatsApp, and pay when we confirm.</p>
-            <div className="hero-cta">
-              <Link to="/shop" className="btn btn-gold">See what I build<IcArrow width={18} height={18} /></Link>
-              {s && <a className="btn btn-ghost" href={waLink(s.whatsappIntl, `Hello ${s.name}, I have a question.`)} target="_blank" rel="noopener"><IcWhatsApp />Chat with us</a>}
+            <div className="h2-cta">
+              <a className="btn btn-dark" href={wa} target="_blank" rel="noopener"><IcWhatsApp />Order on WhatsApp</a>
+              <a className="btn btn-line-dark" href="#services">See services<IcArrow width={18} height={18} /></a>
             </div>
           </div>
-          {withPhoto.length > 1 && (
-            <div className="hero-picks">
-              {withPhoto.map((p, i) => <button key={p.id} className={p.id === lead?.id ? 'on' : ''} onClick={() => { setPick(i); setHeld(true); }} aria-label={`Show ${p.name}`}><img src={p.thumb || p.image!} alt="" /></button>)}
-            </div>
-          )}
+          <div className="h2-phones" aria-label="Screens of the AIG Data app">
+            <img src="/img/aiga.jpg" alt="AIG Data home screen" width={260} height={533} />
+            <img src="/img/aigb.jpg" alt="AIG Data bundle prices" width={260} height={533} />
+            <img src="/img/aigc.jpg" alt="AIG Data agent screen" width={260} height={533} />
+          </div>
         </div>
-        {lead && <Link to={`/item/${lead.slug}`} className="hero-link">{lead.name}<IcArrow width={16} height={16} /></Link>}
       </section>
 
-      {rowA.length >= 4 && (
-        <section className="runway" aria-label="What I build">
-          <div className="wrap"><div className="band-head"><h2>What I build</h2><Link to="/shop" className="more">See everything</Link></div></div>
-          {[rowA, rowB].map((row, r) => row.length >= 4 && (
-            <div className={`run ${r ? 'run-back' : ''}`} key={r}>
-              <div className="run-track" style={{ animationDuration: `${row.length * 5.5}s` }}>
-                {[0, 1].map((copy) => row.map((p) => (
-                  <Link key={`${copy}-${p.id}`} to={`/item/${p.slug}`} className="run-card" aria-hidden={copy ? true : undefined} tabIndex={copy ? -1 : undefined}>
-                    <img src={p.thumb || p.image!} alt={copy ? '' : p.name} loading="lazy" decoding="async" />
-                    <span>{p.name}</span>
-                  </Link>
-                )))}
-              </div>
-            </div>
-          ))}
-        </section>
-      )}
-
-      {vibes.length > 0 && (
-        <section className="band">
-          <div className="wrap">
-            <div className="band-head"><h2>Shop by vibe</h2><span className="band-note">Four moods, one shop</span></div>
-            <div className="vibes">
-              {vibes.map((k) => (
-                <Link key={k.slug} to={`/vibe/${k.slug}`} className="vibe">
-                  {k.thumb ? <img src={k.thumb} alt="" loading="lazy" decoding="async" /> : null}
-                  <span className="vibe-copy"><b>{k.name}</b><span>{k.tagline}</span><em>{plural(k.count, 'piece')}</em></span>
-                </Link>
-              ))}
-            </div>
-          </div>
-        </section>
-      )}
-
-      <section className="band">
+      <section className="band" id="built">
         <div className="wrap">
-          <div className="band-head"><h2>Latest work and services</h2>{data && data.newDrops.length > 0 && <Link to="/shop" className="more">See everything</Link>}</div>
-          {error ? <Notice>{error}</Notice> : !data ? <Loading text="Loading the latest pieces" /> : data.newDrops.length === 0
-            ? <EmptyShelf title="Services are being added" body="We're adding our services to the site. Until then, message us on WhatsApp and we'll send you the details and prices." />
-            : <div className="grid grid-5">{data.newDrops.map((p) => <ProductCard key={p.id} p={p} />)}</div>}
-        </div>
-      </section>
-
-      {edit && edit.products.length > 0 && (
-        <section className="edit">
-          <div className="wrap edit-in">
-            <Link to={`/item/${edit.products[0].slug}`} className="edit-lead">
-              {edit.products[0].image ? <img src={edit.products[0].image} alt={edit.products[0].name} loading="lazy" decoding="async" /> : null}
-            </Link>
-            <div className="edit-copy">
-              <div className="kicker">The Edit</div>
-              <h2>{edit.name}</h2>
-              {edit.body ? <p>{edit.body}</p> : null}
-              <ol className="edit-list">
-                {edit.products.slice(0, 5).map((p) => (
-                  <li key={p.id}><Link to={`/item/${p.slug}`}><span className="edit-thumb">{p.thumb ? <img src={p.thumb} alt="" loading="lazy" /> : null}</span><span>{p.name}</span><IcArrow width={16} height={16} /></Link></li>
-                ))}
-              </ol>
-              <Link to={`/edit/${edit.slug}`} className="btn btn-line">See the whole edit<IcArrow width={18} height={18} /></Link>
-            </div>
+          <div className="band-head"><h2>Sites I have built</h2><span className="band-note">Real businesses, live today</span></div>
+          <div className="scards">
+            {SITES.map((x) => {
+              const inner = (
+                <>
+                  <span className="scard-pic">{x.img ? <img src={x.img} alt={x.name} loading="lazy" /> : <span className="scard-mono">{x.name.split(' ').map((w) => w[0]).slice(0, 3).join('')}</span>}</span>
+                  <span className="scard-body">
+                    <span className="scard-tag">{x.tag}</span>
+                    <b>{x.name}</b>
+                    <span className="scard-host">{x.host}</span>
+                    <span className="scard-text">{x.text}</span>
+                    <span className="btn btn-line-dark scard-go">{x.url ? 'Visit site' : 'See more'}<IcArrow width={16} height={16} /></span>
+                  </span>
+                </>
+              );
+              return x.url
+                ? <a key={x.name} className="scard" href={x.url} target="_blank" rel="noopener">{inner}</a>
+                : <Link key={x.name} className="scard" to={x.to || '/shop'}>{inner}</Link>;
+            })}
           </div>
-        </section>
-      )}
-
-      <section className="catbar">
-        <div className="wrap"><div className="band-head"><h2>Shop by category</h2></div></div>
-        <div className="catbar-row">
-          {cats.map((c) => (
-            <Link key={c.slug} to={`/shop/${c.slug}`} className="cat">
-              <span className="cat-pic">{c.image ? <img src={c.image} alt="" loading="lazy" /> : <CatIcon slug={c.slug} />}</span>
-              <span className="cat-name">{c.name}</span>
-            </Link>
-          ))}
-          <Link to="/shop" className="cat"><span className="cat-pic"><IcArrow /></span><span className="cat-name">See everything</span></Link>
         </div>
       </section>
 
-      <ContinueExploring />
+      <section className="band" id="services">
+        <div className="wrap">
+          <div className="band-head"><h2>What I build</h2><Link to="/shop" className="more">See everything</Link></div>
+          {error ? <Notice>{error}</Notice> : !data ? <Loading text="Loading services" /> : services.length === 0
+            ? <EmptyShelf title="Services are being added" body="We're adding our services to the site. Until then, message us on WhatsApp and we'll send you the details and prices." />
+            : <div className="grid grid-5">{services.map((p) => <ProductCard key={p.id} p={p} />)}</div>}
+        </div>
+      </section>
 
       <OwnerCard />
 
