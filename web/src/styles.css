@@ -3204,3 +3204,13 @@ html body .mq-item::after { content: ''; display: inline-block; width: 6px; heig
 .withdraw-cta .wc-tx small{opacity:.9;font-size:.82rem;line-height:1.35}
 .withdraw-cta .wc-go{flex:none;padding:9px 16px;border-radius:999px;background:#fff;color:#0D4F38;font-weight:800;font-size:.9rem}
 .passkey-btn{display:flex;align-items:center;justify-content:center;gap:8px}
+
+.ar-row { display: grid; grid-template-columns: 1fr auto; column-gap: 8px; margin-top: 8px; align-items: baseline; }
+.ar-row span { font-size: var(--fs-caption); color: #A9A9B0; }
+.ar-row b { color: var(--aig-gold); font-size: var(--fs-body); }
+.ar-row em { grid-column: 1 / -1; font-style: normal; font-size: var(--fs-caption); color: #A9A9B0; }
+.ar-top { margin-top: 12px; background: #1E1F25; border-radius: var(--r-md); padding: 12px; }
+.ar-top-row { display: flex; justify-content: space-between; gap: 10px; margin-top: 8px; font-size: var(--fs-caption); }
+.ar-top-row span { min-width: 0; overflow-wrap: anywhere; }
+.ar-top-row i { font-style: normal; color: #A9A9B0; margin-left: 4px; }
+.ar-top-row b { color: var(--aig-gold); white-space: nowrap; }

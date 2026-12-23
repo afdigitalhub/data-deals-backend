@@ -283,7 +283,7 @@ export async function applyAgent(ctx: Ctx, input: ApplyInput) {
   if (created.status === 'active' && !created.parent_agent_id) alertAdmins('New agent', `${created.store_name} (${created.slug}) joined as an agent.`);
   if (created.parent_agent_id) {
     const par = await one<{ user_id: number }>('SELECT user_id FROM agents WHERE id = $1', [created.parent_agent_id]);
-    if (par) await notify({ userId: Number(par.user_id), type: 'subagent_applied', title: created.status === 'active' ? 'New reseller joined your team' : 'New reseller waiting for your approval', body: `${created.store_name} (${created.slug}) ${created.status === 'active' ? 'joined' : 'applied to join'} your team.${created.status === 'active' ? '' : ' Open Resellers to approve.'}` }).catch(() => {});
+    if (par) await notify({ userId: Number(par.user_id), type: 'subagent_applied', title: created.status === 'active' ? 'New sub agent joined your team' : 'New sub agent waiting for your approval', body: `${created.store_name} (${created.slug}) ${created.status === 'active' ? 'joined' : 'applied to join'} your team.${created.status === 'active' ? '' : ' Open Resellers to approve.'}` }).catch(() => {});
   }
   if (created.status === 'pending' && !created.parent_agent_id) alertAdmins('Agent waiting for approval', `${created.store_name} (${created.slug}) applied${created.parent_agent_id ? ' as a reseller' : ''}.`);
   let payment: { reference: string; authorizationUrl: string | null; paid: boolean } | null = null;
@@ -316,7 +316,7 @@ export async function payAgentFee(ctx: Ctx, agent: AgentRow, kind: 'signup' | 'r
       const pay = (await insertFeePayment(db, agent, kind, 'wallet', amount, payee, isTest))!;
       await db.query(`UPDATE agent_fee_payments SET status = 'success', paid_at = now(), verified_at = now(), channel = 'wallet' WHERE id = $1`, [pay.id]);
       await db.query(`INSERT INTO wallet_ledger (user_id, type, amount_minor, fee_payment_id, note) VALUES ($1,'agent_fee',$2,$3,$4)`,
-        [ctx.user!.id, -amount, pay.id, `${kind === 'renewal' ? 'Store renewal' : kind === 'sub_registration' ? 'Reseller registration fee' : kind === 'sub_renewal' ? 'Reseller monthly fee' : 'Agent sign-up fee'} ${pay.reference}`]);
+        [ctx.user!.id, -amount, pay.id, `${kind === 'renewal' ? 'Store renewal' : kind === 'sub_registration' ? 'Sub agent registration fee' : kind === 'sub_renewal' ? 'Reseller monthly fee' : 'Agent sign-up fee'} ${pay.reference}`]);
       await applyFeeEffects(db, { ...pay, status: 'success' });
       return pay.reference as string;
     });

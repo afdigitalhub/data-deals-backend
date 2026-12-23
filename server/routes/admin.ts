@@ -79,6 +79,32 @@ export function registerAdminRoutes(r: Router) {
     const [today, yesterday] = await Promise.all([dailyReport(isoDay(now)), dailyReport(isoDay(new Date(now.getTime() - 86_400_000)))]);
     return { today, yesterday };
   });
+  // Sales made through agent stores, split into agents and sub agents: today, last 7 days, last 30 days.
+  r.get('/api/admin/agent-revenue', requirePerm('analytics.view'), async () => {
+    const rows = await q(`SELECT (a.parent_agent_id IS NOT NULL) AS is_sub,
+        count(DISTINCT a.id)::int AS stores,
+        count(*) FILTER (WHERE o.created_at >= date_trunc('day', now()))::int AS d_orders,
+        COALESCE(sum(o.total_minor) FILTER (WHERE o.created_at >= date_trunc('day', now())), 0)::bigint AS d_sales,
+        count(*) FILTER (WHERE o.created_at >= date_trunc('day', now()) - interval '6 days')::int AS w_orders,
+        COALESCE(sum(o.total_minor) FILTER (WHERE o.created_at >= date_trunc('day', now()) - interval '6 days'), 0)::bigint AS w_sales,
+        count(*)::int AS m_orders, COALESCE(sum(o.total_minor), 0)::bigint AS m_sales
+      FROM orders o JOIN agents a ON a.id = o.agent_id
+      WHERE o.is_test = false AND o.status = 'successful' AND o.created_at >= date_trunc('day', now()) - interval '29 days'
+      GROUP BY 1`);
+    const top = await q(`SELECT a.store_name, a.slug, (a.parent_agent_id IS NOT NULL) AS is_sub, count(*)::int AS orders, COALESCE(sum(o.total_minor), 0)::bigint AS sales
+      FROM orders o JOIN agents a ON a.id = o.agent_id
+      WHERE o.is_test = false AND o.status = 'successful' AND o.created_at >= date_trunc('day', now()) - interval '29 days'
+      GROUP BY a.id ORDER BY sum(o.total_minor) DESC LIMIT 8`);
+    const pick = (sub: boolean) => {
+      const x = rows.find((y: any) => Boolean(y.is_sub) === sub) as any;
+      return { stores: Number(x?.stores ?? 0),
+        day: { orders: Number(x?.d_orders ?? 0), salesMinor: Number(x?.d_sales ?? 0) },
+        week: { orders: Number(x?.w_orders ?? 0), salesMinor: Number(x?.w_sales ?? 0) },
+        month: { orders: Number(x?.m_orders ?? 0), salesMinor: Number(x?.m_sales ?? 0) } };
+    };
+    return { agents: pick(false), subAgents: pick(true),
+      top: top.map((t: any) => ({ store: t.store_name, slug: t.slug, isSub: Boolean(t.is_sub), orders: Number(t.orders), salesMinor: Number(t.sales) })) };
+  });
   r.get('/api/admin/overview', requirePerm('analytics.view'), async (ctx) => {
     const { from, to } = dateRange(ctx.query, 30);
     const includeTest = ctx.query.get('test') === '1';
