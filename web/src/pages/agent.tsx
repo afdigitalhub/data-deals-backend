@@ -101,7 +101,7 @@ function AgentShell({ title, children }: { title: string; children: ReactNode })
         <aside>
           <div className="agent-top">
             <div className="agent-top-id">
-              <StoreAvatar name={agent.storeName || ''} logo={agent.logo} />
+              {agent.isSubAgent ? <img src="/images/logo-aig.png" alt="AIG Data Solution" className="store-av" style={{ width: 44, height: 44 }} /> : <StoreAvatar name={agent.storeName || ''} logo={agent.logo} />}
               <div style={{ minWidth: 0 }}><div className="agent-top-name">{agent.storeName}</div><div className="tiny muted"><span className={`role-pill ${agent.isSubAgent ? 'is-sub' : 'is-agent'}`}>{agent.isSubAgent ? 'Reseller' : 'Agent'}</span> /store/{agent.slug}</div>{agent.isSubAgent && agent.parentName && <div className="tiny muted">Under <b className="ink">{agent.parentName}</b></div>}</div>
             </div>
             <Link to={`/store/${agent.slug}`} className="btn btn-light btn-sm">View store</Link>
@@ -1270,7 +1270,7 @@ export function AgentSettings() {
         <div className="link-preview" aria-label="How your link looks when shared">
           <div className="link-preview-cap">How your link looks on WhatsApp</div>
           <div className="link-preview-card">
-            {f.logo ? <img src={f.logo} alt="" /> : <span className="link-preview-ph"><IcStore /></span>}
+            <img src="/images/logo-aig.png" alt="" />
             <div><b>{f.store_name || 'Your store'} | Cheap data bundles</b><span>{f.store_description.trim() || `Buy MTN, Telecel and AirtelTigo data from ${f.store_name || 'your store'}. Pay with Mobile Money and get it in minutes.`}</span><em>{location.host}</em></div>
           </div>
         </div>

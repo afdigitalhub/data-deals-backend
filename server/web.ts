@@ -88,7 +88,8 @@ async function renderIndex(ctx: Ctx, path: string, opts: { admin?: boolean; notF
   const isPrivate = !opts.notFound && (opts.admin || PRIVATE_PREFIXES.some((p) => path === p || path.startsWith(p + '/')));
   const known = !opts.notFound && (!!meta || isPrivate);
   let title0: string | null = null; let desc0: string | null = null; let image0: string | null = null;
-  if (path === '/') image0 = `${config.publicBaseUrl}/images/logo-aig-large.png`;
+  const OFFICIAL_LOGO = `${config.publicBaseUrl}/images/logo-aig-share.jpg`;
+  if (path === '/') image0 = OFFICIAL_LOGO;
   const sm = /^\/(?:store|join)\/([a-z0-9-]{3,40})$/.exec(path);
   if (sm) {
     const a = await one(`SELECT store_name, name, store_description, (logo_data IS NOT NULL) AS has_logo FROM agents WHERE slug = $1 AND status = 'active' AND removed_at IS NULL`, [sm[1]]).catch(() => null);
@@ -96,7 +97,7 @@ async function renderIndex(ctx: Ctx, path: string, opts: { admin?: boolean; notF
       const nm = String(a.store_name || a.name);
       title0 = path.startsWith('/join/') ? `Join ${nm} as a sub agent` : `${nm} | Cheap data bundles`;
       desc0 = String(a.store_description || '').trim() || `Buy MTN, Telecel and AirtelTigo data from ${nm}. Pay with Mobile Money and get it in minutes.`;
-      image0 = a.has_logo ? `${config.publicBaseUrl}/store-logo/${sm[1]}.png` : null;
+      image0 = OFFICIAL_LOGO; // shared store and join links always show the official AIG logo
     }
   }
   const title = title0 ?? meta?.title ?? (isPrivate ? 'AIG Data Solution' : 'Page not found | AIG Data Solution');
