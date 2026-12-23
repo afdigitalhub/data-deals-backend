@@ -43,7 +43,7 @@ export function DashHero({ onAgentPortal = false, tagline }: { onAgentPortal?: b
     <section className="dh" aria-label="Welcome">
       <div className="dw">
         <div className="dw-photo">
-          <PeopleRotor people={xmas ? [...XMAS, ...todaysPeople()] : todaysPeople()} w={720} h={640} priority />
+          <PeopleRotor people={xmas ? [...XMAS, ...todaysPeople()] : todaysPeople()} w={1000} h={760} priority />
           <span className="dw-role"><IcShield width={14} height={14} />{role}</span>
         </div>
         <div className="dw-body">

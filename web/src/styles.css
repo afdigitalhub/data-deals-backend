@@ -3253,9 +3253,31 @@ html body .mq-item::after { content: ''; display: inline-block; width: 6px; heig
 .logo-mark-wrap .xhat { display: none; position: absolute; width: 32px; height: auto; left: -6px; top: -9px; transform: rotate(-14deg); transform-origin: 70% 90%; pointer-events: none; filter: drop-shadow(0 2px 2px rgba(0,0,0,.35)); z-index: 2; }
 html.xmas .logo-mark-wrap .xhat { display: block; }
 
-/* Dashboard on a laptop: welcome banner on the left, status and tracker stacked on the right (no empty gap) */
-@media (min-width: 900px) {
-  html body .dh > .dw { grid-column: 1; grid-row: 1 / span 2; }
-  html body .dh > .dh-status { grid-column: 2; grid-row: 1; align-self: start; }
-  html body .dh > .htrack { grid-column: 2; grid-row: 2; }
+/* Dashboard on a laptop: wide welcome banner with the photo on top and the words underneath, then status and tracker side by side */
+@media (min-width: 760px) {
+  html body .dw { display: block; }
+  html body .dw-photo { height: 300px; min-height: 0; }
+  html body .dw-photo::after { inset: auto 0 0 0; width: auto; height: 55%; background: linear-gradient(to bottom, rgba(26,90,60,0), var(--aig-green)); }
+  html body .dw-body { margin: -70px 0 0; padding: 0 32px 30px; align-self: auto; }
+  html body .dw-h { font-size: clamp(2.2rem, 3.6vw, 3.2rem); }
+  html body .dw-p { max-width: 52ch; }
 }
+@media (min-width: 900px) {
+  html body .dh > .dw { grid-column: 1 / -1; grid-row: auto; }
+  html body .dh > .dh-status { grid-column: 1; grid-row: auto; align-self: start; }
+  html body .dh > .htrack { grid-column: 2; grid-row: auto; }
+  html body .dw-photo { height: 340px; }
+}
+@media (min-width: 1280px) {
+  .container { max-width: 1320px; }
+  html body .dw-photo { height: 400px; }
+}
+.dw-photo .hero-rotor > img { object-position: 50% 22%; }
+
+/* Lighter and faster: no endless glow rings, bobbing tiles or floating cards (they repaint all the time and slow older laptops).
+   Small live dots, spinners and the moving text strips stay. */
+.chan-btn, .free-fab, .dh-tile.t-gift .dh-tile-ic, .free-data-btn, .chan-pill, .net-pick-tile, .home-lady-card, .slip-stack, .home-lady, .stage-glow { animation: none !important; }
+.free-data-btn svg, .free-fab svg, .dh-tile.t-gift .dh-tile-ic svg { animation: none !important; }
+.net-pick-tile::after { animation: none !important; }
+.bcard[data-net], .bcard { will-change: auto !important; }
+.site-footer, .home-faces ~ section { content-visibility: auto; contain-intrinsic-size: auto 600px; }
