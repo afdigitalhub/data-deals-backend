@@ -186,7 +186,7 @@ function WalletPanel({ wallet, onAdjust }: { wallet: any; onAdjust: () => void }
   );
 }
 
-function AdjustWallet({ id, name, balance, onClose, onDone }: { id: string; name: string; balance: number; onClose: () => void; onDone: (msg: string) => void }) {
+export function AdjustWallet({ id, name, balance, onClose, onDone }: { id: string; name: string; balance: number; onClose: () => void; onDone: (msg: string) => void }) {
   const [dir, setDir] = useState<'credit' | 'debit'>('credit');
   const [amount, setAmount] = useState('');
   const [reason, setReason] = useState('Top up by admin');

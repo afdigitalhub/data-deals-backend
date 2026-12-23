@@ -8,6 +8,7 @@ import { NETWORK_META, cedisToMinor, dataSize, dateTime, ghs, minorToCedis } fro
 import { Link, navigate, useLocation, usePageTitle } from '../lib/router';
 import { Alert, Field, Input, Loading, Modal, NetworkBadge, Select, Spinner, StatusPill, Textarea, errMsg } from '../components/ui';
 import { IcBack } from '../components/icons';
+import { AdjustWallet } from './people';
 import { Panel, useLoad } from './common';
 import { ReasonAction } from './orders';
 import { AgentRevenueCard } from './report';
@@ -88,7 +89,7 @@ export function AgentsPage() {
               <td className="num">{ghs(a.balance_minor)}</td>
               <td className="num">{a.subagents}</td>
               <td className="small nowrap">{dateTime(a.created_at)}</td>
-              <td><button type="button" className="btn btn-dark btn-sm nowrap" onClick={(e) => { e.stopPropagation(); navigate(`/admin/customers/${a.user_id}`); }}>Top up</button></td>
+              <td><button type="button" className="btn btn-dark btn-sm nowrap" onClick={(e) => { e.stopPropagation(); navigate(`/admin/agents/${a.id}?topup=1`); }}>Top up</button></td>
             </tr>
           ))}</tbody>
         </table></div>
@@ -121,6 +122,9 @@ export function AgentDetailPage({ id }: { id: string }) {
   const [ctl, setCtl] = useState<null | 'block_withdrawals' | 'unblock_withdrawals' | 'reinstate'>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [link, setLink] = useState<string | null>(null);
+  const [topup, setTopup] = useState<number | null>(null);
+  const openTopup = async (uid: number) => { try { const r = await get<any>(`/api/admin/customers/${uid}`); setTopup(r.wallet?.balanceMinor ?? 0); } catch (e) { setMsg(errMsg(e)); } };
+  useEffect(() => { if (data?.agent?.user_id && /[?&]topup=1/.test(window.location.search)) openTopup(data.agent.user_id); }, [data?.agent?.user_id]);
   if (error) return <Alert>{error}</Alert>;
   if (!data) return <Loading />;
   const a = data.agent;
@@ -139,7 +143,7 @@ export function AgentDetailPage({ id }: { id: string }) {
           {a.removed_at ? <button className="btn btn-dark btn-sm" onClick={() => setCtl('reinstate')}>Bring back</button>
             : a.withdrawals_blocked ? <button className="btn btn-light btn-sm" onClick={() => setCtl('unblock_withdrawals')}>Allow withdrawals</button>
               : <button className="btn btn-light btn-sm" onClick={() => setCtl('block_withdrawals')}>Hold withdrawals</button>}
-          <Link to={`/admin/customers/${a.user_id}`} className="btn btn-dark btn-sm">Top up wallet</Link>
+          <button className="btn btn-dark btn-sm" onClick={() => openTopup(a.user_id)}>Top up wallet</button>
           <button className="btn btn-light btn-sm" onClick={async () => { try { const r = await post(`/api/admin/customers/${a.user_id}/reset-link`); setLink(r.link); } catch (e) { setMsg(errMsg(e)); } }}>Password reset link</button>
           {a.slug && <a className="btn btn-ghost btn-sm" href={`/store/${a.slug}`} target="_blank" rel="noopener">Open store</a>}
         </div>
@@ -178,6 +182,7 @@ export function AgentDetailPage({ id }: { id: string }) {
       </div>
       <Panel title="History">{data.history.length === 0 ? <div className="small muted">No admin actions yet.</div> : <ul className="event-list">{data.history.map((h: any, i: number) => <li key={i}><b>{h.action}</b> by {h.actor || 'system'} <span className="tiny muted">· {dateTime(h.created_at)}</span>{h.after_data?.note && <div className="tiny muted">{h.after_data.note}</div>}</li>)}</ul>}</Panel>
       {act && act !== 'plan' && <ReasonAction title={act === 'approve' ? 'Approve this agent' : act === 'reject' ? 'Reject this application' : act === 'pause' ? 'Pause this store' : 'Restore this store'} label="Note (recorded permanently; the agent sees it)" confirmLabel={act === 'approve' ? 'Approve' : act === 'reject' ? 'Reject' : act === 'pause' ? 'Pause store' : 'Restore'} onClose={() => setAct(null)} run={(note) => post(`/api/admin/agents/${id}/status`, { action: act, note })} onDone={() => done(act === 'approve' ? 'Agent approved. Their store is live.' : 'Saved.')} />}
+      {topup !== null && <AdjustWallet id={String(a.user_id)} name={a.store_name || a.name} balance={topup} onClose={() => setTopup(null)} onDone={(m) => { setTopup(null); setMsg(m); reload(); }} />}
       {act === 'plan' && <PlanModal a={a} onClose={() => setAct(null)} onDone={() => done('Plan updated.')} />}
       {ctl && <ReasonAction title={ctl === 'reinstate' ? 'Bring this sub agent back' : ctl === 'block_withdrawals' ? 'Hold withdrawals' : 'Allow withdrawals'} label="Note (recorded permanently)" confirmLabel={ctl === 'reinstate' ? 'Bring back and reopen the store' : ctl === 'block_withdrawals' ? 'Hold withdrawals' : 'Allow withdrawals'} onClose={() => setCtl(null)} run={(note) => post(`/api/admin/agents/${id}/controls`, { action: ctl, note })} onDone={() => { setCtl(null); setMsg('Saved.'); reload(); }} />}
     </>
