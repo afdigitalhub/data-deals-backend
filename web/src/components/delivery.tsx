@@ -62,6 +62,8 @@ const NET_LABEL: Record<string, string> = { MTN: 'MTN', AT: 'AirtelTigo', TELECE
 /** Speed tier 1 (fast) to 6 (delayed) from the real latest delivery time. Same rule the card uses. */
 export function tierFor(info: DeliveryInfo | null, network: string): number {
   const d = info?.enabled ? info.networks[network] : null;
+  const pinned = Number(info?.look);
+  if (pinned >= 1 && pinned <= 6) return pinned;
   if (!d) return 1;
   const slow = d.state === 'slow';
   const rows = info!.mode === 'fixed' ? [] : (d.recent?.length ? d.recent : d.lastOrder ? [{ tookSeconds: d.lastOrder.tookSeconds }] : []);
@@ -87,7 +89,8 @@ export function DeliveryCard({ network, info }: { network: string | null; info: 
   const hot = !slow && (headMin === null ? d.minutes <= 15 : headMin <= 15);
   // The card changes colour and wording with the real delivery time. Calm colours only: nothing here should scare a buyer.
   const mins = slow ? d.minutes : (headMin ?? d.minutes);
-  const tier = mins <= 15 ? 1 : mins <= 30 ? 2 : mins <= 60 ? 3 : mins <= 120 ? 4 : mins <= 240 ? 5 : 6;
+  const pinned = Number(info.look);
+  const tier = pinned >= 1 && pinned <= 6 ? pinned : mins <= 15 ? 1 : mins <= 30 ? 2 : mins <= 60 ? 3 : mins <= 120 ? 4 : mins <= 240 ? 5 : 6;
   const TIERS = [
     { tag: 'Fast', Icon: Flame, text: <><b>Delivering in minutes.</b> Bundles are landing fast.</> },
     { tag: 'Steady', Icon: Gauge, text: <><b>Steady and on time.</b> Most bundles arrive within {minutesText(d.minutes)}.</> },

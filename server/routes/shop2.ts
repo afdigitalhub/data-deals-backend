@@ -27,7 +27,7 @@ export function registerShopRoutes(r: Router) {
       const s = await getSetting('eta');
       const networks: Record<string, unknown> = {};
       if (s?.enabled) for (const n of ['MTN', 'AT', 'TELECEL'] as EtaNetwork[]) { const d = await liveDelivery(n); if (d) networks[n] = d; }
-      return { enabled: !!s?.enabled, mode: (s as any)?.mode === 'fixed' ? 'fixed' : 'live', networks };
+      return { enabled: !!s?.enabled, mode: (s as any)?.mode === 'fixed' ? 'fixed' : 'live', look: (s as any)?.look || 'auto', networks };
     });
     ctx.json(200, out, { 'Cache-Control': 'public, max-age=20' });
   });

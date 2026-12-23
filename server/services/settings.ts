@@ -253,6 +253,8 @@ export const settingSchemas = {
     use_recent: z.boolean(),
     // 'live' shows the tracker of the latest real delivery; 'fixed' shows only the minutes typed here. Never both.
     mode: z.enum(['live', 'fixed']).default('live'),
+    // Colour of the delivery card and tracker: 'auto' follows the real speed, '1' to '6' pins one colour.
+    look: z.enum(['auto', '1', '2', '3', '4', '5', '6']).default('auto'),
     minutes: z.object({ MTN: etaMinutes, AT: etaMinutes, TELECEL: etaMinutes }),
   }),
 };

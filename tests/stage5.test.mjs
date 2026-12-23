@@ -58,7 +58,7 @@ test('delivery card: typed minutes, then real recent times rounded up, last orde
   assert.equal(d.held, 5);
   const e = (await owner.get('/api/admin/settings')).data.settings.eta;
   await owner.put('/api/admin/settings/eta', { ...e, enabled: false });
-  assert.deepEqual((await new Client().get('/api/public/delivery')).data, { enabled: false, mode: 'live', networks: {} });
+  assert.deepEqual((await new Client().get('/api/public/delivery')).data, { enabled: false, mode: 'live', look: 'auto', networks: {} });
   await owner.put('/api/admin/settings/eta', { ...e, enabled: true });
 });
 
