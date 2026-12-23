@@ -21,14 +21,18 @@ export function setSupplierNumberCheck(fn: SupplierNumberCheck | null) { supplie
  * delivery can take longer because the network may register it first. Payment is allowed either way.
  */
 const sikaCache = new Map<string, { at: number; status: NumberStatus }>();
-let sikaOn: { at: number; on: boolean } | null = null;
-async function dataSikaOn() {
-  if (sikaOn && Date.now() - sikaOn.at < 15_000) return sikaOn.on;
+let sikaOn: { at: number; on: boolean; avail: boolean } | null = null;
+/** 'active': DataSika delivers MTN now, so its answer both blocks and verifies. 'helper': DataSika is only asked to confirm a number is fine. */
+async function dataSikaMode(): Promise<'active' | 'helper' | null> {
+  if (!sikaOn || Date.now() - sikaOn.at >= 15_000) await refreshSika();
+  return sikaOn!.on ? 'active' : sikaOn!.avail ? 'helper' : null;
+}
+async function dataSikaOn() { return (await dataSikaMode()) === 'active'; }
+async function refreshSika() {
   // Only DataSika's answer is used, and only while DataSika is the supplier switched on for MTN (DataMart's orders are not limited by it).
   const r = await one<{ id: number }>(`SELECT id FROM suppliers WHERE adapter = 'datasika' AND is_enabled`).catch(() => null);
   const active = r ? await activeSupplierId('MTN').catch(() => null) : null;
-  sikaOn = { at: Date.now(), on: !!r && active === r.id && !!process.env.DATASIKA_API_KEY };
-  return sikaOn.on;
+  sikaOn = { at: Date.now(), on: !!r && active === r.id && !!process.env.DATASIKA_API_KEY, avail: !!r && !!process.env.DATASIKA_API_KEY };
 }
 
 export async function checkNumber(phone: string, network: string | null = null): Promise<NumberCheck> {
@@ -39,11 +43,14 @@ export async function checkNumber(phone: string, network: string | null = null):
   const seen = await one(`SELECT 1 FROM orders WHERE recipient_phone = $1 AND status = 'successful' LIMIT 1`, [phone]);
   if (seen) return { phone, status: 'verified', source: 'history' };
   // Not seen here before: ask Data Sika (when it is switched on) whether it can serve this MTN number.
-  if (network === 'MTN' && (await dataSikaOn())) {
+  const mode = network === 'MTN' ? await dataSikaMode() : null;
+  if (mode) {
     const hit = sikaCache.get(phone);
-    if (hit && Date.now() - hit.at < (hit.status === 'verified' ? 30 * 60_000 : 60_000)) return { phone, status: hit.status, source: 'supplier' };
-    const s = await datasikaNumberCheck(phone).catch(() => null);
-    if (s) { sikaCache.set(phone, { at: Date.now(), status: s }); return { phone, status: s, source: 'supplier' }; }
+    const fresh = !!hit && Date.now() - hit.at < (hit.status === 'verified' ? 30 * 60_000 : 60_000);
+    const s = fresh ? hit!.status : await datasikaNumberCheck(phone).catch(() => null);
+    if (s && !fresh) sikaCache.set(phone, { at: Date.now(), status: s });
+    // While DataMart (or another supplier) delivers, DataSika can only confirm a number is fine. It never blocks or counts against one.
+    if (s && (mode === 'active' || s === 'verified')) return { phone, status: s, source: 'supplier' };
   }
   return { phone, status: 'not_verified', source: 'history' };
 }
