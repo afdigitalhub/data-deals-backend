@@ -4,6 +4,7 @@ import { Link } from '../lib/router';
 import { post } from '../lib/api';
 import { ListChecks, Zap, ChevronDown, Flame, Gauge, Clock, Hourglass, ShieldCheck } from 'lucide-react';
 import { Modal, NetText, NetworkBadge, errMsg } from './ui';
+import { TrackLookup } from './TrackLookup';
 import { IcArrow, IcBadgeCheck, IcClock, IcAlert } from './icons';
 
 /** "Estimated delivery: about 5 minutes" with a clock. Renders nothing when estimates are off. */
@@ -116,6 +117,7 @@ export function DeliveryCard({ network, info }: { network: string | null; info: 
         <span>{d.lastOrder ? null : slow && d.held ? `${d.held} orders are waiting on ${NET_LABEL[network] || network}. Your payment stays safe.` : 'Usual delivery time for this network'}</span>
         <button type="button" className="dcard-why" onClick={() => setWhy(true)}>Why does data sometimes take longer?</button>
       </div>
+      <TrackLookup />
       {why && <DelayExplainer onClose={() => setWhy(false)} />}
     </div>
   );

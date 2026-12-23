@@ -1,0 +1,52 @@
+import { useState, type FormEvent } from 'react';
+import { post } from '../lib/api';
+import { dateTime } from '../lib/format';
+import { Link } from '../lib/router';
+import { NetworkBadge, StatusPill, errMsg } from './ui';
+
+const took = (from: string, to: string) => {
+  const s = Math.max(0, Math.round((new Date(to).getTime() - new Date(from).getTime()) / 1000));
+  return s < 90 ? `${s} seconds` : s < 5400 ? `${Math.round(s / 60)} minutes` : `${Math.round(s / 3600)} hours`;
+};
+
+/** "Order number or phone number" + Track button. Answers right where it sits. */
+export function TrackLookup() {
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [found, setFound] = useState<any[] | null>(null);
+  const go = async (e: FormEvent) => {
+    e.preventDefault(); setErr(null); setFound(null);
+    const raw = text.trim();
+    if (!raw) { setErr('Type your order number or phone number.'); return; }
+    const digits = raw.replace(/\D/g, '');
+    const isPhone = digits.length >= 9 && !/[A-Za-z]/.test(raw);
+    setBusy(true);
+    try {
+      const r = await post<{ orders: any[] }>('/api/orders/lookup', isPhone ? { phone: raw } : { reference: raw });
+      setFound(r.orders);
+    } catch (e2) { setErr(errMsg(e2)); } finally { setBusy(false); }
+  };
+  return (
+    <div className="tl">
+      <form className="htrack-form" onSubmit={go}>
+        <input value={text} onChange={(e) => { setText(e.target.value); if (!e.target.value.trim()) { setFound(null); setErr(null); } }} placeholder="Order number or phone number" aria-label="Order number or phone number" autoCapitalize="characters" autoComplete="off" />
+        <button type="submit" disabled={busy}>{busy ? '…' : 'Track'}</button>
+      </form>
+      {err && <p className="htrack-err" role="alert">{err}</p>}
+      {found && (
+        <ul className="htrack-res" aria-live="polite">
+          {found.map((o) => (
+            <li key={o.reference}>
+              <div className="htrack-res-top"><NetworkBadge code={o.network} size="sm" /><b>{o.product}</b><StatusPill status={o.status} label={o.statusLabel} /></div>
+              <div className="htrack-res-line">Order <span className="mono">{o.reference}</span>{o.recipient ? <> · to {o.recipient}</> : null}</div>
+              <div className="htrack-res-line">Placed {dateTime(o.placedAt)}</div>
+              {o.deliveredAt ? <div className="htrack-res-line ok">Delivered {dateTime(o.deliveredAt)} · took {took(o.placedAt, o.deliveredAt)}</div> : <div className="htrack-res-line">Not delivered yet. We are working on it.</div>}
+              <Link to={`/track?ref=${o.reference}`} className="htrack-res-more">Full details</Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
