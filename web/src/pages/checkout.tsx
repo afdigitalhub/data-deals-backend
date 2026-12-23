@@ -176,13 +176,13 @@ export function CheckoutPage() {
             </div>
 
             {!quote.feeMinor && <NoChargeNote className="nocharge-left" />}
-            {config?.maintenance.enabled && <Alert kind="warn">{config.maintenance.message}</Alert>}
+            {config?.maintenance.enabled && <Alert kind="warn">{user?.permissions?.includes('settings.manage') ? 'Buying is paused for customers. You can still buy as admin.' : config.maintenance.message}</Alert>}
             {config?.notice?.enabled && !config.maintenance.enabled && <Alert kind="warn">{config.notice.message}</Alert>}
             {config && !config.payments.enabled && method !== 'wallet' && <Alert kind="info">Online payments are being switched on. You'll be able to pay very soon.</Alert>}
             {config?.payments.enabled && config.payments.testMode && method !== 'wallet' && <Alert kind="info">Test mode: no real money will be taken and nothing will be delivered.</Alert>}
             {error ? <Alert>{errMsg(error)}</Alert> : null}
 
-            <button className="btn btn-yellow btn-block btn-lg" onClick={pay} disabled={busy || !!check?.blocked || (method !== 'wallet' && !config?.payments.enabled) || config?.maintenance.enabled}>
+            <button className="btn btn-yellow btn-block btn-lg" onClick={pay} disabled={busy || !!check?.blocked || (method !== 'wallet' && !config?.payments.enabled) || (!!config?.maintenance.enabled && !user?.permissions?.includes('settings.manage'))}>
               {busy ? <><Spinner /> {method === 'wallet' ? 'Paying from your wallet…' : 'Opening secure payment…'}</> : method === 'wallet' ? `Pay ${ghs(quote.totalMinor)} from wallet` : `Pay ${ghs(quote.totalMinor)}`}
             </button>
             <div className="row tiny muted" style={{ justifyContent: 'center' }}><IcLock width={14} height={14} />{method === 'wallet' ? 'Paid from your wallet balance' : 'Secured by Paystack'}</div>

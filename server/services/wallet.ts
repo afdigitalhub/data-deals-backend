@@ -1,4 +1,5 @@
 import { enqueue } from './jobs.js';
+import { can } from '../auth/sessions.js';
 import { config, paymentsMode } from '../config.js';
 import { one, q, tx, isUniqueViolation, type Queryable } from '../db/pool.js';
 import { humanCode } from '../lib/crypto.js';
@@ -64,7 +65,7 @@ export async function startDeposit(ctx: Ctx, amountMinor: number, method?: 'mobi
   const s = await getSetting('wallet');
   if (!s?.enabled) throw new HttpError(503, 'Wallet top-ups are switched off right now.', 'wallet_disabled');
   const maintenance = await getSetting('maintenance');
-  if (maintenance?.enabled) throw new HttpError(503, maintenance.message || 'Payments are paused for maintenance', 'maintenance');
+  if (maintenance?.enabled && !can(ctx.user, 'settings.manage')) throw new HttpError(503, maintenance.message || 'Payments are paused for maintenance', 'maintenance');
   const provider = paymentProvider();
   if (!provider) throw new HttpError(503, 'Online payments are not switched on yet. Please check back soon.', 'payments_unavailable');
   if (amountMinor < s.min_deposit_minor || amountMinor > s.max_deposit_minor) {

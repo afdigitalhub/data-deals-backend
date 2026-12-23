@@ -1,6 +1,7 @@
 // Bulk orders: up to 50 "number, size" lines, checked line by line, paid once.
 // Wallet: every order is created and paid in ONE transaction (all or nothing).
 // MoMo/card: one wallet top-up for the exact total; when it is confirmed, the batch is placed from the wallet the same way.
+import { can } from '../auth/sessions.js';
 import { z } from 'zod';
 import { config, paymentsMode } from '../config.js';
 import { one, q, tx, type Queryable } from '../db/pool.js';
@@ -143,7 +144,7 @@ export async function startBulk(ctx: Ctx, input: { text: string; network: string
   if (!ctx.user) throw new HttpError(401, 'Log in to place bulk orders', 'unauthenticated');
   if (!(await getSetting('wallet'))?.enabled) throw new HttpError(503, 'Bulk orders use the wallet, which is switched off right now.', 'wallet_disabled');
   const maintenance = await getSetting('maintenance');
-  if (maintenance?.enabled) throw new HttpError(503, maintenance.message || 'Purchases are paused for maintenance', 'maintenance');
+  if (maintenance?.enabled && !can(ctx.user, 'settings.manage')) throw new HttpError(503, maintenance.message || 'Purchases are paused for maintenance', 'maintenance');
   const prev = await one('SELECT * FROM bulk_batches WHERE idempotency_key = $1', [input.idempotencyKey]);
   if (prev) {
     if (Number(prev.user_id) !== ctx.user.id) throw conflict('This form was already used. Refresh the page.', 'idempotency_mismatch');

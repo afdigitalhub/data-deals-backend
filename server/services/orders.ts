@@ -1,4 +1,5 @@
 import { config, paymentsMode } from '../config.js';
+import { can } from '../auth/sessions.js';
 import { one, pool, q, tx, isUniqueViolation, type Queryable } from '../db/pool.js';
 import { accessToken, humanCode, sha256 } from '../lib/crypto.js';
 import { log } from '../lib/log.js';
@@ -248,7 +249,7 @@ export async function assertNumberFree(phone: string, db: Queryable = pool) {
 
 export async function createOrder(ctx: Ctx, input: CreateOrderInput) {
   const maintenance = await getSetting('maintenance');
-  if (maintenance?.enabled) throw new HttpError(503, maintenance.message || 'Purchases are paused for maintenance', 'maintenance');
+  if (maintenance?.enabled && !can(ctx.user, 'settings.manage')) throw new HttpError(503, maintenance.message || 'Purchases are paused for maintenance', 'maintenance');
   // Numbers the supplier says are not verified are not sold to (the owner can switch this off in Settings).
   const prod = await one('SELECT kind FROM products WHERE id = $1', [input.productId]);
   const numChk = prod?.kind === 'data' && input.recipientPhone ? await checkNumber(input.recipientPhone, input.networkCode) : null;

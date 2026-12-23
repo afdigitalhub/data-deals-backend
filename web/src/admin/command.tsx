@@ -375,12 +375,17 @@ function Health({ h }: { h: any }) {
 // ---------- quick actions ----------
 function Actions({ h, canSettings, canAgents }: { h: any; canSettings: boolean; canAgents: boolean }) {
   const [eta, setEta] = useState<any>(null);
+  const [maint, setMaint] = useState<any>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  useEffect(() => { if (canSettings) get('/api/admin/settings').then((r) => setEta(r.settings.eta)).catch(() => {}); }, [canSettings]);
+  useEffect(() => { if (canSettings) get('/api/admin/settings').then((r) => { setEta(r.settings.eta); setMaint(r.settings.maintenance); }).catch(() => {}); }, [canSettings]);
   const toggle = async () => {
     if (!eta) return; setBusy(true); setErr(null);
     try { const next = { ...eta, enabled: !eta.enabled }; await put('/api/admin/settings/eta', next); setEta(next); } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); }
+  };
+  const toggleBuying = async () => {
+    if (!maint) return; setBusy(true); setErr(null);
+    try { const next = { ...maint, enabled: !maint.enabled, message: maint.message?.trim() || 'Buying is paused for a short while. Please check back soon.' }; await put('/api/admin/settings/maintenance', next); setMaint(next); } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); }
   };
   const A = ({ to, icon, title, sub }: { to: string; icon: ReactNode; title: string; sub: string }) => (
     <Link to={to} className="cc-action"><span className="cc-action-ic" aria-hidden="true">{icon}</span><span><b>{title}</b><em>{sub}</em></span><IcArrow width={16} height={16} className="cc-action-go" /></Link>
@@ -392,6 +397,13 @@ function Actions({ h, canSettings, canAgents }: { h: any; canSettings: boolean; 
         <A to="/admin/holds" icon={<IcClock />} title="View holds" sub={h ? `${h.held} held or registering` : 'Orders on hold'} />
         <A to="/admin/suppliers" icon={<IcPlug />} title="Supplier routing" sub="Switch which API serves each network" />
         <A to="/admin/messages" icon={<IcBell />} title="Send a message" sub="SMS or WhatsApp to customers and agents" />
+        {canSettings && (
+          <div className="cc-action is-switch">
+            <span className="cc-action-ic" aria-hidden="true"><IcClock /></span>
+            <span><b>Pause buying</b><em>{maint ? (maint.enabled ? 'Paused. Only admins can buy.' : 'Open. Customers can buy.') : 'Loading…'}</em></span>
+            <button type="button" role="switch" aria-checked={!!maint?.enabled} aria-label="Pause buying for customers" className={`cc-switch ${maint?.enabled ? 'on' : ''}`} disabled={!maint || busy} onClick={toggleBuying}><i /></button>
+          </div>
+        )}
         {canSettings && (
           <div className="cc-action is-switch">
             <span className="cc-action-ic" aria-hidden="true"><IcTruck /></span>
