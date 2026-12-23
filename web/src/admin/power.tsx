@@ -966,6 +966,26 @@ export function SendFromSupplierPage() {
           )}
         </Panel>
       )}
+      {data.recent?.length > 0 && (
+        <Panel title="Recent tests: sent time and delivered time">
+          <div style={{ overflowX: 'auto' }}>
+            <table className="table">
+              <thead><tr><th>Supplier</th><th>Bundle</th><th>Number</th><th>Sent</th><th>Delivered</th><th>Took</th></tr></thead>
+              <tbody>{data.recent.map((o: any) => {
+                const t = (d: string | null) => d ? new Date(d).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : null;
+                return (
+                  <tr key={o.reference}>
+                    <td>{o.supplier || '-'}</td><td>{o.product || '-'}</td><td>{o.phone}</td><td>{t(o.sentAt)}</td>
+                    <td>{t(o.deliveredAt) || <span className="muted">{o.status === 'successful' ? '-' : 'Waiting'}</span>}</td>
+                    <td><b>{o.minutes !== null ? `${o.minutes} min` : '-'}</b></td>
+                  </tr>
+                );
+              })}</tbody>
+            </table>
+          </div>
+          <p className="muted small" style={{ marginBottom: 0 }}>Your own tests only. They do not show on the public Delivery tracker, which counts real customer orders.</p>
+        </Panel>
+      )}
       {res && (
         <Panel title={`Result: ${res.ok} sent${res.failed ? `, ${res.failed} not sent` : ''}`}>
           <table className="table"><tbody>{res.results.map((r: any) => (

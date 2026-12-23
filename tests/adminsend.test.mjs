@@ -136,3 +136,12 @@ test('strict wait (until delivered) applies to DataSika orders; other suppliers 
   assert.equal(blocked.status, 409); assert.equal(blocked.data.error.code, 'same_number_recent');
   await owner.put('/api/admin/settings/limits', { ...cur, same_number_minutes: 0 });
 });
+
+test('send page lists recent owner tests with sent and delivered times', async () => {
+  const opts = await owner.get('/api/admin/send-options');
+  assert.ok(Array.isArray(opts.data.recent));
+  assert.ok(opts.data.recent.length >= 1);
+  const r = opts.data.recent[0];
+  assert.ok(r.reference && r.phone && r.sentAt);
+  assert.ok(r.deliveredAt === null || typeof r.minutes === 'number');
+});
