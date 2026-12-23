@@ -364,7 +364,7 @@ test('web pages: per-page titles, canonical, noindex on private pages, 404 statu
   const c = new Client();
   const home = await c.get('/');
   if (typeof home.data !== 'string' || !home.data.includes('<div id="root">')) return; // web not built
-  assert.match(home.data, /<title>AIG Data Solution — Airtime/);
+  assert.match(home.data, /<title>AIG Data Solution | Cheap data bundles/);
   assert.match(home.data, /application\/ld\+json/);
   assert.match(home.headers.get('content-security-policy'), /default-src 'self'/);
   const bundles = await c.get('/data-bundles');
