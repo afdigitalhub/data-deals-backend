@@ -764,6 +764,17 @@ export function AgentCustomers() {
 const PROFIT_LABEL: Record<string, string> = { sale_profit: 'Profit from your customer', sub_profit: 'Profit from your sub agent', profit_reversal: 'Profit taken back (refund)', sub_fee: 'Sub agent joining fee', withdrawal: 'Withdrawal', reversal: 'Withdrawal returned', adjustment: 'Adjustment', commission: 'Commission' };
 /** One place for all money: profit from own customers, profit from sub agents, what can be withdrawn, and the withdraw form. */
 export function AgentProfit() {
+  return (
+    <AgentShell title="Profit & withdrawals">
+      <h2 style={{ fontSize: '1.5rem' }}>Profit & withdrawals</h2>
+      <AgentMoneyBody />
+    </AgentShell>
+  );
+}
+
+/** Everything about an agent's money in one place (used on the Profit page and on the Wallet tab). */
+export function AgentMoneyBody() {
+  const { agent } = useApp();
   const [p, setP] = useState<any>(null);
   const [tAmt, setTAmt] = useState('');
   const [tErr, setTErr] = useState<unknown>(null);
@@ -772,8 +783,7 @@ export function AgentProfit() {
   const loadP = () => get('/api/agent/profit').then(setP).catch(() => {});
   useEffect(() => { loadP(); }, []);
   return (
-    <AgentShell title="Profit & withdrawals">
-      <h2 style={{ fontSize: '1.5rem' }}>Profit & withdrawals</h2>
+    <>
       {p?.isSubAgent && <p className="small" style={{ margin: '-4px 0 12px' }}><span className="role-pill is-sub">Reseller</span> You are a reseller{agent?.parentName ? <> under <b>{agent.parentName}</b></> : ''}. Your profit is what you earn on your own store sales.</p>}
       <div className="grid-2" style={{ marginBottom: 14, gap: 12 }}>
         <div className="wal-card">
@@ -832,7 +842,7 @@ export function AgentProfit() {
         ))}
       </div>
       <div id="withdraw" style={{ marginTop: 18 }}><AgentWithdrawals embedded /></div>
-    </AgentShell>
+    </>
   );
 }
 

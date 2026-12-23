@@ -1,4 +1,5 @@
 import { Marquee } from '../components/Marquee';
+import { AgentMoneyBody } from './agent';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { del, get, patch, post } from '../lib/api';
 import { rememberedOrders, useApp } from '../lib/app-state';
@@ -237,11 +238,20 @@ interface Txn { id: string; type: 'deposit' | 'purchase' | 'refund' | 'adjustmen
 export function AccountTransactions() {
   const [data, setData] = useState<{ balanceMinor: number; transactions: Txn[]; total: number; pageSize: number } | null>(null);
   const [pg, setPg] = useState(1);
+  const { agent } = useApp();
+  const isAgent = !!agent && ['active', 'paused'].includes(agent.status);
   useEffect(() => { get(`/api/account/wallet?page=${pg}`).then(setData).catch(() => setData({ balanceMinor: 0, transactions: [], total: 0, pageSize: 20 })); }, [pg]);
   return (
     <AccountShell title="Transactions">
-      <div className="page-title-row"><h2>Transactions</h2><Link to="/account/deposit" className="btn btn-yellow btn-sm"><IcPlus width={16} height={16} />Deposit</Link></div>
-      <div className="bal-strip"><span className="small muted">Wallet balance</span><b>{data ? ghs(data.balanceMinor) : '—'}</b></div>
+      {isAgent && (
+        <>
+          <div className="page-title-row"><h2>{agent?.isSubAgent ? 'Reseller wallet' : 'Agent wallet'}</h2><Link to="/account/deposit" className="btn btn-yellow btn-sm"><IcPlus width={16} height={16} />Deposit</Link></div>
+          <AgentMoneyBody />
+          <h3 style={{ margin: '22px 0 8px' }}>Wallet transactions</h3>
+        </>
+      )}
+      {!isAgent && <div className="page-title-row"><h2>Transactions</h2><Link to="/account/deposit" className="btn btn-yellow btn-sm"><IcPlus width={16} height={16} />Deposit</Link></div>}
+      {!isAgent && <div className="bal-strip"><span className="small muted">Wallet balance</span><b>{data ? ghs(data.balanceMinor) : '—'}</b></div>}
       <div className="card" style={{ paddingTop: 6, paddingBottom: 6 }}>
         {!data ? <Loading /> : data.transactions.length === 0 ? <Empty icon={<IcReceipt />} title="No transactions yet">Deposits, purchases and refunds will appear here. <Link to="/account/deposit" className="link">Make your first deposit</Link></Empty> : data.transactions.map((t) => {
           const credit = t.amountMinor > 0 && t.type !== 'purchase';
