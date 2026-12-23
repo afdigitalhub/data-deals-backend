@@ -91,7 +91,7 @@ export async function registeredName(phone: string, network: string | null): Pro
 /** True when the supplier itself says the number is not verified (whether or not we block it). */
 export const supplierUnverified = (c: NumberCheck) => c.status === 'not_verified' && c.source === 'supplier';
 
-export const UNVERIFIED_PENDING_TEXT = 'We are still verifying this number with the network. This takes a few minutes. You have not been charged. Please try again in 2 minutes.';
+export const UNVERIFIED_PENDING_TEXT = 'We are still verifying this number with the network. This takes a few minutes. You have not been charged. Please try again within 15 minutes.';
 export const UNVERIFIED_BLOCK_TEXT = 'This number is not verified for data bundles yet, so we cannot take payment for it. Please check the number, or try again later.';
 /** True when the supplier says the number is not verified and the owner has not switched the block off (default on). */
 export async function numberBlocked(c: NumberCheck): Promise<boolean> {

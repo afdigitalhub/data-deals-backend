@@ -7,12 +7,12 @@ import { Modal, NetText, NetworkBadge, errMsg } from './ui';
 import { IcArrow, IcBadgeCheck, IcClock, IcAlert } from './icons';
 
 /** "Estimated delivery: about 5 minutes" with a clock. Renders nothing when estimates are off. */
-export function EtaLine({ eta, compact = false }: { eta: Eta | null | undefined; compact?: boolean }) {
-  if (!eta) return null;
+export function EtaLine({ eta, compact = false, live }: { eta: Eta | null | undefined; compact?: boolean; live?: string | null }) {
+  if (!eta && !live) return null;
   return (
     <div className={`eta-line ${compact ? 'compact' : ''}`} role="note">
       <IcClock aria-hidden="true" />
-      <span>{eta.text}</span>
+      <span>{live || eta?.text}</span>
     </div>
   );
 }

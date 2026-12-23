@@ -4,7 +4,7 @@ import { useApp, type Product } from '../lib/app-state';
 import { CATEGORY_LABEL, NETWORK_META, cedisToMinor, dataSize, ghs, guessNetwork, normalizePhone, type Network } from '../lib/format';
 import { navigate } from '../lib/router';
 import { Alert, NetworkBadge, NoChargeNote, Spinner } from './ui';
-import { useDelivery, useEta, useNumberCheck } from '../lib/delivery';
+import { liveEtaText, useDelivery, useEta, useNumberCheck } from '../lib/delivery';
 import { EtaLine, NumberCheckLink, NumberStatusNote } from './delivery';
 import { IcContacts, IcPhone, IcWifi } from './icons';
 
@@ -171,7 +171,7 @@ export function BuyWidget({ initialMode = 'data' }: { initialMode?: Mode }) {
           {airtime && airtime.airtimeFeeBps > 0 && <p className="tiny muted" style={{ marginTop: -8 }}>A service fee of {(airtime.airtimeFeeBps / 100).toFixed(2)}% is added at checkout.</p>}
         </>
       )}
-      {network && !noneOnSale && eta?.enabled && <div style={{ marginBottom: 14 }}><EtaLine eta={eta.networks[network]} /></div>}
+      {network && !noneOnSale && eta?.enabled && <div style={{ marginBottom: 14 }}><EtaLine eta={eta.networks[network]} live={liveEtaText(delivery, network)} /></div>}
       {noneOnSale && <Alert kind="info">{mode === 'data' ? 'Data bundles' : 'Airtime'} for {NETWORK_META[network!]?.name} will be available soon.</Alert>}
       {loadErr && <Alert kind="error">We couldn't load prices. Check your connection and refresh.</Alert>}
       {error && <div style={{ marginBottom: 12 }}><Alert>{error}</Alert></div>}

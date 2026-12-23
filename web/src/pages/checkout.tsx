@@ -8,7 +8,7 @@ import { useChannelOverride } from '../components/ChannelFab';
 import { NotifyCard } from '../components/NotifyCard';
 import { Alert, CopyButton, Empty, Field, Input, Loading, NetworkBadge, NoChargeNote, Spinner, StatusPill, errMsg, fieldErr } from '../components/ui';
 import { IcAlert, IcBack, IcCard, IcCheck, IcClock, IcLock, IcPhone, IcRefund, IcWallet } from '../components/icons';
-import { useEta, useNumberCheck } from '../lib/delivery';
+import { liveEtaText, useDelivery, useEta, useNumberCheck } from '../lib/delivery';
 import { Burst } from '../components/Burst';
 import { EtaLine, NumberStatusNote } from '../components/delivery';
 import { InviteCard, OrderSpinCard, ReferHowCard } from './rewards';
@@ -47,6 +47,7 @@ export function CheckoutPage() {
   // Number check before payment (verified / not verified) and the estimated delivery time for this network.
   const check = useNumberCheck(phone, network, 0);
   const eta = useEta();
+  const delivery = useDelivery();
   // Logged-in customers can pay from their wallet balance.
   const walletOn = !!user && !!config?.wallet?.enabled;
   const [balance, setBalance] = useState<number | null>(null);
@@ -123,7 +124,7 @@ export function CheckoutPage() {
               <div style={{ fontSize: '1.15rem', fontWeight: 700, marginTop: 6 }} className="row"><IcPhone width={18} height={18} />{phone}</div>
               <div className="tiny muted" style={{ marginTop: 4 }}>Please double-check. Top-ups sent to a wrong number cannot be reversed.</div>
               {check ? <div style={{ marginTop: 12 }}><NumberStatusNote status={check.status} blocked={check.blocked} pending={check.pending} network={network} /></div> : <div className="row tiny muted" style={{ marginTop: 12 }}><Spinner /> Checking this number…</div>}
-              {eta?.enabled && eta.networks[network] && <div style={{ marginTop: 10 }}><EtaLine eta={eta.networks[network]} /></div>}
+              {eta?.enabled && eta.networks[network] && <div style={{ marginTop: 10 }}><EtaLine eta={eta.networks[network]} live={liveEtaText(delivery, network)} /></div>}
             </div>
 
             {userLoaded && !user && (

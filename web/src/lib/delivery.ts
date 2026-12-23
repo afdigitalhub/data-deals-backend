@@ -45,7 +45,7 @@ export function useNumberCheck(phone: string | null, network?: string | null, de
   return res && res.phone === phone ? res : null;
 }
 
-export const UNVERIFIED_PENDING_NOTE = 'We are still verifying this number with the network. This takes a few minutes. You are not charged. This page checks again by itself.';
+export const UNVERIFIED_PENDING_NOTE = 'We are still verifying this number with the network. This can take up to 15 minutes. You are not charged. Please check again within 15 minutes. This page also checks by itself.';
 export const UNVERIFIED_BLOCK_NOTE = 'This number is not verified for data bundles yet, so we cannot take payment for it. Please check the number, or try again later.';
 export const NOT_VERIFIED_NOTE = 'This number has not received a bundle from us before. The first delivery to a new number can take longer, because the network may need to register it first. You can still pay now and follow the delivery live on your order page.';
 
@@ -80,3 +80,14 @@ export const ghClock = (iso: string) => new Date(iso).toLocaleTimeString('en-GB'
 export const ghTime = (iso: string) => ghanaTime.format(new Date(iso));
 export const tookText = (secs: number) => (secs < 60 ? 'under a minute' : secs < 3600 ? `${Math.round(secs / 60)} min` : `${Math.floor(secs / 3600)} h ${Math.round((secs % 3600) / 60)} min`);
 export const minutesText = (m: number) => (m < 60 ? `${m} minutes` : m % 60 === 0 ? `${m / 60} hour${m === 60 ? '' : 's'}` : `${Math.floor(m / 60)} h ${m % 60} min`);
+
+/** "Estimated delivery: about 9 minutes" from the live tracker (latest real delivery, or the slow estimate). Null when there is no live time. */
+export function liveEtaText(info: DeliveryInfo | null | undefined, network: string | null | undefined): string | null {
+  if (!info?.enabled || info.mode === 'fixed' || !network) return null;
+  const d = info.networks[network];
+  if (!d) return null;
+  const secs = d.state === 'slow' ? d.minutes * 60 : (d.recent?.[0]?.tookSeconds ?? d.lastOrder?.tookSeconds ?? null);
+  if (secs === null || secs === undefined) return null;
+  if (secs < 60) return 'Estimated delivery: under a minute';
+  return `Estimated delivery: about ${minutesText(Math.round(secs / 60))}`;
+}
