@@ -138,6 +138,7 @@ export function AgentDetailPage({ id }: { id: string }) {
           {a.removed_at ? <button className="btn btn-dark btn-sm" onClick={() => setCtl('reinstate')}>Bring back</button>
             : a.withdrawals_blocked ? <button className="btn btn-light btn-sm" onClick={() => setCtl('unblock_withdrawals')}>Allow withdrawals</button>
               : <button className="btn btn-light btn-sm" onClick={() => setCtl('block_withdrawals')}>Hold withdrawals</button>}
+          <Link to={`/admin/customers/${a.user_id}`} className="btn btn-dark btn-sm">Top up wallet</Link>
           <button className="btn btn-light btn-sm" onClick={async () => { try { const r = await post(`/api/admin/customers/${a.user_id}/reset-link`); setLink(r.link); } catch (e) { setMsg(errMsg(e)); } }}>Password reset link</button>
           {a.slug && <a className="btn btn-ghost btn-sm" href={`/store/${a.slug}`} target="_blank" rel="noopener">Open store</a>}
         </div>

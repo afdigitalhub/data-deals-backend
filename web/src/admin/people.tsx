@@ -163,12 +163,12 @@ export function TeamPage() {
   );
 }
 
-const LEDGER_LABEL: Record<string, string> = { deposit: 'Top-up (Paystack)', purchase: 'Bundle purchase', refund: 'Refund to wallet', adjustment: 'Manual adjustment' };
+const LEDGER_LABEL: Record<string, string> = { deposit: 'Top-up (Paystack)', purchase: 'Bundle purchase', refund: 'Refund to wallet', adjustment: 'Added or taken by admin' };
 
 function WalletPanel({ wallet, onAdjust }: { wallet: any; onAdjust: () => void }) {
   if (!wallet) return null;
   return (
-    <Panel title={<>Wallet <span className="muted" style={{ fontWeight: 600 }}>· balance</span> {ghs(wallet.balanceMinor)}</>} action={wallet.canAdjust && <button className="btn btn-dark btn-sm" onClick={onAdjust}>Adjust balance</button>}>
+    <Panel title={<>Wallet <span className="muted" style={{ fontWeight: 600 }}>· balance</span> {ghs(wallet.balanceMinor)}</>} action={wallet.canAdjust && <button className="btn btn-dark btn-sm" onClick={onAdjust}>Top up or adjust wallet</button>}>
       {wallet.openDeposits?.length > 0 && <div style={{ marginBottom: 10 }}><Alert kind="info">Top-ups not completed: {wallet.openDeposits.map((d: any) => `${d.reference} ${ghs(d.amount_minor)} (${d.status === 'initialized' ? 'waiting' : d.status.replace('_', ' ')})`).join(', ')}</Alert></div>}
       {wallet.ledger.length === 0 ? <div className="small muted">No wallet activity yet.</div> : (
         <div>{wallet.ledger.map((l: any) => (
@@ -189,16 +189,16 @@ function WalletPanel({ wallet, onAdjust }: { wallet: any; onAdjust: () => void }
 function AdjustWallet({ id, name, balance, onClose, onDone }: { id: string; name: string; balance: number; onClose: () => void; onDone: (msg: string) => void }) {
   const [dir, setDir] = useState<'credit' | 'debit'>('credit');
   const [amount, setAmount] = useState('');
-  const [reason, setReason] = useState('');
+  const [reason, setReason] = useState('Top up by admin');
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const minor = Math.round(Number(amount) * 100);
   const ok = Number.isFinite(minor) && minor > 0 && reason.trim().length >= 5 && (dir === 'credit' || minor <= balance);
   return (
-    <Modal title={`Adjust wallet: ${name}`} onClose={onClose}>
+    <Modal title={`Top up wallet: ${name}`} onClose={onClose}>
       <p className="small muted" style={{ marginTop: 0 }}>Current balance <b className="ink">{ghs(balance)}</b>. Every adjustment is recorded permanently with your name and reason, and the customer is told.</p>
       <div className="seg" style={{ marginBottom: 14 }}>{(['credit', 'debit'] as const).map((d) => <button key={d} type="button" className={dir === d ? 'active' : ''} onClick={() => setDir(d)}>{d === 'credit' ? 'Add money' : 'Take money out'}</button>)}</div>
-      <Field label="Amount (GHS)" hint={dir === 'debit' ? `At most ${ghs(balance)}` : 'For example a Mobile Money transfer you received directly'}><Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))} placeholder="0.00" /></Field>
+      <Field label="Amount (GHS)" hint={dir === 'debit' ? `At most ${ghs(balance)}` : 'No Paystack needed. The money goes straight into their wallet.'}><Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))} placeholder="0.00" /></Field>
       <Field label="Reason (required)" hint="At least 5 characters"><Textarea value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. MoMo transfer received, transaction ID 123456789" /></Field>
       {err && <div style={{ marginBottom: 12 }}><Alert>{err}</Alert></div>}
       <button className="btn btn-dark btn-block" disabled={busy || !ok} onClick={async () => {
