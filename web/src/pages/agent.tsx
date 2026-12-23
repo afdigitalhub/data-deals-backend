@@ -224,7 +224,7 @@ function StoreClosedNote({ agent }: { agent: MyAgent }) {
 }
 
 // ---------- Become an agent / application status ----------
-interface Programme { enabled: boolean; plan: 'free' | 'one_time' | 'monthly'; feeMinor: number; autoApprove: boolean; defaultDiscountBps: number }
+interface Programme { enabled: boolean; plan: 'free' | 'one_time' | 'monthly'; feeMinor: number; autoApprove: boolean; freeCodeEnabled?: boolean; defaultDiscountBps: number }
 
 export function AgentHome() {
   const { user, userLoaded, agent, refreshAgent } = useApp();
@@ -337,7 +337,7 @@ export function ApplyForm({ prog, parentSlug, fee }: { prog: Programme | null; p
   const [busy, setBusy] = useState(false);
   const [hasCode, setHasCode] = useState(false);
   const [code, setCode] = useState('');
-  const useCode = hasCode && !parentSlug && code.trim().length >= 4;
+  const useCode = hasCode && !parentSlug && prog?.freeCodeEnabled !== false && code.trim().length >= 4;
   const amount = parentSlug ? fee ?? 0 : prog && prog.plan !== 'free' ? prog.feeMinor : 0;
   useEffect(() => {
     if (f.slug.length < 3) { setSlugMsg(null); return; }
@@ -360,7 +360,7 @@ export function ApplyForm({ prog, parentSlug, fee }: { prog: Programme | null; p
       <Field label="Store link" error={fieldErr(err, 'slug') || (slugMsg && !slugMsg.ok ? slugMsg.reason : null)} hint={slugMsg?.ok ? 'This link is free' : 'Letters, numbers and dashes'}>
         <div className="prefix-input slug-input"><span>/store/</span><input value={f.slug} onChange={(e) => { setSlugTouched(true); setF({ ...f, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '') }); }} placeholder="your-store-name" maxLength={30} autoCapitalize="none" autoComplete="off" /></div>
       </Field>
-      {amount > 0 && !parentSlug && (hasCode
+      {amount > 0 && !parentSlug && prog?.freeCodeEnabled !== false && (hasCode
         ? <Field label="Free registration code" hint="Enter the code you were given. You will not pay."><Input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="AGM-XXXX-XXXX" autoCapitalize="characters" /></Field>
         : <button type="button" className="btn btn-ghost btn-sm" style={{ marginTop: 10 }} onClick={() => setHasCode(true)}>I have a free registration code</button>)}
       {amount > 0 && !useCode && <><div className="step-label">Pay {ghs(amount)} with</div><PayMethodPicker value={method} onChange={setMethod} /></>}

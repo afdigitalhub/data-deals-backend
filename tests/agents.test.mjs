@@ -575,3 +575,13 @@ test('free code on the apply form opens the store with no payment; a bad or used
   const used = await c2.post('/api/agent/apply', { store_name: 'Two Data', whatsapp: '0241112244', slug: 'two-data', code: codes[0] });
   assert.equal(used.status, 409);
 });
+
+test('free code switch: off hides it and refuses codes on apply', async () => {
+  await setAgents({ plan: 'monthly', fee_minor: 1200, auto_approve: true, free_code_enabled: false });
+  assert.equal((await new Client().get('/api/agent/programme')).data.programme.freeCodeEnabled, false);
+  const codes = (await owner.post('/api/admin/agent-vouchers', { count: 1 })).data.codes;
+  const c = await customer('Off Person');
+  assert.equal((await c.post('/api/agent/apply', { store_name: 'Off Data', whatsapp: '0241112255', slug: 'off-data', code: codes[0] })).status, 409);
+  await setAgents({ free_code_enabled: true });
+  assert.equal((await new Client().get('/api/agent/programme')).data.programme.freeCodeEnabled, true);
+});

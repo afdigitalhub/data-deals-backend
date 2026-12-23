@@ -93,6 +93,8 @@ export const settingSchemas = {
     plan: z.enum(['free', 'one_time', 'monthly']).default('free'),
     fee_minor: z.number().int().min(0).max(10_000_000).default(0),
     auto_approve: z.boolean().default(false),
+    // Show the "I have a free registration code" box on the agent sign-up form.
+    free_code_enabled: z.boolean().default(true),
     // Agent cost price when no per-bundle agent price is set: retail minus this % (basis points).
     default_discount_bps: z.number().int().min(0).max(9000).default(500),
     leaderboard_enabled: z.boolean().default(true),

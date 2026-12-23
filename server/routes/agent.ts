@@ -114,7 +114,7 @@ export function registerAgentRoutes(r: Router) {
   r.get('/api/agent/programme', async (ctx) => {
     const s = await getSetting('agents');
     const mine = ctx.user ? await agentByUser(ctx.user.id) : null;
-    return { programme: { enabled: !!s?.enabled, plan: s?.plan ?? 'free', feeMinor: s?.plan === 'free' ? 0 : s?.fee_minor ?? 0, autoApprove: !!s?.auto_approve, defaultDiscountBps: s?.default_discount_bps ?? 0 }, agent: mine ? agentView(mine, mine.parent_agent_id ? { ...(await (async () => { const pr = await one<{ store_name: string; whatsapp: string | null }>('SELECT store_name, whatsapp FROM agents WHERE id = $1', [mine.parent_agent_id]); return { parentName: pr?.store_name ?? null, parentWhatsapp: pr?.whatsapp ?? null }; })()) } : {}) : null };
+    return { programme: { enabled: !!s?.enabled, plan: s?.plan ?? 'free', feeMinor: s?.plan === 'free' ? 0 : s?.fee_minor ?? 0, autoApprove: !!s?.auto_approve, freeCodeEnabled: s?.free_code_enabled !== false, defaultDiscountBps: s?.default_discount_bps ?? 0 }, agent: mine ? agentView(mine, mine.parent_agent_id ? { ...(await (async () => { const pr = await one<{ store_name: string; whatsapp: string | null }>('SELECT store_name, whatsapp FROM agents WHERE id = $1', [mine.parent_agent_id]); return { parentName: pr?.store_name ?? null, parentWhatsapp: pr?.whatsapp ?? null }; })()) } : {}) : null };
   });
 
   r.get('/api/agent/slug-check', rateLimit('slug', 60, 60_000), async (ctx) => {
@@ -126,6 +126,7 @@ export function registerAgentRoutes(r: Router) {
 
   r.post('/api/agent/apply', requireUser, rateLimit('agent-apply', 10, 60 * 60_000), async (ctx) => {
     const b = z.object({ store_name: zStoreName, whatsapp: zPhone, slug: zSlug, parent_slug: z.string().trim().max(30).optional(), pay_with: z.enum(['wallet', 'mobile_money', 'card']).optional(), code: z.string().trim().max(40).optional(), group_slug: z.string().trim().toLowerCase().max(30).optional() }).parse(ctx.body);
+    if (b.code && !b.parent_slug && (await getSetting('agents'))?.free_code_enabled === false) throw new HttpError(409, 'Free registration codes are switched off right now.');
     const r2 = await applyAgent(ctx, { storeName: b.store_name, whatsapp: b.whatsapp, slug: b.slug, parentSlug: b.parent_slug, payWith: b.pay_with, skipPayment: !!b.code && !b.parent_slug });
     if (b.code && !b.parent_slug && r2.agent.status === 'pending_payment') { await redeemAgentVoucher(ctx, r2.agent.id, b.code); r2.agent = (await agentByUser(ctx.user!.id))!; }
     if (b.group_slug) await q(`UPDATE agents SET group_id = (SELECT id FROM sales_groups WHERE slug = $2 AND active) WHERE id = $1 AND group_id IS NULL`, [r2.agent.id, b.group_slug]);

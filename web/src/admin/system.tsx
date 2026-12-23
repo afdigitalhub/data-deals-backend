@@ -321,6 +321,7 @@ export function SettingsPage() {
           </div>
           <label className="check" style={{ marginBottom: 10 }}><input type="checkbox" checked={v.leaderboard_enabled !== false} onChange={(e) => set({ ...v, leaderboard_enabled: e.target.checked })} /><span><b>Show the weekly leaderboard</b> to agents (ranked by delivered sales, store names only)</span></label>
           <label className="check" style={{ marginBottom: 12 }}><input type="checkbox" checked={!!v.auto_approve} onChange={(e) => set({ ...v, auto_approve: e.target.checked })} /><span><b>Approve new agents automatically</b> (after any fee is paid). Untick to approve each one yourself in Agents.</span></label>
+          <label className="check" style={{ marginBottom: 12 }}><input type="checkbox" checked={v.free_code_enabled !== false} onChange={(e) => set({ ...v, free_code_enabled: e.target.checked })} /><span><b>Show "I have a free registration code"</b> on the agent sign-up form. Untick to turn it off.</span></label>
           <p className="tiny muted" style={{ margin: 0 }}>Changes apply to new agents. To change one agent's plan or fee, open the agent in Agents.</p>
         </>
       )} />
