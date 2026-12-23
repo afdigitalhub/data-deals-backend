@@ -47,6 +47,8 @@ test('confirmed send creates tracked test orders paid from the supplier wallet a
   assert.equal(calls.filter((c) => c.url.endsWith('/purchase')).length, 2);
   const rows = await sql(`SELECT status, is_test, payment_source, route_source, user_id FROM orders WHERE reference = ANY($1)`, [r.data.results.map((x) => x.reference)]);
   for (const o of rows) { assert.equal(o.status, 'successful'); assert.equal(o.is_test, true); assert.equal(o.payment_source, 'wallet'); assert.equal(o.route_source, 'admin'); }
+  const ns = await sql(`SELECT title FROM notifications WHERE type = 'order_delivered' AND title LIKE 'Test delivered%'`);
+  assert.equal(ns.length, 2, 'the owner is told when each test arrives');
   const again = await owner.post('/api/admin/send-from-supplier', body({ confirm: true }));
   assert.equal(again.data.results.every((x) => /Already sent/.test(x.message)), true);
   assert.equal(calls.filter((c) => c.url.endsWith('/purchase')).length, 2, 'double click does not send again');

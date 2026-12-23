@@ -658,6 +658,12 @@ async function onDelivered(db: Queryable, order: any) {
     await db.query(`INSERT INTO agent_ledger (agent_id, order_id, type, amount_minor, note) VALUES ($1,$2,'commission',$3,$4) ON CONFLICT (order_id) WHERE type = 'commission' DO NOTHING`,
       [order.agent_id, order.id, order.agent_commission_minor, `Commission for ${order.reference}`]);
   }
+  // A supplier test placed by an owner has no customer: tell the owner who placed it, with how long it took.
+  if (!order.user_id && order.product_snapshot?.admin_user_id) {
+    const sup = order.supplier_id ? await one<{ name: string }>('SELECT name FROM suppliers WHERE id = $1', [order.supplier_id], db) : null;
+    const mins = Math.max(1, Math.round((Date.now() - new Date(order.created_at).getTime()) / 60_000));
+    await notify({ userId: Number(order.product_snapshot.admin_user_id), orderId: order.id, type: 'order_delivered', title: `Test delivered in ${mins} min${sup ? ` (${sup.name})` : ''}`, body: `${order.product_snapshot?.name} to ${order.recipient_phone} arrived ${mins} minute${mins === 1 ? '' : 's'} after you sent it${sup ? ` through ${sup.name}` : ''}. Reference: ${order.reference}` }, db).catch((e) => log.warn('test delivered notice failed', { err: e }));
+  }
   await notify({ userId: order.user_id, email: order.contact_email, orderId: order.id, type: 'order_delivered', title: `Delivered: ${order.product_snapshot?.name} to ${order.recipient_phone}`, body: `Your ${order.product_snapshot?.name} to ${order.recipient_phone} was delivered. Reference: ${order.reference}` }, db);
   await notifyStoreDelivered(db, order).catch((e) => log.warn('store delivered notice failed', { err: e }));
 }
