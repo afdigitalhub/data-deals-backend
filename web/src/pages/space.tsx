@@ -50,7 +50,7 @@ function TrackForm({ onFound }: { onFound: (o: Tracked, phone: string) => void }
   };
   return (
     <form className="track-form" onSubmit={go}>
-      <Field label="Order number" hint="It starts with PM- and is at the end of the WhatsApp message you sent."><input value={reference} onChange={(e) => setReference(e.target.value)} placeholder="PM-ABC123" required maxLength={14} autoCapitalize="characters" /></Field>
+      <Field label="Order number" hint="It starts with 3D- and is at the end of the WhatsApp message you sent."><input value={reference} onChange={(e) => setReference(e.target.value)} placeholder="PM-ABC123" required maxLength={14} autoCapitalize="characters" /></Field>
       <Field label="Phone number on the order"><input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" autoComplete="tel" placeholder="024 123 4567" required maxLength={16} /></Field>
       {error && <Notice>{error}</Notice>}
       <button className="btn btn-gold btn-wide" disabled={busy}>{busy ? 'Checking' : 'Track order'}</button>

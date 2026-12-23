@@ -1,8 +1,8 @@
 {
-  "name": "pmsomel-store",
+  "name": "3d-interactive-store",
   "version": "1.0.0",
   "private": true,
-  "description": "Pmsomel Enterprise — online fashion store (website, WhatsApp ordering and admin)",
+  "description": "3D Interactive — online fashion store (website, WhatsApp ordering and admin)",
   "type": "module",
   "engines": { "node": ">=20.11" },
   "scripts": {

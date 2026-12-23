@@ -1,4 +1,4 @@
--- Pmsomel Enterprise store schema.
+-- 3D Interactive store schema.
 
 CREATE TABLE users (
   id              BIGSERIAL PRIMARY KEY,
@@ -99,7 +99,7 @@ CREATE TABLE settings (
 );
 
 INSERT INTO settings (key, value) VALUES
-  ('store', '{"name":"Pmsomel Enterprise","tagline":"Sneakers, outfits and the finishing touches.","whatsapp":"0546867225","phones":["0546867225","0540720742"],"location":"","delivery_note":"We deliver across Ghana. The delivery fee depends on your location and is confirmed on WhatsApp before you pay.","about":""}');
+  ('store', '{"name":"3D Interactive","tagline":"Everything online. Order on WhatsApp.","whatsapp":"0597652414","phones":["0597652414"],"location":"Ghana Post GPS: WJ-2709-2763","delivery_note":"We deliver across Ghana. The delivery fee depends on your location and is confirmed on WhatsApp before you pay.","about":""}');
 
 INSERT INTO categories (name, slug, sort_order) VALUES
   ('Sneakers', 'sneakers', 1),

@@ -174,7 +174,7 @@ export function registerShopRoutes(r: Router) {
     const gift = s.gift_enabled && b.gift && (b.gift.recipient || b.gift.message) ? b.gift : null;
     let reference = '';
     for (let n = 0; n < 5; n++) {
-      reference = 'PM-' + humanCode(6);
+      reference = '3D-' + humanCode(6);
       try {
         await q(`INSERT INTO orders (reference, customer_name, customer_phone, location, note, items, total_minor, ip, gift) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
           [reference, b.name, b.phone, b.location, b.note, JSON.stringify(lines), total, ctx.ip, gift ? JSON.stringify(gift) : null]);
@@ -198,7 +198,7 @@ export function registerShopRoutes(r: Router) {
 
   // Order tracking: the order number and the phone number used on the order must both match.
   r.post('/api/orders/track', rateLimit('track', 40, 10 * 60_000), async (ctx) => {
-    const b = z.object({ reference: z.string().trim().toUpperCase().regex(/^PM-[A-Z0-9]{4,10}$/, 'Enter the order number, like PM-ABC123'), phone: zPhone }).parse(ctx.body);
+    const b = z.object({ reference: z.string().trim().toUpperCase().regex(/^(PM|3D)-[A-Z0-9]{4,10}$/, 'Enter the order number, like 3D-ABC123'), phone: zPhone }).parse(ctx.body);
     const o = await one(`SELECT reference, customer_phone, items, total_minor, status, created_at, updated_at FROM orders WHERE reference = $1`, [b.reference]);
     if (!o || o.customer_phone !== b.phone) throw notFound('We could not find an order with that number and phone number.');
     return { order: {

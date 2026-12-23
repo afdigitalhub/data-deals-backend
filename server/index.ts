@@ -17,7 +17,7 @@ async function main() {
   server.keepAliveTimeout = 65_000;
   server.headersTimeout = 66_000;
   server.requestTimeout = 60_000;
-  server.listen(config.port, () => log.info('Pmsomel store running', { port: config.port, env: config.nodeEnv, baseUrl: config.publicBaseUrl }));
+  server.listen(config.port, () => log.info('3D Interactive store running', { port: config.port, env: config.nodeEnv, baseUrl: config.publicBaseUrl }));
 
   const shutdown = (sig: string) => {
     log.info('shutting down', { sig });

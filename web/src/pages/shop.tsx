@@ -81,7 +81,7 @@ interface HomeData { runway: Product[]; newDrops: Product[]; edit: (Collection &
 
 export function HomePage() {
   const { config } = useShop();
-  usePageTitle('Pmsomel Enterprise | Sneakers, outfits and accessories in Ghana');
+  usePageTitle('3D Interactive | Sneakers, outfits and accessories in Ghana');
   const [data, setData] = useState<HomeData | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => { let off = false; get<HomeData>('/api/home').then((r) => { if (!off) setData(r); }).catch((e) => { if (!off) setError(errMsg(e)); }); return () => { off = true; }; }, []);
@@ -109,7 +109,7 @@ export function HomePage() {
         <div className="hero-in">
           <div className="hero-copy">
             <h1>Dress well, wherever you are in Ghana.</h1>
-            <p>Sneakers, outfits and shoes from our shop in Elubo. Choose what you like, order on WhatsApp, and pay when we confirm.</p>
+            <p>Sneakers, outfits and shoes, all ordered online. Choose what you like, order on WhatsApp, and pay when we confirm.</p>
             <div className="hero-cta">
               <Link to="/shop" className="btn btn-gold">See the shop<IcArrow width={18} height={18} /></Link>
               {s && <a className="btn btn-ghost" href={waLink(s.whatsappIntl, `Hello ${s.name}, I have a question.`)} target="_blank" rel="noopener"><IcWhatsApp />Chat with us</a>}

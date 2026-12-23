@@ -46,5 +46,5 @@ export function Link({ to, children, onClick, ...rest }: { to: string; children:
 }
 
 export function usePageTitle(title: string) {
-  useEffect(() => { document.title = title.includes('Pmsomel') ? title : `${title} | Pmsomel Enterprise`; }, [title]);
+  useEffect(() => { document.title = title.includes('3D Interactive') ? title : `${title} | 3D Interactive`; }, [title]);
 }

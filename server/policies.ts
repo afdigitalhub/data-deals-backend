@@ -10,7 +10,7 @@ export const POLICY_ORDER = ['delivery', 'returns', 'privacy', 'terms'];
  */
 export const DEFAULT_POLICIES: Policies = {
   delivery: { title: 'Delivery', body: `## Where we deliver
-We deliver anywhere in Ghana. You can also collect your order from us at Fire Service Road, Elubo.
+We deliver anywhere in Ghana. You can also collect your order from us at Ghana Post GPS WJ-2709-2763.
 
 ## Delivery fee
 The fee depends on where you are. We tell you the exact fee on WhatsApp before you pay, and nothing is added after that.
@@ -19,7 +19,7 @@ The fee depends on where you are. We tell you the exact fee on WhatsApp before y
 We send your order out once payment is confirmed. The arrival day depends on your town, so we give it to you on WhatsApp when we confirm the order.
 
 ## Follow your order
-Every order has a number that starts with PM-. Use it on the Track order page to see whether your order is confirmed, being prepared, out for delivery or delivered.
+Every order has a number that starts with 3D-. Use it on the Track order page to see whether your order is confirmed, being prepared, out for delivery or delivered.
 
 ## When you receive it
 Check your items when they arrive. If anything is wrong, tell us within 48 hours so we can fix it under our returns and exchanges policy.` },
@@ -66,7 +66,7 @@ Add items to your bag and send the order on WhatsApp. An order is confirmed only
 Prices are in Ghana cedis. Where an item shows "Ask for price", we send you the price on WhatsApp before you pay anything.
 
 ## Payment
-You pay after we confirm your order. We give you the payment details in the WhatsApp chat. Only pay to details sent from 054 686 7225 or 054 072 0742, and never share your mobile money PIN with anyone.
+You pay after we confirm your order. We give you the payment details in the WhatsApp chat. Only pay to details sent from 059 765 2414, and never share your mobile money PIN with anyone.
 
 ## Availability
 Stock changes quickly. If an item or size is no longer available after you order, we tell you before you pay and offer another option.
@@ -75,7 +75,7 @@ Stock changes quickly. If an item or size is no longer available after you order
 We show each item as clearly as we can. Colours can look slightly different on different phone screens.
 
 ## Questions
-Message or call us on 054 686 7225 or 054 072 0742. You can also visit us at Fire Service Road, Elubo.` },
+Message or call us on 059 765 2414. You can also visit us at Ghana Post GPS WJ-2709-2763.` },
 };
 
 let cache: { at: number; data: Policies } | null = null;

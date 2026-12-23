@@ -92,7 +92,7 @@ export function Layout({ children }: { children: ReactNode }) {
             <Link to="/delivery">Delivery and contact</Link>
           </div>
         </div>
-        <div className="foot-base"><span>© {new Date().getFullYear()} {s?.name || 'Pmsomel Enterprise'}</span><Link to="/admin">Staff</Link></div>
+        <div className="foot-base"><span>© {new Date().getFullYear()} {s?.name || '3D Interactive'}</span><Link to="/admin">Staff</Link></div>
       </footer>
 
       {s && path !== '/bag' && !path.startsWith('/admin') && (

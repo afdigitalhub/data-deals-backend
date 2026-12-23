@@ -47,7 +47,7 @@ export function csrfGuard(ctx: Ctx) {
   }
   const type = String(ctx.req.headers['content-type'] || '');
   if (ctx.rawBody && ctx.rawBody.length && !type.includes('application/json')) throw new HttpError(415, 'Unsupported content type');
-  if (ctx.req.headers['x-requested-with'] !== 'pmsomel') throw new HttpError(403, 'Request blocked', 'missing_client_header');
+  if (ctx.req.headers['x-requested-with'] !== '3dinteractive') throw new HttpError(403, 'Request blocked', 'missing_client_header');
 }
 
 // ---------- Rate limiting (in-memory, per instance) ----------

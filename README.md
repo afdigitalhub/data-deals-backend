@@ -1,6 +1,6 @@
-# Pmsomel Enterprise store
+# 3D Interactive store
 
-Online shop for Pmsomel Enterprise (sneakers, outfits, bags and accessories).
+Online shop for 3D Interactive (sneakers, outfits, bags and accessories).
 
 - Customers browse, add to a bag and send the order to the shop's WhatsApp. Every order is also saved in the admin.
 - Staff add items, photos, prices and sizes at `/admin`.

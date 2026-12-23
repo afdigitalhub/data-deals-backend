@@ -53,18 +53,18 @@ export const IcWhatsApp = (p: P) => (
   <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true" {...p}><path d="M12 2a10 10 0 0 0-8.600 15.100L2 22l5-1.300A10 10 0 1 0 12 2Zm5.300 14.100c-.200.600-1.300 1.200-1.800 1.200-.500.100-1 .200-3.300-.700-2.800-1.100-4.500-3.900-4.700-4.100-.100-.200-1.100-1.500-1.100-2.900s.700-2 1-2.300c.200-.300.500-.300.700-.300h.500c.200 0 .400 0 .600.500l.800 2c.100.200.100.400 0 .500l-.400.600-.300.300c-.100.200-.300.300-.100.600.100.300.700 1.100 1.400 1.800 1 .900 1.800 1.100 2 1.300.300.100.400.100.600-.100l.800-1c.200-.300.400-.200.600-.100l1.900.900c.300.100.500.200.500.300.100.100.100.600-.100 1.200Z" /></svg>
 );
 
-/** The PM mark. "row" is the header form: mark on the left, name beside it. Without it, the stacked form for footers and sign-in. */
+/** The 3D mark. "row" is the header form: mark on the left, name beside it. Without it, the stacked form for footers and sign-in. */
 export function Wordmark({ light = false, row = false, to = '/' }: { light?: boolean; row?: boolean; to?: string }) {
   const crown = <svg className="wm-crown" viewBox="0 0 24 12" width="20" height="10" aria-hidden="true"><path d="M2 11h20L23 3l-5.500 4L12 1 6.500 7 1 3l1 8Z" fill="currentColor" /></svg>;
   if (row) return (
-    <Link to={to} className={`wordmark wm-row ${light ? 'on-dark' : ''}`} aria-label="Pmsomel Enterprise home">
-      <span className="wm-mark">{crown}<span className="wm-name">PM</span></span>
-      <span className="wm-text"><b>Pmsomel</b><i>Enterprise</i></span>
+    <Link to={to} className={`wordmark wm-row ${light ? 'on-dark' : ''}`} aria-label="3D Interactive home">
+      <span className="wm-mark">{crown}<span className="wm-name">3D</span></span>
+      <span className="wm-text"><b>3D</b><i>Interactive</i></span>
     </Link>
   );
   return (
-    <Link to={to} className={`wordmark ${light ? 'on-dark' : ''}`} aria-label="Pmsomel Enterprise home">
-      {crown}<span className="wm-name">PM</span><span className="wm-sub">Pmsomel Enterprise</span>
+    <Link to={to} className={`wordmark ${light ? 'on-dark' : ''}`} aria-label="3D Interactive home">
+      {crown}<span className="wm-name">3D</span><span className="wm-sub">3D Interactive</span>
     </Link>
   );
 }
@@ -84,8 +84,8 @@ export function PhotoBlank({ name }: { name: string }) {
 }
 
 const SWATCH: Record<string, string> = {
-  black: '#111', white: '#f7f7f5', cream: '#efe6d2', beige: '#dfcfb4', taupe: '#9c8f80', brown: '#6b4428', olive: '#7b7a35', yellow: '#e3b21c', grey: '#9a9a9a', gray: '#9a9a9a',
-  blue: '#2046c9', navy: '#1b2550', red: '#d2301f', green: '#1f5a36', wine: '#6a1526', pink: '#e58aa6', orange: '#d9661f', purple: '#6a3d9a', gold: '#c9a24a', silver: '#c8c8c8',
+  black: '#111', white: '#f7f7f5', cream: '#E2E1DF', beige: '#CBCAC8', taupe: '#8F8E8D', brown: '#4C4947', olive: '#7b7a35', yellow: '#FFD900', grey: '#9a9a9a', gray: '#9a9a9a',
+  blue: '#2046c9', navy: '#1b2550', red: '#d2301f', green: '#1f5a36', wine: '#6a1526', pink: '#e58aa6', orange: '#F8D300', purple: '#6a3d9a', gold: '#ECCF27', silver: '#c8c8c8',
 };
 export const swatch = (name: string) => SWATCH[name.trim().toLowerCase()] || null;
 

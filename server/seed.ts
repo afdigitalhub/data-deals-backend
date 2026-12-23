@@ -89,13 +89,13 @@ export async function seedOnce(): Promise<void> {
   });
   // The shop's address, as given by the owner. Only fills it in if the owner has not already typed one.
   await once('location_1', async (db) => {
-    const r = await db.query(`UPDATE settings SET value = jsonb_set(value, '{location}', to_jsonb('Fire Service Road, Elubo'::text)), updated_at = now()
+    const r = await db.query(`UPDATE settings SET value = jsonb_set(value, '{location}', to_jsonb('Ghana Post GPS: WJ-2709-2763'::text)), updated_at = now()
       WHERE key = 'store' AND COALESCE(value->>'location', '') = '' RETURNING key`);
     return r.rows.length;
   });
   // The owner's name and title, as given. Only fills them in if they are not already set.
   await once('owner_1', async (db) => {
-    const r = await db.query(`UPDATE settings SET value = value || '{"owner_name":"Sir Prince","owner_title":"CEO"}'::jsonb, updated_at = now()
+    const r = await db.query(`UPDATE settings SET value = value || '{"owner_name":"Adonle Fameye","owner_title":"CEO"}'::jsonb, updated_at = now()
       WHERE key = 'store' AND COALESCE(value->>'owner_name', '') = '' RETURNING key`);
     return r.rows.length;
   });

@@ -33,7 +33,7 @@ type Meta = { title: string; description: string; image: string; index: boolean;
 const crumbs = (items: Array<[string, string]>) => ({ '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: items.map(([name, path], i) => ({ '@type': 'ListItem', position: i + 1, name, item: `${config.publicBaseUrl}${path}` })) });
 async function pageMeta(path: string): Promise<Meta> {
   const s = await getStore().catch(() => null);
-  const name = s?.name || 'Pmsomel Enterprise';
+  const name = s?.name || '3D Interactive';
   const base = { image: `${config.publicBaseUrl}/icons/og.png`, index: true, status: 200 };
   const general = `${name} sells sneakers, outfits, bags and accessories in Ghana. Order on WhatsApp and get it delivered.`;
   if (path === '/') {
@@ -87,7 +87,7 @@ async function renderIndex(ctx: Ctx, path: string) {
     `<meta name="description" content="${esc(m.description)}">`,
     `<meta name="robots" content="${m.index ? 'index,follow' : 'noindex,nofollow'}">`,
     `<link rel="canonical" href="${esc(canonical)}">`,
-    `<meta property="og:type" content="website"><meta property="og:site_name" content="Pmsomel Enterprise">`,
+    `<meta property="og:type" content="website"><meta property="og:site_name" content="3D Interactive">`,
     `<meta property="og:title" content="${esc(m.title)}"><meta property="og:description" content="${esc(m.description)}">`,
     `<meta property="og:url" content="${esc(canonical)}"><meta property="og:image" content="${esc(m.image)}">`,
     `<meta name="twitter:card" content="summary_large_image">`,

@@ -8,7 +8,7 @@ export async function api<T = any>(method: string, path: string, body?: unknown,
     res = await fetch(path, {
       method,
       credentials: 'same-origin',
-      headers: { 'X-Requested-With': 'pmsomel', ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...headers },
+      headers: { 'X-Requested-With': '3dinteractive', ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...headers },
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
   } catch {
