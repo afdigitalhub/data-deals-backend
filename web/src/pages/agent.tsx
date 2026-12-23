@@ -102,7 +102,7 @@ function AgentShell({ title, children }: { title: string; children: ReactNode })
           <div className="agent-top">
             <div className="agent-top-id">
               <StoreAvatar name={agent.storeName || ''} logo={agent.logo} />
-              <div style={{ minWidth: 0 }}><div className="agent-top-name">{agent.storeName}</div><div className="tiny muted"><span className={`role-pill ${agent.isSubAgent ? 'is-sub' : 'is-agent'}`}>{agent.isSubAgent ? 'Sub agent' : 'Agent'}</span> /store/{agent.slug}</div>{agent.isSubAgent && agent.parentName && <div className="tiny muted">Under <b className="ink">{agent.parentName}</b></div>}</div>
+              <div style={{ minWidth: 0 }}><div className="agent-top-name">{agent.storeName}</div><div className="tiny muted"><span className={`role-pill ${agent.isSubAgent ? 'is-sub' : 'is-agent'}`}>{agent.isSubAgent ? 'Reseller' : 'Agent'}</span> /store/{agent.slug}</div>{agent.isSubAgent && agent.parentName && <div className="tiny muted">Under <b className="ink">{agent.parentName}</b></div>}</div>
             </div>
             <Link to={`/store/${agent.slug}`} className="btn btn-light btn-sm">View store</Link>
           </div>
@@ -395,9 +395,9 @@ function AgentBand({ agent, d }: { agent: MyAgent | null; d: any }) {
   const photo = sub ? RESELLER_PHOTO : AGENT_PHOTO;
   const today = d?.stats?.today;
   return (
-    <section className={`abnd ${sub ? 'is-reseller' : 'is-agent-role'}`} aria-label={sub ? 'Sub agent dashboard' : 'Agent dashboard'}>
+    <section className={`abnd ${sub ? 'is-reseller' : 'is-agent-role'}`} aria-label={sub ? 'Reseller dashboard' : 'Agent dashboard'}>
       <div className="abnd-copy">
-        <span className="abnd-role">{sub ? 'Sub agent' : 'Agent'}</span>
+        <span className="abnd-role">{sub ? 'Reseller' : 'Agent'}</span>
         <h1>{agent?.storeName || 'Your store'}</h1>
         <p>{sub ? `You sell under ${agent?.parentName || 'your agent'}. Set your prices and keep the profit.` : 'You earn on your own sales and on every sale your sub agents make.'}</p>
         <div className="abnd-stats">
@@ -418,7 +418,7 @@ export function AgentDashboard() {
   const st = d?.stats?.[period];
   const link = storeUrl(agent?.slug ?? '');
   return (
-    <AgentShell title={agent?.isSubAgent ? "Sub agent dashboard" : "Agent dashboard"}>
+    <AgentShell title={agent?.isSubAgent ? "Reseller dashboard" : "Agent dashboard"}>
       <AgentBand agent={agent} d={d} />
       <DashHero onAgentPortal />
       <AgentAnnouncements />
@@ -774,7 +774,7 @@ export function AgentProfit() {
   return (
     <AgentShell title="Profit & withdrawals">
       <h2 style={{ fontSize: '1.5rem' }}>Profit & withdrawals</h2>
-      {p?.isSubAgent && <p className="small" style={{ margin: '-4px 0 12px' }}><span className="role-pill is-sub">Sub agent</span> You are a sub agent{agent?.parentName ? <> under <b>{agent.parentName}</b></> : ''}. Your profit is what you earn on your own store sales.</p>}
+      {p?.isSubAgent && <p className="small" style={{ margin: '-4px 0 12px' }}><span className="role-pill is-sub">Reseller</span> You are a reseller{agent?.parentName ? <> under <b>{agent.parentName}</b></> : ''}. Your profit is what you earn on your own store sales.</p>}
       <div className="grid-2" style={{ marginBottom: 14, gap: 12 }}>
         <div className="wal-card">
           <div className="small muted">My wallet</div>

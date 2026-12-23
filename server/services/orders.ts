@@ -716,6 +716,7 @@ export async function periodicTasks() {
   await scheduleDailyPush().catch((e) => log.warn('daily push schedule failed', { err: e }));
   // 7) Slow supplier: sent, accepted, but still not delivered after 15 minutes. One alert an hour per supplier.
   await checkSlowSuppliers().catch((e) => log.warn('slow supplier check failed', { err: e }));
+  await checkFasterSupplier().catch((e) => log.warn('supplier speed check failed', { err: e }));
   await pollServiceOrders().catch((e) => log.warn('service orders poll failed', { err: e }));
   await refreshAllSupplierBalances().catch((e) => log.warn('supplier balances failed', { err: e }));
   // 6) Owners' daily report on their phones (yesterday's orders and sales), once each morning.
@@ -755,6 +756,25 @@ export async function checkSlowSuppliers() {
     if (!d) continue;
     if (Number(d.minutes) <= FAST_WITHIN_MINUTES) { slowSince.delete(sid); await alertAdmins(`${d.name} is fast again`, `Deliveries through ${d.name} are quick again: the latest order arrived in ${d.minutes} min. You can post a "Fast delivery" notice in Admin, Settings, so customers know.`); }
   }
+}
+
+let lastSpeedAlert = 0;
+const SPEED_WINDOW_HOURS = 3, SPEED_MIN_ORDERS = 5, SPEED_COOLDOWN_HOURS = 3;
+/** Tells the admins when DataMart is clearly delivering faster than Data Sika (by at least a quarter and a minute), so they can send more orders its way. */
+export async function checkFasterSupplier() {
+  if (Date.now() - lastSpeedAlert < SPEED_COOLDOWN_HOURS * 3600_000) return;
+  const rows = await q<{ code: string; n: number; median: number }>(`
+    SELECT s.code, count(*)::int AS n,
+      (percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM o.delivered_at - o.paid_at)) / 60)::float AS median
+    FROM orders o JOIN suppliers s ON s.id = o.supplier_id
+    WHERE s.code IN ('datamart', 'datasika') AND o.delivered_at > now() - make_interval(hours => $1) AND o.paid_at IS NOT NULL AND o.delivered_at > o.paid_at AND NOT o.is_test
+    GROUP BY s.code`, [SPEED_WINDOW_HOURS]);
+  const dm = rows.find((r) => r.code === 'datamart'), ds = rows.find((r) => r.code === 'datasika');
+  if (!dm || !ds || dm.n < SPEED_MIN_ORDERS || ds.n < SPEED_MIN_ORDERS) return;
+  if (!(Number(dm.median) <= Number(ds.median) * 0.75 && Number(ds.median) - Number(dm.median) >= 1)) return;
+  lastSpeedAlert = Date.now();
+  const m = (v: number) => `${Math.round(Number(v) * 10) / 10} min`;
+  await alertAdmins('DataMart is faster than Data Sika', `In the last ${SPEED_WINDOW_HOURS} hours DataMart delivered in ${m(dm.median)} on average (${dm.n} orders). Data Sika took ${m(ds.median)} (${ds.n} orders). DataMart is running faster right now.`);
 }
 
 export async function reconcileRefunds() {
