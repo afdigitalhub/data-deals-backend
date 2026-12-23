@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
-import { get, post, safeStorage } from './api';
+import { ApiError, get, post, safeStorage } from './api';
 import type { Network } from './format';
 
 export interface User { id: number; email: string; fullName: string; phone: string | null; role: 'customer' | 'support' | 'admin' | 'owner'; permissions: string[]; twoStep?: boolean }
@@ -43,12 +43,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [products, setProducts] = useState<Product[] | null>(null);
   const [agent, setAgent] = useState<MyAgent | null>(null);
   const refreshAgent = useCallback(async () => {
-    try { const r = await get<{ agent: MyAgent | null }>('/api/agent/programme'); setAgent(r.agent); } catch { setAgent(null); }
+    try { const r = await get<{ agent: MyAgent | null }>('/api/agent/programme'); setAgent(r.agent); } catch (e) { if (e instanceof ApiError && (e.status === 401 || e.status === 403)) setAgent(null); }
   }, []);
   useEffect(() => { if (user) refreshAgent(); else setAgent(null); }, [user, refreshAgent]);
 
   const refreshUser = useCallback(async () => {
-    try { const r = await get<{ user: User | null }>('/api/auth/me'); setUser(r.user); } catch { setUser(null); } finally { setUserLoaded(true); }
+    try { const r = await get<{ user: User | null }>('/api/auth/me'); setUser(r.user); } catch (e) { if (e instanceof ApiError && (e.status === 401 || e.status === 403)) setUser(null); } finally { setUserLoaded(true); }
   }, []);
   const logout = useCallback(async () => { try { await post('/api/auth/logout'); } finally { setUser(null); } }, []);
   const loadProducts = useCallback(async (force = false) => {

@@ -360,9 +360,15 @@ export function ApplyForm({ prog, parentSlug, fee }: { prog: Programme | null; p
       <Field label="Store link" error={fieldErr(err, 'slug') || (slugMsg && !slugMsg.ok ? slugMsg.reason : null)} hint={slugMsg?.ok ? 'This link is free' : 'Letters, numbers and dashes'}>
         <div className="prefix-input slug-input"><span>/store/</span><input value={f.slug} onChange={(e) => { setSlugTouched(true); setF({ ...f, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '') }); }} placeholder="your-store-name" maxLength={30} autoCapitalize="none" autoComplete="off" /></div>
       </Field>
-      {amount > 0 && !parentSlug && prog?.freeCodeEnabled !== false && (hasCode
-        ? <Field label="Free registration code" hint="Enter the code you were given. You will not pay."><Input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="AGM-XXXX-XXXX" autoCapitalize="characters" /></Field>
-        : <button type="button" className="btn btn-ghost btn-sm" style={{ marginTop: 10 }} onClick={() => setHasCode(true)}>I have a free registration code</button>)}
+      {amount > 0 && !parentSlug && prog?.freeCodeEnabled !== false && (
+        <div style={{ marginTop: 14, padding: 14, border: '2px dashed var(--line-strong, #9aa3b2)', borderRadius: 12 }}>
+          <b style={{ display: 'block', fontSize: 15 }}>Got a free registration code?</b>
+          <p className="small muted" style={{ margin: '4px 0 10px' }}>If the owner gave you a code, type it here and you will not pay {ghs(amount)}.</p>
+          {hasCode
+            ? <Field label="Your free code"><Input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="AGM-XXXX-XXXX" autoCapitalize="characters" autoFocus /></Field>
+            : <button type="button" className="btn btn-dark btn-block" onClick={() => setHasCode(true)}>Yes, I have a code</button>}
+        </div>
+      )}
       {amount > 0 && !useCode && <><div className="step-label">Pay {ghs(amount)} with</div><PayMethodPicker value={method} onChange={setMethod} /></>}
       {err && !fieldErr(err, 'slug') && !fieldErr(err, 'store_name') && !fieldErr(err, 'whatsapp') ? <div style={{ marginTop: 12 }}><Alert>{errMsg(err)}</Alert></div> : null}
       <button className="btn btn-yellow btn-block btn-lg" style={{ marginTop: 16 }} disabled={busy || (slugMsg !== null && !slugMsg.ok)}>{busy ? <Spinner /> : useCode ? 'Use code and open my store' : amount > 0 ? `Pay ${ghs(amount)} and apply` : 'Apply now'}</button>

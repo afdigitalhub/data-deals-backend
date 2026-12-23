@@ -8,7 +8,10 @@ export interface SessionUser { id: number; email: string; full_name: string; pho
 
 export const COOKIE = config.secureCookies ? '__Host-dd_session' : 'dd_session';
 const CUSTOMER_TTL_S = 30 * 24 * 3600;
-const STAFF_TTL_S = 12 * 3600;
+const STAFF_TTL_S = 24 * 3600;
+// Sessions slide: every visit pushes the end date forward, so people who use the app are not signed out. Hard caps below.
+const CUSTOMER_MAX_S = 180 * 24 * 3600;
+const STAFF_MAX_S = 14 * 24 * 3600;
 export const USER_SEEN_THROTTLE_MS = 60_000;
 
 export async function createSession(ctx: Ctx, user: SessionUser, db?: Queryable) {
@@ -24,12 +27,12 @@ export async function createSession(ctx: Ctx, user: SessionUser, db?: Queryable)
 export async function loadSession(ctx: Ctx) {
   const token = ctx.cookies[COOKIE];
   if (!token || token.length > 100) return;
-  const row = await one<SessionUser & { session_id: number; last_seen_at: Date; user_seen_at: Date | null }>(
-    `SELECT s.id AS session_id, s.last_seen_at, u.last_seen_at AS user_seen_at, u.id, u.email, u.full_name, u.phone, u.role, u.status, u.totp_enabled_at IS NOT NULL AS totp
+  const row = await one<SessionUser & { session_id: number; last_seen_at: Date; session_created: Date; user_seen_at: Date | null }>(
+    `SELECT s.id AS session_id, s.last_seen_at, s.created_at AS session_created, u.last_seen_at AS user_seen_at, u.id, u.email, u.full_name, u.phone, u.role, u.status, u.totp_enabled_at IS NOT NULL AS totp
        FROM sessions s JOIN users u ON u.id = s.user_id
       WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > now()`, [sha256(token)]);
   if (!row) return;
-  const { session_id, last_seen_at, user_seen_at, ...user } = row;
+  const { session_id, last_seen_at, session_created, user_seen_at, ...user } = row;
   ctx.user = user;
   ctx.sessionId = session_id;
   // "Last seen" for the command center: at most one write per user per minute, and never in the way of the request.
@@ -37,7 +40,13 @@ export async function loadSession(ctx: Ctx) {
     q('UPDATE users SET last_seen_at = now() WHERE id = $1 AND (last_seen_at IS NULL OR last_seen_at < now() - make_interval(secs => $2))', [user.id, USER_SEEN_THROTTLE_MS / 1000]).catch(() => {});
   }
   if (Date.now() - new Date(last_seen_at).getTime() > 5 * 60_000) {
-    q('UPDATE sessions SET last_seen_at = now() WHERE id = $1', [session_id]).catch(() => {});
+    const staff = user.role !== 'customer';
+    const ttl = staff ? STAFF_TTL_S : CUSTOMER_TTL_S;
+    const capEnds = new Date(session_created).getTime() + (staff ? STAFF_MAX_S : CUSTOMER_MAX_S) * 1000;
+    const newEnd = Math.min(Date.now() + ttl * 1000, capEnds);
+    q('UPDATE sessions SET last_seen_at = now(), expires_at = $2 WHERE id = $1', [session_id, new Date(newEnd)]).catch(() => {});
+    const left = Math.floor((newEnd - Date.now()) / 1000);
+    if (left > 0) { try { ctx.setCookie(COOKIE, token, { maxAge: left, httpOnly: true, secure: config.secureCookies, sameSite: 'Lax' }); } catch { /* response already sent */ } }
   }
 }
 
