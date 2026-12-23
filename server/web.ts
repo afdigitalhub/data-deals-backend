@@ -21,7 +21,7 @@ const TYPES: Record<string, string> = {
 interface PageMeta { title: string; description: string; index: boolean }
 const DEFAULT_DESC = 'Buy MTN, Telecel and AT airtime and data bundles in Ghana. Pay with Mobile Money or card and track every order.';
 const PAGES: Record<string, PageMeta> = {
-  '/': { title: 'AIG Data Solution — Airtime & Data Bundles for MTN, Telecel and AT', description: DEFAULT_DESC, index: true },
+  '/': { title: 'AIG Data Solution | Cheap data bundles', description: 'Buy MTN, Telecel and AirtelTigo data and airtime in Ghana. Pay with Mobile Money and get it in minutes.', index: true },
   '/airtime': { title: 'Buy Airtime Online — MTN, Telecel, AT | AIG Data Solution', description: 'Top up airtime for any MTN, Telecel or AT number in Ghana. Pay with Mobile Money or card.', index: true },
   '/data-bundles': { title: 'Data Bundles — MTN, Telecel, AT | AIG Data Solution', description: 'Browse daily, weekly and monthly data bundles for MTN, Telecel and AT. Clear prices, no surprises.', index: true },
   '/rates': { title: 'Rates & Prices | AIG Data Solution', description: 'Current AIG Data Solution prices for data bundles and airtime on MTN, Telecel and AT.', index: true },
@@ -88,6 +88,7 @@ async function renderIndex(ctx: Ctx, path: string, opts: { admin?: boolean; notF
   const isPrivate = !opts.notFound && (opts.admin || PRIVATE_PREFIXES.some((p) => path === p || path.startsWith(p + '/')));
   const known = !opts.notFound && (!!meta || isPrivate);
   let title0: string | null = null; let desc0: string | null = null; let image0: string | null = null;
+  if (path === '/') image0 = `${config.publicBaseUrl}/images/logo-aig-large.png`;
   const sm = /^\/(?:store|join)\/([a-z0-9-]{3,40})$/.exec(path);
   if (sm) {
     const a = await one(`SELECT store_name, name, store_description, (logo_data IS NOT NULL) AS has_logo FROM agents WHERE slug = $1 AND status = 'active' AND removed_at IS NULL`, [sm[1]]).catch(() => null);
