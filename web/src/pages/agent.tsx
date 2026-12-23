@@ -335,6 +335,9 @@ export function ApplyForm({ prog, parentSlug, fee }: { prog: Programme | null; p
   const [slugMsg, setSlugMsg] = useState<{ ok: boolean; reason: string | null } | null>(null);
   const [err, setErr] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
+  const [hasCode, setHasCode] = useState(false);
+  const [code, setCode] = useState('');
+  const useCode = hasCode && !parentSlug && code.trim().length >= 4;
   const amount = parentSlug ? fee ?? 0 : prog && prog.plan !== 'free' ? prog.feeMinor : 0;
   useEffect(() => {
     if (f.slug.length < 3) { setSlugMsg(null); return; }
@@ -344,7 +347,7 @@ export function ApplyForm({ prog, parentSlug, fee }: { prog: Programme | null; p
   const submit = async (e: FormEvent) => {
     e.preventDefault(); setErr(null); setBusy(true);
     try {
-      const r = await post('/api/agent/apply', { ...f, parent_slug: parentSlug, group_slug: safeStorage().get('dd_grp') || undefined, pay_with: amount > 0 ? method : undefined });
+      const r = await post('/api/agent/apply', { ...f, parent_slug: parentSlug, group_slug: safeStorage().get('dd_grp') || undefined, pay_with: amount > 0 && !useCode ? method : undefined, code: useCode ? code : undefined });
       if (r.payment?.authorizationUrl) { location.href = r.payment.authorizationUrl; return; }
       await refreshAgent(); navigate('/agent');
     } catch (e2) { setErr(e2); setBusy(false); }
@@ -357,9 +360,12 @@ export function ApplyForm({ prog, parentSlug, fee }: { prog: Programme | null; p
       <Field label="Store link" error={fieldErr(err, 'slug') || (slugMsg && !slugMsg.ok ? slugMsg.reason : null)} hint={slugMsg?.ok ? 'This link is free' : 'Letters, numbers and dashes'}>
         <div className="prefix-input slug-input"><span>/store/</span><input value={f.slug} onChange={(e) => { setSlugTouched(true); setF({ ...f, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '') }); }} placeholder="your-store-name" maxLength={30} autoCapitalize="none" autoComplete="off" /></div>
       </Field>
-      {amount > 0 && <><div className="step-label">Pay {ghs(amount)} with</div><PayMethodPicker value={method} onChange={setMethod} /></>}
+      {amount > 0 && !parentSlug && (hasCode
+        ? <Field label="Free registration code" hint="Enter the code you were given. You will not pay."><Input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="AGM-XXXX-XXXX" autoCapitalize="characters" /></Field>
+        : <button type="button" className="btn btn-ghost btn-sm" style={{ marginTop: 10 }} onClick={() => setHasCode(true)}>I have a free registration code</button>)}
+      {amount > 0 && !useCode && <><div className="step-label">Pay {ghs(amount)} with</div><PayMethodPicker value={method} onChange={setMethod} /></>}
       {err && !fieldErr(err, 'slug') && !fieldErr(err, 'store_name') && !fieldErr(err, 'whatsapp') ? <div style={{ marginTop: 12 }}><Alert>{errMsg(err)}</Alert></div> : null}
-      <button className="btn btn-yellow btn-block btn-lg" style={{ marginTop: 16 }} disabled={busy || (slugMsg !== null && !slugMsg.ok)}>{busy ? <Spinner /> : amount > 0 ? `Pay ${ghs(amount)} and apply` : 'Apply now'}</button>
+      <button className="btn btn-yellow btn-block btn-lg" style={{ marginTop: 16 }} disabled={busy || (slugMsg !== null && !slugMsg.ok)}>{busy ? <Spinner /> : useCode ? 'Use code and open my store' : amount > 0 ? `Pay ${ghs(amount)} and apply` : 'Apply now'}</button>
     </form>
   );
 }

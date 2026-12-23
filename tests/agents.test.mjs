@@ -304,7 +304,7 @@ test('reseller price floor is the agent store price; orders stay private to each
   assert.ok(sb.includes(rb.data.reference) && !sb.includes(ra.data.reference));
   assert.equal((await parent.get('/api/agent/orders?q=0241234581')).data.orders.length, 0, 'search never reaches another store');
   const all = (await owner.get('/api/admin/orders?seller=store')).data;
-  assert.ok(all.orders.some((o) => o.reference === rb.data.reference && o.sellerRole === 'Reseller' && o.parentStore === 'Nana Data'));
+  assert.ok(all.orders.some((o) => o.reference === rb.data.reference && o.sellerRole === 'Sub agent' && o.parentStore === 'Nana Data'));
   const one = (await owner.get(`/api/admin/orders?seller=${ap.data.agent.id}`)).data.orders.map((o) => o.reference);
   assert.deepEqual(one, [rb.data.reference]);
   assert.ok(all.sellers.some((x) => x.name === 'Kojo Data' && x.reseller));
@@ -559,4 +559,19 @@ test('a phone number that already belongs to an agent cannot open another accoun
   assert.equal(other.r.status, 201);
   const sneaky = await other.c.post('/api/agent/apply', { store_name: 'Sneaky Data', whatsapp: '0245550101', slug: 'sneaky-data' });
   assert.equal(sneaky.status, 409, 'cannot apply using an existing agent phone');
+});
+
+test('free code on the apply form opens the store with no payment; a bad or used code does not', async () => {
+  await setAgents({ plan: 'monthly', fee_minor: 1200, auto_approve: true });
+  const codes = (await owner.post('/api/admin/agent-vouchers', { count: 2, note: 'apply form test' })).data.codes;
+  const c = await customer('Code Person');
+  const bad = await c.post('/api/agent/apply', { store_name: 'Code Data', whatsapp: '0241112233', slug: 'code-data', code: 'AGM-NOPE-NOPE' });
+  assert.equal(bad.status, 409);
+  const ok = await c.post('/api/agent/apply', { store_name: 'Code Data', whatsapp: '0241112233', slug: 'code-data', code: codes[0] });
+  assert.equal(ok.status, 201, JSON.stringify(ok.data));
+  assert.equal(ok.data.agent.status, 'active');
+  assert.equal(ok.data.payment, null);
+  const c2 = await customer('Second Person');
+  const used = await c2.post('/api/agent/apply', { store_name: 'Two Data', whatsapp: '0241112244', slug: 'two-data', code: codes[0] });
+  assert.equal(used.status, 409);
 });

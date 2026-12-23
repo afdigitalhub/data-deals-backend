@@ -213,7 +213,7 @@ async function lockAgent(db: Queryable, agentId: number) {
 }
 
 // ---------- Becoming an agent ----------
-export interface ApplyInput { storeName: string; whatsapp: string; slug: string; parentSlug?: string; payWith?: 'wallet' | 'mobile_money' | 'card' }
+export interface ApplyInput { storeName: string; whatsapp: string; slug: string; parentSlug?: string; payWith?: 'wallet' | 'mobile_money' | 'card'; skipPayment?: boolean }
 
 /** True when this phone number already belongs to an agent or reseller (their login phone or agent phone), other than the given user. */
 export async function phoneBelongsToAgent(phone: string, exceptUserId: number | null, db?: any): Promise<boolean> {
@@ -287,7 +287,7 @@ export async function applyAgent(ctx: Ctx, input: ApplyInput) {
   }
   if (created.status === 'pending' && !created.parent_agent_id) alertAdmins('Agent waiting for approval', `${created.store_name} (${created.slug}) applied${created.parent_agent_id ? ' as a reseller' : ''}.`);
   let payment: { reference: string; authorizationUrl: string | null; paid: boolean } | null = null;
-  if (created.status === 'pending_payment') payment = await payAgentFee(ctx, created, created.parent_agent_id ? 'sub_registration' : 'signup', input.payWith ?? 'mobile_money');
+  if (created.status === 'pending_payment' && !input.skipPayment) payment = await payAgentFee(ctx, created, created.parent_agent_id ? 'sub_registration' : 'signup', input.payWith ?? 'mobile_money');
   const fresh = (await one<AgentRow>('SELECT * FROM agents WHERE id = $1', [created.id]))!;
   return { agent: fresh, payment };
 }

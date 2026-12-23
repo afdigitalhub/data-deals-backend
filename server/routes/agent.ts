@@ -125,8 +125,9 @@ export function registerAgentRoutes(r: Router) {
   });
 
   r.post('/api/agent/apply', requireUser, rateLimit('agent-apply', 10, 60 * 60_000), async (ctx) => {
-    const b = z.object({ store_name: zStoreName, whatsapp: zPhone, slug: zSlug, parent_slug: z.string().trim().max(30).optional(), pay_with: z.enum(['wallet', 'mobile_money', 'card']).optional(), group_slug: z.string().trim().toLowerCase().max(30).optional() }).parse(ctx.body);
-    const r2 = await applyAgent(ctx, { storeName: b.store_name, whatsapp: b.whatsapp, slug: b.slug, parentSlug: b.parent_slug, payWith: b.pay_with });
+    const b = z.object({ store_name: zStoreName, whatsapp: zPhone, slug: zSlug, parent_slug: z.string().trim().max(30).optional(), pay_with: z.enum(['wallet', 'mobile_money', 'card']).optional(), code: z.string().trim().max(40).optional(), group_slug: z.string().trim().toLowerCase().max(30).optional() }).parse(ctx.body);
+    const r2 = await applyAgent(ctx, { storeName: b.store_name, whatsapp: b.whatsapp, slug: b.slug, parentSlug: b.parent_slug, payWith: b.pay_with, skipPayment: !!b.code && !b.parent_slug });
+    if (b.code && !b.parent_slug && r2.agent.status === 'pending_payment') { await redeemAgentVoucher(ctx, r2.agent.id, b.code); r2.agent = (await agentByUser(ctx.user!.id))!; }
     if (b.group_slug) await q(`UPDATE agents SET group_id = (SELECT id FROM sales_groups WHERE slug = $2 AND active) WHERE id = $1 AND group_id IS NULL`, [r2.agent.id, b.group_slug]);
     ctx.json(201, { agent: agentView(r2.agent), payment: r2.payment });
   });
