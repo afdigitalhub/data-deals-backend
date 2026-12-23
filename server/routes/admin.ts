@@ -231,7 +231,7 @@ export function registerAdminRoutes(r: Router) {
         (SELECT py.provider_reference FROM payments py WHERE py.order_id = o.id ORDER BY (py.status='success') DESC, py.id DESC LIMIT 1) AS pay_ref,
         count(*) OVER()::int AS total
       FROM orders o LEFT JOIN users u ON u.id = o.user_id LEFT JOIN users cu ON cu.id = o.cancelled_by_user_id LEFT JOIN agents st ON st.id = o.agent_id AND o.via_store LEFT JOIN agents pst ON pst.id = st.parent_agent_id
-      WHERE ($1::text IS NULL OR o.status = $1) AND ($2::text IS NULL OR o.network_code = $2)
+      WHERE ($1::text IS NULL OR o.status = $1 OR ($1 = 'unpaid' AND o.status IN ('pending_payment','payment_failed','expired'))) AND ($2::text IS NULL OR o.network_code = $2)
         AND ($3::text IS NULL OR o.reference ILIKE '%' || $3 || '%' OR o.recipient_phone LIKE '%' || $3 || '%' OR o.contact_email ILIKE '%' || $3 || '%' OR o.supplier_reference ILIKE '%' || $3 || '%' OR EXISTS (SELECT 1 FROM payments sp WHERE sp.order_id = o.id AND sp.provider_reference ILIKE '%' || $3 || '%') OR EXISTS (SELECT 1 FROM delivery_attempts sa WHERE sa.order_id = o.id AND (sa.supplier_reference ILIKE '%' || $3 || '%' OR sa.request_id ILIKE '%' || $3 || '%')) OR st.store_name ILIKE '%' || $3 || '%')
         AND ($10::text IS NULL OR ($10 = 'main' AND NOT o.via_store) OR ($10 = 'store' AND o.via_store))
         AND ($11::bigint IS NULL OR (o.via_store AND o.agent_id = $11))
