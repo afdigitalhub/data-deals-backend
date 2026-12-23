@@ -122,7 +122,7 @@ export function registerShopRoutes(r: Router) {
     const edit = await one(`${COLLECTION_LIST} AND k.kind = 'edit' ORDER BY k.sort_order, k.id LIMIT 1`);
     const editProducts = edit && edit.count > 0 ? await collectionProducts(edit.id, 5) : [];
     // A mixed set for the moving strip and the changing hero photo. The order is reshuffled once a day.
-    const runway = await q(`${PRODUCT_LIST} WHERE p.status = 'live' AND EXISTS (SELECT 1 FROM product_images i WHERE i.product_id = p.id) ORDER BY md5(p.id::text || current_date::text) LIMIT 20`);
+    const runway = await q(`${PRODUCT_LIST} WHERE p.status = 'live' AND p.slug <> 'pmsomel-enterprise' AND EXISTS (SELECT 1 FROM product_images i WHERE i.product_id = p.id) ORDER BY md5(p.id::text || current_date::text) LIMIT 20`);
     ctx.json(200, { runway: runway.map(card), newDrops: drops.map(card), edit: edit && edit.count > 0 ? { ...collectionCard(edit), products: editProducts.map(card) } : null }, { 'Cache-Control': 'public, max-age=20' });
   });
 

@@ -176,7 +176,7 @@ async function seedServices(db: Db): Promise<number> {
   const sites = await cat('sites-built');
   const pm = await db.query(
     `INSERT INTO products (name, slug, category_id, description, price_minor, sizes, colours, status, is_featured, badges, created_at)
-     VALUES ('Pmsomel Enterprise', 'pmsomel-enterprise', $1, 'A fashion shop I built for a client in Ghana. Sneakers, outfits and shoes, ordered online and sent to WhatsApp. Built by 3D Interactive.', 0, '{}', '{}', 'live', true, '{Site I built}', now()) ON CONFLICT (slug) DO NOTHING RETURNING id`, [sites]);
+     VALUES ('Pmsomel Enterprise', 'pmsomel-enterprise', $1, 'A fashion shop I built for a client in Ghana. Sneakers, outfits and shoes, ordered online and sent to WhatsApp. Built by 3D Interactive.', 0, '{}', '{}', 'live', false, '{Site I built}', now() - interval '30 days') ON CONFLICT (slug) DO NOTHING RETURNING id`, [sites]);
   if (pm.rows.length) {
     await db.query(
       `INSERT INTO product_images (product_id, position, mime, bytes, thumb)
