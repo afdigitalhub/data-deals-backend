@@ -26,6 +26,44 @@ export function NotifyCard({ variant = 'dashboard', orderReference, orderToken }
   };
 
 
+  if (variant === 'settings' && (st.state === 'on' || st.state === 'off' || st.state === 'blocked')) {
+    const on = st.state === 'on';
+    const flip = async () => {
+      setErr(null);
+      if (st.state === 'blocked') { setErr('steps'); return; }
+      if (on) { setBusy(true); try { await disablePush(st.endpoint!); await refresh(); } finally { setBusy(false); } }
+      else await turnOn();
+    };
+    return (
+      <div className={`notify-card${on ? ' notify-on' : ''}`}>
+        <span className="notify-ic"><IcBell /></span>
+        <div className="notify-body">
+          <div className="notify-row">
+            <div><b>Notifications on this phone</b><div className="small muted">{on ? 'On. Order updates will reach this phone.' : 'Off. Switch on to get an alert when your order is delivered.'}</div></div>
+            <button type="button" role="switch" aria-checked={on} aria-label="Notifications on this phone" className={`switch${on ? ' on' : ''}`} onClick={flip} disabled={busy}><i /></button>
+          </div>
+          {on && (
+            <label className="check" style={{ margin: '12px 0 4px' }}>
+              <input type="checkbox" checked={st.marketing} disabled={busy} onChange={async (e) => { const v = e.target.checked; setBusy(true); try { await setMarketing(st.endpoint!, v); await refresh(); } finally { setBusy(false); } }} />
+              <span>Daily data deals and "running low" reminders</span>
+            </label>
+          )}
+          {err && err !== 'steps' && <div className="small" style={{ color: 'var(--danger)', marginTop: 8 }}>{err}</div>}
+          {(err === 'steps' || (st.state === 'blocked' && !err)) && (
+            <div className="small" style={{ marginTop: 10 }}>
+              <b>Your phone is blocking notifications for this site.</b> Allow them like this:
+              <ol style={{ paddingLeft: 18, margin: '6px 0 0', lineHeight: 1.7 }}>
+                <li>Tap the small icon next to the web address at the top.</li>
+                <li>Tap <b>Permissions</b> or <b>Site settings</b>, then <b>Notifications</b>.</li>
+                <li>Choose <b>Allow</b>, come back here and switch this on.</li>
+              </ol>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   if (st.state === 'on') {
     if (variant === 'order') return <div className="notify-card notify-on"><span className="notify-ic"><IcBell /></span><div className="notify-body"><b>Notifications are on.</b> We'll alert this phone when the order is delivered.</div></div>;
     if (variant === 'dashboard') return null; // keep the dashboard clean once enabled; manage it under Profile & security or /notifications
