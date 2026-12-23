@@ -75,7 +75,7 @@ export function AgentsPage() {
         </Panel>
       ) : !d ? <Loading /> : d.agents.length === 0 ? <div className="panel empty">{tab === 'pending' ? 'No applications waiting.' : 'No agents yet.'}</div> : (
         <div className="table-wrap"><table className="table">
-          <thead><tr><th>Store</th><th>Owner</th><th>Plan</th><th>Status</th><th className="num">Delivered sales</th><th className="num">Own profit</th><th className="num">From sub agents</th><th className="num">Wallet</th><th className="num">Sub agents</th><th>Joined</th></tr></thead>
+          <thead><tr><th>Store</th><th>Owner</th><th>Plan</th><th>Status</th><th className="num">Delivered sales</th><th className="num">Own profit</th><th className="num">From sub agents</th><th className="num">Earnings</th><th className="num">Sub agents</th><th>Joined</th><th>Buying wallet</th></tr></thead>
           <tbody>{d.agents.map((a: any) => (
             <tr key={a.id} className="clickable" onClick={() => navigate(`/admin/agents/${a.id}`)}>
               <td><b>{a.store_name || a.name}</b><div className="tiny muted mono">/store/{a.slug || '—'}</div>{a.parent_store && <div className="tiny muted">Under {a.parent_store}</div>}</td>
@@ -88,6 +88,7 @@ export function AgentsPage() {
               <td className="num">{ghs(a.balance_minor)}</td>
               <td className="num">{a.subagents}</td>
               <td className="small nowrap">{dateTime(a.created_at)}</td>
+              <td><button type="button" className="btn btn-dark btn-sm nowrap" onClick={(e) => { e.stopPropagation(); navigate(`/admin/customers/${a.user_id}`); }}>Top up</button></td>
             </tr>
           ))}</tbody>
         </table></div>

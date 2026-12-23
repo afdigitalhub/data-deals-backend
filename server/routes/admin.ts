@@ -697,7 +697,7 @@ export function registerAdminRoutes(r: Router) {
     const status = ctx.query.get('status') || null;
     const includeTest = paymentsMode() !== 'live';
     return {
-      agents: await q(`SELECT a.id, a.name, a.phone, a.referral_code, a.status, a.store_name, a.slug, a.plan, a.fee_minor, a.paid_until, a.parent_agent_id, a.commission_bps, a.created_at,
+      agents: await q(`SELECT a.id, a.user_id, a.name, a.phone, a.referral_code, a.status, a.store_name, a.slug, a.plan, a.fee_minor, a.paid_until, a.parent_agent_id, a.commission_bps, a.created_at,
           u.email, p.store_name AS parent_store,
           COALESCE((SELECT sum(amount_minor) FROM agent_ledger l WHERE l.agent_id = a.id),0)::bigint AS balance_minor,
           (SELECT count(*)::int FROM orders o WHERE o.agent_id = a.id AND o.via_store AND o.status = 'successful' AND ($2 OR NOT o.is_test)) AS sales,
