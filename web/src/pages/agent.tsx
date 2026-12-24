@@ -483,10 +483,11 @@ export function AgentDashboard() {
         </div>
       </section>
       {agent && !agent.isSubAgent && agent.slug && (() => { const rj = `${location.origin}/join/${agent.slug}`; return (
-        <div style={{ margin: '10px 0 14px' }}>
-          <div className="small muted" style={{ marginBottom: 4 }}>Your recruit link. Share it so people join your team as sub agents.</div>
-          <div className="store-link-bar"><span className="mono">{rj.replace(/^https?:\/\//, '')}</span><CopyButton text={rj} label="Copy recruit link" /></div>
-          <a href={waShare(`Want to earn selling data? Join my team here: ${rj}`)} target="_blank" rel="noopener" className="btn btn-outline btn-sm" style={{ marginTop: 8 }}>Share recruit link on WhatsApp</a>
+        <div className="card recruit-card" style={{ margin: '10px 0 14px' }}>
+          <b>Your recruit link</b>
+          <div className="small muted" style={{ margin: '4px 0 8px' }}>Share it so people join your team as sub agents.</div>
+          <div className="store-link-bar flat"><span className="mono" style={{ overflowWrap: 'anywhere', whiteSpace: 'normal' }}>{rj.replace(/^https?:\/\//, '')}</span><CopyButton text={rj} label="Copy" /></div>
+          <a href={waShare(`Want to earn selling data? Join my team here: ${rj}`)} target="_blank" rel="noopener" className="btn btn-whatsapp btn-block"><IcWhatsApp width={18} height={18} />Share recruit link on WhatsApp</a>
         </div>); })()}
       <ClaimNudge />
 
@@ -1353,6 +1354,12 @@ export function AgentSettings() {
         <div className="store-link-bar flat"><span className="mono" style={{ overflowWrap: 'anywhere', whiteSpace: 'normal' }}>{link.replace(/^https?:\/\//, '')}</span><CopyButton text={link} label="Copy" /></div>
         <a className="btn btn-whatsapp btn-block" href={waShare(`Buy cheap data from my store: ${link}`)} target="_blank" rel="noopener"><IcWhatsApp width={18} height={18} />Share on WhatsApp</a>
       </div>
+      {agent && !agent.isSubAgent && agent.slug && (
+        <div className="card recruit-card" style={{ marginBottom: 12 }}>
+          <b>Your recruit link (for sub agents)</b>
+          <div className="store-link-bar flat"><span className="mono" style={{ overflowWrap: 'anywhere', whiteSpace: 'normal' }}>{`${location.host}/join/${agent.slug}`}</span><CopyButton text={`${location.origin}/join/${agent.slug}`} label="Copy" /></div>
+        </div>
+      )}
       <PostLinks base={link} />
       <BirthdayCard />
       {f && <form className="card" noValidate onSubmit={async (e) => { e.preventDefault(); setErr(null); setMsg(null); try { await patch('/api/agent/store', { ...f, logo: f.logo }); await refreshAgent(); setMsg('Saved'); } catch (e2) { setErr(e2); } }}>
