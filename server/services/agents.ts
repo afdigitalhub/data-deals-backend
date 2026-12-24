@@ -59,7 +59,7 @@ export async function agentBySlug(slug: string, db?: Queryable): Promise<AgentRo
 // ---------- Prices ----------
 export interface StorePrice {
   productId: number; network: string; name: string; dataMb: number | null; validity: string | null; category: string;
-  retailMinor: number; costMinor: number; parentCostMinor: number | null; sellMinor: number; subPriceMinor: number | null; subFloorMinor: number | null; customSell: boolean; customSub: boolean; soldOut: boolean;
+  retailMinor: number; costMinor: number; parentCostMinor: number | null; sellMinor: number; subPriceMinor: number | null; subFloorMinor: number | null; ownStoreMinor?: number | null; customSell: boolean; customSub: boolean; soldOut: boolean;
 }
 
 /**
@@ -88,13 +88,14 @@ export async function storePrices(agent: AgentRow, db?: Queryable): Promise<Stor
     const isSub = !!agent.parent_agent_id;
     // A reseller's cost is the agent's own store price (admin price plus what the agent added), never below it.
     const parentFloor = Math.max(topCost, r.parent_sell !== null ? Number(r.parent_sell) : topCost);
-    const cost = isSub ? Math.max(parentFloor, r.parent_sub_price !== null ? Number(r.parent_sub_price) : parentFloor) : topCost;
+    // The agent may price a sub agent anywhere from the admin price upward, even below his own store price (a sub agent discount).
+    const cost = isSub ? (r.parent_sub_price !== null ? Math.max(topCost, Number(r.parent_sub_price)) : parentFloor) : topCost;
     const sell = Math.max(cost, r.my_sell !== null ? Number(r.my_sell) : retail);
     const ownFloor = Math.max(topCost, r.my_sell !== null ? Number(r.my_sell) : topCost);
-    const subPrice = isSub ? null : Math.max(ownFloor, r.my_sub_price !== null ? Number(r.my_sub_price) : ownFloor);
+    const subPrice = isSub ? null : (r.my_sub_price !== null ? Math.max(topCost, Number(r.my_sub_price)) : ownFloor);
     return {
       productId: Number(r.id), network: r.network_code, name: r.name, dataMb: r.data_mb, validity: r.validity_label, category: r.category,
-      retailMinor: retail, costMinor: cost, parentCostMinor: isSub ? topCost : null, sellMinor: sell, subPriceMinor: subPrice, subFloorMinor: isSub ? null : ownFloor,
+      retailMinor: retail, costMinor: cost, parentCostMinor: isSub ? topCost : null, sellMinor: sell, subPriceMinor: subPrice, subFloorMinor: isSub ? null : topCost, ownStoreMinor: isSub ? null : ownFloor,
       customSell: r.my_sell !== null, customSub: r.my_sub_price !== null, soldOut: !!r.sold_out,
     };
   });

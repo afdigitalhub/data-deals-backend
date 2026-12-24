@@ -233,7 +233,7 @@ export function registerAgentRoutes(r: Router) {
       const p = prices.get(it.product_id);
       if (!p) { errors[String(it.product_id)] = 'This bundle is not on sale'; continue; }
       const floor = table === 'agent_sub_prices' ? p.subFloorMinor ?? p.costMinor : p.costMinor;
-      if (it.price_minor !== null && it.price_minor < floor) errors[String(it.product_id)] = table === 'agent_sub_prices' ? `Must be at least your own store price, ${formatGhs(floor)}` : `Must be at least your cost, ${formatGhs(floor)}`;
+      if (it.price_minor !== null && it.price_minor < floor) errors[String(it.product_id)] = table === 'agent_sub_prices' ? `Must be at least the admin price, ${formatGhs(floor)}` : `Must be at least your cost, ${formatGhs(floor)}`;
     }
     if (Object.keys(errors).length) throw new HttpError(400, 'Some prices are below your cost price. Fix them and save again.', 'below_cost', errors);
     await tx(async (db) => {
@@ -257,7 +257,7 @@ export function registerAgentRoutes(r: Router) {
     const prices = await storePrices(a);
     await tx(async (db) => {
       for (const p of prices) {
-        const base = b.target === 'sub' ? p.subFloorMinor ?? p.costMinor : p.costMinor;
+        const base = b.target === 'sub' ? p.ownStoreMinor ?? p.costMinor : p.costMinor;
         const price = b.mode === 'fixed' ? base + Math.round(b.value * 100) : base + Math.round((base * b.value) / 100);
         await db.query(`INSERT INTO ${table} (agent_id, product_id, price_minor) VALUES ($1,$2,$3) ON CONFLICT (agent_id, product_id) DO UPDATE SET price_minor = EXCLUDED.price_minor, updated_at = now()`, [a.id, p.productId, price]);
       }

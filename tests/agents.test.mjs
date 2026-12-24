@@ -276,8 +276,9 @@ test('withdrawals: minimum, cannot exceed available earnings, and concurrent req
 test('reseller price floor is the agent store price; orders stay private to each store; admin can filter by seller', async () => {
   const parent = await activeAgent('floor-lead', 'Nana');
   assert.equal((await parent.put('/api/agent/prices', { items: [{ product_id: product.id, price_minor: 1000 }] })).status, 200); // admin 8.00 + 2.00 added
-  const below = await parent.put('/api/agent/sub-prices', { items: [{ product_id: product.id, price_minor: 900 }] });
-  assert.equal(below.status, 400, 'below the agent own store price');
+  const below = await parent.put('/api/agent/sub-prices', { items: [{ product_id: product.id, price_minor: 700 }] });
+  assert.equal(below.status, 400, 'below the admin price');
+  assert.equal((await parent.put('/api/agent/sub-prices', { items: [{ product_id: product.id, price_minor: 900 }] })).status, 200, 'a sub agent discount below the store price is allowed');
   assert.equal((await parent.put('/api/agent/sub-prices', { items: [{ product_id: product.id, price_minor: 1100 }] })).status, 200);
   const mk = await parent.post('/api/agent/markup', { target: 'sub', mode: 'fixed', value: 0.5 });
   assert.equal(mk.data.products.find((x) => x.productId === product.id).subPriceMinor, 1050, 'markup starts from the store price');
@@ -290,9 +291,9 @@ test('reseller price floor is the agent store price; orders stay private to each
   const sp = (await sub.get('/api/agent/products')).data.products.find((x) => x.productId === product.id);
   assert.equal(sp.costMinor, 1050, 'reseller cost = what the agent charges resellers');
   assert.equal(sp.parentCostMinor, 800);
-  // raise the agent store price above the reseller price: the reseller cost follows
+  // the sub agent price the agent set stays as set, even when his own store price goes above it
   assert.equal((await parent.put('/api/agent/prices', { items: [{ product_id: product.id, price_minor: 1200 }] })).status, 200);
-  assert.equal((await sub.get('/api/agent/products')).data.products.find((x) => x.productId === product.id).costMinor, 1200);
+  assert.equal((await sub.get('/api/agent/products')).data.products.find((x) => x.productId === product.id).costMinor, 1050);
 
   const ra = await storeBuy(new Client(), 'floor-lead', { recipient_phone: '0241234580' });
   const rb = await storeBuy(new Client(), 'kojo-reseller', { recipient_phone: '0241234581' });
