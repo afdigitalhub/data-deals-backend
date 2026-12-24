@@ -97,7 +97,8 @@ export function LiveChatPage({ id }: { id?: string }) {
 function Conversation({ id, onChange }: { id: string; onChange: () => void }) {
   const { items, extra, error, load } = usePolledMessages<any>(`/api/admin/chat/${id}`, (d) => d.messages, 3000);
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => { ref.current?.scrollTo({ top: ref.current.scrollHeight }); }, [items.length]);
+  const [info, setInfo] = useState(true);
+  useEffect(() => { ref.current?.scrollTo({ top: ref.current.scrollHeight }); }, [items.length, info]);
   if (error && !extra) return <Alert>{error}</Alert>;
   if (!extra) return <Loading />;
   const c = extra.conversation;
@@ -115,12 +116,17 @@ function Conversation({ id, onChange }: { id: string; onChange: () => void }) {
         {c.phone && <a className="btn btn-light btn-sm" href={`tel:${String(c.phone).replace(/\s/g, '')}`}>Call</a>}
         {c.status === 'open' ? <button className="btn btn-light btn-sm" onClick={() => setStatus('closed')}>Close chat</button> : <button className="btn btn-light btn-sm" onClick={() => setStatus('open')}>Reopen</button>}
       </div>
-      <SaidSummary items={items} />
-      {extra.numberReport && <NumberReportPanel r={extra.numberReport} />}
-      {(extra.linkedOrder || extra.recentOrders?.length > 0) && (
-        <div className="achat-orders">
-          {extra.linkedOrder && <OrderChip o={extra.linkedOrder} label="Attached" />}
-          {extra.recentOrders.filter((o: any) => o.reference !== extra.linkedOrder?.reference).slice(0, 3).map((o: any) => <OrderChip key={o.reference} o={o} />)}
+      <button type="button" className="achat-info-toggle" aria-expanded={info} onClick={() => setInfo(!info)}>Customer info <i aria-hidden="true">{info ? '▴' : '▾'}</i></button>
+      {info && (
+        <div className="achat-info">
+        <SaidSummary items={items} />
+        {extra.numberReport && <NumberReportPanel r={extra.numberReport} />}
+        {(extra.linkedOrder || extra.recentOrders?.length > 0) && (
+          <div className="achat-orders">
+            {extra.linkedOrder && <OrderChip o={extra.linkedOrder} label="Attached" />}
+            {extra.recentOrders.filter((o: any) => o.reference !== extra.linkedOrder?.reference).slice(0, 3).map((o: any) => <OrderChip key={o.reference} o={o} />)}
+          </div>
+        )}
         </div>
       )}
       <div className="achat-msgs" ref={ref}>

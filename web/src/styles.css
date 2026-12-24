@@ -3418,3 +3418,10 @@ html[data-role="sub"] .site-header, html[data-role="sub"] .site-header a, html[d
 .achat-wa { background: #1F7A4D; color: #fff; border: 0; }
 .achat-said { margin: 0 0 8px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2, #F1F3F9); display: grid; gap: 4px; }
 .achat-said b { font-size: 13px; }
+/* Customer info scrolls on its own, so the messages and the reply box always stay on screen */
+.achat-info { flex: 0 1 auto; max-height: 30%; overflow-y: auto; padding: 8px 12px 0; border-bottom: 1px solid var(--line); }
+.achat-info .panel { margin: 0 0 8px !important; }
+.achat-info-toggle { flex: 0 0 auto; display: flex; justify-content: space-between; align-items: center; width: 100%; padding: 8px 14px; border: 0; border-bottom: 1px solid var(--line); background: var(--surface-2, #F1F3F9); font-weight: 700; font-size: 13px; color: inherit; cursor: pointer; }
+.achat-msgs { min-height: 130px; }
+.achat-compose { flex: 0 0 auto; }
+@media (max-width: 899px) { .achat-conv-head { padding: 8px 12px; gap: 8px; } .achat-conv-head > div { flex: 1 1 calc(100% - 100px) !important; } .achat-conv-head .tiny { overflow-wrap: anywhere; } }
