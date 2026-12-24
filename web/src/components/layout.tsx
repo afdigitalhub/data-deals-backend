@@ -2,7 +2,7 @@ import { ChatWidget } from './ChatWidget';
 import { ClaimFab } from './Claim';
 import { ChannelFab } from './ChannelFab';
 import { getStoreJoin } from '../lib/storejoin';
-import { useStoreBrand, useAppColor, isInstalledApp, type StoreBrand } from '../lib/storebrand';
+import { useStoreBrand, useAppColor, type StoreBrand } from '../lib/storebrand';
 import { InstallBanner } from './InstallBanner';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, navigate, useLocation } from '../lib/router';
@@ -76,7 +76,7 @@ function storeMenu(b: StoreBrand): { title: string; items: DrawerItem[] }[] {
       { to: `/store/${b.slug}`, label: 'Buy data', icon: <IcWifi /> },
       { to: `/track${q}`, label: 'Track an order', icon: <IcTruck /> },
     ] },
-    ...(isInstalledApp() ? [] : [{ title: 'App', items: [{ to: `/app${q}`, label: 'Get app', icon: <IcPhone /> }] }]),
+    { title: 'App', items: [{ to: `/app${q}`, label: 'Get app', icon: <IcPhone /> }] },
     { title: 'Packages', items: [
       { to: `/afa${q}`, label: 'AFA registration', icon: <IcUser /> },
       { to: `/result-checkers${q}`, label: 'Result checkers', icon: <IcList /> },
