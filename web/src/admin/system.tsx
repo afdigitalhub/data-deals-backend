@@ -166,7 +166,19 @@ export function SettingsPage() {
     <>
       <div className="admin-head"><h1>Settings</h1></div>
       {!canEdit && <div style={{ marginBottom: 12 }}><Alert kind="info">You can view settings but only admins and owners can change them.</Alert></div>}
-      <JumpBar items={[['alert', 'Delivery alert'], ['s-business', 'Business'], ['s-eta', 'Delivery time & tracker colour'], ['s-wallet', 'Wallet'], ['s-nocharge', 'No extra charges'], ['s-notice', 'Notice bar'], ['s-maintenance', 'Maintenance'], ['s-limits', 'Limits & 1GB trial'], ['s-messaging', 'SMS'], ['s-policies', 'Refund policy'], ['s-notifications', 'Notifications'], ['s-push', 'Daily phone messages'], ['s-agents', 'Agents & fees']]} />
+      <JumpBar items={[['s-limits', 'Limits & 1GB trial'], ['alert', 'Delivery alert'], ['s-business', 'Business'], ['s-eta', 'Delivery time & tracker colour'], ['s-wallet', 'Wallet'], ['s-nocharge', 'No extra charges'], ['s-notice', 'Notice bar'], ['s-maintenance', 'Maintenance'], ['s-messaging', 'SMS'], ['s-policies', 'Refund policy'], ['s-notifications', 'Notifications'], ['s-push', 'Daily phone messages'], ['s-agents', 'Agents & fees']]} />
+      <SettingForm k="limits" title="Purchase limits" value={s.limits} canEdit={canEdit} onSaved={reload} render={(v, set) => (
+        <div className="grid-3">
+          <Field label="Maximum order (GHS)"><MoneyInput inputMode="decimal" minor={v.max_order_minor} onMinor={(m) => set({ ...v, max_order_minor: m })} /></Field>
+          <Field label="Max paid orders per number per day"><Input inputMode="numeric" value={String(v.max_orders_per_recipient_per_day)} onChange={(e) => set({ ...v, max_orders_per_recipient_per_day: Number(e.target.value) || 0 })} /></Field>
+          <Field label="Unpaid orders expire after (minutes)"><Input inputMode="numeric" value={String(v.order_expiry_minutes)} onChange={(e) => set({ ...v, order_expiry_minutes: Number(e.target.value) || 0 })} /></Field>
+          <Field label="Same number: wait while the last order is not delivered, other suppliers (minutes, 0 = off)"><Input inputMode="numeric" value={String(v.same_number_minutes ?? 0)} onChange={(e) => set({ ...v, same_number_minutes: Number(e.target.value) || 0 })} /></Field>
+          <Field label="Same number: no new order until the last is delivered. Only for DataSika orders (max minutes, 1440 = a full day, 0 = off)"><Input inputMode="numeric" value={String(v.same_number_datasika_minutes ?? 1440)} onChange={(e) => set({ ...v, same_number_datasika_minutes: Number(e.target.value) || 0 })} /></Field>
+          <Field label="Same number: no new order until the last is delivered. DataMart orders (minutes, 0 = off)"><Input inputMode="numeric" value={String(v.same_number_datamart_minutes ?? 15)} onChange={(e) => set({ ...v, same_number_datamart_minutes: Number(e.target.value) || 0 })} /></Field>
+          <label className="check" style={{ gridColumn: '1 / -1' }}><input type="checkbox" checked={v.block_unverified !== false} onChange={(e) => set({ ...v, block_unverified: e.target.checked })} /><span><b>Do not take payment for unverified numbers</b> (numbers the supplier says are not verified for data bundles yet)</span></label>
+          <label className="check" style={{ gridColumn: '1 / -1' }}><input type="checkbox" checked={v.trial_unverified === true} disabled={v.block_unverified === false} onChange={(e) => set({ ...v, trial_unverified: e.target.checked })} /><span><b>Temporary: allow a 1GB trial for unverified numbers.</b> The customer must accept a warning and give a Mobile Money number for a refund. Switch this off to go back to strict blocking.</span></label>
+        </div>
+      )} />
       {canEdit && <div id="jump-alert" className="jump-target"><DeliveryAlert live={s.notice} onDone={reload} /></div>}
       <Panel title="Integrations status">
         <dl className="kv">
@@ -259,18 +271,6 @@ export function SettingsPage() {
         </>
       )} />
       <div id="jump-limits" className="jump-target" />
-      <SettingForm k="limits" title="Purchase limits" value={s.limits} canEdit={canEdit} onSaved={reload} render={(v, set) => (
-        <div className="grid-3">
-          <Field label="Maximum order (GHS)"><MoneyInput inputMode="decimal" minor={v.max_order_minor} onMinor={(m) => set({ ...v, max_order_minor: m })} /></Field>
-          <Field label="Max paid orders per number per day"><Input inputMode="numeric" value={String(v.max_orders_per_recipient_per_day)} onChange={(e) => set({ ...v, max_orders_per_recipient_per_day: Number(e.target.value) || 0 })} /></Field>
-          <Field label="Unpaid orders expire after (minutes)"><Input inputMode="numeric" value={String(v.order_expiry_minutes)} onChange={(e) => set({ ...v, order_expiry_minutes: Number(e.target.value) || 0 })} /></Field>
-          <Field label="Same number: wait while the last order is not delivered, other suppliers (minutes, 0 = off)"><Input inputMode="numeric" value={String(v.same_number_minutes ?? 0)} onChange={(e) => set({ ...v, same_number_minutes: Number(e.target.value) || 0 })} /></Field>
-          <Field label="Same number: no new order until the last is delivered. Only for DataSika orders (max minutes, 1440 = a full day, 0 = off)"><Input inputMode="numeric" value={String(v.same_number_datasika_minutes ?? 1440)} onChange={(e) => set({ ...v, same_number_datasika_minutes: Number(e.target.value) || 0 })} /></Field>
-          <Field label="Same number: no new order until the last is delivered. DataMart orders (minutes, 0 = off)"><Input inputMode="numeric" value={String(v.same_number_datamart_minutes ?? 15)} onChange={(e) => set({ ...v, same_number_datamart_minutes: Number(e.target.value) || 0 })} /></Field>
-          <label className="check" style={{ gridColumn: '1 / -1' }}><input type="checkbox" checked={v.block_unverified !== false} onChange={(e) => set({ ...v, block_unverified: e.target.checked })} /><span><b>Do not take payment for unverified numbers</b> (numbers the supplier says are not verified for data bundles yet)</span></label>
-          <label className="check" style={{ gridColumn: '1 / -1' }}><input type="checkbox" checked={v.trial_unverified === true} disabled={v.block_unverified === false} onChange={(e) => set({ ...v, trial_unverified: e.target.checked })} /><span><b>Temporary: allow a 1GB trial for unverified numbers.</b> The customer must accept a warning and give a Mobile Money number for a refund. Switch this off to go back to strict blocking.</span></label>
-        </div>
-      )} />
       {s.messaging && <SettingForm k="messaging" title="Text messages (SMS)" value={s.messaging} canEdit={canEdit} onSaved={reload} render={(v: any, set) => (
         <>
           <p className="small muted" style={{ marginTop: 0 }}>Used for payout receipts, password links and promotions. The Sender ID must be approved in your SMS provider account first, with exactly the same spelling (3 to 11 letters or numbers).</p>
