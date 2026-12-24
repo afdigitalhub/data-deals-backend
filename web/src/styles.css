@@ -3425,3 +3425,19 @@ html[data-role="sub"] .site-header, html[data-role="sub"] .site-header a, html[d
 .achat-msgs { min-height: 130px; }
 .achat-compose { flex: 0 0 auto; }
 @media (max-width: 899px) { .achat-conv-head { padding: 8px 12px; gap: 8px; } .achat-conv-head > div { flex: 1 1 calc(100% - 100px) !important; } .achat-conv-head .tiny { overflow-wrap: anywhere; } }
+
+/* Floating buttons on the right never sit on top of each other: chat at the bottom, then FREE DATA, then the WhatsApp channel icon. */
+.chat-fab { bottom: calc(84px + env(safe-area-inset-bottom)); }
+.free-pill { bottom: calc(150px + env(safe-area-inset-bottom)); }
+.chan-fab { bottom: calc(204px + env(safe-area-inset-bottom)); }
+.install-banner ~ .chat-fab { bottom: calc(160px + env(safe-area-inset-bottom)); }
+.install-banner ~ .free-pill { bottom: calc(226px + env(safe-area-inset-bottom)); }
+.install-banner ~ .chan-fab { bottom: calc(280px + env(safe-area-inset-bottom)); }
+@media (min-width: 980px) {
+  .chat-fab { bottom: 24px; }
+  .free-pill { bottom: 160px; }
+  .chan-fab { bottom: 92px; }
+  .install-banner ~ .chat-fab { bottom: 112px; }
+  .install-banner ~ .free-pill { bottom: 248px; }
+  .install-banner ~ .chan-fab { bottom: 180px; }
+}

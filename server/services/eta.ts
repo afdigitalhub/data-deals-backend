@@ -106,7 +106,7 @@ export function clearLiveCache() { liveCache.clear(); }
 /**
  * What the delivery card shows for a network. Normal: the median time of recent deliveries (last 20 in the past
  * 24 hours, at least 3), rounded up, or the owner's typed minutes. Slow: the last 2 hours run well above the typed
- * time (more than double and 15+ minutes over), or 5+ paid orders are waiting on that network.
+ * time (more than double and 15+ minutes over), 5+ paid orders are waiting on that network, or 2+ paid orders have waited far longer than usual without being delivered.
  */
 export async function liveDelivery(network: string): Promise<LiveDelivery | null> {
   const s = await getSetting('eta');
@@ -120,7 +120,7 @@ export async function liveDelivery(network: string): Promise<LiveDelivery | null
   const includeTest = paymentsMode() !== 'live';
   const supRow = sup ? await one<{ adapter: string }>('SELECT adapter FROM suppliers WHERE id = $1', [sup]) : null;
   const supStyle: 'datasika' | 'datamart' = String(supRow?.adapter ?? '').startsWith('datamart') ? 'datamart' : 'datasika';
-  const stats = (window: string) => one<{ n: number; median: number | null; n2: number; median2: number | null; last_secs: number | null; last_at: Date | null; held: number; recent: { secs: number; at: string; ref: string }[] | null; flight_ref: string | null; flight_at: Date | null }>(`
+  const stats = (window: string) => one<{ n: number; median: number | null; n2: number; median2: number | null; last_secs: number | null; last_at: Date | null; held: number; waiting: number; wait_median: number | null; recent: { secs: number; at: string; ref: string }[] | null; flight_ref: string | null; flight_at: Date | null }>(`
     WITH d AS (SELECT extract(epoch FROM delivered_at - paid_at) AS secs, delivered_at, reference AS ref FROM orders
                WHERE network_code = $1 AND status = 'successful' AND paid_at IS NOT NULL AND delivered_at >= paid_at AND ($2 OR NOT is_test OR product_snapshot->>'admin_placed' = 'true') AND NOT EXISTS (SELECT 1 FROM order_events ev WHERE ev.order_id = orders.id AND ev.event_type IN ('delivery_failed','review_required','admin_requeued','review_resolved_delivered'))
                  AND delivered_at > now() - interval '${window}' AND ${BY_SUPPLIER(3)} ORDER BY delivered_at DESC LIMIT 10)
@@ -133,8 +133,10 @@ export async function liveDelivery(network: string): Promise<LiveDelivery | null
            (SELECT COALESCE(json_agg(x), '[]'::json) FROM (SELECT secs, delivered_at AS at, right(ref, 4) AS ref FROM d ORDER BY delivered_at DESC LIMIT 2) x) AS recent,
            (SELECT right(reference, 4) FROM orders WHERE network_code = $1 AND status = 'processing' AND paid_at > now() - interval '3 hours' AND ($2 OR NOT is_test OR product_snapshot->>'admin_placed' = 'true') AND ${BY_SUPPLIER(3)} ORDER BY paid_at DESC LIMIT 1) AS flight_ref,
            (SELECT paid_at FROM orders WHERE network_code = $1 AND status = 'processing' AND paid_at > now() - interval '3 hours' AND ($2 OR NOT is_test OR product_snapshot->>'admin_placed' = 'true') AND ${BY_SUPPLIER(3)} ORDER BY paid_at DESC LIMIT 1) AS flight_at,
+           (SELECT count(*)::int FROM orders WHERE network_code = $1 AND status = 'processing' AND paid_at < now() - make_interval(mins => $4::int) AND paid_at > now() - interval '6 hours' AND ($2 OR NOT is_test OR product_snapshot->>'admin_placed' = 'true') AND ${BY_SUPPLIER(3)}) AS waiting,
+           (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM now() - paid_at)) FROM orders WHERE network_code = $1 AND status = 'processing' AND paid_at < now() - make_interval(mins => $4::int) AND paid_at > now() - interval '6 hours' AND ($2 OR NOT is_test OR product_snapshot->>'admin_placed' = 'true') AND ${BY_SUPPLIER(3)}) AS wait_median,
            (SELECT count(*)::int FROM orders WHERE network_code = $1 AND status IN ('queued','needs_review') AND paid_at > now() - interval '6 hours' AND ($2 OR NOT is_test OR product_snapshot->>'admin_placed' = 'true')) AS held`,
-    [net, includeTest, sup]);
+    [net, includeTest, sup, Math.max(30, typed * 2)]);
   // Only fresh orders from the supplier that is switched on. Old ones (yesterday, hours ago) are never shown: with none, the card shows just the headline.
   const r = await stats('3 hours');
   const useRecent = s.use_recent && r && r.n >= 3 && r.median !== null; // one odd late order must not set the headline
@@ -142,8 +144,11 @@ export async function liveDelivery(network: string): Promise<LiveDelivery | null
   const recentMin = r && r.n2 >= 3 && r.median2 !== null ? Math.ceil(Number(r.median2) / 60) : null;
   const slowByTime = recentMin !== null && recentMin > typed * 2 && recentMin - typed >= 15;
   const slowByQueue = (r?.held ?? 0) >= 5;
-  const slow = slowByTime || slowByQueue;
-  const slowMin = Math.max(recentMin ?? 0, slowByQueue ? Math.max(typed * 2, 30) : 0, typed);
+  // Orders still waiting long after payment count too: finished orders alone hide a network that has stopped delivering.
+  const slowByWait = (r?.waiting ?? 0) >= 2 && r?.wait_median != null;
+  const waitMin = slowByWait ? Math.ceil(Number(r!.wait_median) / 60) : 0;
+  const slow = slowByTime || slowByQueue || slowByWait;
+  const slowMin = Math.max(recentMin ?? 0, slowByQueue ? Math.max(typed * 2, 30) : 0, waitMin, typed);
   const value: LiveDelivery = {
     network: net, state: slow ? 'slow' : 'normal',
     minutes: slow ? Math.ceil(slowMin / 5) * 5 : bucketUp(Math.max(medMin, 10)), source: useRecent ? 'recent' : 'typical',
