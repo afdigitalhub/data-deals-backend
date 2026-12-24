@@ -3412,3 +3412,9 @@ html[data-role="sub"] .agent-chip, html[data-role="sub"] .role-pill.is-sub { bac
 html[data-role="sub"] .site-header, html[data-role="sub"] .drawer-head { background: #303F9F !important; }
 
 html[data-role="sub"] .site-header, html[data-role="sub"] .site-header a, html[data-role="sub"] .site-header .icon-btn, html[data-role="sub"] .site-header .logo { color: #fff; }
+
+/* Admin live chat: contact buttons and the "what the customer said" strip */
+.achat-conv-head { flex-wrap: wrap; }
+.achat-wa { background: #1F7A4D; color: #fff; border: 0; }
+.achat-said { margin: 0 0 8px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2, #F1F3F9); display: grid; gap: 4px; }
+.achat-said b { font-size: 13px; }

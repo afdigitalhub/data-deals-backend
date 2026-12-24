@@ -111,8 +111,11 @@ function Conversation({ id, onChange }: { id: string; onChange: () => void }) {
           <b>{c.name}</b>
           <div className="tiny muted">{[c.phone, c.email, c.isGuest ? 'Guest (no account)' : 'Customer account'].filter(Boolean).join(' · ')}</div>
         </div>
+        {c.phone && <a className="btn btn-sm achat-wa" href={`https://wa.me/${waNumber(c.phone)}`} target="_blank" rel="noopener noreferrer">WhatsApp</a>}
+        {c.phone && <a className="btn btn-light btn-sm" href={`tel:${String(c.phone).replace(/\s/g, '')}`}>Call</a>}
         {c.status === 'open' ? <button className="btn btn-light btn-sm" onClick={() => setStatus('closed')}>Close chat</button> : <button className="btn btn-light btn-sm" onClick={() => setStatus('open')}>Reopen</button>}
       </div>
+      <SaidSummary items={items} />
       {extra.numberReport && <NumberReportPanel r={extra.numberReport} />}
       {(extra.linkedOrder || extra.recentOrders?.length > 0) && (
         <div className="achat-orders">
@@ -132,6 +135,23 @@ function Conversation({ id, onChange }: { id: string; onChange: () => void }) {
           ))}
       </div>
       <Composer placeholder={`Reply to ${c.name.split(' ')[0]}…`} onSend={async (t) => { await post(`/api/admin/chat/${id}/messages`, { message: t }); await load(); onChange(); }} />
+    </div>
+  );
+}
+
+/** Ghana number for wa.me: 0551234567 -> 233551234567. */
+const waNumber = (p: string) => { const d = String(p || '').replace(/\D/g, ''); return d.startsWith('233') ? d : d.startsWith('0') ? '233' + d.slice(1) : d.length === 9 ? '233' + d : d; };
+
+/** A short "what the customer said" strip, so the admin does not have to scroll the whole chat. */
+function SaidSummary({ items }: { items: any[] }) {
+  const mine = items.filter((m) => m.sender === 'customer' || (m.sender !== 'staff' && m.sender !== 'system'));
+  if (!mine.length) return null;
+  const last = mine.slice(-3);
+  const cut = (t: string) => (t.length > 110 ? t.slice(0, 107) + '…' : t);
+  return (
+    <div className="achat-said">
+      <b>What the customer said ({mine.length} message{mine.length === 1 ? '' : 's'})</b>
+      {last.map((m) => <div key={m.id} className="small">• {cut(m.body)}</div>)}
     </div>
   );
 }
@@ -187,11 +207,11 @@ export function TeamChatPage() {
 }
 
 function NumberReportPanel({ r }: { r: any }) {
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(false);
   const when = (d: string | null) => (d ? new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Africa/Accra' }) : '-');
   return (
     <div className="panel" style={{ margin: '0 0 8px', padding: 12 }}>
-      <button className="btn btn-light btn-sm" style={{ float: 'right' }} onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Show'}</button>
+      <button className="btn btn-light btn-sm" style={{ float: 'right' }} onClick={() => setOpen(!open)}>{open ? 'Hide orders' : 'Show orders'}</button>
       <b>Number {r.phone}</b>
       <div className="small muted">{r.totals.orders} order{r.totals.orders === 1 ? '' : 's'} · {r.totals.delivered} delivered · {r.totals.failed} failed or refunded · {r.totals.waiting} waiting</div>
       {r.issues.length > 0 ? <div className="small" style={{ color: '#B3261E', fontWeight: 700, marginTop: 4 }}>{r.issues.join(' · ')}</div> : <div className="small" style={{ color: '#1A5A3C', marginTop: 4 }}>No problems found on this number.</div>}
