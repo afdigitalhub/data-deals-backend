@@ -53,14 +53,19 @@ export interface LiveDelivery { network: string; state: 'normal' | 'slow'; minut
 export interface DeliveryInfo { enabled: boolean; mode?: 'live' | 'fixed'; look?: string; networks: Record<string, LiveDelivery> }
 let liveP: Promise<DeliveryInfo> | null = null;
 let liveAt = 0;
+let lastGood: DeliveryInfo = { enabled: false, networks: {} };
 /** The live delivery card data for every network, refreshed every minute while the page is open. */
 export function useDelivery(): DeliveryInfo | null {
   const [d, setD] = useState<DeliveryInfo | null>(null);
   useEffect(() => {
     let off = false;
     const load = () => {
-      if (!liveP || Date.now() - liveAt > 55_000) { liveAt = Date.now(); liveP = get<DeliveryInfo>('/api/public/delivery').catch(() => ({ enabled: false, networks: {} })); }
-      liveP.then((x) => { if (!off) setD(x); });
+      if (!liveP || Date.now() - liveAt > 55_000) {
+        liveAt = Date.now();
+        // A failed load is tried again once and never remembered, so a bad moment on the phone cannot hide the card.
+        liveP = get<DeliveryInfo>('/api/public/delivery').catch(() => new Promise<DeliveryInfo>((res) => setTimeout(res, 1500)).then(() => get<DeliveryInfo>('/api/public/delivery'))).catch(() => { liveP = null; liveAt = 0; return lastGood; });
+      }
+      liveP.then((x) => { if (x.enabled) lastGood = x; if (!off) setD(x); });
     };
     load();
     const t = setInterval(() => { if (document.visibilityState === 'visible') load(); }, 60_000);
