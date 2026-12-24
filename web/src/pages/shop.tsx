@@ -15,8 +15,10 @@ import { Marquee } from '../components/Marquee';
 import { HeroTracker } from '../components/HeroTracker';
 import { HowToBuyDemo } from '../components/HowToBuyDemo';
 
-import { todaysPeople } from '../lib/people';
-const HERO_PEOPLE = todaysPeople();
+import { todaysPeople, ownPhotos } from '../lib/people';
+const STOCK_PEOPLE = todaysPeople();
+/** The owner's own welcome photos when added in Admin, otherwise today's stock photos. */
+function useHeroPeople() { const { config } = useApp(); const own = config?.homepage?.heroPhotos; return own?.length ? ownPhotos(own) : STOCK_PEOPLE; }
 
 /** Headline with its last two words in gold. */
 function HeadlineText({ text }: { text: string }) {
@@ -26,6 +28,7 @@ function HeadlineText({ text }: { text: string }) {
 }
 
 function HeroPhoto({ w, h, fetchPriority }: { w: number; h: number; fetchPriority?: 'high' | 'low' }) {
+  const HERO_PEOPLE = useHeroPeople();
   const [i, setI] = useState(0);
   const [bad, setBad] = useState<number[]>([]);
   useEffect(() => {
@@ -38,7 +41,7 @@ function HeroPhoto({ w, h, fetchPriority }: { w: number; h: number; fetchPriorit
   return (
     <div className="hero-rotor">
       {HERO_PEOPLE.map((p, k) => (
-        <img key={p.id} className={k === cur ? 'on' : ''} src={`https://images.unsplash.com/${p.id}?fit=crop&crop=faces%2Ctop&fm=jpg&q=70&w=${w}&h=${h}`} alt={k === cur ? p.alt : ''} aria-hidden={k !== cur} width={w} height={h} decoding="async" loading={k === 0 ? 'eager' : 'lazy'} fetchPriority={k === 0 ? fetchPriority : 'low'} onError={() => setBad((x) => (x.includes(k) ? x : [...x, k]))} />
+        <img key={p.id} className={k === cur ? 'on' : ''} src={(p as any).src || `https://images.unsplash.com/${p.id}?fit=crop&crop=faces%2Ctop&fm=jpg&q=70&w=${w}&h=${h}`} alt={k === cur ? p.alt : ''} aria-hidden={k !== cur} width={w} height={h} decoding="async" loading={k === 0 ? 'eager' : 'lazy'} fetchPriority={k === 0 ? fetchPriority : 'low'} onError={() => setBad((x) => (x.includes(k) ? x : [...x, k]))} />
       ))}
     </div>
   );
@@ -46,6 +49,7 @@ function HeroPhoto({ w, h, fetchPriority }: { w: number; h: number; fetchPriorit
 
 /** Laptop-size row of today's five real photos. Hidden on phones, where the single rotating photo is used. */
 function FacesStrip() {
+  const HERO_PEOPLE = useHeroPeople();
   const [bad, setBad] = useState<string[]>([]);
   const list = HERO_PEOPLE.filter((p) => !bad.includes(p.id));
   if (!list.length) return null;
@@ -58,7 +62,7 @@ function FacesStrip() {
       <div className="faces-row">
         {list.map((p, k) => (
           <figure className="face" key={p.id} style={{ animationDelay: `${k * 90}ms` }}>
-            <img src={`https://images.unsplash.com/${p.id}?fit=crop&crop=faces%2Ctop&fm=jpg&q=75&w=520&h=700`} alt={p.alt} width={520} height={700} loading="lazy" decoding="async" onError={() => setBad((b) => [...b, p.id])} />
+            <img src={(p as any).src || `https://images.unsplash.com/${p.id}?fit=crop&crop=faces%2Ctop&fm=jpg&q=75&w=520&h=700`} alt={p.alt} width={520} height={700} loading="lazy" decoding="async" onError={() => setBad((b) => [...b, p.id])} />
           </figure>
         ))}
       </div>

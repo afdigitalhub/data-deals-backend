@@ -191,3 +191,15 @@ registerJob('push_guests', async ({ msg }: { msg: PushMessage }) => {
   const subs = await q('SELECT * FROM push_subscriptions WHERE disabled_at IS NULL AND user_id IS NULL');
   await pool(subs, 5, async (s) => { await deliver(s, msg, { urgency: 'high', ttl: 3600 }); });
 });
+
+/** A message the owner typed, sent now to every phone that accepts messages (kind 'broadcast': not limited to one a day). */
+export async function sendBroadcast(title: string, body: string, url: string) {
+  const subs = await q('SELECT * FROM push_subscriptions WHERE disabled_at IS NULL AND marketing = true ORDER BY id');
+  let sent = 0;
+  await pool(subs, 8, async (sub) => {
+    const ok = await deliver(sub, { title, body, url, tag: 'broadcast' }, { urgency: 'normal', ttl: 6 * 3600 });
+    await q(`INSERT INTO push_log (subscription_id, kind, title, ok) VALUES ($1,'broadcast',$2,$3)`, [sub.id, title.slice(0, 120), ok]);
+    if (ok) sent++;
+  });
+  return { sent, devices: subs.length };
+}

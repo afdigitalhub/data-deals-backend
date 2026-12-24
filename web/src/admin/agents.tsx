@@ -330,12 +330,12 @@ function AnnouncementsAdmin() {
     setBusy(true); setErr(''); setMsg('');
     try {
       const clean = items.map((x) => ({ id: x.id, title: x.title || '', text: x.text || '', audience: x.audience || 'all', tone: x.tone || 'green', active: x.active !== false, link_label: x.link_label || undefined, link_url: x.link_url || undefined, ends_at: x.ends_at || undefined }));
-      await put('/api/admin/agent-announcements', { items: clean }); setMsg('Saved. Agents and sub agents see it on their dashboard now.');
+      await put('/api/admin/agent-announcements', { items: clean }); setMsg('Saved. The people you chose see it now.');
     } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); }
   };
   return (
-    <Panel title="Announcements for agents and sub agents">
-      <p className="small muted" style={{ marginTop: 0 }}>Write a message that shows at the top of the dashboard of your agents and sub agents. Choose who sees it and the colour. Turn it off or remove it when it is old. Up to 10.</p>
+    <Panel title="Announcements">
+      <p className="small muted" style={{ marginTop: 0 }}>Write a message that shows at the top of the dashboard. Choose who sees it: customers, agents, sub agents or everyone, and the colour. Turn it off or remove it when it is old. Up to 10.</p>
       {items.length === 0 && <div className="small muted" style={{ marginBottom: 10 }}>No announcements yet.</div>}
       {items.map((a, i) => (
         <div key={a.id} className="ann-edit">
@@ -343,7 +343,7 @@ function AnnouncementsAdmin() {
           <Field label="Heading (optional)"><Input value={a.title || ''} maxLength={80} onChange={(e) => patch(i, { title: e.target.value })} placeholder="e.g. New prices from Monday" /></Field>
           <Field label="Message"><Textarea value={a.text || ''} maxLength={600} onChange={(e) => patch(i, { text: e.target.value })} placeholder="Write what you want your agents and sub agents to know" /></Field>
           <div className="grid-2" style={{ gap: 8 }}>
-            <Field label="Who sees it"><Select value={a.audience || 'all'} onChange={(e) => patch(i, { audience: e.target.value })}><option value="all">Agents and sub agents</option><option value="agents">Agents only</option><option value="sub agents">Sub agents only</option></Select></Field>
+            <Field label="Who sees it"><Select value={a.audience || 'all'} onChange={(e) => patch(i, { audience: e.target.value })}><option value="everyone">Everyone (customers, agents and sub agents)</option><option value="customers">Customers only</option><option value="all">Agents and sub agents</option><option value="agents">Agents only</option><option value="resellers">Sub agents only</option></Select></Field>
             <Field label="Colour"><Select value={a.tone || 'green'} onChange={(e) => patch(i, { tone: e.target.value })}>{TONES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></Field>
             <Field label="Button text (optional)"><Input value={a.link_label || ''} maxLength={30} onChange={(e) => patch(i, { link_label: e.target.value })} placeholder="e.g. Read more" /></Field>
             <Field label="Button link (optional)" hint="Starts with / or https://"><Input value={a.link_url || ''} maxLength={300} onChange={(e) => patch(i, { link_url: e.target.value })} placeholder="https://..." /></Field>

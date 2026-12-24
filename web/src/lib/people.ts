@@ -26,6 +26,8 @@ const PEOPLE_POOL = [
 ];
 function seeded(seed: number) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
 /** Five different people for today. The pool is shuffled once per cycle and handed out five at a time. */
+/** Photos the owner chose in Admin. Empty list: keep the stock photos. */
+export const ownPhotos = (urls?: string[] | null) => (urls ?? []).map((u, i) => ({ id: `own-${i}-${u}`, alt: 'Welcome photo', src: u }));
 export function todaysPeople(now = new Date()) {
   const day = Math.floor(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86_400_000);
   const perCycle = Math.floor(PEOPLE_POOL.length / 5);

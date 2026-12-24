@@ -14,7 +14,7 @@ export const OFFICE = {
   suit: { id: 'photo-1688120248420-3219fdb979b1', alt: 'A man sitting in an office chair' },
   laptop: { id: 'photo-1630659508738-74252299fa4d', alt: 'A man working on a laptop in an office' },
 };
-export type Person = { id: string; alt: string };
+export type Person = { id: string; alt: string; src?: string };
 
 export function PeopleRotor({ people, w, h, priority, fallback }: { people: Person[]; w: number; h: number; priority?: boolean; fallback?: string }) {
   const [i, setI] = useState(0);
@@ -29,7 +29,7 @@ export function PeopleRotor({ people, w, h, priority, fallback }: { people: Pers
   return (
     <div className="hero-rotor">
       {people.map((p, k) => (
-        <img key={p.id} className={p.id === cur ? 'on' : ''} src={`https://images.unsplash.com/${p.id}?fit=crop&crop=faces%2Ctop&fm=jpg&q=70&w=${w}&h=${h}`} alt={p.id === cur ? p.alt : ''} aria-hidden={p.id !== cur} width={w} height={h} decoding="async" loading={priority && k === 0 ? 'eager' : 'lazy'} onError={() => setBad((x) => (x.includes(p.id) ? x : [...x, p.id]))} />
+        <img key={p.id} className={p.id === cur ? 'on' : ''} src={p.src || `https://images.unsplash.com/${p.id}?fit=crop&crop=faces%2Ctop&fm=jpg&q=70&w=${w}&h=${h}`} alt={p.id === cur ? p.alt : ''} aria-hidden={p.id !== cur} width={w} height={h} decoding="async" loading={priority && k === 0 ? 'eager' : 'lazy'} onError={() => setBad((x) => (x.includes(p.id) ? x : [...x, p.id]))} />
       ))}
     </div>
   );

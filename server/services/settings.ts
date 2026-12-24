@@ -82,7 +82,7 @@ export const settingSchemas = {
       id: z.string().trim().min(1).max(20),
       title: z.string().trim().max(80).default(''),
       text: z.string().trim().max(600).default(''),
-      audience: z.enum(['all', 'agents', 'resellers']).default('all'),
+      audience: z.enum(['all', 'agents', 'resellers', 'customers', 'everyone']).default('all'),
       tone: z.enum(['green', 'gold', 'blue', 'red']).default('green'),
       link_label: z.string().trim().max(30).optional(),
       link_url: z.string().trim().max(300).optional(),
@@ -225,6 +225,8 @@ export const settingSchemas = {
       image_asset_id: z.number().int().positive(),
       link: z.string().trim().max(200).refine((v) => !v || /^\/[\w\-/?=&.%#]*$/.test(v) || /^https:\/\/[^\s]+$/.test(v), 'Use a page on this site like /data-bundles, or an https:// link'),
     })).max(12).optional(),
+    // Photos of the owner's choice for the welcome picture. When any are added they replace the stock photos.
+    hero_photos: z.array(z.object({ image_asset_id: z.number().int().positive() })).max(12).optional(),
   }),
   pages: z.object({ about: pageText, terms: pageText, privacy: pageText, refund_policy: pageText, faq: pageText }),
   messaging: z.object({

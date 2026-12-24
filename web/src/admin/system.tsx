@@ -425,6 +425,9 @@ function PushPanel({ canEdit }: { canEdit: boolean }) {
   const { data, reload } = useLoad<any>('/api/admin/push');
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [ct, setCt] = useState('');
+  const [cb, setCb] = useState('');
+  const [cu, setCu] = useState('');
   if (!data) return null;
   const st = data.stats; const t = data.today;
   const act = async (kind: 'test' | 'today') => {
@@ -450,6 +453,21 @@ function PushPanel({ canEdit }: { canEdit: boolean }) {
             <button className="btn btn-light btn-sm" disabled={!!busy} onClick={() => act('test')}>{busy === 'test' ? <Spinner /> : 'Send a test to my phone'}</button>
             <button className="btn btn-dark btn-sm" disabled={!!busy || !st.marketing} onClick={() => act('today')}>{busy === 'today' ? <Spinner /> : "Send today's message now"}</button>
           </div>}
+          {canEdit && (
+            <div style={{ marginTop: 18, paddingTop: 14, borderTop: '1px solid var(--line, #e5e5df)' }}>
+              <h4 style={{ margin: '0 0 6px' }}>Write your own message</h4>
+              <p className="tiny muted" style={{ marginTop: 0 }}>Type any message and send it now to every phone that accepts messages. Keep it short and true.</p>
+              <Field label="Title"><Input id="push-title" value={ct} maxLength={60} onChange={(e) => setCt(e.target.value)} placeholder="e.g. Weekend deal 🎉" /></Field>
+              <Field label="Message" hint={`${cb.length}/180`}><Textarea id="push-body" value={cb} maxLength={180} onChange={(e) => setCb(e.target.value)} style={{ minHeight: 70 }} placeholder="Write what you want customers to read" /></Field>
+              <Field label="Link when tapped (optional)" hint="Starts with /, e.g. /data-bundles. Empty opens the home page."><Input id="push-url" value={cu} maxLength={200} onChange={(e) => setCu(e.target.value)} placeholder="/data-bundles" /></Field>
+              <button className="btn btn-dark btn-sm" disabled={!!busy || !ct.trim() || !cb.trim() || !st.marketing} onClick={async () => {
+                if (!confirm(`Send this to ${st.marketing} phone${st.marketing === 1 ? '' : 's'} now?`)) return;
+                setBusy('custom'); setMsg(null);
+                try { const r = await post('/api/admin/push/send-custom', { title: ct, body: cb, ...(cu.trim() ? { url: cu.trim() } : {}) }); setMsg(`Sent to ${r.sent} of ${r.devices} phones.`); setCt(''); setCb(''); setCu(''); reload(); }
+                catch (e) { setMsg(errMsg(e)); } finally { setBusy(null); }
+              }}>{busy === 'custom' ? <Spinner /> : 'Send my message now'}</button>
+            </div>
+          )}
         </>
       )}
     </Panel>

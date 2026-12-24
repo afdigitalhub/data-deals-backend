@@ -119,6 +119,7 @@ export function registerPublicRoutes(r: Router) {
       homepage: s.homepage ? { kicker: s.homepage.kicker, headline: s.homepage.headline, lead: s.homepage.lead,
         banner: s.homepage.banner?.enabled ? { title: s.homepage.banner.title, text: s.homepage.banner.text, ctaLabel: s.homepage.banner.cta_label, ctaUrl: s.homepage.banner.cta_url, imageUrl: s.homepage.banner.image_asset_id ? `/api/public/media/${s.homepage.banner.image_asset_id}` : null } : null,
         welcome: s.homepage.welcome?.enabled && s.homepage.welcome.text ? { text: s.homepage.welcome.text, bg: s.homepage.welcome.bg, color: s.homepage.welcome.color, font: s.homepage.welcome.font } : null,
+        heroPhotos: (s.homepage.hero_photos ?? []).map((f: any) => `/api/public/media/${f.image_asset_id}`),
         flyers: (s.homepage.flyers ?? []).map((f: any) => ({ imageUrl: `/api/public/media/${f.image_asset_id}`, link: f.link || '' })) } : null,
       marquee: s.marquee ? { enabled: !!s.marquee.enabled, liveFacts: !!s.marquee.live_facts, items: s.marquee.items ?? [] } : { enabled: false, liveFacts: false, items: [] },
       customPages: Object.fromEntries(Object.entries(s.pages ?? {}).map(([k, v]) => [k, !!v])),

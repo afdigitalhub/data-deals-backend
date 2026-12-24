@@ -740,7 +740,7 @@ export function registerAdminRoutes(r: Router) {
   // ---------- Announcement banners for agents and resellers ----------
   const annItem = z.object({
     id: z.string().trim().min(1).max(20), title: z.string().trim().max(80), text: z.string().trim().min(1, 'Write the announcement').max(600),
-    audience: z.enum(['all', 'agents', 'resellers']), tone: z.enum(['green', 'gold', 'blue', 'red']),
+    audience: z.enum(['all', 'agents', 'resellers', 'customers', 'everyone']), tone: z.enum(['green', 'gold', 'blue', 'red']),
     link_label: z.string().trim().max(30).optional(), active: z.boolean(),
     link_url: z.string().trim().max(300).regex(/^(\/[A-Za-z0-9\-_/?=&#.%]*|https:\/\/[^\s]+)?$/, 'The link must start with / or https://').optional(),
     ends_at: z.string().trim().max(40).optional(),

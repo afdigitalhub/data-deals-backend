@@ -115,6 +115,13 @@ export function DeliveryCard({ network, info }: { network: string | null; info: 
         </div>
         {info.mode !== 'fixed' && rows.length > 0 && <button type="button" className="dcard-details" aria-expanded={open} onClick={() => setOpen(!open)}>Details <i aria-hidden="true">{open ? '▴' : '▾'}</i></button>}
       </div>
+      {info.mode !== 'fixed' && rows.length > 0 && (
+        <div className="dcard-times" aria-label="Latest delivered order">
+          <div><span>Placed</span><b>{ghStamp(new Date(new Date(rows[0].deliveredAt).getTime() - rows[0].tookSeconds * 1000).toISOString())}</b></div>
+          <div><span>Delivered</span><b>{ghStamp(rows[0].deliveredAt)}</b></div>
+          <div><span>Took</span><b>{tookText(rows[0].tookSeconds)}</b></div>
+        </div>
+      )}
       {info.mode !== 'fixed' && open && (
         <div className="dcard-detail-list">
           {rows.map((o, i) => (

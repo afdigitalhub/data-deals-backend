@@ -18,11 +18,11 @@ export function AnnouncementCard({ a, onClose }: { a: Announcement; onClose?: ()
 
 const keyOf = (a: Announcement) => `dd_ann_${a.id}_${(a.title + a.text).length}`;
 
-export function AgentAnnouncements() {
+export function AgentAnnouncements({ url = '/api/agent/announcements' }: { url?: string } = {}) {
   const [items, setItems] = useState<Announcement[]>([]);
   const [hidden, setHidden] = useState<Record<string, boolean>>({});
   useEffect(() => {
-    get('/api/agent/announcements').then((r) => {
+    get(url).then((r) => {
       const list: Announcement[] = r.items || [];
       setItems(list);
       const h: Record<string, boolean> = {};

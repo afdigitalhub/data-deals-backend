@@ -701,6 +701,20 @@ function HomeEditor({ initial, edit, onSaved }: { initial: any; edit: boolean; o
             <div className="welcome-strip" style={{ ...welcomeStyle(w), borderRadius: 10, marginBottom: 10 }}>{w.text || 'Your words show here'}</div>
           </>)}
         </>); })()}
+        <h2 style={{ marginTop: 18 }}>Welcome photos</h2>
+        <p className="small muted" style={{ marginTop: -6 }}>The photos that change on the welcome card of the dashboard and on every store. Add your own (up to 12). Remove them all to go back to the standard photos. Then press Save home page.</p>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginBottom: 10 }}>
+          {(v.hero_photos ?? []).map((f: any, i: number) => (
+            <div key={i} style={{ width: 110 }}>
+              <img src={`/api/public/media/${f.image_asset_id}`} alt={`Welcome photo ${i + 1}`} style={{ width: 110, height: 110, objectFit: 'cover', borderRadius: 12, display: 'block' }} />
+              {edit && <button className="btn btn-ghost btn-sm" style={{ width: '100%', marginTop: 4 }} onClick={() => setV({ ...v, hero_photos: v.hero_photos.filter((_: any, j: number) => j !== i) })}>Delete</button>}
+            </div>
+          ))}
+        </div>
+        {edit && (v.hero_photos ?? []).length < 12 && (
+          <label className="btn btn-light btn-sm"><input type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; setUp('Uploading…'); try { const r = await upload(f, 'banner'); setV((cur: any) => ({ ...cur, hero_photos: [...(cur.hero_photos ?? []), { image_asset_id: r.id }] })); setUp(null); } catch (x) { setUp(errMsg(x)); } }} />Add a photo</label>
+        )}
+        <div className="tiny muted" style={{ margin: '6px 0 12px' }}>Photos with a person on the left or in the middle look best.</div>
         <h2 style={{ marginTop: 18 }}>Pictures and flyers</h2>
         <p className="small muted" style={{ marginTop: -6 }}>Add as many pictures as you like (up to 12). They slide on the home page and on every dashboard. Remove any time, then press Save home page.</p>
         {(v.flyers ?? []).map((f: any, i: number) => (
@@ -717,7 +731,7 @@ function HomeEditor({ initial, edit, onSaved }: { initial: any; edit: boolean; o
         )}
         <div className="tiny muted" style={{ margin: '6px 0 12px' }}>{up || 'Wide pictures (about 1200 x 500) look best.'}</div>
         {sv.note}
-        {edit && <button className="btn btn-dark" disabled={sv.busy} onClick={() => sv.save({ ...v, flyers: v.flyers ?? [], welcome: v.welcome?.enabled || v.welcome?.text ? v.welcome : undefined })}>{sv.busy ? <Spinner /> : 'Save home page'}</button>}
+        {edit && <button className="btn btn-dark" disabled={sv.busy} onClick={() => sv.save({ ...v, flyers: v.flyers ?? [], hero_photos: v.hero_photos ?? [], welcome: v.welcome?.enabled || v.welcome?.text ? v.welcome : undefined })}>{sv.busy ? <Spinner /> : 'Save home page'}</button>}
       </div>
       <div className="panel brand-preview">
         <h2>Preview</h2>

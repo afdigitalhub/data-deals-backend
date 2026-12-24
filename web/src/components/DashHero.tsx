@@ -4,7 +4,7 @@ import { useApp } from '../lib/app-state';
 import { Link } from '../lib/router';
 import { FlyerSlider } from './FlyerSlider';
 import { PeopleRotor, XMAS } from './PeopleRotor';
-import { todaysPeople } from '../lib/people';
+import { todaysPeople, ownPhotos } from '../lib/people';
 import { twiGreeting, isChristmas } from '../lib/greeting';
 import { COMING_SOON, MORE_SERVICES, quickActions } from '../lib/menu';
 import { Modal } from './ui';
@@ -43,7 +43,7 @@ export function DashHero({ onAgentPortal = false, tagline }: { onAgentPortal?: b
     <section className="dh" aria-label="Welcome">
       <div className="dw">
         <div className="dw-photo">
-          <PeopleRotor people={xmas ? [...XMAS, ...todaysPeople()] : todaysPeople()} w={1000} h={760} priority />
+          <PeopleRotor people={config?.homepage?.heroPhotos?.length ? ownPhotos(config.homepage.heroPhotos) : xmas ? [...XMAS, ...todaysPeople()] : todaysPeople()} w={1000} h={760} priority />
           <span className="dw-role"><IcShield width={14} height={14} />{role}</span>
         </div>
         <div className="dw-body">

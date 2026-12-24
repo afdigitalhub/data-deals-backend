@@ -204,7 +204,15 @@ export function registerAgentRoutes(r: Router) {
     const s = await getSetting('agents');
     const now = Date.now();
     const mine = a.parent_agent_id ? 'resellers' : 'agents';
-    return { items: (s?.announcements ?? []).filter((x: any) => x.active && (x.audience === 'all' || x.audience === mine) && (!x.ends_at || new Date(x.ends_at).getTime() > now))
+    return { items: (s?.announcements ?? []).filter((x: any) => x.active && (x.audience === 'all' || x.audience === 'everyone' || x.audience === mine) && (!x.ends_at || new Date(x.ends_at).getTime() > now))
+      .map((x: any) => ({ id: x.id, title: x.title, text: x.text, tone: x.tone, linkLabel: x.link_label || null, linkUrl: x.link_url || null })) };
+  });
+
+  // Announcements the owner wrote for customers (audience "customers" or "everyone"). Public: no sign-in needed.
+  r.get('/api/public/announcements', rateLimit('pub-ann', 120, 60_000), async () => {
+    const s = await getSetting('agents');
+    const now = Date.now();
+    return { items: (s?.announcements ?? []).filter((x: any) => x.active && (x.audience === 'customers' || x.audience === 'everyone') && (!x.ends_at || new Date(x.ends_at).getTime() > now))
       .map((x: any) => ({ id: x.id, title: x.title, text: x.text, tone: x.tone, linkLabel: x.link_label || null, linkUrl: x.link_url || null })) };
   });
 

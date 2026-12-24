@@ -1298,6 +1298,37 @@ function BirthdayCard() {
   );
 }
 
+/** A different link for each post (WhatsApp status, Facebook, TikTok...). All of them open the same store. */
+function PostLinks({ base }: { base: string }) {
+  const KEY = 'dd_post_links';
+  const [name, setName] = useState('');
+  const [list, setList] = useState<string[]>(() => { try { return JSON.parse(safeStorage().get(KEY) || '[]'); } catch { return []; } });
+  const keep = (l: string[]) => { setList(l); try { safeStorage().set(KEY, JSON.stringify(l)); } catch { /* ignore */ } };
+  const tag = (n: string) => n.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30);
+  const urlFor = (n: string) => `${base}?post=${tag(n)}`;
+  const add = () => { const n = name.trim().slice(0, 40); if (!tag(n) || list.some((x) => tag(x) === tag(n))) return; keep([n, ...list].slice(0, 30)); setName(''); };
+  return (
+    <div className="card" style={{ marginBottom: 12 }}>
+      <b>A different link for each post</b>
+      <p className="small muted" style={{ margin: '4px 0 10px' }}>Give each post a name, like "Facebook Monday" or "TikTok video". You get its own link that opens your store. Use a new link for every post.</p>
+      <div className="row" style={{ gap: 8, marginBottom: 10 }}>
+        <input id="post-link-name" style={{ flex: 1, minWidth: 0 }} className="input" value={name} maxLength={40} placeholder="Name of the post" onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} />
+        <button type="button" className="btn btn-dark btn-sm" disabled={!tag(name)} onClick={add}>Make link</button>
+      </div>
+      {list.map((n) => (
+        <div key={n} style={{ borderTop: '1px solid var(--line, #e5e5df)', padding: '10px 0' }}>
+          <div className="small"><b>{n}</b></div>
+          <div className="store-link-bar flat" style={{ margin: '6px 0' }}><span className="mono" style={{ overflowWrap: 'anywhere', whiteSpace: 'normal' }}>{urlFor(n).replace(/^https?:\/\//, '')}</span><CopyButton text={urlFor(n)} label="Copy" /></div>
+          <div className="row" style={{ gap: 8 }}>
+            <a className="btn btn-whatsapp btn-sm" href={waShare(`Buy cheap data from my store: ${urlFor(n)}`)} target="_blank" rel="noopener"><IcWhatsApp width={16} height={16} />Share</a>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => keep(list.filter((x) => x !== n))}>Remove</button>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 // ---------- Store settings ----------
 export function AgentSettings() {
   const { agent, refreshAgent } = useApp();
@@ -1316,9 +1347,10 @@ export function AgentSettings() {
       <h2 style={{ fontSize: '1.5rem' }}>Store settings</h2>
       <div className="card recruit-card" style={{ marginBottom: 12 }}>
         <b>Your store link</b>
-        <div className="store-link-bar flat"><span className="mono">{link.replace(/^https?:\/\//, '')}</span><CopyButton text={link} label="Copy" /></div>
+        <div className="store-link-bar flat"><span className="mono" style={{ overflowWrap: 'anywhere', whiteSpace: 'normal' }}>{link.replace(/^https?:\/\//, '')}</span><CopyButton text={link} label="Copy" /></div>
         <a className="btn btn-whatsapp btn-block" href={waShare(`Buy cheap data from my store: ${link}`)} target="_blank" rel="noopener"><IcWhatsApp width={18} height={18} />Share on WhatsApp</a>
       </div>
+      <PostLinks base={link} />
       <BirthdayCard />
       {f && <form className="card" noValidate onSubmit={async (e) => { e.preventDefault(); setErr(null); setMsg(null); try { await patch('/api/agent/store', { ...f, logo: f.logo }); await refreshAgent(); setMsg('Saved'); } catch (e2) { setErr(e2); } }}>
         <label className="switch-row" style={{ marginBottom: 14 }}>

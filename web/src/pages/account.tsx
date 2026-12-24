@@ -1,3 +1,4 @@
+import { AgentAnnouncements } from '../components/Announcements';
 import { Marquee } from '../components/Marquee';
 import { AgentMoneyBody } from './agent';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
@@ -96,6 +97,7 @@ export function AccountHome() {
   return (
     <AccountShell title="My account">
       <DashHero />
+      <AgentAnnouncements url="/api/public/announcements" />
       <NotifyCard variant="dashboard" />
       {failed && <div style={{ marginBottom: 16 }}><Alert kind="warn">We could not load your figures. Check your connection and refresh the page.</Alert></div>}
       {d && d.inProgress > 0 && (

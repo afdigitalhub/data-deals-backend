@@ -7,7 +7,7 @@ import { requirePerm } from '../auth/sessions.js';
 import { isAllowedPushEndpoint } from '../lib/webpush.js';
 import { audit } from '../services/audit.js';
 import { enqueue } from '../services/jobs.js';
-import { accraNow, pushConfigured, runDailyPush, sendTest } from '../services/push.js';
+import { accraNow, pushConfigured, runDailyPush, sendBroadcast, sendTest } from '../services/push.js';
 import { loadOrderForViewer } from './public.js';
 
 const zSub = z.object({
@@ -82,6 +82,15 @@ export function registerPushRoutes(r: Router) {
     // If today's scheduled job already ran, run again: devices already messaged today are skipped automatically.
     const res = await runDailyPush();
     await audit(ctx, 'push.send_today', 'setting', 'push', null, res);
+    return res;
+  });
+
+  // A message the owner types and sends now to every phone that accepts messages.
+  r.post('/api/admin/push/send-custom', requirePerm('settings.manage'), rateLimit('push-custom', 10, 60 * 60_000), async (ctx) => {
+    const b = z.object({ title: z.string().trim().min(1, 'Write a title').max(60), body: z.string().trim().min(1, 'Write the message').max(180),
+      url: z.string().trim().max(200).regex(/^(\/[A-Za-z0-9\-_/?=&#.%]*)?$/, 'The link must start with /').optional() }).parse(ctx.body);
+    const res = await sendBroadcast(b.title, b.body, b.url || '/');
+    await audit(ctx, 'push.send_custom', 'setting', 'push', null, { ...res, title: b.title });
     return res;
   });
 }
