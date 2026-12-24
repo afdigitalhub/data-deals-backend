@@ -74,7 +74,7 @@ async function notifyOrderPlaced(db: Queryable, orderId: number) {
       const title = `New order: ${what}`;
       const body = `A customer paid ${formatGhs(o.total_minor)} in your store. Reference: ${o.reference}`;
       await notify({ userId: Number(ag.user_id), type: 'store_order', title, body }, db);
-      await queueUserPush([Number(ag.user_id)], { title: '🛒 ' + title, body, tag: `store-order-${o.reference}` }, `push-store-placed:${o.id}`);
+      await queueUserPush([Number(ag.user_id)], { title: '🛒 ' + title, body, url: '/agent/orders', tag: `store-order-${o.reference}` }, `push-store-placed:${o.id}`);
     }
   }
 }
@@ -89,7 +89,7 @@ async function notifyStoreDelivered(db: Queryable, o: any) {
     const title = `Delivered: ${what}`;
     const body = profit > 0 ? `${who} Delivered. You earned ${formatGhs(profit)}. Reference: ${o.reference}` : `${who} Delivered. Reference: ${o.reference}`;
     await notify({ userId: Number(ag.user_id), type: 'store_delivered', title, body }, db);
-    await queueUserPush([Number(ag.user_id)], { title: '✅ ' + title, body, tag: `store-delivered-${o.reference}` }, `push-store-delivered:${o.id}:${agentId}`);
+    await queueUserPush([Number(ag.user_id)], { title: '✅ ' + title, body, url: '/agent/orders', tag: `store-delivered-${o.reference}` }, `push-store-delivered:${o.id}:${agentId}`);
   };
   await tell(Number(o.agent_id), Number(o.agent_profit_minor) || 0, 'A sale in your store.');
   if (o.parent_agent_id) await tell(Number(o.parent_agent_id), Number(o.parent_profit_minor) || 0, 'A sale by one of your resellers.');

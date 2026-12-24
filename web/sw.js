@@ -72,7 +72,12 @@ self.addEventListener('notificationclick', (e) => {
   const url = new URL(target, self.location.origin);
   if (url.origin !== self.location.origin) return; // only ever open our own site
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
-    for (const c of list) { if (c.url.startsWith(self.location.origin) && 'focus' in c) { c.navigate(url.href); return c.focus(); } }
+    for (const c of list) {
+      if (c.url.startsWith(self.location.origin) && 'focus' in c) {
+        // Go to the exact page; if this window cannot be moved, open the page in a new one instead of dropping to the homepage.
+        return c.navigate(url.href).then((w) => (w || c).focus()).catch(() => self.clients.openWindow(url.href));
+      }
+    }
     return self.clients.openWindow(url.href);
   }));
 });

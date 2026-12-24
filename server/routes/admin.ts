@@ -1019,7 +1019,7 @@ export function registerAdminRoutes(r: Router) {
     const smsOnly = !!(ctx.body as any)?.smsOnly;
     if (w.agent_user_id && !smsOnly) {
       await notify({ userId: Number(w.agent_user_id), type: 'withdrawal', title, body });
-      queueUserPush([Number(w.agent_user_id)], { title: '💸 ' + title, body, tag: 'withdrawal' } as any, `wd-receipt-${id}-${Date.now()}`).catch(() => {});
+      queueUserPush([Number(w.agent_user_id)], { title: '💸 ' + title, body, url: '/agent/profit', tag: 'withdrawal' } as any, `wd-receipt-${id}-${Date.now()}`).catch(() => {});
     }
     const sms = await smsStatus();
     let smsResult = 'not_connected';

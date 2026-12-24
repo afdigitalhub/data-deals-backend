@@ -113,6 +113,7 @@ function Conversation({ id, onChange }: { id: string; onChange: () => void }) {
           <div className="tiny muted">{[c.phone, c.email, c.isGuest ? 'Guest (no account)' : 'Customer account'].filter(Boolean).join(' · ')}</div>
         </div>
         {c.phone && <a className="btn btn-sm achat-wa" href={`https://wa.me/${waNumber(c.phone)}`} target="_blank" rel="noopener noreferrer">WhatsApp</a>}
+        {c.phone && <a className="btn btn-light btn-sm" href={`sms:${String(c.phone).replace(/\s/g, '')}`}>SMS</a>}
         {c.phone && <a className="btn btn-light btn-sm" href={`tel:${String(c.phone).replace(/\s/g, '')}`}>Call</a>}
         {c.status === 'open' ? <button className="btn btn-light btn-sm" onClick={() => setStatus('closed')}>Close chat</button> : <button className="btn btn-light btn-sm" onClick={() => setStatus('open')}>Reopen</button>}
       </div>
