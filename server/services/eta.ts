@@ -133,8 +133,8 @@ export async function liveDelivery(network: string): Promise<LiveDelivery | null
            (SELECT COALESCE(json_agg(x), '[]'::json) FROM (SELECT secs, delivered_at AS at, right(ref, 4) AS ref FROM d ORDER BY delivered_at DESC LIMIT 2) x) AS recent,
            (SELECT right(reference, 4) FROM orders WHERE network_code = $1 AND status = 'processing' AND paid_at > now() - interval '3 hours' AND ($2 OR NOT is_test OR product_snapshot->>'admin_placed' = 'true') AND ${BY_SUPPLIER(3)} ORDER BY paid_at DESC LIMIT 1) AS flight_ref,
            (SELECT paid_at FROM orders WHERE network_code = $1 AND status = 'processing' AND paid_at > now() - interval '3 hours' AND ($2 OR NOT is_test OR product_snapshot->>'admin_placed' = 'true') AND ${BY_SUPPLIER(3)} ORDER BY paid_at DESC LIMIT 1) AS flight_at,
-           (SELECT count(*)::int FROM orders WHERE network_code = $1 AND status = 'processing' AND paid_at < now() - make_interval(mins => $4::int) AND paid_at > now() - interval '6 hours' AND ($2 OR NOT is_test OR product_snapshot->>'admin_placed' = 'true') AND ${BY_SUPPLIER(3)}) AS waiting,
-           (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM now() - paid_at)) FROM orders WHERE network_code = $1 AND status = 'processing' AND paid_at < now() - make_interval(mins => $4::int) AND paid_at > now() - interval '6 hours' AND ($2 OR NOT is_test OR product_snapshot->>'admin_placed' = 'true') AND ${BY_SUPPLIER(3)}) AS wait_median,
+           (SELECT count(*)::int FROM orders WHERE network_code = $1 AND status IN ('processing','needs_review') AND paid_at < now() - make_interval(mins => $4::int) AND paid_at > now() - interval '6 hours' AND ($2 OR NOT is_test OR product_snapshot->>'admin_placed' = 'true') AND ${BY_SUPPLIER(3)}) AS waiting,
+           (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM now() - paid_at)) FROM orders WHERE network_code = $1 AND status IN ('processing','needs_review') AND paid_at < now() - make_interval(mins => $4::int) AND paid_at > now() - interval '6 hours' AND ($2 OR NOT is_test OR product_snapshot->>'admin_placed' = 'true') AND ${BY_SUPPLIER(3)}) AS wait_median,
            (SELECT count(*)::int FROM orders WHERE network_code = $1 AND status IN ('queued','needs_review') AND paid_at > now() - interval '6 hours' AND ($2 OR NOT is_test OR product_snapshot->>'admin_placed' = 'true')) AS held`,
     [net, includeTest, sup, Math.max(30, typed * 2)]);
   // Only fresh orders from the supplier that is switched on. Old ones (yesterday, hours ago) are never shown: with none, the card shows just the headline.
@@ -145,7 +145,8 @@ export async function liveDelivery(network: string): Promise<LiveDelivery | null
   const slowByTime = recentMin !== null && recentMin > typed * 2 && recentMin - typed >= 15;
   const slowByQueue = (r?.held ?? 0) >= 5;
   // Orders still waiting long after payment count too: finished orders alone hide a network that has stopped delivering.
-  const slowByWait = (r?.waiting ?? 0) >= 2 && r?.wait_median != null;
+  // Two or more waiting, or even one when nothing at all has been delivered in the last 2 hours (the typed time must not be shown as if it were real).
+  const slowByWait = ((r?.waiting ?? 0) >= 2 || ((r?.waiting ?? 0) >= 1 && (r?.n2 ?? 0) === 0)) && r?.wait_median != null;
   const waitMin = slowByWait ? Math.ceil(Number(r!.wait_median) / 60) : 0;
   const slow = slowByTime || slowByQueue || slowByWait;
   const slowMin = Math.max(recentMin ?? 0, slowByQueue ? Math.max(typed * 2, 30) : 0, waitMin, typed);
