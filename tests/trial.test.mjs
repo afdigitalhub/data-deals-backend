@@ -67,6 +67,11 @@ test('still-checking number can order; admin can add and remove an always-verifi
   const chk = await numbers.checkNumber('0551230077', 'MTN');
   assert.equal(await numbers.numberBlocked({ ...chk, pending: true }), false);
   assert.equal(await numbers.numberBlocked({ ...chk, pending: false }), true);
+  // The owner's switch "also stop payment while Checking": off by default, on stops Checking numbers too.
+  await settings.putSetting('limits', { ...lim, block_unverified: true, trial_unverified: false, block_checking: true });
+  assert.equal(await numbers.numberBlocked({ ...chk, pending: true }), true);
+  await settings.putSetting('limits', { ...lim, block_unverified: true, trial_unverified: false, block_checking: false });
+  assert.equal(await numbers.numberBlocked({ ...chk, pending: true }), false);
   await sql(`INSERT INTO verified_numbers (phone, note) VALUES ('0551230078','t') ON CONFLICT DO NOTHING`);
   numbers.setSupplierNumberCheck(null);
   assert.equal((await numbers.checkNumber('0551230078', 'MTN')).status, 'verified');

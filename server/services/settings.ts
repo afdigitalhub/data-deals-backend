@@ -51,6 +51,8 @@ export const settingSchemas = {
     same_number_datamart_minutes: z.number().int().min(0).max(1440).optional(),
     // Refuse payment for numbers the supplier says are not verified yet (default on).
     block_unverified: z.boolean().optional(),
+    /** Also stop payment while the supplier is still checking a number (off by default: Checking numbers can pay). */
+    block_checking: z.boolean().optional(),
     // Temporary: let a customer with an unverified number try a small order (up to 1GB) after accepting a warning.
     trial_unverified: z.boolean().optional(),
   }),

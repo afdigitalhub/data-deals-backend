@@ -14,11 +14,13 @@ function DragPill({ onOpen }: { onOpen: () => void }) {
   const drag = useRef<{ sx: number; sy: number; ox: number; oy: number; moved: boolean } | null>(null);
   const clamp = (x: number, y: number) => {
     const el = ref.current; const w = el?.offsetWidth ?? 150; const h = el?.offsetHeight ?? 46;
-    return { x: Math.min(Math.max(8, x), window.innerWidth - w - 8), y: Math.min(Math.max(8, y), window.innerHeight - h - 8) };
+    const low = (document.querySelector('.bottom-nav') as HTMLElement | null)?.offsetHeight ?? 0; // never under the bottom menu bar
+    return { x: Math.min(Math.max(8, x), window.innerWidth - w - 8), y: Math.min(Math.max(64, y), window.innerHeight - h - (low ? low + 10 : 8)) };
   };
   useEffect(() => {
     const fix = () => setPos((p) => (p ? clamp(p.x, p.y) : p));
-    window.addEventListener('resize', fix); return () => window.removeEventListener('resize', fix);
+    fix(); const t = window.setTimeout(fix, 1500);
+    window.addEventListener('resize', fix); return () => { window.clearTimeout(t); window.removeEventListener('resize', fix); };
   }, []);
   const style = pos ? { left: pos.x, top: pos.y, right: 'auto', bottom: 'auto' } : undefined;
   return (

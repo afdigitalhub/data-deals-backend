@@ -39,8 +39,9 @@ export function ChannelFab({ url: own }: { url?: string | null } = {}) {
   const box = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ x: number; y: number } | null>(() => { try { const v = JSON.parse(safeStorage().get(POS_KEY) || 'null'); return v && Number.isFinite(v.x) && Number.isFinite(v.y) ? v : null; } catch { return null; } });
   const drag = useRef<{ sx: number; sy: number; ox: number; oy: number; moved: boolean } | null>(null);
-  const clamp = (x: number, y: number) => { const w = box.current?.offsetWidth ?? 60, h = box.current?.offsetHeight ?? 60; return { x: Math.max(4, Math.min(window.innerWidth - w - 4, x)), y: Math.max(4, Math.min(window.innerHeight - h - 4, y)) }; };
-  useEffect(() => { const f = () => setPos((p) => (p ? clamp(p.x, p.y) : p)); window.addEventListener('resize', f); return () => window.removeEventListener('resize', f); }, []);
+  const clamp = (x: number, y: number) => { const w = box.current?.offsetWidth ?? 60, h = box.current?.offsetHeight ?? 60; // Never under the bottom menu bar or the top header: a spot saved there would hide the button.
+    const low = (document.querySelector('.bottom-nav') as HTMLElement | null)?.offsetHeight ?? 0; return { x: Math.max(4, Math.min(window.innerWidth - w - 4, x)), y: Math.max(64, Math.min(window.innerHeight - h - (low ? low + 10 : 4), y)) }; };
+  useEffect(() => { const f = () => setPos((p) => (p ? clamp(p.x, p.y) : p)); f(); const t = window.setTimeout(f, 1500); window.addEventListener('resize', f); return () => { window.clearTimeout(t); window.removeEventListener('resize', f); }; }, []);
   if (!url) return null;
   const down = (e: React.PointerEvent) => {
     const r = box.current?.getBoundingClientRect(); if (!r) return;
