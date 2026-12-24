@@ -73,7 +73,7 @@ export function registerAgentRoutes(r: Router) {
     const a = await agentBySlug(String(ctx.params.slug));
     if (!a || ['pending', 'pending_payment', 'rejected'].includes(a.status)) throw notFound('This store does not exist');
     const name = String(a.store_name || a.name || 'Data store').slice(0, 45);
-    const color = /^#[0-9a-fA-F]{6}$/.test(String(a.app_color || '')) ? String(a.app_color) : '#1E3A8A';
+    const color = /^#[0-9a-fA-F]{6}$/.test(String(a.app_color || '')) ? String(a.app_color) : '#303F9F';
     const body = {
       id: `/store/${a.slug}`, name, short_name: name.length > 14 ? name.slice(0, 14).trim() : name, description: `Buy data bundles from ${name}.`, categories: ['shopping'],
       start_url: `/store/${a.slug}?source=pwa`, scope: '/', display: 'standalone', background_color: color, theme_color: color,

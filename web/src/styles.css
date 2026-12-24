@@ -3406,7 +3406,9 @@ html.xmas .logo-mark-wrap .xhat { display: block; }
 .store-app .site-header .store-logo, .store-app .site-header .icon-btn, .store-app .site-header .store-logo-name { color: #fff; }
 
 /* Sub agent dashboard: deep indigo instead of the agent's green */
-html[data-role="sub"] { --aig-green: #3B3A8C; --aig-green-2: #4B49A6; --aig-dark: #23225A; --brand-text: #3B3A8C; --success: #3B3A8C; }
-html[data-role="sub"] .agent-chip, html[data-role="sub"] .role-pill.is-sub { background: #ECEBFA; border-color: #D5D3F3; color: #3B3A8C; }
-@media (prefers-color-scheme: dark) { html[data-role="sub"] { --brand-text: #B3B1F2; } }
-html[data-role="sub"] .site-header, html[data-role="sub"] .drawer-head { background: #3B3A8C !important; }
+html[data-role="sub"] { --aig-green: #303F9F; --aig-green-2: #3949AB; --aig-dark: #1A237E; --brand-text: #303F9F; --success: #303F9F; }
+html[data-role="sub"] .agent-chip, html[data-role="sub"] .role-pill.is-sub { background: #E8EAF6; border-color: #C5CAE9; color: #303F9F; }
+@media (prefers-color-scheme: dark) { html[data-role="sub"] { --brand-text: #9FA8DA; } }
+html[data-role="sub"] .site-header, html[data-role="sub"] .drawer-head { background: #303F9F !important; }
+
+html[data-role="sub"] .site-header, html[data-role="sub"] .site-header a, html[data-role="sub"] .site-header .icon-btn, html[data-role="sub"] .site-header .logo { color: #fff; }

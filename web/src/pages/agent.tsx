@@ -1385,8 +1385,8 @@ export function AgentSettings() {
         <Field label="Your WhatsApp group or channel link (optional)" error={fieldErr(err, 'whatsapp_group')} hint="Customers see a Join button on your store, instead of the AIG Data group. Paste the invite link from WhatsApp."><Input inputMode="url" value={f.whatsapp_group} onChange={(e) => setF({ ...f, whatsapp_group: e.target.value })} placeholder="https://chat.whatsapp.com/..." /></Field>
         <div className="field"><span className="label">App colour</span>
           <div className="row" style={{ flexWrap: 'wrap', gap: 10 }}>
-            {['', '#1E3A8A', '#7C3AED', '#BE185D', '#B91C1C', '#C2410C', '#0F766E', '#111827'].map((c) => (
-              <button key={c || 'default'} type="button" aria-label={c ? `Colour ${c}` : 'Default colour'} aria-pressed={f.app_color === c} onClick={() => setF({ ...f, app_color: c })} style={{ width: 36, height: 36, borderRadius: '50%', border: f.app_color === c ? '3px solid var(--ink)' : '2px solid var(--line)', background: c || '#1E3A8A', cursor: 'pointer' }} />
+            {['', '#303F9F', '#512DA8', '#C2185B', '#D32F2F', '#E64A19', '#00796B', '#455A64'].map((c) => (
+              <button key={c || 'default'} type="button" aria-label={c ? `Colour ${c}` : 'Default colour'} aria-pressed={f.app_color === c} onClick={() => setF({ ...f, app_color: c })} style={{ width: 36, height: 36, borderRadius: '50%', border: f.app_color === c ? '3px solid var(--ink)' : '2px solid var(--line)', background: c || '#303F9F', cursor: 'pointer' }} />
             ))}
           </div>
           <span className="hint">The colour of the phone app your customers install from your link. Save, and the app follows.</span>
