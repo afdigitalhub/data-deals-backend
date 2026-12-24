@@ -3409,3 +3409,4 @@ html.xmas .logo-mark-wrap .xhat { display: block; }
 html[data-role="sub"] { --aig-green: #3B3A8C; --aig-green-2: #4B49A6; --aig-dark: #23225A; --brand-text: #3B3A8C; --success: #3B3A8C; }
 html[data-role="sub"] .agent-chip, html[data-role="sub"] .role-pill.is-sub { background: #ECEBFA; border-color: #D5D3F3; color: #3B3A8C; }
 @media (prefers-color-scheme: dark) { html[data-role="sub"] { --brand-text: #B3B1F2; } }
+html[data-role="sub"] .site-header, html[data-role="sub"] .drawer-head { background: #3B3A8C !important; }
