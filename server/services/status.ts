@@ -21,8 +21,8 @@ const MAP: Record<string, CustomerStatus> = {
 export function customerStatus(internal: string): { status: CustomerStatus; label: string; refundNote: string | null } {
   const status = MAP[internal] ?? 'sending';
   const refundNote = internal === 'refunded' ? 'Refunded' : internal === 'refund_pending' ? 'Refund on the way' : null;
-  // Failed but not refunded yet: customers see "Delayed" (payment is safe, we are sending it another way). Refunded orders still say Failed.
-  return { status, label: internal === 'failed' ? 'Delayed' : CUSTOMER_STATUS_LABEL[status], refundNote };
+  // Failed but not refunded yet: customers see "Pending" (payment is safe, we are sending it another way). Refunded orders still say Failed.
+  return { status, label: internal === 'failed' ? 'Pending' : CUSTOMER_STATUS_LABEL[status], refundNote };
 }
 
 /** Turns an order's internal status history into the customer's timeline: same words collapsed, internal hops hidden. */
