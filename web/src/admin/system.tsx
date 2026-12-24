@@ -166,7 +166,7 @@ export function SettingsPage() {
     <>
       <div className="admin-head"><h1>Settings</h1></div>
       {!canEdit && <div style={{ marginBottom: 12 }}><Alert kind="info">You can view settings but only admins and owners can change them.</Alert></div>}
-      <JumpBar items={[['alert', 'Delivery alert'], ['notice', 'Notice bar'], ['agents', 'Agents & fees'], ['limits', 'Limits'], ['maint', 'Maintenance'], ['notify', 'Notifications']]} />
+      <JumpBar items={[['alert', 'Delivery alert'], ['s-business', 'Business'], ['s-eta', 'Delivery time & tracker colour'], ['s-wallet', 'Wallet'], ['s-nocharge', 'No extra charges'], ['s-notice', 'Notice bar'], ['s-maintenance', 'Maintenance'], ['s-limits', 'Limits & 1GB trial'], ['s-messaging', 'SMS'], ['s-policies', 'Refund policy'], ['s-notifications', 'Notifications'], ['s-push', 'Daily phone messages'], ['s-agents', 'Agents & fees']]} />
       {canEdit && <div id="jump-alert" className="jump-target"><DeliveryAlert live={s.notice} onDone={reload} /></div>}
       <Panel title="Integrations status">
         <dl className="kv">
@@ -271,6 +271,15 @@ export function SettingsPage() {
           <label className="check" style={{ gridColumn: '1 / -1' }}><input type="checkbox" checked={v.trial_unverified === true} disabled={v.block_unverified === false} onChange={(e) => set({ ...v, trial_unverified: e.target.checked })} /><span><b>Temporary: allow a 1GB trial for unverified numbers.</b> The customer must accept a warning and give a Mobile Money number for a refund. Switch this off to go back to strict blocking.</span></label>
         </div>
       )} />
+      {s.messaging && <SettingForm k="messaging" title="Text messages (SMS)" value={s.messaging} canEdit={canEdit} onSaved={reload} render={(v: any, set) => (
+        <>
+          <p className="small muted" style={{ marginTop: 0 }}>Used for payout receipts, password links and promotions. The Sender ID must be approved in your SMS provider account first, with exactly the same spelling (3 to 11 letters or numbers).</p>
+          <div className="grid-2">
+            <Field label="SMS provider"><Select value={v.sms_provider} onChange={(e) => set({ ...v, sms_provider: e.target.value })}><option value="sailup">Sailup</option><option value="arkesel">Arkesel</option><option value="mnotify">mNotify</option></Select></Field>
+            <Field label="Sender ID" hint="Must match the approved Sender ID in your provider account"><Input value={v.sender_id || ''} maxLength={11} onChange={(e) => set({ ...v, sender_id: e.target.value })} /></Field>
+          </div>
+        </>
+      )} />}
       <SettingForm k="policies" title="Refund policy" value={s.policies} canEdit={canEdit} onSaved={reload} render={(v, set) => (
         <Field label="Customers can request a refund within (days)" hint="Shown on the Refund Policy page"><Input inputMode="numeric" value={String(v.refund_window_days)} onChange={(e) => set({ ...v, refund_window_days: Number(e.target.value) || 0 })} /></Field>
       )} />
@@ -339,13 +348,13 @@ function SettingForm<T>({ k, title, value, canEdit, onSaved, render }: { k: stri
   useEffect(() => setV(value), [value]);
   const dirty = JSON.stringify(v) !== JSON.stringify(value);
   return (
-    <Panel title={title}>
+    <div id={`jump-s-${k}`} className="jump-target"><Panel title={title}>
       <fieldset disabled={!canEdit} style={{ border: 0, padding: 0, margin: 0 }}>{render(v, (nv) => { setV(nv); setMsg(null); })}</fieldset>
       {msg && <div style={{ marginBottom: 10 }}><Alert kind="success">{msg}</Alert></div>}
       {err && <div style={{ marginBottom: 10 }}><Alert>{err}</Alert></div>}
       {canEdit && <button className="btn btn-dark btn-sm" disabled={!dirty || busy} onClick={async () => { setBusy(true); setErr(null); try { await put(`/api/admin/settings/${k}`, v); setMsg('Saved'); onSaved(); } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); } }}>{busy ? <Spinner /> : 'Save'}</button>}
       {canEdit && !dirty && !msg && !busy && <span className="tiny muted" style={{ marginLeft: 10 }}>Change a value to turn Save on</span>}
-    </Panel>
+    </Panel></div>
   );
 }
 
