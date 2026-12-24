@@ -17,6 +17,7 @@ export async function activeSupplierId(net: string): Promise<number | null> {
   const id = routing?.networks?.[net] ?? routing?.default_supplier_id ?? null;
   return id ? Number(id) : null;
 }
+/** Orders that failed, went to review, or were fixed by hand are left out of the speed numbers: one late retry must not make the whole network look slow. */
 /** SQL test: the order was delivered by supplier $n (no filter when no supplier is set). */
 const BY_SUPPLIER = (n: number) => `($${n}::int IS NULL OR orders.supplier_id = $${n}::int)`;
 
@@ -55,7 +56,7 @@ export async function estimateDelivery(network: string): Promise<Eta | null> {
     const includeTest = paymentsMode() !== 'live';
     const r = await one<{ n: number; median: number | null }>(`SELECT count(*)::int AS n, percentile_cont(0.5) WITHIN GROUP (ORDER BY secs) AS median FROM (
         SELECT extract(epoch FROM delivered_at - paid_at) AS secs FROM orders
-        WHERE network_code = $1 AND status = 'successful' AND paid_at IS NOT NULL AND delivered_at >= paid_at AND ($2 OR NOT is_test OR product_snapshot->>'admin_placed' = 'true') AND delivered_at > now() - interval '24 hours' AND ${BY_SUPPLIER(3)}
+        WHERE network_code = $1 AND status = 'successful' AND paid_at IS NOT NULL AND delivered_at >= paid_at AND ($2 OR NOT is_test OR product_snapshot->>'admin_placed' = 'true') AND NOT EXISTS (SELECT 1 FROM order_events ev WHERE ev.order_id = orders.id AND ev.event_type IN ('delivery_failed','review_required','admin_requeued','review_resolved_delivered')) AND delivered_at > now() - interval '24 hours' AND ${BY_SUPPLIER(3)}
         ORDER BY delivered_at DESC LIMIT ${RECENT_WINDOW}) t`, [net, includeTest, sup]);
     if (r && r.n >= ETA_MIN_SAMPLE && r.median !== null) {
       const secs = Math.max(0, Math.round(Number(r.median)));
@@ -121,7 +122,7 @@ export async function liveDelivery(network: string): Promise<LiveDelivery | null
   const supStyle: 'datasika' | 'datamart' = String(supRow?.adapter ?? '').startsWith('datamart') ? 'datamart' : 'datasika';
   const stats = (window: string) => one<{ n: number; median: number | null; n2: number; median2: number | null; last_secs: number | null; last_at: Date | null; held: number; recent: { secs: number; at: string; ref: string }[] | null; flight_ref: string | null; flight_at: Date | null }>(`
     WITH d AS (SELECT extract(epoch FROM delivered_at - paid_at) AS secs, delivered_at, reference AS ref FROM orders
-               WHERE network_code = $1 AND status = 'successful' AND paid_at IS NOT NULL AND delivered_at >= paid_at AND ($2 OR NOT is_test OR product_snapshot->>'admin_placed' = 'true')
+               WHERE network_code = $1 AND status = 'successful' AND paid_at IS NOT NULL AND delivered_at >= paid_at AND ($2 OR NOT is_test OR product_snapshot->>'admin_placed' = 'true') AND NOT EXISTS (SELECT 1 FROM order_events ev WHERE ev.order_id = orders.id AND ev.event_type IN ('delivery_failed','review_required','admin_requeued','review_resolved_delivered'))
                  AND delivered_at > now() - interval '${window}' AND ${BY_SUPPLIER(3)} ORDER BY delivered_at DESC LIMIT 10)
     SELECT (SELECT count(*)::int FROM d) AS n,
            (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY secs) FROM d) AS median,

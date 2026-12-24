@@ -82,13 +82,13 @@ export function DeliveryCard({ network, info }: { network: string | null; info: 
   const d = info.networks[network];
   if (!d) return null;
   const slow = d.state === 'slow';
-  const fast = !slow && d.minutes <= 10;
   const pct = Math.max(12, Math.min(100, 100 - d.minutes * 6));
   const rows = info.mode === 'fixed' ? [] : (d.recent?.length ? d.recent : d.lastOrder ? [{ ref: '', tookSeconds: d.lastOrder.tookSeconds, deliveredAt: d.lastOrder.deliveredAt }] : []);
   const lastSecs = rows.length ? rows[0].tookSeconds : null;
   // The headline is the real time of the latest delivery when there is one. Fire shows for anything up to 15 minutes.
   const headMin = lastSecs === null ? null : lastSecs < 60 ? 0 : Math.round(lastSecs / 60);
   const hot = !slow && (headMin === null ? d.minutes <= 15 : headMin <= 15);
+  const fast = !slow && d.minutes <= 10 && (headMin === null || headMin <= 15);
   // The card changes colour and wording with the real delivery time. Calm colours only: nothing here should scare a buyer.
   const mins = slow ? d.minutes : (headMin ?? d.minutes);
   const pinned = Number(info.look);
