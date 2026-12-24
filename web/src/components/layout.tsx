@@ -77,13 +77,13 @@ function storeMenu(b: StoreBrand): { title: string; items: DrawerItem[] }[] {
       { to: `/track${q}`, label: 'Track an order', icon: <IcTruck /> },
     ] },
     ...(isInstalledApp() ? [] : [{ title: 'App', items: [{ to: `/app${q}`, label: 'Get app', icon: <IcPhone /> }] }]),
-    ...(isInstalledApp() ? [] : [{ title: 'Packages', items: [
+    { title: 'Packages', items: [
       { to: `/afa${q}`, label: 'AFA registration', icon: <IcUser /> },
       { to: `/result-checkers${q}`, label: 'Result checkers', icon: <IcList /> },
       { to: `/mashup${q}`, label: 'MTN MashUp', icon: <NetDot code="MTN" /> },
-    ] }]),
+    ] },
     // Only a main agent's store link recruits; a reseller's store link has no such item.
-    ...(b.joinSlug && !isInstalledApp() ? [{ title: 'Earn', items: [{ to: `/join/${b.joinSlug}`, label: 'Create account to sell with us', icon: <IcUser /> }] }] : []),
+    ...(b.joinSlug ? [{ title: 'Earn', items: [{ to: `/join/${b.joinSlug}`, label: 'Create account to sell with us', icon: <IcUser /> }] }] : []),
     ...(wa ? [{ title: 'Help', items: [{ to: wa, label: `Chat with ${b.name}`, icon: <IcWhatsApp />, external: true }] }] : []),
   ];
 }
