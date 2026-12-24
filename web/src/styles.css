@@ -3400,3 +3400,7 @@ html.xmas .logo-mark-wrap .xhat { display: block; }
 .free-pill svg{color:#ffd54a}
 .free-pill:focus-visible{outline:3px solid var(--aig-gold,#e0b040);outline-offset:3px}
 @media (min-width:980px){.free-pill{bottom:28px}}
+
+/* Installed store app: the owner's colour on the top bar and the menu header */
+.store-app .site-header, .store-app .drawer-head { background: var(--app-color) !important; }
+.store-app .site-header .store-logo, .store-app .site-header .icon-btn, .store-app .site-header .store-logo-name { color: #fff; }

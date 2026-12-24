@@ -1335,7 +1335,7 @@ export function AgentSettings() {
   const [f, setF] = useState<{ store_name: string; whatsapp: string; store_open: boolean; logo: string | null; spin_enabled: boolean; invite_enabled: boolean; whatsapp_group: string; store_description: string } | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<unknown>(null);
-  useEffect(() => { if (agent && !f) setF({ store_name: agent.storeName || '', whatsapp: agent.whatsapp || '', store_open: agent.storeOpen, logo: agent.logo, spin_enabled: agent.spinEnabled !== false, invite_enabled: agent.inviteEnabled !== false, whatsapp_group: agent.whatsappGroup || '', store_description: agent.description || '' }); }, [agent, f]);
+  useEffect(() => { if (agent && !f) setF({ store_name: agent.storeName || '', whatsapp: agent.whatsapp || '', store_open: agent.storeOpen, logo: agent.logo, spin_enabled: agent.spinEnabled !== false, invite_enabled: agent.inviteEnabled !== false, whatsapp_group: agent.whatsappGroup || '', store_description: agent.description || '', app_color: agent.appColor || '' }); }, [agent, f]);
   const link = storeUrl(agent?.slug ?? '');
   const pickLogo = (file: File | undefined) => {
     if (!file) return;
@@ -1380,6 +1380,14 @@ export function AgentSettings() {
           </div>
         </div>
         <Field label="Your WhatsApp group or channel link (optional)" error={fieldErr(err, 'whatsapp_group')} hint="Customers see a Join button on your store, instead of the AIG Data group. Paste the invite link from WhatsApp."><Input inputMode="url" value={f.whatsapp_group} onChange={(e) => setF({ ...f, whatsapp_group: e.target.value })} placeholder="https://chat.whatsapp.com/..." /></Field>
+        <div className="field"><span className="label">App colour</span>
+          <div className="row" style={{ flexWrap: 'wrap', gap: 10 }}>
+            {['', '#1E3A8A', '#7C3AED', '#BE185D', '#B91C1C', '#C2410C', '#0F766E', '#111827'].map((c) => (
+              <button key={c || 'default'} type="button" aria-label={c ? `Colour ${c}` : 'Default colour'} aria-pressed={f.app_color === c} onClick={() => setF({ ...f, app_color: c })} style={{ width: 36, height: 36, borderRadius: '50%', border: f.app_color === c ? '3px solid var(--ink)' : '2px solid var(--line)', background: c || '#1E3A8A', cursor: 'pointer' }} />
+            ))}
+          </div>
+          <span className="hint">The colour of the phone app your customers install from your link. Save, and the app follows.</span>
+        </div>
         <div className="field"><span className="label">Logo (optional)</span>
           <div className="row"><StoreAvatar name={f.store_name} logo={f.logo} size={56} /><label className="btn btn-light btn-sm">Choose picture<input type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => pickLogo(e.target.files?.[0])} /></label>{f.logo && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setF({ ...f, logo: null })}>Remove</button>}</div>
           <span className="hint">Square PNG or JPG, under 100 KB</span>

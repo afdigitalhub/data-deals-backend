@@ -2,7 +2,7 @@ import { ChatWidget } from './ChatWidget';
 import { ClaimFab } from './Claim';
 import { ChannelFab } from './ChannelFab';
 import { getStoreJoin } from '../lib/storejoin';
-import { useStoreBrand, type StoreBrand } from '../lib/storebrand';
+import { useStoreBrand, useAppColor, isInstalledApp, type StoreBrand } from '../lib/storebrand';
 import { InstallBanner } from './InstallBanner';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, navigate, useLocation } from '../lib/router';
@@ -76,14 +76,14 @@ function storeMenu(b: StoreBrand): { title: string; items: DrawerItem[] }[] {
       { to: `/store/${b.slug}`, label: 'Buy data', icon: <IcWifi /> },
       { to: `/track${q}`, label: 'Track an order', icon: <IcTruck /> },
     ] },
-    { title: 'App', items: [{ to: `/app${q}`, label: 'Get app', icon: <IcPhone /> }] },
-    { title: 'Packages', items: [
+    ...(isInstalledApp() ? [] : [{ title: 'App', items: [{ to: `/app${q}`, label: 'Get app', icon: <IcPhone /> }] }]),
+    ...(isInstalledApp() ? [] : [{ title: 'Packages', items: [
       { to: `/afa${q}`, label: 'AFA registration', icon: <IcUser /> },
       { to: `/result-checkers${q}`, label: 'Result checkers', icon: <IcList /> },
       { to: `/mashup${q}`, label: 'MTN MashUp', icon: <NetDot code="MTN" /> },
-    ] },
+    ] }]),
     // Only a main agent's store link recruits; a reseller's store link has no such item.
-    ...(b.joinSlug ? [{ title: 'Earn', items: [{ to: `/join/${b.joinSlug}`, label: 'Create account to sell with us', icon: <IcUser /> }] }] : []),
+    ...(b.joinSlug && !isInstalledApp() ? [{ title: 'Earn', items: [{ to: `/join/${b.joinSlug}`, label: 'Create account to sell with us', icon: <IcUser /> }] }] : []),
     ...(wa ? [{ title: 'Help', items: [{ to: wa, label: `Chat with ${b.name}`, icon: <IcWhatsApp />, external: true }] }] : []),
   ];
 }
@@ -94,6 +94,7 @@ export function Header({ onYellow = false }: { onYellow?: boolean }) {
   const [open, setOpen] = useState(false);
   const menu = useMenu();
   const brand = useStoreBrand();
+  useAppColor(brand?.color);
   useEffect(() => setOpen(false), [path]);
   useEffect(() => {
     if (!open) return;

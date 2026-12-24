@@ -4,13 +4,13 @@ import { useEffect, useState } from 'react';
 import { get } from './api';
 import { useLocation } from './router';
 
-export interface StoreBrand { slug: string; name: string; logo: string | null; whatsapp: string | null; joinSlug?: string | null; group?: string | null }
+export interface StoreBrand { slug: string; name: string; logo: string | null; whatsapp: string | null; joinSlug?: string | null; group?: string | null; color?: string | null }
 const cache = new Map<string, StoreBrand | null>();
 const pending = new Map<string, Promise<StoreBrand | null>>();
 const SERVICE_PAGES = ['/track', '/afa', '/result-checkers', '/mashup', '/checkout', '/service', '/app'];
 
-export function rememberStoreBrand(s: { slug: string; storeName: string; logo?: string | null; whatsapp?: string | null; joinSlug?: string | null; whatsappGroup?: string | null }) {
-  cache.set(String(s.slug).toLowerCase(), { slug: s.slug, name: s.storeName, logo: s.logo ?? null, whatsapp: s.whatsapp ?? null, joinSlug: s.joinSlug ?? null, group: s.whatsappGroup ?? null });
+export function rememberStoreBrand(s: { slug: string; storeName: string; logo?: string | null; whatsapp?: string | null; joinSlug?: string | null; whatsappGroup?: string | null; appColor?: string | null }) {
+  cache.set(String(s.slug).toLowerCase(), { slug: s.slug, name: s.storeName, logo: s.logo ?? null, whatsapp: s.whatsapp ?? null, joinSlug: s.joinSlug ?? null, group: s.whatsappGroup ?? null, color: s.appColor ?? null });
 }
 
 function load(slug: string): Promise<StoreBrand | null> {
@@ -51,4 +51,22 @@ export function useStoreManifest(slug: string | null | undefined) {
     link.setAttribute('href', `/api/store/${encodeURIComponent(slug)}/manifest.webmanifest`);
     return () => { if (old) link.setAttribute('href', old); };
   }, [slug]);
+}
+
+/** True when the site was opened from the phone's home screen as an installed app. */
+export function isInstalledApp(): boolean {
+  try { return window.matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone === true; } catch { return false; }
+}
+
+/** In the installed store app, the top bar and the phone's status bar take the colour the store owner chose. */
+export function useAppColor(color: string | null | undefined) {
+  useEffect(() => {
+    if (!color || !isInstalledApp() || !/^#[0-9a-fA-F]{6}$/.test(color)) return;
+    const metas = Array.from(document.querySelectorAll('meta[name="theme-color"]')) as HTMLMetaElement[];
+    const old = metas.map((m) => m.content);
+    metas.forEach((m) => { m.content = color; });
+    document.documentElement.style.setProperty('--app-color', color);
+    document.documentElement.classList.add('store-app');
+    return () => { metas.forEach((m, i) => { m.content = old[i]; }); document.documentElement.style.removeProperty('--app-color'); document.documentElement.classList.remove('store-app'); };
+  }, [color]);
 }
