@@ -92,6 +92,9 @@ function AgentShell({ title, children }: { title: string; children: ReactNode })
   const { user, userLoaded, agent } = useApp();
   const { path } = useLocation();
   useEffect(() => { if (userLoaded && !user) navigate(`/login?next=${encodeURIComponent(path)}`, { replace: true }); }, [user, userLoaded, path]);
+  const isSub = !!agent?.isSubAgent;
+  // Sub agents get their own colours across the whole dashboard (top bar, menu, buttons), so it never looks like the agent's.
+  useEffect(() => { if (!isSub) return; document.documentElement.setAttribute('data-role', 'sub'); return () => document.documentElement.removeAttribute('data-role'); }, [isSub]);
   if (!user) return <SiteLayout><Loading /></SiteLayout>;
   if (!agent || ['pending', 'pending_payment', 'rejected'].includes(agent.status)) return <AgentHome />;
   if (agent.lapsed) return <LapsedLock agent={agent} />;
