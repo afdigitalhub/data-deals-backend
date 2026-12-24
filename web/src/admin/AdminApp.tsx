@@ -27,6 +27,7 @@ const NAV: { to: string; label: string; icon: ReactNode; perm: string; group?: s
   { to: '/admin/orders', label: 'Orders', icon: <IcCart />, perm: 'orders.view' },
   { to: '/admin/queue', label: 'Manual delivery', icon: <IcClock />, perm: 'orders.view' },
   { to: '/admin/review', label: 'Needs review', icon: <IcAlert />, perm: 'orders.view' },
+  { to: '/admin/failed', label: 'Failed orders', icon: <IcAlert />, perm: 'orders.view' },
   { to: '/admin/agents?tab=withdrawals', label: 'Agent profit & payouts', icon: <IcWallet />, perm: 'agents.manage' },
   { to: '/admin/services', label: 'Checkers & AFA', icon: <IcPlug />, perm: 'orders.view' },
   { to: '/admin/complaints', label: 'Report to supplier', icon: <IcLife />, perm: 'orders.view' },
@@ -85,6 +86,7 @@ export default function AdminApp() {
   else if (path === '/admin/orders') page = <OrdersPage />;
   else if (path === '/admin/queue') page = <OrdersPage queue="manual" />;
   else if (path === '/admin/review') page = <OrdersPage queue="review" />;
+  else if (path === '/admin/failed') page = <OrdersPage queue="failed" />;
   else if (m('/admin/orders/:ref')) page = <OrderDetailPage reference={m('/admin/orders/:ref')!.ref} />;
   else if (path === '/admin/products') page = <ProductsPage />;
   else if (path === '/admin/suppliers') page = <SuppliersRoutingPage />;
@@ -119,6 +121,7 @@ export default function AdminApp() {
   const badge = (to: string) => {
     if (to === '/admin/holds' && (q?.manual_queue || q?.reviews)) return <span className="badge-count cnt">{(q.manual_queue || 0) + (q.reviews || 0)}</span>;
     if (to === '/admin/queue' && q?.manual_queue) return <span className="badge-count cnt">{q.manual_queue}</span>;
+    if (to === '/admin/failed' && q?.failed_orders) return <span className="badge-count cnt">{q.failed_orders}</span>;
     if (to === '/admin/review' && q?.reviews) return <span className="badge-count cnt">{q.reviews}</span>;
     if (to === '/admin/chat' && unread.support) return <span className="badge-count cnt">{unread.support}</span>;
     if (to === '/admin/team-chat' && unread.team) return <span className="badge-count cnt">{unread.team}</span>;
@@ -182,6 +185,7 @@ function Dashboard({ reports = false }: { reports?: boolean }) {
             <div className="row" style={{ marginBottom: 14 }}>
               {data.queue.manual_queue > 0 && <Link to="/admin/queue" className="btn btn-yellow btn-sm">{data.queue.manual_queue} order{data.queue.manual_queue > 1 ? 's' : ''} waiting for manual delivery</Link>}
               {data.queue.reviews > 0 && <Link to="/admin/review" className="btn btn-dark btn-sm">{data.queue.reviews} need{data.queue.reviews > 1 ? '' : 's'} review</Link>}
+              {data.queue.failed_orders > 0 && <Link to="/admin/failed" className="btn btn-dark btn-sm">{data.queue.failed_orders} failed</Link>}
               {data.queue.escalated > 0 && <Link to="/admin/orders?queue=escalated" className="btn btn-light btn-sm">{data.queue.escalated} escalated</Link>}
             </div>
           )}

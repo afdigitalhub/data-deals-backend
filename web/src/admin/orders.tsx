@@ -19,10 +19,10 @@ const CUSTOMER_WORD: Record<string, [string, string]> = {
 
 const STATUSES = ['pending_payment', 'paid', 'queued', 'processing', 'needs_review', 'successful', 'failed', 'refund_pending', 'refunded', 'payment_failed', 'expired'];
 
-export function OrdersPage({ queue }: { queue?: 'manual' | 'review' | 'cancelled' | 'trial' }) {
+export function OrdersPage({ queue }: { queue?: 'manual' | 'review' | 'failed' | 'cancelled' | 'trial' }) {
   const { search } = useLocation();
   const q2 = queue || (search.get('queue') as any) || '';
-  usePageTitle(q2 === 'manual' ? 'Manual delivery queue' : q2 === 'review' ? 'Needs review' : q2 === 'cancelled' ? 'Cancelled by agents' : 'Orders');
+  usePageTitle(q2 === 'manual' ? 'Manual delivery queue' : q2 === 'review' ? 'Needs review' : q2 === 'failed' ? 'Failed orders' : q2 === 'cancelled' ? 'Cancelled by agents' : 'Orders');
   const [status, setStatus] = useState('');
   const [network, setNetwork] = useState('');
   const [seller, setSeller] = useState('');
@@ -53,7 +53,7 @@ export function OrdersPage({ queue }: { queue?: 'manual' | 'review' | 'cancelled
   return (
     <>
       <div className="admin-head">
-        <h1>{q2 === 'manual' ? 'Manual delivery queue' : q2 === 'review' ? 'Needs review' : q2 === 'escalated' ? 'Escalated orders' : q2 === 'cancelled' ? 'Cancelled by agents' : q2 === 'trial' ? 'Trial orders (unverified numbers)' : 'Orders'}</h1>
+        <h1>{q2 === 'manual' ? 'Manual delivery queue' : q2 === 'review' ? 'Needs review' : q2 === 'failed' ? 'Failed orders' : q2 === 'escalated' ? 'Escalated orders' : q2 === 'cancelled' ? 'Cancelled by agents' : q2 === 'trial' ? 'Trial orders (unverified numbers)' : 'Orders'}</h1>
         <div className="row" style={{ gap: 8 }}>{q2 === 'trial' ? <Link to="/admin/orders" className="btn btn-light btn-sm">All orders</Link> : <Link to="/admin/orders?queue=trial" className="btn btn-light btn-sm">Trial orders</Link>}<button className="btn btn-light btn-sm" onClick={reload}>{loading ? <Spinner /> : 'Refresh'}</button></div>
       </div>
       {q2 === 'trial' && <Alert kind="info">Orders up to 1GB placed to unverified numbers after the customer accepted the warning. If one fails, open it, send it to another supplier, or mark it refunded after you send the money. Once one is delivered, the number becomes verified by itself.</Alert>}

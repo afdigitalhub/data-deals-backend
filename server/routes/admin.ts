@@ -137,7 +137,7 @@ export function registerAdminRoutes(r: Router) {
     const recent = await q(`SELECT o.*, u.full_name AS customer_name, (SELECT status FROM payments py WHERE py.order_id = o.id ORDER BY (py.status='success') DESC, py.id DESC LIMIT 1) AS payment_status
       FROM orders o LEFT JOIN users u ON u.id = o.user_id WHERE ($1 OR NOT o.is_test) ORDER BY o.created_at DESC LIMIT 8`, [includeTest]);
     const queue = await one(`SELECT count(*) FILTER (WHERE status = 'queued' AND fulfilment_mode = 'manual')::int AS manual_queue,
-        count(*) FILTER (WHERE status = 'needs_review')::int AS reviews, count(*) FILTER (WHERE escalated AND status NOT IN ('successful','refunded'))::int AS escalated
+        count(*) FILTER (WHERE status = 'needs_review')::int AS reviews, count(*) FILTER (WHERE status = 'failed')::int AS failed_orders, count(*) FILTER (WHERE escalated AND status NOT IN ('successful','refunded'))::int AS escalated
       FROM orders WHERE ($1 OR NOT is_test)`, [includeTest]);
     const tickets = await one(`SELECT count(*)::int AS open FROM support_tickets WHERE status = 'open'`);
     return { range: { from, to }, totals, refunds, fees, trend, byNetwork, byProduct, recent: recent.map((o) => adminOrderRow(o, ctx)), queue, openTickets: tickets!.open };
@@ -235,7 +235,7 @@ export function registerAdminRoutes(r: Router) {
         AND ($3::text IS NULL OR o.reference ILIKE '%' || $3 || '%' OR o.recipient_phone LIKE '%' || $3 || '%' OR o.contact_email ILIKE '%' || $3 || '%' OR o.supplier_reference ILIKE '%' || $3 || '%' OR EXISTS (SELECT 1 FROM payments sp WHERE sp.order_id = o.id AND sp.provider_reference ILIKE '%' || $3 || '%') OR EXISTS (SELECT 1 FROM delivery_attempts sa WHERE sa.order_id = o.id AND (sa.supplier_reference ILIKE '%' || $3 || '%' OR sa.request_id ILIKE '%' || $3 || '%')) OR st.store_name ILIKE '%' || $3 || '%')
         AND ($10::text IS NULL OR ($10 = 'main' AND NOT o.via_store) OR ($10 = 'store' AND o.via_store))
         AND ($11::bigint IS NULL OR (o.via_store AND o.agent_id = $11))
-        AND ($4::text IS NULL OR ($4 = 'manual' AND o.status = 'queued' AND o.fulfilment_mode = 'manual') OR ($4 = 'review' AND o.status = 'needs_review') OR ($4 = 'escalated' AND o.escalated AND o.status NOT IN ('successful','refunded')) OR ($4 = 'cancelled' AND o.cancelled_at IS NOT NULL) OR ($4 = 'trial' AND o.product_snapshot ? 'trial'))
+        AND ($4::text IS NULL OR ($4 = 'manual' AND o.status = 'queued' AND o.fulfilment_mode = 'manual') OR ($4 = 'review' AND o.status = 'needs_review') OR ($4 = 'failed' AND o.status = 'failed') OR ($4 = 'escalated' AND o.escalated AND o.status NOT IN ('successful','refunded')) OR ($4 = 'cancelled' AND o.cancelled_at IS NOT NULL) OR ($4 = 'trial' AND o.product_snapshot ? 'trial'))
         AND o.created_at BETWEEN $5 AND $6 AND ($7 OR NOT o.is_test)
       ORDER BY o.created_at ${queue ? 'ASC' : 'DESC'} LIMIT $8 OFFSET $9`, [status, network, search, queue || null, from, to, includeTest, limit, offset, sellerMode, sellerId]);
     const sellers = await q(`SELECT id, store_name, (parent_agent_id IS NOT NULL) AS reseller FROM agents WHERE slug IS NOT NULL AND status <> 'rejected' ORDER BY store_name`);
