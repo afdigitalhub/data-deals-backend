@@ -4,7 +4,7 @@ import { NETWORK_META, dateTime, ghs } from '../lib/format';
 import { Link, navigate, useLocation, usePageTitle } from '../lib/router';
 import { Alert, CopyButton, Field, Input, Loading, Modal, NetworkBadge, StatusPill, Spinner, Textarea, errMsg } from '../components/ui';
 import { Pager, Panel, useLoad } from './common';
-import { OrderCard, type OrderCardData } from '../components/OrderCard';
+import { OrderCard, Hl, type OrderCardData } from '../components/OrderCard';
 import { IcBack, IcChat } from '../components/icons';
 import { BulkBar, BulkResult, OrderActionModal, type BulkAction } from './power';
 import { useApp } from '../lib/app-state';
@@ -74,7 +74,7 @@ export function OrdersPage({ queue }: { queue?: 'manual' | 'review' | 'failed' |
       {!data ? <Loading /> : data.orders.length === 0 ? <div className="panel empty">{q2 ? 'Nothing waiting here.' : 'No orders match.'}</div> : (
         <>
         <div className="only-narrow ocard-list">{data.orders.map((o: any) => (
-          <OrderCard key={o.reference} onOpen={() => navigate(`/admin/orders/${o.reference}`)} check={canBulk ? { checked: sel.has(o.reference), onChange: (on) => tog(o.reference, on) } : undefined}
+          <OrderCard key={o.reference} hl={term} onOpen={() => navigate(`/admin/orders/${o.reference}`)} check={canBulk ? { checked: sel.has(o.reference), onChange: (on) => tog(o.reference, on) } : undefined}
             o={{ reference: o.reference, network: o.network, product: o.product, status: o.status, totalMinor: o.totalMinor, phone: o.recipientPhone, createdAt: o.createdAt, deliveredAt: o.deliveredAt, supplierReference: o.supplierReference, payRef: o.payRef, paidAt: o.paidAt, gb: o.gb, soldBy: o.store ? `${o.store} (${o.sellerRole || 'store'})` : 'Main site', note: o.cancelledBy ? `Cancelled by ${o.cancelledBy}` : null } as OrderCardData}>
             {canBulk && liveSups.length > 0 && ['needs_review', 'queued', 'failed', 'paid'].includes(o.status) && <QuickSend ref0={o.reference} sups={liveSups} onPick={(sp) => setQuick({ ref: o.reference, supplier: sp })} />}
           </OrderCard>
@@ -85,9 +85,9 @@ export function OrdersPage({ queue }: { queue?: 'manual' | 'review' | 'failed' |
             <tbody>{data.orders.map((o: any) => (
               <tr key={o.reference} className={`clickable ${sel.has(o.reference) ? 'selected' : ''}`} onClick={() => navigate(`/admin/orders/${o.reference}`)}>
                 {canBulk && <td onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`Select ${o.reference}`} checked={sel.has(o.reference)} onChange={(e) => tog(o.reference, e.target.checked)} /></td>}
-                <td className="mono nowrap">{o.reference} {o.isTest && <span className="tag-test">TEST</span>} {o.escalated && <span className="pill pill-danger">Escalated</span>}{o.cancelledBy && <div className="tiny muted" style={{ fontFamily: 'var(--font)' }}>Cancelled by {o.cancelledBy}</div>}</td>
+                <td className="mono nowrap"><Hl text={o.reference} term={term} /> {o.isTest && <span className="tag-test">TEST</span>} {o.escalated && <span className="pill pill-danger">Escalated</span>}{o.cancelledBy && <div className="tiny muted" style={{ fontFamily: 'var(--font)' }}>Cancelled by {o.cancelledBy}</div>}</td>
                 <td>{o.customer}<div className="tiny muted">{o.customerEmail}</div></td>
-                <td className="nowrap">{o.recipientPhone}</td>
+                <td className="nowrap"><Hl text={o.recipientPhone} term={term} /></td>
                 <td><NetworkBadge code={o.network} size="sm" /></td>
                 <td>{o.product}</td>
                 <td className="small">{o.store ? <><b>{o.store}</b><div className="tiny muted">{o.sellerRole}{o.parentStore ? ` of ${o.parentStore}` : ''}</div></> : <span className="muted">Main site</span>}</td>

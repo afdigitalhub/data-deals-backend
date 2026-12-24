@@ -3445,3 +3445,6 @@ html[data-role="sub"] .site-header, html[data-role="sub"] .site-header a, html[d
 /* A failed order that is not refunded yet shows a calm blue "Pending" step, never red. */
 .dsteps.is-pending li.now .dsteps-dot { border-color: var(--info); background: var(--info-bg); }
 .dsteps.is-pending li.now { color: var(--info); }
+
+/* Search match: the number or reference the admin typed is marked in yellow in the results. */
+mark.hl { background: #ffe14d; color: #1a1a1a; border-radius: 4px; padding: 1px 3px; font-weight: 700; box-shadow: 0 0 0 2px rgba(255,225,77,.45); }
