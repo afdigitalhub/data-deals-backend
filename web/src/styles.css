@@ -3394,3 +3394,9 @@ html.xmas .logo-mark-wrap .xhat { display: block; }
 .dcard-times span{display:block;font-size:.68rem;letter-spacing:.06em;text-transform:uppercase;opacity:.8}
 .dcard-times b{display:block;font-size:.8rem;font-weight:650;line-height:1.25;margin-top:2px;overflow-wrap:anywhere}
 @media (max-width:380px){.dcard-times{grid-template-columns:1fr 1fr}.dcard-times>div:last-child{grid-column:1/-1}}
+
+.free-pill{position:fixed;right:14px;bottom:calc(92px + env(safe-area-inset-bottom));z-index:48;display:flex;align-items:center;gap:8px;padding:12px 18px;border:0;border-radius:999px;background:#0aa63e;color:#fff;font:800 .9rem var(--font-display);letter-spacing:.04em;box-shadow:0 0 0 7px rgba(10,166,62,.18),0 10px 24px rgba(0,0,0,.28);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+.free-pill:active{cursor:grabbing;transform:scale(1.03)}
+.free-pill svg{color:#ffd54a}
+.free-pill:focus-visible{outline:3px solid var(--aig-gold,#e0b040);outline-offset:3px}
+@media (min-width:980px){.free-pill{bottom:28px}}

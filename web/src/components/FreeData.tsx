@@ -1,10 +1,37 @@
 // Customer side: the FREE DATA button and the claim sheet (type the code, enter the number, tap Claim now).
-import { useEffect, useState, type FormEvent } from 'react';
-import { get, post } from '../lib/api';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { get, post, safeStorage } from '../lib/api';
 import { normalizePhone } from '../lib/format';
 import { navigate } from '../lib/router';
 import { Spinner, errMsg, fieldErr } from './ui';
 import { IcGift, IcX } from './icons';
+
+/** The floating FREE DATA pill. Drag it anywhere; a tap opens the claim sheet. It remembers where you left it. */
+function DragPill({ onOpen }: { onOpen: () => void }) {
+  const KEY = 'dd_free_pill';
+  const ref = useRef<HTMLButtonElement>(null);
+  const [pos, setPos] = useState<{ x: number; y: number } | null>(() => { try { const j = JSON.parse(safeStorage().get(KEY) || 'null'); return j && typeof j.x === 'number' && typeof j.y === 'number' ? j : null; } catch { return null; } });
+  const drag = useRef<{ sx: number; sy: number; ox: number; oy: number; moved: boolean } | null>(null);
+  const clamp = (x: number, y: number) => {
+    const el = ref.current; const w = el?.offsetWidth ?? 150; const h = el?.offsetHeight ?? 46;
+    return { x: Math.min(Math.max(8, x), window.innerWidth - w - 8), y: Math.min(Math.max(8, y), window.innerHeight - h - 8) };
+  };
+  useEffect(() => {
+    const fix = () => setPos((p) => (p ? clamp(p.x, p.y) : p));
+    window.addEventListener('resize', fix); return () => window.removeEventListener('resize', fix);
+  }, []);
+  const style = pos ? { left: pos.x, top: pos.y, right: 'auto', bottom: 'auto' } : undefined;
+  return (
+    <button ref={ref} type="button" className="free-pill" style={style} aria-label="Free data. Drag to move, tap to claim"
+      onPointerDown={(e) => { const r = e.currentTarget.getBoundingClientRect(); drag.current = { sx: e.clientX, sy: e.clientY, ox: r.left, oy: r.top, moved: false }; e.currentTarget.setPointerCapture(e.pointerId); }}
+      onPointerMove={(e) => { const d = drag.current; if (!d) return; const dx = e.clientX - d.sx; const dy = e.clientY - d.sy; if (!d.moved && Math.hypot(dx, dy) < 6) return; d.moved = true; setPos(clamp(d.ox + dx, d.oy + dy)); }}
+      onPointerUp={() => { const d = drag.current; drag.current = null; if (!d) return; if (d.moved) { try { if (pos) safeStorage().set(KEY, JSON.stringify(pos)); } catch { /* ignore */ } } else onOpen(); }}
+      onPointerCancel={() => { drag.current = null; }}
+      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(); } }}>
+      <IcGift width={20} height={20} /><span>FREE DATA</span><i className="free-live" aria-hidden="true">LIVE</i>
+    </button>
+  );
+}
 
 export function FreeDataButton({ storeSlug, floating = false }: { storeSlug?: string; floating?: boolean }) {
   const [on, setOn] = useState(false);
@@ -14,15 +41,6 @@ export function FreeDataButton({ storeSlug, floating = false }: { storeSlug?: st
   const [err, setErr] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   const [won, setWon] = useState<{ gb: number; network: string; to: string } | null>(null);
-  // The floating gift button comes and goes by itself so it never nags: visible 30 seconds, hidden 3 minutes, again and again.
-  const [peek, setPeek] = useState(true);
-  useEffect(() => {
-    if (!floating) return;
-    let t: number;
-    const cycle = (show: boolean) => { setPeek(show); t = window.setTimeout(() => cycle(!show), show ? 30_000 : 180_000); };
-    cycle(true);
-    return () => window.clearTimeout(t);
-  }, [floating]);
   const close = () => { setOpen(false); setWon(null); setErr(null); };
   useEffect(() => { get(`/api/free/available${storeSlug ? `?store=${encodeURIComponent(storeSlug)}` : ''}`).then((r) => setOn(!!r.available?.enabled)).catch(() => {}); }, [storeSlug]);
   if (!on) return null;
@@ -35,8 +53,7 @@ export function FreeDataButton({ storeSlug, floating = false }: { storeSlug?: st
   };
   return (
     <>
-      <button type="button" className="free-data-btn" onClick={() => setOpen(true)}><IcGift width={20} height={20} /><span>FREE DATA</span><i className="free-live" aria-hidden="true">LIVE</i></button>
-      {floating && (peek || open) && <button type="button" className="free-fab" aria-label="Claim free data" onClick={() => setOpen(true)}><IcGift width={22} height={22} /><span>FREE</span></button>}
+      {floating ? <DragPill onOpen={() => setOpen(true)} /> : <button type="button" className="free-data-btn" onClick={() => setOpen(true)}><IcGift width={20} height={20} /><span>FREE DATA</span><i className="free-live" aria-hidden="true">LIVE</i></button>}
       {open && (
         <div className="fc-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}>
           <div className="fc-card" role="dialog" aria-modal="true" aria-label="Claim free data">

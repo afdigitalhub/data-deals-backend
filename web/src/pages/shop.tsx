@@ -123,7 +123,7 @@ export function HomePage() {
             <p className="home-lead">{hp?.lead ?? 'Pay with Mobile Money or card. Most bundles arrive in minutes, and you can follow every order live.'}</p>
             <HeroTracker />
             <p className="hero-trust"><span>MoMo or card, secured by Paystack</span><span>Chat or WhatsApp support, every day</span></p>
-            <div className="home-free"><FreeDataButton /></div>
+            <FreeDataButton floating />
           </div>
           <div className="home-photo">
             <HeroPhoto w={780} h={975} fetchPriority="high" />
@@ -302,7 +302,6 @@ export function DataBundlesPage() {
           ))}
         </div>
         <div className="buy-aside">
-          <FreeDataButton />
           <DeliveryCard network={network} info={delivery} />
           <div className="buy-links">
             <NumberCheckLink network={network} />

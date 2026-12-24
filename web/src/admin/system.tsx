@@ -309,6 +309,7 @@ export function SettingsPage() {
       <SettingForm k="agents" title="Agents and subscriptions" value={s.agents} canEdit={canEdit} onSaved={reload} render={(v: any, set) => (
         <>
           <Switch checked={v.enabled} onChange={(on) => set({ ...v, enabled: on })} label="Agent programme is open" />
+          <div style={{ marginTop: 10 }}><Switch checked={!!v.hold_unverified_numbers} onChange={(on) => set({ ...v, hold_unverified_numbers: on })} label="Hold orders for unverified numbers (they wait in Needs review). Numbers still being checked are not held." /></div>
           <div className="grid-2" style={{ marginTop: 14 }}>
             <Field label="Agent subscription">
               <Select value={v.plan || 'free'} onChange={(e) => set({ ...v, plan: e.target.value })}><option value="free">Free</option><option value="one_time">One-time payment</option><option value="monthly">Monthly payment</option></Select>
