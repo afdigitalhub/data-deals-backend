@@ -318,6 +318,16 @@ export function registerAdminRoutes(r: Router) {
     return { ok: true };
   });
 
+  r.get('/api/admin/numbers/verified', requirePerm('orders.view'), async () => ({
+    items: await q(`SELECT phone, note, created_at FROM verified_numbers ORDER BY created_at DESC LIMIT 100`),
+  }));
+  r.delete('/api/admin/numbers/verified/:phone', requirePerm('orders.fulfil'), async (ctx) => {
+    const phone = zPhone.parse(ctx.params.phone);
+    await q(`DELETE FROM verified_numbers WHERE phone = $1`, [phone]);
+    await audit(ctx, 'number.verified_removed', 'number', phone, null, {});
+    return { ok: true };
+  });
+
   r.post('/api/admin/orders/:ref/refund', requirePerm('refunds.manage'), async (ctx) => {
     const b = z.object({ reason: note, refund_id: z.number().int().positive().optional() }).parse(ctx.body);
     return adminRefund(ctx, ctx.params.ref.toUpperCase(), { reason: b.reason, refundId: b.refund_id });

@@ -166,7 +166,7 @@ export function SettingsPage() {
     <>
       <div className="admin-head"><h1>Settings</h1></div>
       {!canEdit && <div style={{ marginBottom: 12 }}><Alert kind="info">You can view settings but only admins and owners can change them.</Alert></div>}
-      <JumpBar items={[['s-limits', 'Limits & 1GB trial'], ['alert', 'Delivery alert'], ['s-business', 'Business'], ['s-eta', 'Delivery time & tracker colour'], ['s-wallet', 'Wallet'], ['s-nocharge', 'No extra charges'], ['s-notice', 'Notice bar'], ['s-maintenance', 'Maintenance'], ['s-messaging', 'SMS'], ['s-policies', 'Refund policy'], ['s-notifications', 'Notifications'], ['s-push', 'Daily phone messages'], ['s-agents', 'Agents & fees']]} />
+      <JumpBar items={[['s-limits', 'Limits & 1GB trial'], ['s-verified', 'Always verified numbers'], ['alert', 'Delivery alert'], ['s-business', 'Business'], ['s-eta', 'Delivery time & tracker colour'], ['s-wallet', 'Wallet'], ['s-nocharge', 'No extra charges'], ['s-notice', 'Notice bar'], ['s-maintenance', 'Maintenance'], ['s-messaging', 'SMS'], ['s-policies', 'Refund policy'], ['s-notifications', 'Notifications'], ['s-push', 'Daily phone messages'], ['s-agents', 'Agents & fees']]} />
       <SettingForm k="limits" title="Purchase limits" value={s.limits} canEdit={canEdit} onSaved={reload} render={(v, set) => (
         <div className="grid-3">
           <Field label="Maximum order (GHS)"><MoneyInput inputMode="decimal" minor={v.max_order_minor} onMinor={(m) => set({ ...v, max_order_minor: m })} /></Field>
@@ -179,6 +179,7 @@ export function SettingsPage() {
           <label className="check" style={{ gridColumn: '1 / -1' }}><input type="checkbox" checked={v.trial_unverified === true} disabled={v.block_unverified === false} onChange={(e) => set({ ...v, trial_unverified: e.target.checked })} /><span><b>Temporary: allow a 1GB trial for unverified numbers.</b> The customer must accept a warning and give a Mobile Money number for a refund. Switch this off to go back to strict blocking.</span></label>
         </div>
       )} />
+      <AlwaysVerified canEdit={canEdit} />
       {canEdit && <div id="jump-alert" className="jump-target"><DeliveryAlert live={s.notice} onDone={reload} /></div>}
       <Panel title="Integrations status">
         <dl className="kv">
@@ -337,6 +338,40 @@ export function SettingsPage() {
         </>
       )} />
     </>
+  );
+}
+
+/** Numbers treated as verified from now on. Add one by typing it, or remove it. */
+function AlwaysVerified({ canEdit }: { canEdit: boolean }) {
+  const { data, reload } = useLoad<any>('/api/admin/numbers/verified');
+  const [phone, setPhone] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const items: any[] = data?.items ?? [];
+  const add = async () => {
+    setBusy(true); setMsg(null);
+    try { await post('/api/admin/numbers/verified', { phone: phone.trim(), note: 'Added in Settings' }); setPhone(''); setMsg('Added. This number is verified from now on.'); reload(); }
+    catch (e) { setMsg(errMsg(e)); } finally { setBusy(false); }
+  };
+  return (
+    <div id="jump-s-verified" className="jump-target">
+      <Panel title="Always verified numbers">
+        <p className="small muted" style={{ marginTop: 0 }}>A number you add here is always treated as verified, so the customer can buy for it without any check. You can also tap "Always verify this number" on a delivered data order in Orders.</p>
+        {canEdit && (
+          <div className="row" style={{ gap: 8, marginBottom: 10 }}>
+            <input id="verified-phone" className="input" style={{ flex: 1, minWidth: 0 }} inputMode="tel" value={phone} placeholder="e.g. 0551234567" onChange={(e) => setPhone(e.target.value)} />
+            <button className="btn btn-dark btn-sm" disabled={busy || phone.replace(/\D/g, '').length < 9} onClick={add}>{busy ? <Spinner /> : 'Add number'}</button>
+          </div>
+        )}
+        {msg && <div style={{ marginBottom: 10 }}><Alert kind="info">{msg}</Alert></div>}
+        {items.length === 0 ? <div className="small muted">No numbers added yet.</div> : items.map((x) => (
+          <div key={x.phone} className="row" style={{ justifyContent: 'space-between', borderTop: '1px solid var(--line, #e5e5df)', padding: '8px 0' }}>
+            <span className="mono">{x.phone}</span>
+            {canEdit && <button className="btn btn-ghost btn-sm" onClick={async () => { if (!confirm(`Remove ${x.phone}?`)) return; try { await del(`/api/admin/numbers/verified/${x.phone}`); reload(); } catch (e) { setMsg(errMsg(e)); } }}>Remove</button>}
+          </div>
+        ))}
+      </Panel>
+    </div>
   );
 }
 

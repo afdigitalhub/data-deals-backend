@@ -59,3 +59,15 @@ test('admin can mark a failed trial order as refunded by hand', async () => {
   const again = await owner.post(`/api/admin/orders/${ref}/mark-refunded`, { note: 'again please' });
   assert.equal(again.status, 409);
 });
+
+test('still-checking number can order; admin can add and remove an always-verified number', async () => {
+  numbers.setSupplierNumberCheck(async () => 'not_verified');
+  const lim = await settings.getSetting('limits');
+  await settings.putSetting('limits', { ...lim, block_unverified: true, trial_unverified: false });
+  const chk = await numbers.checkNumber('0551230077', 'MTN');
+  assert.equal(await numbers.numberBlocked({ ...chk, pending: true }), false);
+  assert.equal(await numbers.numberBlocked({ ...chk, pending: false }), true);
+  await sql(`INSERT INTO verified_numbers (phone, note) VALUES ('0551230078','t') ON CONFLICT DO NOTHING`);
+  numbers.setSupplierNumberCheck(null);
+  assert.equal((await numbers.checkNumber('0551230078', 'MTN')).status, 'verified');
+});
