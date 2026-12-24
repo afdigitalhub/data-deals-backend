@@ -29,6 +29,7 @@ function HeadlineText({ text }: { text: string }) {
 
 function HeroPhoto({ w, h, fetchPriority }: { w: number; h: number; fetchPriority?: 'high' | 'low' }) {
   const HERO_PEOPLE = useHeroPeople();
+  const { config } = useApp();
   const [i, setI] = useState(0);
   const [bad, setBad] = useState<number[]>([]);
   useEffect(() => {
@@ -37,6 +38,7 @@ function HeroPhoto({ w, h, fetchPriority }: { w: number; h: number; fetchPriorit
   }, []);
   const ok = HERO_PEOPLE.map((_, k) => k).filter((k) => !bad.includes(k));
   const cur = ok.length ? ok[i % ok.length] : -1;
+  if (config?.homepage?.heroPhotosOff) return null;
   if (cur < 0) return <img src="https://images.unsplash.com/photo-1645736593731-4eef033ac37a?fit=crop&crop=faces%2Ctop&fm=jpg&q=70&w=720&h=720" alt="A smiling customer" width={w} height={h} />;
   return (
     <div className="hero-rotor">
@@ -50,9 +52,10 @@ function HeroPhoto({ w, h, fetchPriority }: { w: number; h: number; fetchPriorit
 /** Laptop-size row of today's five real photos. Hidden on phones, where the single rotating photo is used. */
 function FacesStrip() {
   const HERO_PEOPLE = useHeroPeople();
+  const { config } = useApp();
   const [bad, setBad] = useState<string[]>([]);
   const list = HERO_PEOPLE.filter((p) => !bad.includes(p.id));
-  if (!list.length) return null;
+  if (!list.length || config?.homepage?.heroPhotosOff) return null;
   return (
     <section className="container home-faces" aria-label="People who use AIG Data Solution">
       <div className="faces-head">

@@ -226,6 +226,7 @@ export const settingSchemas = {
       link: z.string().trim().max(200).refine((v) => !v || /^\/[\w\-/?=&.%#]*$/.test(v) || /^https:\/\/[^\s]+$/.test(v), 'Use a page on this site like /data-bundles, or an https:// link'),
     })).max(12).optional(),
     // Photos of the owner's choice for the welcome picture. When any are added they replace the stock photos.
+    hero_photos_off: z.boolean().optional(),
     hero_photos: z.array(z.object({ image_asset_id: z.number().int().positive() })).max(12).optional(),
   }),
   pages: z.object({ about: pageText, terms: pageText, privacy: pageText, refund_policy: pageText, faq: pageText }),

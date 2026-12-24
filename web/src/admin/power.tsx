@@ -703,6 +703,7 @@ function HomeEditor({ initial, edit, onSaved }: { initial: any; edit: boolean; o
         </>); })()}
         <h2 style={{ marginTop: 18 }}>Welcome photos</h2>
         <p className="small muted" style={{ marginTop: -6 }}>The photos that change on the welcome card of the dashboard and on every store. Add your own (up to 12). Remove them all to go back to the standard photos. Then press Save home page.</p>
+        <Switch label="Show the welcome photos" on={!v.hero_photos_off} set={(x) => setV({ ...v, hero_photos_off: !x })} disabled={!edit} />
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginBottom: 10 }}>
           {(v.hero_photos ?? []).map((f: any, i: number) => (
             <div key={i} style={{ width: 110 }}>
@@ -731,7 +732,7 @@ function HomeEditor({ initial, edit, onSaved }: { initial: any; edit: boolean; o
         )}
         <div className="tiny muted" style={{ margin: '6px 0 12px' }}>{up || 'Wide pictures (about 1200 x 500) look best.'}</div>
         {sv.note}
-        {edit && <button className="btn btn-dark" disabled={sv.busy} onClick={() => sv.save({ ...v, flyers: v.flyers ?? [], hero_photos: v.hero_photos ?? [], welcome: v.welcome?.enabled || v.welcome?.text ? v.welcome : undefined })}>{sv.busy ? <Spinner /> : 'Save home page'}</button>}
+        {edit && <button className="btn btn-dark" disabled={sv.busy} onClick={() => sv.save({ ...v, flyers: v.flyers ?? [], hero_photos: v.hero_photos ?? [], hero_photos_off: !!v.hero_photos_off, welcome: v.welcome?.enabled || v.welcome?.text ? v.welcome : undefined })}>{sv.busy ? <Spinner /> : 'Save home page'}</button>}
       </div>
       <div className="panel brand-preview">
         <h2>Preview</h2>

@@ -41,11 +41,11 @@ export function DashHero({ onAgentPortal = false, tagline }: { onAgentPortal?: b
   ];
   return (
     <section className="dh" aria-label="Welcome">
-      <div className="dw">
-        <div className="dw-photo">
+      <div className={`dw${config?.homepage?.heroPhotosOff ? " dw-nophoto" : ""}`}>
+        {!config?.homepage?.heroPhotosOff && <div className="dw-photo">
           <PeopleRotor people={config?.homepage?.heroPhotos?.length ? ownPhotos(config.homepage.heroPhotos) : xmas ? [...XMAS, ...todaysPeople()] : todaysPeople()} w={1000} h={760} priority />
           <span className="dw-role"><IcShield width={14} height={14} />{role}</span>
-        </div>
+        </div>}
         <div className="dw-body">
           <p className="dw-kicker">{xmas ? `Afehyia pa · ${g.en}` : `${g.twi} · ${g.en}`}</p>
           <h1 className="dw-h">{xmas ? 'Merry Christmas' : g.en}<span className="cm">,</span> {first}.</h1>

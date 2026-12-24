@@ -2925,6 +2925,7 @@ html body .home-photo > .hero-rotor { aspect-ratio: 4 / 5; height: auto; border-
 
 /* Dashboard welcome: real people, plain greeting */
 .dw { border-radius: 24px; overflow: hidden; background: var(--aig-green); color: #F4EEDF; box-shadow: 0 18px 40px rgba(17,56,38,.28); margin-bottom: 14px; }
+.dw-nophoto { display: block !important; }
 .dw-photo { position: relative; height: 300px; background: var(--aig-dark); }
 .dw-photo .hero-rotor { border-radius: 0; }
 .dw-photo::after { content: ""; position: absolute; inset: auto 0 0 0; height: 45%; background: linear-gradient(to bottom, rgba(26,90,60,0), var(--aig-green)); pointer-events: none; }
