@@ -84,6 +84,8 @@ export function CheckoutPage() {
   const product = products?.find((p) => p.id === productId);
   const trialMode = !!check?.blocked && !!check?.trial && !check?.pending && Number(product?.dataMb ?? 0) > 0 && Number(product?.dataMb) <= 1024;
   const momoOk = !!normalizePhone(refundMomo);
+  // Trial is on but this bundle is bigger than 1GB: say plainly that only 1GB (or less) can be bought for this number.
+  const trialTooBig = !!check?.blocked && !!check?.trial && !check?.pending && !trialMode && Number(product?.dataMb ?? 0) > 1024;
   const pay = async () => {
     if (submitted.current) return;
     setError(null);
@@ -134,6 +136,12 @@ export function CheckoutPage() {
                   <p>You can try 1GB or less. It may not arrive right away. If it cannot be delivered, you get a full refund.</p>
                   <Field label="Mobile Money number for your refund"><Input inputMode="tel" placeholder="0551234567" value={refundMomo} onChange={(e) => setRefundMomo(e.target.value)} /></Field>
                   <label className="check"><input type="checkbox" checked={trialOk} onChange={(e) => setTrialOk(e.target.checked)} /><span><b>I accept.</b> I understand it may be delayed and I will be refunded if it fails.</span></label>
+                </div>
+              ) : check && trialTooBig ? (
+                <div className="trial-box" role="alert">
+                  <b>Only 1GB can be bought for this number right now</b>
+                  <p>We could not confirm this number yet. For now it can only receive 1GB or less. Please go back and choose a 1GB bundle.</p>
+                  <button type="button" className="btn btn-yellow btn-block" onClick={() => history.back()}>Choose 1GB</button>
                 </div>
               ) : check ? <div style={{ marginTop: 12 }}><NumberStatusNote status={check.status} blocked={check.blocked} pending={check.pending} network={network} /></div> : <div className="row tiny muted" style={{ marginTop: 12 }}><Spinner /> Checking this number…</div>}
               {eta?.enabled && eta.networks[network] && <div style={{ marginTop: 10 }}><EtaLine eta={eta.networks[network]} live={liveEtaText(delivery, network)} /></div>}
