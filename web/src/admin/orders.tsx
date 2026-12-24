@@ -105,7 +105,12 @@ export function OrdersPage({ queue }: { queue?: 'manual' | 'review' | 'failed' |
         </>
       )}
       {data && <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />}
-      <BulkBar count={sel.size} onClear={() => setSel(new Set())} onAction={setAct} actions={liveSups.length ? ['send_to', 'sending', 'registering', 'delivered', 'failed'] : ['sending', 'registering', 'delivered', 'failed']} />
+      <BulkBar count={sel.size} onClear={() => setSel(new Set())} onAction={setAct} actions={liveSups.length ? ['send_to', 'sending', 'registering', 'delivered', 'failed'] : ['sending', 'registering', 'delivered', 'failed']} extra={<button className="btn btn-sm btn-yellow" onClick={() => {
+        // The ticked orders' recipient numbers go to the Messages page, which sends from the shop's SMS sender name.
+        const phones = [...new Set((data?.orders || []).filter((o: any) => sel.has(o.reference)).map((o: any) => o.recipientPhone).filter(Boolean))];
+        try { sessionStorage.setItem('dd_msg_phones', JSON.stringify(phones.slice(0, 300))); } catch { /* ignore */ }
+        navigate('/admin/messages?aud=phones&msg=orders');
+      }}>Send SMS</button>} />
       {act && <OrderActionModal refs={[...sel]} action={act} suppliers={liveSups} onClose={() => setAct(null)} onDone={(r) => { setRes(r); setAct(null); setSel(new Set()); reload(); }} />}
       {quick && <OrderActionModal refs={[quick.ref]} action="send_to" suppliers={[quick.supplier]} onClose={() => setQuick(null)} onDone={(r) => { setRes(r); setQuick(null); reload(); }} />}
     </>

@@ -218,12 +218,12 @@ export function BulkResult({ r, onClose }: { r: any; onClose: () => void }) {
     </div>
   );
 }
-export function BulkBar({ count, onAction, onClear, actions }: { count: number; onAction: (a: BulkAction) => void; onClear: () => void; actions: BulkAction[] }) {
+export function BulkBar({ count, onAction, onClear, actions, extra }: { count: number; onAction: (a: BulkAction) => void; onClear: () => void; actions: BulkAction[]; extra?: import('react').ReactNode }) {
   if (!count) return null;
   return (
     <div className="bulk-bar" role="region" aria-label="Selected orders">
       <b>{count} selected</b>
-      <div className="bulk-actions">{actions.map((a) => <button key={a} className={`btn btn-sm ${a === 'cancel' || a === 'failed' ? 'btn-light danger-text' : 'btn-light'}`} onClick={() => onAction(a)}>{ACTION_LABEL[a]}</button>)}</div>
+      <div className="bulk-actions">{actions.map((a) => <button key={a} className={`btn btn-sm ${a === 'cancel' || a === 'failed' ? 'btn-light danger-text' : 'btn-light'}`} onClick={() => onAction(a)}>{ACTION_LABEL[a]}</button>)}{extra}</div>
       <button className="btn btn-ghost btn-sm" onClick={onClear}>Clear</button>
     </div>
   );
@@ -404,7 +404,7 @@ export function MessagesPage() {
   const [kind, setKind] = useState<'promo' | 'service'>(pre ? 'service' : 'promo');
   const [ch, setCh] = useState<string[]>(pre ? ['sms'] : ['in_app']);
   const [title, setTitle] = useState(pre ? 'AIG Data' : '');
-  const [body, setBody] = useState(pre ? 'Hello. We could not complete your data order because your number is not yet verified for data bundles. Please check the number and try again, or call 059 436 1266 for help. Thank you.' : '');
+  const [body, setBody] = useState(pre ? (new URLSearchParams(location.search).get('msg') === 'orders' ? 'Hello. We could not deliver your data order right now. Your payment is safe and we are sorting it out. If we cannot deliver it, you will be refunded in full. Thank you for your patience.' : 'Hello. We could not complete your data order because your number is not yet verified for data bundles. Please check the number and try again, or call 059 436 1266 for help. Thank you.') : '');
   const [who, setWho] = useState<any>(null);
   const [whoBusy, setWhoBusy] = useState(false);
   const [pv, setPv] = useState<any>(null);
