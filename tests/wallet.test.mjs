@@ -191,7 +191,8 @@ test('customer-facing words: only Sending, Unverified, Delivered, Failed once pa
   for (const s of ['paid', 'queued', 'processing']) assert.equal(map(s).label, 'Sending');
   assert.equal(map('needs_review').label, 'Unverified');
   assert.equal(map('successful').label, 'Delivered');
-  for (const s of ['failed', 'refund_pending', 'refunded']) assert.equal(map(s).label, 'Failed');
+  assert.equal(map('failed').label, 'Delayed', 'failed but not refunded shows Delayed');
+  for (const s of ['refund_pending', 'refunded']) assert.equal(map(s).label, 'Failed');
   assert.equal(map('refunded').refundNote, 'Refunded');
   assert.equal(map('refund_pending').refundNote, 'Refund on the way');
   assert.equal(map('pending_payment').label, 'Awaiting payment');

@@ -628,7 +628,7 @@ export async function applyDeliveryResult(attemptId: number, result: DeliveryRes
         return null;
       }
       await transition(db, order, 'failed', actor, 'delivery_failed', `Supplier says the top-up was not delivered: ${result.message || 'no reason given'}`);
-      await notify({ userId: order.user_id, email: order.contact_email, orderId: order.id, type: 'order_failed', title: `Failed: order ${order.reference}`, body: `Your ${order.product_snapshot?.name} to ${order.recipient_phone} could not be delivered. Our team will retry or refund you. Reference: ${order.reference}` }, db);
+      await notify({ userId: order.user_id, email: order.contact_email, orderId: order.id, type: 'order_failed', title: `Delayed: order ${order.reference}`, body: `Your ${order.product_snapshot?.name} to ${order.recipient_phone} is delayed. Your payment is safe and we are sending it another way. If we cannot deliver it, we refund you in full. Reference: ${order.reference}` }, db);
       alertAdmins(`Order ${order.reference} FAILED`, `${orderLine(order)} failed at ${attempt.supplier_name}${/refund/i.test(String(result.message)) ? ' and the supplier refunded it' : ''}: ${result.message || 'no reason given'}. Placed ${accraTime(order.created_at)}, paid ${accraTime(order.paid_at)}, failed ${accraTime(new Date())}. Open the order and use Send again to try a different supplier, or refund the customer.`);
       return null;
     }
@@ -875,7 +875,7 @@ export async function adminMarkFailed(ctx: Ctx, reference: string, input: { reas
     }
     await transition(db, o, 'failed', { type: 'admin', userId: ctx.user!.id }, 'marked_failed', `Admin marked delivery as failed: ${input.reason}`);
     await audit(ctx, 'order.mark_failed', 'order', o.reference, { status: last?.status }, input, db);
-    await notify({ userId: o.user_id, email: o.contact_email, orderId: o.id, type: 'order_failed', title: `Failed: order ${o.reference}`, body: `Your order could not be delivered. We'll retry or refund you. Reference: ${o.reference}` }, db);
+    await notify({ userId: o.user_id, email: o.contact_email, orderId: o.id, type: 'order_failed', title: `Delayed: order ${o.reference}`, body: `Your order is delayed. Your payment is safe and we are sending it another way. If we cannot deliver it, we refund you in full. Reference: ${o.reference}` }, db);
   });
 }
 
