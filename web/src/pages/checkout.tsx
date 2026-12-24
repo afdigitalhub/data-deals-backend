@@ -281,8 +281,8 @@ export function OrderPage({ reference }: { reference: string }) {
           <StatusIcon tone={view.tone} icon={view.icon} order={order} />
           <h1 style={{ fontSize: '1.6rem', marginBottom: 6 }}>{view.title}</h1>
           <p className="muted" style={{ maxWidth: '42ch', margin: '0 auto 12px' }}>{view.body}</p>
-          <div className="row" style={{ justifyContent: 'center' }}><StatusPill status={s} label={order.statusLabel} />{order.refundNote && <span className="pill pill-neutral">{order.refundNote}</span>}{order.isTest && <span className="tag-test">TEST ORDER</span>}</div>
-          {['sending', 'registering', 'delivered', 'failed'].includes(s) && <DeliverySteps status={s} />}
+          <div className="row" style={{ justifyContent: 'center' }}><StatusPill status={s === 'failed' && !order.refundNote ? 'sending' : s} label={s === 'failed' && !order.refundNote ? 'Delayed' : order.statusLabel} />{order.refundNote && <span className="pill pill-neutral">{order.refundNote}</span>}{order.isTest && <span className="tag-test">TEST ORDER</span>}</div>
+          {['sending', 'registering', 'delivered', 'failed'].includes(s) && <DeliverySteps status={s} refunded={!!(order as any).refundNote} />}
           {s === 'sending' && order.eta && <div className="row" style={{ justifyContent: 'center', marginTop: 14 }}><EtaLine eta={order.eta} /></div>}
           {IN_DELIVERY.includes(s) && <div className="row tiny muted" style={{ justifyContent: 'center', marginTop: 12 }}><Spinner /> This page updates automatically</div>}
           {PAID_STATES.includes(s) && (
@@ -360,9 +360,9 @@ function StatusIcon({ tone, icon, order }: { tone: string; icon: ReactNode; orde
 }
 
 /** Paid → Sending (or Unverified) → Delivered, with Failed shown on the last step. */
-function DeliverySteps({ status }: { status: string }) {
+function DeliverySteps({ status, refunded = false }: { status: string; refunded?: boolean }) {
   const middle = status === 'registering' ? 'Unverified' : 'Sending';
-  const steps = ['Paid', middle, status === 'failed' ? 'Failed' : 'Delivered'];
+  const steps = ['Paid', middle, status === 'failed' ? (refunded ? 'Failed' : 'Delayed') : 'Delivered'];
   const at = status === 'delivered' || status === 'failed' ? 2 : 1;
   return (
     <ol className={`dsteps ${status === 'failed' ? 'is-failed' : ''}`} aria-label="Delivery progress">
@@ -390,7 +390,7 @@ function statusView(o: Order, justPaid: boolean) {
     case 'failed':
       if (o.refundNote === 'Refunded') return { ...bad, title: 'Delivery failed', body: `We could not deliver this order, so we refunded ${ghs(o.refund?.amountMinor ?? o.totalMinor)}${o.refund?.toWallet ? ' to your wallet' : ''}.` };
       if (o.refundNote) return { ...bad, title: 'Delivery failed', body: 'We could not deliver this order. Your refund is on the way. It can take a few working days to reach your Mobile Money or card.' };
-      return { ...bad, title: 'Delivery failed', body: 'Your payment is safe. Our team will retry the delivery or refund you. You can also request a refund below.' };
+      return { ...wait, title: 'Delivery delayed', body: 'We are sending your data another way. Your payment is safe. If we cannot deliver it, we refund you in full. You can also request a refund below.' };
     default: return { ...wait, title: 'Order status', body: '' };
   }
 }
