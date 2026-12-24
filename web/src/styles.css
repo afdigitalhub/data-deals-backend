@@ -3441,3 +3441,7 @@ html[data-role="sub"] .site-header, html[data-role="sub"] .site-header a, html[d
   .install-banner ~ .free-pill { bottom: 248px; }
   .install-banner ~ .chan-fab { bottom: 180px; }
 }
+
+/* A failed order that is not refunded yet shows a calm blue "Pending" step, never red. */
+.dsteps.is-pending li.now .dsteps-dot { border-color: var(--info); background: var(--info-bg); }
+.dsteps.is-pending li.now { color: var(--info); }

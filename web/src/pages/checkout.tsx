@@ -365,7 +365,7 @@ function DeliverySteps({ status, refunded = false }: { status: string; refunded?
   const steps = ['Paid', middle, status === 'failed' ? (refunded ? 'Failed' : 'Pending') : 'Delivered'];
   const at = status === 'delivered' || status === 'failed' ? 2 : 1;
   return (
-    <ol className={`dsteps ${status === 'failed' ? 'is-failed' : ''}`} aria-label="Delivery progress">
+    <ol className={`dsteps ${status === 'failed' ? (refunded ? 'is-failed' : 'is-pending') : ''}`} aria-label="Delivery progress">
       {steps.map((label, i) => (
         <li key={label} className={i < at ? 'done' : i === at ? 'now' : ''} aria-current={i === at ? 'step' : undefined}>
           <span className="dsteps-dot">{i < at || (i === at && status === 'delivered') ? <IcCheck /> : null}</span>
