@@ -108,6 +108,8 @@ export const UNVERIFIED_BLOCK_TEXT = 'This number is not verified for data bundl
 /** True when the supplier says the number is not verified and the owner has not switched the block off (default on). */
 export async function numberBlocked(c: NumberCheck): Promise<boolean> {
   if (c.status !== 'not_verified' || c.source !== 'supplier') return false;
+  // Mohammed's rule: while the supplier is still checking, the customer may place the order. A real refusal still blocks.
+  if (c.pending) return false;
   const l: any = await getSetting('limits').catch(() => null);
   return l?.block_unverified !== false;
 }
