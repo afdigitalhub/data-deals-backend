@@ -25,6 +25,8 @@ export function NumberStatusNote({ status, phone, short = false, blocked = false
   if (network && network !== 'MTN' && !blocked) return null;
   if (blocked && pending) return <div className="num-check is-new" role="status"><span className="num-check-badge"><IcAlert aria-hidden="true" />Checking</span><span className="num-check-text">{UNVERIFIED_PENDING_NOTE}</span></div>;
   if (blocked) return <div className="num-check is-new" role="alert"><span className="num-check-badge"><IcAlert aria-hidden="true" />Cannot pay</span><span className="num-check-text">{UNVERIFIED_BLOCK_NOTE}</span></div>;
+  // Still being checked with the network: the same word as the Check Numbers page, and the customer may go ahead and pay.
+  if (pending && status !== 'verified') return <div className={`num-check is-new${short ? ' short' : ''}`} role="status"><span className="num-check-badge"><IcAlert aria-hidden="true" />Checking</span><span className="num-check-text">{short ? 'Still checking this number. You can pay now.' : 'We are still checking this number with the network. You can pay now and follow the delivery live on your order page.'}{children}</span></div>;
   if (short) {
     return status === 'verified'
       ? <div className="num-check is-verified short" role="status"><span className="num-check-badge"><IcBadgeCheck aria-hidden="true" />Verified</span><span className="num-check-text">Has received bundles from us before</span></div>
