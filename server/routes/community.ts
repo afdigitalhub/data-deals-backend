@@ -70,6 +70,9 @@ const short = (t: string) => (t.length > 120 ? t.slice(0, 117) + '...' : t);
 export function registerCommunityRoutes(r: Router) {
   r.get('/api/community', async (ctx) => {
     const m = await member(ctx);
+    // The first time the owner opens it, the community gets its welcome post, so agents never find it empty.
+    if (m.staff && ctx.user!.role === 'owner') await q(`INSERT INTO community_posts (user_id, kind, title, body, pinned) SELECT $1, 'announcement', 'Welcome to our agent community', $2, true WHERE NOT EXISTS (SELECT 1 FROM community_posts)`,
+      [m.id, 'This is our place to help each other sell more.\n\nAsk a question when you are stuck. Share what brings you customers. Suggest what we should add to the website, and vote for the ideas you like.\n\nPlease be kind, and never post a customer\'s phone number or payment details here.']);
     const kind = zKind.safeParse(ctx.query.get('kind')); const sort = ctx.query.get('sort') === 'top' ? 'top' : 'latest';
     const search = String(ctx.query.get('q') || '').trim().slice(0, 80).replace(/[\\%_]/g, '\\$&');
     const mine = ctx.query.get('mine') === '1'; const open = ctx.query.get('open') === '1';
