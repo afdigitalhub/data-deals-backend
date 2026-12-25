@@ -61,7 +61,7 @@ export function registerCommandRoutes(r: Router) {
     const full = ctx.user?.role === 'owner';
     const { header, rows } = await exportRows(p.from, p.to, full);
     await audit(ctx, 'command.export', 'report', null, null, { from: p.from, to: p.to, rows: rows.length, full_numbers: full });
-    const name = `aig-transactions-${p.from.toISOString().slice(0, 10)}-to-${new Date(p.to.getTime() - 1).toISOString().slice(0, 10)}.csv`;
+    const name = `richies-transactions-${p.from.toISOString().slice(0, 10)}-to-${new Date(p.to.getTime() - 1).toISOString().slice(0, 10)}.csv`;
     ctx.sent = true;
     ctx.res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${name}"`, 'Cache-Control': 'no-store' });
     ctx.res.end('\uFEFF' + toCsv(header, rows));
