@@ -31,14 +31,19 @@ test('a customer cannot ask for a refund before 24 hours, and can after', async 
   const o2 = await failedOrder('0241230102', 30);
   const noMomo = await g.post(`/api/orders/${o2.ref}/refund-request?t=${o2.token}`, {});
   assert.equal(noMomo.status, 400);
-  const ok = await g.post(`/api/orders/${o2.ref}/refund-request?t=${o2.token}`, { momo: '0551234567', name: 'Kofi Mensah' });
+  // without any proof of payment the request is refused
+  const noProof = await g.post(`/api/orders/${o2.ref}/refund-request?t=${o2.token}`, { momo: '0551234567', name: 'Kofi Mensah' });
+  assert.equal(noProof.status, 400); assert.equal(noProof.data.error.code, 'proof_required');
+  const ok = await g.post(`/api/orders/${o2.ref}/refund-request?t=${o2.token}`, { momo: '0551234567', name: 'Kofi Mensah', paid_time: '25 Dec, about 11:03 am', txn_id: 'MP2612251103' });
   assert.equal(ok.status, 200, JSON.stringify(ok.data));
   assert.equal(ok.data.order.refund.status, 'requested');
-  const again = await g.post(`/api/orders/${o2.ref}/refund-request?t=${o2.token}`, { momo: '0551234567', name: 'Kofi Mensah' });
+  const again = await g.post(`/api/orders/${o2.ref}/refund-request?t=${o2.token}`, { momo: '0551234567', name: 'Kofi Mensah', paid_time: 'x time' });
   assert.equal(again.status, 409);
   const detail = (await owner.get(`/api/admin/orders/${o2.ref}`)).data;
   assert.equal(detail.refunds[0].payout_momo, '0551234567');
   assert.equal(detail.refunds[0].payout_name, 'Kofi Mensah');
+  assert.equal(detail.refunds[0].proof_time, '25 Dec, about 11:03 am');
+  assert.equal(detail.refunds[0].proof_txn, 'MP2612251103');
   // admin marks it refunded: the waiting request is closed, no second refund row
   const done = await owner.post(`/api/admin/orders/${o2.ref}/mark-refunded`, { note: 'MoMo sent to 0551234567' });
   assert.equal(done.status, 200, JSON.stringify(done.data));

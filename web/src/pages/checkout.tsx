@@ -401,6 +401,8 @@ function statusView(o: Order, justPaid: boolean) {
 function RefundRequestCard({ order, token, onChange }: { order: Order; token: string; onChange: (o: Order) => void }) {
   const [momo, setMomo] = useState('');
   const [name, setName] = useState('');
+  const [paidTime, setPaidTime] = useState('');
+  const [txnId, setTxnId] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const offer = order.refundOffer;
@@ -410,11 +412,11 @@ function RefundRequestCard({ order, token, onChange }: { order: Order; token: st
   if (!offer.canRequest) {
     return offer.hoursLeft > 0 ? <div className="card-soft" style={{ marginTop: 16 }}><b>Want your money back?</b><p className="small muted" style={{ margin: '4px 0 0' }}>If this order is still not delivered after 24 hours, a refund button will appear here. About {offer.hoursLeft} hour{offer.hoursLeft === 1 ? '' : 's'} to go.</p></div> : null;
   }
-  const momoOk = !offer.needsMomo || (!!normalizePhone(momo) && name.trim().length >= 3);
+  const momoOk = !offer.needsMomo || (!!normalizePhone(momo) && name.trim().length >= 3 && (paidTime.trim().length >= 3 || txnId.trim().length >= 4));
   const send = async () => {
     setBusy(true); setErr(null);
     try {
-      const r = await post<{ order: Order }>(`/api/orders/${encodeURIComponent(order.reference)}/refund-request${token ? `?t=${encodeURIComponent(token)}` : ''}`, offer.needsMomo ? { momo: normalizePhone(momo), name: name.trim() } : {});
+      const r = await post<{ order: Order }>(`/api/orders/${encodeURIComponent(order.reference)}/refund-request${token ? `?t=${encodeURIComponent(token)}` : ''}`, offer.needsMomo ? { momo: normalizePhone(momo), name: name.trim(), paid_time: paidTime.trim() || undefined, txn_id: txnId.trim() || undefined } : {});
       onChange(r.order);
     } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); }
   };
@@ -426,6 +428,9 @@ function RefundRequestCard({ order, token, onChange }: { order: Order; token: st
         <>
           <Field label="Mobile Money number"><Input inputMode="tel" placeholder="0551234567" value={momo} onChange={(e) => setMomo(e.target.value)} /></Field>
           <Field label="Name on that Mobile Money number"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Full name" autoComplete="name" /></Field>
+          <p className="small muted" style={{ margin: '4px 0 8px' }}>To make sure the money goes to the person who paid, fill in at least one of these:</p>
+          <Field label="Time you paid"><Input value={paidTime} onChange={(e) => setPaidTime(e.target.value)} placeholder="e.g. 25 Dec, about 11:03 am" /></Field>
+          <Field label="Transaction ID from your Mobile Money message"><Input value={txnId} onChange={(e) => setTxnId(e.target.value)} placeholder="Optional if you filled in the time" /></Field>
         </>
       )}
       {err && <div style={{ marginBottom: 10 }}><Alert>{err}</Alert></div>}

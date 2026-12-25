@@ -228,8 +228,8 @@ export function registerPublicRoutes(r: Router) {
   // A customer whose order stayed failed for 24 hours asks for their money back. It goes to the admin; nothing is paid automatically.
   r.post('/api/orders/:ref/refund-request', rateLimit('refund-request', 6, 60 * 60_000), async (ctx) => {
     const o = await loadOrderForViewer(ctx, ctx.params.ref);
-    const b = z.object({ momo: zPhone.optional(), name: zName.optional() }).parse(ctx.body || {});
-    await customerRequestRefund(ctx, o.reference, { momo: b.momo ?? null, name: b.name ?? null });
+    const b = z.object({ momo: zPhone.optional(), name: zName.optional(), paid_time: z.string().trim().max(40).optional(), txn_id: z.string().trim().max(40).optional() }).parse(ctx.body || {});
+    await customerRequestRefund(ctx, o.reference, { momo: b.momo ?? null, name: b.name ?? null, paidTime: b.paid_time || null, txnId: b.txn_id || null });
     return { ok: true, order: await publicOrder((await one('SELECT * FROM orders WHERE id = $1', [o.id]))!) };
   });
 

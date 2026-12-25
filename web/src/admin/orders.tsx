@@ -227,7 +227,8 @@ export function OrderDetailPage({ reference }: { reference: string }) {
             <Panel title="Refunds">
               {data.refunds.map((r: any) => (
                 <div key={r.id} className="list-row" style={{ alignItems: 'flex-start' }}>
-                  <div style={{ flex: 1 }}><div className="small">{r.reason}</div>{(r.payout_momo || r.payout_name) && <div className="small" style={{ marginTop: 2 }}>Send to: <b className="mono">{r.payout_momo}</b> · {r.payout_name}</div>}<div className="tiny muted">{r.requested_by_type} request · {dateTime(r.created_at)}{r.reviewed_by ? ` · by ${r.reviewed_by}` : ''}{r.notes ? ` · ${r.notes}` : ''}</div>
+                  <div style={{ flex: 1 }}><div className="small">{r.reason}</div>{(r.payout_momo || r.payout_name) && <div className="small" style={{ marginTop: 2 }}>Send to: <b className="mono">{r.payout_momo}</b> · {r.payout_name}</div>}{(r.proof_time || r.proof_txn) && <div className="small" style={{ marginTop: 2 }}>Customer says they paid{r.proof_time ? <> at <b>{r.proof_time}</b></> : ''}{r.proof_txn ? <> · MoMo ID <b className="mono">{r.proof_txn}</b></> : ''}. We recorded the payment at <b>{o.paid_at ? dateTime(o.paid_at) : 'unknown'}</b>. Compare with your Paystack dashboard before sending money.</div>}
+                  <div className="tiny muted">{r.requested_by_type} request · {dateTime(r.created_at)}{r.reviewed_by ? ` · by ${r.reviewed_by}` : ''}{r.notes ? ` · ${r.notes}` : ''}</div>
                     {r.status === 'requested' && a.refund !== undefined && (r.reason.startsWith('Duplicate') || o.status === 'failed') && <RefundApprove reference={o.reference} refundId={r.id} onDone={done} />}
                   </div>
                   <div style={{ textAlign: 'right' }}><b>{ghs(r.amount_minor)}</b><div><StatusPill status={r.status} /></div></div>
