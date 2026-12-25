@@ -20,7 +20,7 @@ async function main() {
   server.keepAliveTimeout = 65_000;
   server.headersTimeout = 66_000;
   server.requestTimeout = 60_000;
-  server.listen(config.port, () => log.info('Richie’s Data Center running', { port: config.port, env: config.nodeEnv, payments: paymentsMode(), baseUrl: config.publicBaseUrl }));
+  server.listen(config.port, () => log.info('RICHIE’S DATA CENTER running', { port: config.port, env: config.nodeEnv, payments: paymentsMode(), baseUrl: config.publicBaseUrl }));
   if (config.workerEnabled) {
     startWorker(periodicTasks, reconcileOpenPayments);
     checkNewSuppliers().catch((e) => log.warn('new supplier check failed', { err: e }));

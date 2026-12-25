@@ -2,7 +2,7 @@ import { config } from '../config.js';
 import { q } from '../db/pool.js';
 
 /**
- * The morning post for the Richie’s Data Center WhatsApp channel, written from live prices. WhatsApp does not let a website post
+ * The morning post for the RICHIE’S DATA CENTER WhatsApp channel, written from live prices. WhatsApp does not let a website post
  * to a channel by itself, so this text is prepared every morning and the owner posts it with one tap.
  * Only real numbers go in: prices come from products on sale right now.
  */
@@ -34,7 +34,7 @@ export async function buildChannelPost(now = new Date()): Promise<string> {
   const dow = now.getUTCDay(); // Ghana is on UTC all year
   const day = DAY[dow];
   const site = config.publicBaseUrl.replace(/\/$/, '');
-  const head = `*Richie’s Data Center*  |  ${day}`;
+  const head = `*RICHIE’S DATA CENTER*  |  ${day}`;
   const foot = `Pay with MoMo or card. Track every order live.\n${site}`;
   const p = await prices([1, 2, 5, 10]);
   const block = priceBlock(p);
@@ -44,14 +44,14 @@ export async function buildChannelPost(now = new Date()): Promise<string> {
     case 2:
       return `${head}\n\nTip of the day: check a number before you pay. Our free number check tells you if it is verified, so there are no surprises after payment.\n\n${site}/number-check\n\nToday's prices:\n\n${block}\n\n${foot}`;
     case 3:
-      return `${head}\n\nWant your own data business? Open an Richie’s Data Center store, set your own prices and withdraw your profit to Mobile Money.\n\n${site}/agent\n\nToday's prices:\n\n${block}`;
+      return `${head}\n\nWant your own data business? Open an RICHIE’S DATA CENTER store, set your own prices and withdraw your profit to Mobile Money.\n\n${site}/agent\n\nToday's prices:\n\n${block}`;
     case 4:
-      return `${head}\n\nShare Richie’s Data Center with a friend. Refer a friend, earn rewards when they buy, and get paid into your wallet.\n\n${site}/register\n\nToday's prices:\n\n${block}`;
+      return `${head}\n\nShare RICHIE’S DATA CENTER with a friend. Refer a friend, earn rewards when they buy, and get paid into your wallet.\n\n${site}/register\n\nToday's prices:\n\n${block}`;
     case 5:
       return `${head}\n\nGood morning. Stock up before the weekend.\n\n${block}\n\nBuying for many numbers? Use bulk orders: ${site}/bulk\n\n${foot}`;
     case 6:
       return `${head}\n\nWeekend rates. Fast delivery, clear prices, a real person on support.\n\n${block}\n\n${foot}`;
     default:
-      return `${head}\n\nGood morning, and thank you for choosing Richie’s Data Center. This week's starting prices:\n\n${block}\n\n${foot}`;
+      return `${head}\n\nGood morning, and thank you for choosing RICHIE’S DATA CENTER. This week's starting prices:\n\n${block}\n\n${foot}`;
   }
 }

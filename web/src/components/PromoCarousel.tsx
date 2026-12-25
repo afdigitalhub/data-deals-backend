@@ -70,7 +70,7 @@ export function PromoCarousel() {
   }, [idx, paused, reduced]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div className="promo-car" aria-roledescription="carousel" aria-label="Richie’s Data Center offers"
+    <div className="promo-car" aria-roledescription="carousel" aria-label="RICHIE’S DATA CENTER offers"
       onPointerEnter={(e) => e.pointerType === 'mouse' && setPaused(true)} onPointerLeave={() => setPaused(false)}
       onTouchStart={() => setPaused(true)} onTouchEnd={() => setTimeout(() => setPaused(false), 2500)}>
       <div className="promo-track" ref={track}>

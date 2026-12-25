@@ -60,5 +60,5 @@ export function Link({ to, children, onClick, ...rest }: { to: string; children:
 }
 
 export function usePageTitle(title: string) {
-  useEffect(() => { document.title = title.includes('Richie’s Data Center') ? title : `${title} | Richie’s Data Center`; }, [title]);
+  useEffect(() => { document.title = title.includes('RICHIE’S DATA CENTER') ? title : `${title} | RICHIE’S DATA CENTER`; }, [title]);
 }

@@ -272,8 +272,8 @@ test('brand colours, homepage text and logo apply site-wide; unreadable colours 
   assert.equal(web.brandCss({ primary: '#1B3DD6', accent: '#BFD0FF' }), '');
   // Pages editor: custom text replaces the built-in page.
   const pages = (await owner.get('/api/admin/settings')).data.settings.pages;
-  await owner.put('/api/admin/settings/pages', { ...pages, about: '## Who we are\nRichie’s Data Center sells bundles.' });
-  assert.equal((await new Client().get('/api/public/page/about')).data.text, '## Who we are\nRichie’s Data Center sells bundles.');
+  await owner.put('/api/admin/settings/pages', { ...pages, about: '## Who we are\nRICHIE’S DATA CENTER sells bundles.' });
+  assert.equal((await new Client().get('/api/public/page/about')).data.text, '## Who we are\nRICHIE’S DATA CENTER sells bundles.');
 });
 
 test('two-step verification: setup, login needs the code, codes cannot be replayed, backup codes, enforcement, hidden admin path', async () => {

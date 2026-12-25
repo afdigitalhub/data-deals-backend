@@ -1,4 +1,4 @@
-// Richie’s Data Center service worker. Caches ONLY the public app shell (hashed JS/CSS, icons).
+// RICHIE’S DATA CENTER service worker. Caches ONLY the public app shell (hashed JS/CSS, icons).
 // Never caches API responses, account data, payment pages or admin content.
 const VERSION = '__VERSION__';
 const SHELL = `dd-shell-${VERSION}`;
@@ -54,8 +54,8 @@ self.addEventListener('fetch', (e) => {
 // ---------- Phone notifications ----------
 self.addEventListener('push', (e) => {
   let d = {};
-  try { d = e.data ? e.data.json() : {}; } catch { d = { title: 'Richie’s Data Center', body: e.data ? e.data.text() : '' }; }
-  const title = d.title || 'Richie’s Data Center';
+  try { d = e.data ? e.data.json() : {}; } catch { d = { title: 'RICHIE’S DATA CENTER', body: e.data ? e.data.text() : '' }; }
+  const title = d.title || 'RICHIE’S DATA CENTER';
   e.waitUntil(self.registration.showNotification(title, {
     body: d.body || '',
     icon: d.icon || '/icons/icon-192.png',

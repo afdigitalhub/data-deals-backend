@@ -97,7 +97,7 @@ export function NotifyCard({ variant = 'dashboard', orderReference, orderToken }
 
   if (st.state === 'blocked') {
     if (variant === 'order') return null;
-    return <div className="notify-card"><span className="notify-ic"><IcBell /></span><div className="notify-body"><b>Notifications are blocked for this site</b><div className="small">Open your browser's site settings for Richie’s Data Center, allow notifications, then come back to this page.</div></div></div>;
+    return <div className="notify-card"><span className="notify-ic"><IcBell /></span><div className="notify-body"><b>Notifications are blocked for this site</b><div className="small">Open your browser's site settings for RICHIE’S DATA CENTER, allow notifications, then come back to this page.</div></div></div>;
   }
 
   const copy = variant === 'order'

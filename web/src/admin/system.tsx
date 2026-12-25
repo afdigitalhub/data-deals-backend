@@ -329,11 +329,11 @@ export function SettingsPage() {
           <div style={{ marginTop: 10 }}><Switch checked={v.withdraw_email_code !== false} onChange={(on) => set({ ...v, withdraw_email_code: on })} label="Send a code to the email before a withdrawal (off = PIN only)" /></div>
           <div className="sub-fee-admin">
             <b>Sub agent joining fee</b>
-            <p className="tiny muted" style={{ margin: '2px 0 10px' }}>Agents choose a fee inside this range, one-time or monthly. Every fee paid is split between Richie’s Data Center and the agent, once.</p>
+            <p className="tiny muted" style={{ margin: '2px 0 10px' }}>Agents choose a fee inside this range, one-time or monthly. Every fee paid is split between RICHIE’S DATA CENTER and the agent, once.</p>
             <div className="grid-3">
               <Field label="Lowest fee (GHS)" hint="0 allows free joining"><MoneyInput inputMode="decimal" minor={v.sub_fee_min_minor ?? 1000} onMinor={(m) => set({ ...v, sub_fee_min_minor: m })} /></Field>
               <Field label="Highest fee (GHS)"><MoneyInput inputMode="decimal" minor={v.sub_fee_max_minor ?? 8000} onMinor={(m) => set({ ...v, sub_fee_max_minor: m })} /></Field>
-              <Field label="Richie’s Data Center share (%)" hint={`The agent gets ${100 - (v.sub_fee_platform_bps ?? 3000) / 100}%`}><Input inputMode="decimal" value={String((v.sub_fee_platform_bps ?? 3000) / 100)} onChange={(e) => set({ ...v, sub_fee_platform_bps: Math.min(10000, Math.round(Number(e.target.value) * 100) || 0) })} /></Field>
+              <Field label="RICHIE’S DATA CENTER share (%)" hint={`The agent gets ${100 - (v.sub_fee_platform_bps ?? 3000) / 100}%`}><Input inputMode="decimal" value={String((v.sub_fee_platform_bps ?? 3000) / 100)} onChange={(e) => set({ ...v, sub_fee_platform_bps: Math.min(10000, Math.round(Number(e.target.value) * 100) || 0) })} /></Field>
             </div>
           </div>
           <div className="sub-fee-admin">

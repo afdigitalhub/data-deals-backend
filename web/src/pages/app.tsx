@@ -17,7 +17,7 @@ export function InstallPage() {
     <SiteLayout>
       <div className={`container${store ? ` storeapp ${store.joinSlug ? 'is-agent' : 'is-reseller'}` : ''}`} style={{ maxWidth: 520, padding: '24px 16px 48px' }}>
         <div className="eyebrow">{store ? (store.joinSlug ? 'Agent store app' : 'Sub agent store app') : 'Free'}</div>
-        <h1>{store ? `Get the ${store.name} app` : 'Get the Richie’s Data Center app'}</h1>
+        <h1>{store ? `Get the ${store.name} app` : 'Get the RICHIE’S DATA CENTER app'}</h1>
         {store ? null : <NotifyCard variant="dashboard" />}
         <p className="muted">{store ? `Save ${store.name || 'this store'} on your home screen like an app. Open it in one tap and buy data straight away. No account and no login.` : 'It is the same website, saved on your home screen like an app. Open it in one tap, with no download from a store.'}</p>
         {standalone || done ? <Alert kind="success">The app is already on this phone. Open it from your home screen.</Alert> : (

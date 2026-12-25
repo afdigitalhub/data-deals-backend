@@ -28,7 +28,7 @@ export function MembershipSection() {
     <>
       <section className={`mcard tier-${t.tier}`} aria-label="Membership card">
         <div className="mcard-top">
-          <span className="mcard-brand">Richie’s Data Center <em>Member</em></span>
+          <span className="mcard-brand">RICHIE’S DATA CENTER <em>Member</em></span>
           <span className="mcard-tier">{t.label}</span>
         </div>
         <div className="mcard-id"><b>{d.name}</b><span>{d.email}</span></div>

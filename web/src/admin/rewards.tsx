@@ -117,7 +117,7 @@ function RewardSettings() {
         <Field label="Smallest order the credit can be used on (GHS)" hint="An order below this amount cannot use an invite credit, so small bundles like 1GB are safe. Put 0 for no limit."><MoneyInput inputMode="decimal" minor={v.invite.min_order_minor ?? 0} onMinor={(m) => set('invite', { min_order_minor: m })} /></Field>
       </> })}
       {Box({ title: 'Promo codes and the free promo', children: <>
-        <label className="check" style={{ marginBottom: 12 }}><input type="checkbox" checked={v.promos.allow_stacking} onChange={(e) => set('promos', { allow_stacking: e.target.checked })} /><span>Allow an Richie’s Data Center promo code and an agent store code on the same order</span></label>
+        <label className="check" style={{ marginBottom: 12 }}><input type="checkbox" checked={v.promos.allow_stacking} onChange={(e) => set('promos', { allow_stacking: e.target.checked })} /><span>Allow an RICHIE’S DATA CENTER promo code and an agent store code on the same order</span></label>
         <Toggle on={v.claim_button?.enabled !== false} set={(x) => set('claim_button', { enabled: x })} label="Floating Claim code button is on" />
         <p className="small muted" style={{ margin: '-4px 0 14px' }}>Shows a gold Claim code button while a campaign code is open. Signed-in people only see it when they qualify or are 2 orders away. Make campaign codes in Promo codes.</p>
         <Toggle on={v.claim.enabled} set={(x) => set('claim', { enabled: x })} label="Claim free promo button is on" />

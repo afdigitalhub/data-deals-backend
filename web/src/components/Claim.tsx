@@ -79,7 +79,7 @@ export function ClaimForm({ onDone, compact = false }: { onDone?: () => void; co
           <div><dt>Number</dt><dd className="mono">{ok.phone}</dd></div>
           <div><dt>Use by</dt><dd>{ok.expiresAt ? dateOnly(ok.expiresAt) : 'No end date'}</dd></div>
         </dl>
-        <p className="small claim-ok-note">It comes off automatically when you buy a bundle for this number, on Richie’s Data Center and on every Richie’s Data Center store. Nothing to type at checkout.</p>
+        <p className="small claim-ok-note">It comes off automatically when you buy a bundle for this number, on RICHIE’S DATA CENTER and on every RICHIE’S DATA CENTER store. Nothing to type at checkout.</p>
         <div className="claim-ok-actions">
           <Link to="/data-bundles" className="btn btn-yellow" onClick={onDone}>Buy a bundle now</Link>
           {onDone && <button type="button" className="btn btn-light" onClick={onDone}>Done</button>}
@@ -109,7 +109,7 @@ export function ClaimForm({ onDone, compact = false }: { onDone?: () => void; co
         </div>
       )}
       <button className="btn btn-dark btn-block btn-lg" disabled={busy || !!err?.locked}>{busy ? <Spinner label="Checking" /> : 'Claim code'}</button>
-      <p className="tiny muted claim-fine">One claim per number for each code. Codes are shared by Richie’s Data Center on WhatsApp and social media.</p>
+      <p className="tiny muted claim-fine">One claim per number for each code. Codes are shared by RICHIE’S DATA CENTER on WhatsApp and social media.</p>
     </form>
   );
 }

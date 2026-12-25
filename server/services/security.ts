@@ -55,7 +55,7 @@ export async function recordStaffDevice(ctx: Ctx, user: Pick<SessionUser, 'id' |
   for (const o of owners) await q(`INSERT INTO notifications (user_id, type, title, body, channel, status) VALUES ($1,'security',$2,$3,'in_app','sent')`, [o.id, title, body]);
   await queueUserPush(owners.map((o) => Number(o.id)), { title, body: body.slice(0, 160), url: '/admin/security', tag: 'security' }, `newdevice:${user.id}:${hash.slice(0, 12)}`).catch(() => {});
   const n = await getSetting('notifications').catch(() => null);
-  if (emailConfigured()) for (const e of alertEmailList(n?.admin_alert_email)) sendEmail(e, `[Richie’s Data Center] ${title}`, body).catch(() => {});
+  if (emailConfigured()) for (const e of alertEmailList(n?.admin_alert_email)) sendEmail(e, `[RICHIE’S DATA CENTER] ${title}`, body).catch(() => {});
   log.warn('staff sign-in from a new device', { userId: user.id, label });
 }
 

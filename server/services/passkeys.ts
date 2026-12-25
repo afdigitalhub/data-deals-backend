@@ -20,7 +20,7 @@ function site(ctx: Ctx) {
   const base = new URL(config.publicBaseUrl);
   return { rpID: base.hostname, origin: base.origin };
 }
-const RP_NAME = 'Richie’s Data Center';
+const RP_NAME = 'RICHIE’S DATA CENTER';
 
 async function keepChallenge(kind: 'reg' | 'login', challenge: string, rpID: string, userId: number | null) {
   const id = randomToken(24);

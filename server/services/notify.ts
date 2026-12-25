@@ -18,7 +18,7 @@ export async function sendEmail(to: string, subject: string, text: string): Prom
     if (!config.email.resendApiKey && config.email.brevoApiKey) {
       // Brevo: "Name <email>" or a plain address in EMAIL_FROM
       const m = /^\s*(.*?)\s*<([^>]+)>\s*$/.exec(config.email.from);
-      const sender = m ? { name: m[1] || 'Richie’s Data Center', email: m[2] } : { name: 'Richie’s Data Center', email: config.email.from.trim() };
+      const sender = m ? { name: m[1] || 'RICHIE’S DATA CENTER', email: m[2] } : { name: 'RICHIE’S DATA CENTER', email: config.email.from.trim() };
       const r = await fetch('https://api.brevo.com/v3/smtp/email', {
         method: 'POST',
         headers: { 'api-key': config.email.brevoApiKey, 'Content-Type': 'application/json', accept: 'application/json' },
@@ -64,7 +64,7 @@ export async function notify(opts: { userId: number | null; email?: string | nul
 
 export async function alertAdmins(subject: string, body: string) {
   const n = await getSetting('notifications');
-  for (const e of alertEmailList(n?.admin_alert_email)) sendEmail(e, `[Richie’s Data Center] ${subject}`, body).catch(() => {});
+  for (const e of alertEmailList(n?.admin_alert_email)) sendEmail(e, `[RICHIE’S DATA CENTER] ${subject}`, body).catch(() => {});
   log.warn('admin alert', { subject });
   try {
     const staff = await q<{ id: number }>(`SELECT id FROM users WHERE role <> 'customer' AND status = 'active'`);

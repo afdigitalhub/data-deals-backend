@@ -142,7 +142,7 @@ export function TicketPage({ reference }: { reference: string }) {
             <div className="stack" style={{ marginTop: 16 }}>
               {ticket.messages.map((m: any, i: number) => (
                 <div key={i} className={m.author_type === 'customer' ? 'card' : m.author_type === 'admin' ? 'card-soft' : ''} style={m.author_type === 'system' ? { textAlign: 'center' } : { borderLeft: m.author_type === 'admin' ? '4px solid var(--yellow)' : undefined }}>
-                  {m.author_type !== 'system' && <div className="tiny muted" style={{ marginBottom: 4 }}><b>{m.author_type === 'admin' ? 'Richie’s Data Center support' : 'You'}</b> · {dateTime(m.created_at)}</div>}
+                  {m.author_type !== 'system' && <div className="tiny muted" style={{ marginBottom: 4 }}><b>{m.author_type === 'admin' ? 'RICHIE’S DATA CENTER support' : 'You'}</b> · {dateTime(m.created_at)}</div>}
                   <div className={m.author_type === 'system' ? 'tiny muted' : ''} style={{ whiteSpace: 'pre-wrap' }}>{m.body}</div>
                 </div>
               ))}
@@ -183,11 +183,11 @@ function ContactLine() {
 }
 
 export function AboutPage() {
-  usePageTitle('About Richie’s Data Center');
+  usePageTitle('About RICHIE’S DATA CENTER');
   const { config } = useApp();
   return (
     <Legal title="About us" pageKey="about" hideDate>
-      <p className="lead">Richie’s Data Center sells data bundles for <NetText>MTN, AirtelTigo and Telecel</NetText> to people and businesses across Ghana.</p>
+      <p className="lead">RICHIE’S DATA CENTER sells data bundles for <NetText>MTN, AirtelTigo and Telecel</NetText> to people and businesses across Ghana.</p>
       <p>We started with a simple idea: buying data should be quick, priced fairly and never leave you guessing. Every order shows its real status, from Sending to Delivered, and a person answers when something needs fixing.</p>
       {config?.business.showFounders && !!config.business.founders?.length && (
         <>
@@ -196,7 +196,7 @@ export function AboutPage() {
             {config.business.founders.map((f) => (
               <div key={f.name} className="founder">
                 <span className="founder-av" aria-hidden="true">{f.name.trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase()}</span>
-                <div><b>{f.name}</b><div className="small muted">{f.title}, Richie’s Data Center</div></div>
+                <div><b>{f.name}</b><div className="small muted">{f.title}, RICHIE’S DATA CENTER</div></div>
               </div>
             ))}
           </div>
@@ -210,14 +210,14 @@ export function AboutPage() {
         <li><b>Real support.</b> Chat with us on the site or reach us on WhatsApp and by phone.</li>
       </ul>
       <h2>Sell with us</h2>
-      <p>Businesses and individuals can open their own data store on Richie’s Data Center, set their own prices and withdraw their profit to Mobile Money. <Link to="/agent" className="link">See how it works</Link>.</p>
-      <p className="small muted">Richie’s Data Center is an independent reseller. We are not owned by, or an official partner of, MTN, AirtelTigo or Telecel unless stated otherwise.</p>
+      <p>Businesses and individuals can open their own data store on RICHIE’S DATA CENTER, set their own prices and withdraw their profit to Mobile Money. <Link to="/agent" className="link">See how it works</Link>.</p>
+      <p className="small muted">RICHIE’S DATA CENTER is an independent reseller. We are not owned by, or an official partner of, MTN, AirtelTigo or Telecel unless stated otherwise.</p>
     </Legal>
   );
 }
 
 export function ContactPage() {
-  usePageTitle('Contact Richie’s Data Center');
+  usePageTitle('Contact RICHIE’S DATA CENTER');
   const { config } = useApp();
   const b = config?.business;
   return (
@@ -231,7 +231,7 @@ export function ContactPage() {
         <>
           <h2>Payment numbers</h2>
           <div className="paynums">{config.paymentNumbers.map((n) => <div key={n.number} className="paynum"><span>{n.label}</span><b className="mono">{n.number}</b>{n.name && <em>{n.name}</em>}</div>)}</div>
-          <p className="small muted">Only send money to these numbers. Richie’s Data Center staff will never ask for your PIN.</p>
+          <p className="small muted">Only send money to these numbers. RICHIE’S DATA CENTER staff will never ask for your PIN.</p>
         </>
       )}
       <Link to="/support#contact" className="btn btn-dark">Open a support request</Link>
@@ -242,14 +242,14 @@ export function ContactPage() {
 export function TermsPage() {
   return (
     <Legal title="Terms of service" pageKey="terms">
-      <p>These terms apply when you use the Richie’s Data Center website and services ("Richie’s Data Center", "we", "us"). By placing an order you agree to them.</p>
+      <p>These terms apply when you use the RICHIE’S DATA CENTER website and services ("RICHIE’S DATA CENTER", "we", "us"). By placing an order you agree to them.</p>
       <h2>1. What we provide</h2>
       <p>We sell data bundles for networks in Ghana. Products, prices and availability are shown on the website and may change. The price shown at checkout is the price you pay for that order.</p>
       <h2>2. Your responsibilities</h2>
       <ul>
         <li>Enter the correct recipient number and network. Top-ups delivered to a valid number you entered cannot be reversed.</li>
         <li>Only use payment methods you are authorised to use.</li>
-        <li>Do not use Richie’s Data Center for fraud, abuse or anything unlawful. We may restrict accounts involved in suspected fraud or chargeback abuse.</li>
+        <li>Do not use RICHIE’S DATA CENTER for fraud, abuse or anything unlawful. We may restrict accounts involved in suspected fraud or chargeback abuse.</li>
       </ul>
       <h2>3. Payments</h2>
       <p>Payments are processed by Paystack. An order is only treated as paid once we have verified the payment with Paystack. We do not store your card details or Mobile Money PIN.</p>
@@ -258,7 +258,7 @@ export function TermsPage() {
       <h2>5. Failed orders and refunds</h2>
       <p>If we cannot deliver an order, we will retry or refund it as described in our <Link to="/refund-policy" className="link">Refund policy</Link>.</p>
       <h2>6. Networks</h2>
-      <p>MTN, Telecel and AT are trademarks of their owners. Richie’s Data Center is an independent reseller and is not affiliated with them unless we state otherwise. Bundle usage, speeds and expiry are governed by the network's own terms.</p>
+      <p>MTN, Telecel and AT are trademarks of their owners. RICHIE’S DATA CENTER is an independent reseller and is not affiliated with them unless we state otherwise. Bundle usage, speeds and expiry are governed by the network's own terms.</p>
       <h2>7. Liability</h2>
       <p>To the extent allowed by law, our liability for any order is limited to the amount you paid for it. Nothing in these terms limits rights you have under Ghanaian consumer law.</p>
       <h2>8. Changes and contact</h2>
@@ -272,7 +272,7 @@ export function TermsPage() {
 export function PrivacyPage() {
   return (
     <Legal title="Privacy policy" pageKey="privacy">
-      <p>This policy explains what information Richie’s Data Center collects and how we use it.</p>
+      <p>This policy explains what information RICHIE’S DATA CENTER collects and how we use it.</p>
       <h2>Information we collect</h2>
       <ul>
         <li><b>Order details:</b> recipient phone number, network, product, amount, and the email/phone you give for receipts.</li>

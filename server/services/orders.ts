@@ -1108,7 +1108,7 @@ async function adminRefundToWallet(ctx: Ctx, reference: string, input: { reason:
     await rewardsOnRefund(db, o);
     await pointsOnRefund(db, o);
     await audit(ctx, 'order.refund', 'order', o.reference, { status: 'failed' }, { refund_id: refund!.id, reason: input.reason, to: 'wallet' }, db);
-    await notify({ userId: o.user_id, email: o.contact_email, orderId: o.id, type: 'order_refunded', title: `Refunded: order ${o.reference}`, body: `This order failed and we returned ${formatGhs(o.total_minor)} to your Richie’s Data Center wallet. You can use it for your next purchase.` }, db);
+    await notify({ userId: o.user_id, email: o.contact_email, orderId: o.id, type: 'order_refunded', title: `Refunded: order ${o.reference}`, body: `This order failed and we returned ${formatGhs(o.total_minor)} to your RICHIE’S DATA CENTER wallet. You can use it for your next purchase.` }, db);
   });
   return { ok: true, message: 'Refunded to the customer\'s wallet' };
 }
@@ -1141,7 +1141,7 @@ async function cancelHeld(ctx: Ctx, reference: string, role: CancelRole, who: st
     if (!o || !guard(o)) throw notFound('Order not found');
     if (!['needs_review', 'queued'].includes(o.status)) throw conflict('Only orders that are held (Reviewing or waiting to be sent) can be cancelled');
     const unresolved = await one(`SELECT 1 FROM delivery_attempts WHERE order_id = $1 AND status IN ('sending','pending','unknown','success')`, [o.id], db);
-    if (unresolved) throw conflict('The supplier may still deliver this order, so it cannot be cancelled now. Ask Richie’s Data Center support to check it.');
+    if (unresolved) throw conflict('The supplier may still deliver this order, so it cannot be cancelled now. Ask RICHIE’S DATA CENTER support to check it.');
     const heldStatus = o.status;
     const actor: Actor = role === 'admin' ? { type: 'admin', userId: ctx.user!.id } : { type: 'customer', userId: ctx.user!.id };
     await transition(db, o, 'failed', actor, role === 'admin' ? 'cancelled_by_admin' : role === 'customer' ? 'cancelled_by_customer' : 'cancelled_by_agent', `Cancelled by ${who} for a refund: ${reason}`, { role },
@@ -1243,7 +1243,7 @@ export async function birthdayGreetings() {
   for (const a of rows) {
     const first = String(a.name || '').trim().split(/\s+/)[0] || 'friend';
     const title = `Happy birthday, ${first}! \u{1F382}`;
-    const body = 'Everyone at Richie’s Data Center wishes you a blessed year ahead. Thank you for selling with us.';
+    const body = 'Everyone at RICHIE’S DATA CENTER wishes you a blessed year ahead. Thank you for selling with us.';
     await notify({ userId: Number(a.user_id), type: 'birthday', title, body });
     await queueUserPush([Number(a.user_id)], { title, body, url: '/agent', tag: 'birthday' }, `birthday:${a.id}:${year}`);
     for (const sid of staff) await notify({ userId: sid, type: 'birthday', title: `\u{1F382} Birthday today: ${a.store_name || a.name}`, body: `${a.name} is celebrating a birthday today. Send them a message to say congratulations.` }).catch(() => {});

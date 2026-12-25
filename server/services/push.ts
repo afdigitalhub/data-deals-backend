@@ -89,8 +89,8 @@ export async function dailyMessage(now = new Date()): Promise<PushMessage> {
     [`${g}! 📶 Data finish?`, `Top up MTN, Telecel or AT in seconds${from}. Pay with MoMo.`],
     [`${g}! Stay connected today`, `Bundles go straight to your phone. Buy for yourself or someone you love.`],
     [`Wo data te sɛn? 🤔`, `How's your data? Don't get caught without it. MTN, Telecel & AT${from}.`],
-    [`Yɛda wo ase! 🙏`, `Thanks for choosing Richie’s Data Center. Need data today? It takes less than a minute.`],
-    [`${g}! Akwaaba ☀️`, `Your next bundle is a few taps away on Richie’s Data Center. Fast, secure, reliable.`],
+    [`Yɛda wo ase! 🙏`, `Thanks for choosing RICHIE’S DATA CENTER. Need data today? It takes less than a minute.`],
+    [`${g}! Akwaaba ☀️`, `Your next bundle is a few taps away on RICHIE’S DATA CENTER. Fast, secure, reliable.`],
   ];
   const n = Math.floor(Date.parse(day) / 86_400_000) % list.length;
   const [title, body] = list[n];
@@ -165,7 +165,7 @@ export async function sendTest(userId: number) {
   const subs = await q('SELECT * FROM push_subscriptions WHERE user_id = $1 AND disabled_at IS NULL', [userId]);
   let ok = 0;
   for (const s of subs) {
-    const good = await deliver(s, { title: 'Richie’s Data Center test ✅', body: 'Phone notifications are working on this device.', url: '/account', tag: 'test' }, { urgency: 'high' });
+    const good = await deliver(s, { title: 'RICHIE’S DATA CENTER test ✅', body: 'Phone notifications are working on this device.', url: '/account', tag: 'test' }, { urgency: 'high' });
     await q(`INSERT INTO push_log (subscription_id, kind, title, ok) VALUES ($1,'test','test',$2)`, [s.id, good]);
     if (good) ok++;
   }

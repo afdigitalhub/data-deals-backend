@@ -434,7 +434,7 @@ export function registerControlRoutes(r: Router) {
     if (u.totp_enabled_at) throw conflict('Two-step verification is already on');
     const secret = newSecret();
     await q('UPDATE users SET totp_pending_enc = $2 WHERE id = $1', [ctx.user!.id, sealSecret(secret)]);
-    const name = (await getSetting('brand').catch(() => null))?.short_name || 'Richie’s Data Center';
+    const name = (await getSetting('brand').catch(() => null))?.short_name || 'RICHIE’S DATA CENTER';
     return { secret, uri: otpauthUri(secret, u.email, name) };
   });
 

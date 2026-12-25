@@ -107,7 +107,7 @@ function AgentShell({ title, children }: { title: string; children: ReactNode })
         <aside>
           <div className="agent-top">
             <div className="agent-top-id">
-              {agent.isSubAgent ? <img src="/images/logo-aig.png" alt="Richie’s Data Center" className="store-av" style={{ width: 44, height: 44 }} /> : <StoreAvatar name={agent.storeName || ''} logo={agent.logo} />}
+              {agent.isSubAgent ? <img src="/images/logo-aig.png" alt="RICHIE’S DATA CENTER" className="store-av" style={{ width: 44, height: 44 }} /> : <StoreAvatar name={agent.storeName || ''} logo={agent.logo} />}
               <div style={{ minWidth: 0 }}><div className="agent-top-name">{agent.storeName}</div><div className="tiny muted"><span className={`role-pill ${agent.isSubAgent ? 'is-sub' : 'is-agent'}`}>{agent.isSubAgent ? 'Reseller' : agent.level === 'super' ? 'Super Agent' : agent.level === 'vip' ? 'VIP Agent' : 'Agent'}</span> /store/{agent.slug}</div>{agent.isSubAgent && agent.parentName && <div className="tiny muted">Under <b className="ink">{agent.parentName}</b></div>}</div>
             </div>
             <Link to={`/store/${agent.slug}`} className="btn btn-light btn-sm">View store</Link>
@@ -214,7 +214,7 @@ function StoreClosedNote({ agent }: { agent: MyAgent }) {
   const [err, setErr] = useState<string | null>(null);
   const msg = agent.closedReason === 'lapsed' ? 'Your monthly plan has ended, so customers see your store as closed. Renew to open it again.'
     : agent.closedReason === 'closed' ? 'You closed your store. Customers see a "store closed" page until you open it in Store settings.'
-      : agent.closedReason === 'paused' ? 'Your store has been paused by Richie’s Data Center. Please contact support.' : agent.isSubAgent && agent.closedReason === 'pending' ? 'Your application was sent to your agent. Your store opens as soon as they approve you. Ask them to open Sub agents and tap Approve.' : 'Your store is not open yet.';
+      : agent.closedReason === 'paused' ? 'Your store has been paused by RICHIE’S DATA CENTER. Please contact support.' : agent.isSubAgent && agent.closedReason === 'pending' ? 'Your application was sent to your agent. Your store opens as soon as they approve you. Ask them to open Sub agents and tap Approve.' : 'Your store is not open yet.';
   return (
     <div style={{ marginBottom: 14 }}>
       <Alert kind="warn">
@@ -697,7 +697,7 @@ export function AgentOrders() {
       <form className="search-row" onSubmit={(e) => { e.preventDefault(); setTerm(q.trim()); }}><input className="input" placeholder="Search phone number or order number" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search by phone number or order number" /><button className="btn btn-dark">Search</button></form>
       {msg && <div style={{ marginBottom: 12 }}><Alert kind="success">{msg}</Alert></div>}
       {!data ? <Loading /> : data.orders.length === 0 ? <div className="card"><Empty icon={<IcList />} title="No orders here" /></div> : <AgentOrderCards orders={data.orders} onCancel={setCancel} onVerified={() => setTimeout(load, 800)} />}
-      {cancel && <CancelModal order={cancel} onClose={() => setCancel(null)} onDone={() => { setCancel(null); setMsg('Order cancelled. A refund request was sent to Richie’s Data Center.'); load(); }} />}
+      {cancel && <CancelModal order={cancel} onClose={() => setCancel(null)} onDone={() => { setCancel(null); setMsg('Order cancelled. A refund request was sent to RICHIE’S DATA CENTER.'); load(); }} />}
     </AgentShell>
   );
 }
@@ -708,7 +708,7 @@ function CancelModal({ order, onClose, onDone }: { order: any; onClose: () => vo
   const [busy, setBusy] = useState(false);
   return (
     <Modal title="Cancel this order for a refund" onClose={onClose}>
-      <p className="small" style={{ marginTop: 0 }}><b>{order.reference}</b>: {order.dataMb ? dataSize(order.dataMb) : order.product} to {order.recipientPhone}. It is held while the network registers the number. Cancelling stops the delivery and asks Richie’s Data Center to refund the customer.</p>
+      <p className="small" style={{ marginTop: 0 }}><b>{order.reference}</b>: {order.dataMb ? dataSize(order.dataMb) : order.product} to {order.recipientPhone}. It is held while the network registers the number. Cancelling stops the delivery and asks RICHIE’S DATA CENTER to refund the customer.</p>
       <Field label="Reason" hint="At least 5 characters"><Textarea value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Customer cannot wait for the number to be registered" /></Field>
       {err && <div style={{ marginBottom: 12 }}><Alert>{err}</Alert></div>}
       <button className="btn btn-dark btn-block" disabled={busy || reason.trim().length < 5} onClick={async () => { setBusy(true); setErr(null); try { await post(`/api/agent/orders/${order.reference}/cancel`, { reason }); onDone(); } catch (e) { setErr(errMsg(e)); setBusy(false); } }}>{busy ? <Spinner /> : 'Cancel order and request refund'}</button>
@@ -739,7 +739,7 @@ function AgentHolds() {
           </OrderCard>
         ))}</div>
       )}
-      {cancel && <CancelModal order={cancel} onClose={() => setCancel(null)} onDone={() => { setCancel(null); setMsg('Order cancelled. A refund request was sent to Richie’s Data Center.'); load(); }} />}
+      {cancel && <CancelModal order={cancel} onClose={() => setCancel(null)} onDone={() => { setCancel(null); setMsg('Order cancelled. A refund request was sent to RICHIE’S DATA CENTER.'); load(); }} />}
     </AgentShell>
   );
 }
@@ -959,7 +959,7 @@ export function AgentWithdrawals({ embedded }: { embedded?: boolean } = {}) {
 type SubTab = 'team' | 'applications' | 'prices';
 const SUB_STATUS: Record<string, { pill: string; label: string }> = {
   active: { pill: 'active', label: 'Active' }, paused: { pill: 'paused', label: 'Suspended' }, removed: { pill: 'neutral', label: 'Removed' },
-  pending: { pill: 'pending', label: 'Waiting for you' }, pending_payment: { pill: 'pending', label: 'Fee not paid' }, rejected: { pill: 'neutral', label: 'Rejected' }, suspended: { pill: 'suspended', label: 'Suspended by Richie’s Data Center' },
+  pending: { pill: 'pending', label: 'Waiting for you' }, pending_payment: { pill: 'pending', label: 'Fee not paid' }, rejected: { pill: 'neutral', label: 'Rejected' }, suspended: { pill: 'suspended', label: 'Suspended by RICHIE’S DATA CENTER' },
 };
 
 export function AgentSubagents() {
@@ -1043,7 +1043,7 @@ export function AgentSubagents() {
           <div className="card" style={{ paddingTop: 4, paddingBottom: 4 }}>{d.fees.map((f: any) => (
             <div key={f.reference} className="list-row">
               <div style={{ flex: 1, minWidth: 0 }}><b>{f.store_name}</b><div className="tiny muted">{f.kind === 'sub_renewal' ? 'Monthly fee' : 'Joining fee'} {ghs(f.amount_minor)} · {dateTime(f.paid_at)}</div></div>
-              <div style={{ textAlign: 'right' }}><b className="text-earn">+{ghs(f.agent_share_minor ?? f.amount_minor)}</b>{f.platform_share_minor ? <div className="tiny muted">Richie’s Data Center {ghs(f.platform_share_minor)}</div> : null}</div>
+              <div style={{ textAlign: 'right' }}><b className="text-earn">+{ghs(f.agent_share_minor ?? f.amount_minor)}</b>{f.platform_share_minor ? <div className="tiny muted">RICHIE’S DATA CENTER {ghs(f.platform_share_minor)}</div> : null}</div>
             </div>
           ))}</div>
         </>}
@@ -1121,9 +1121,9 @@ function SubCard({ s, rank, onAct, onConfirm }: { rank?: number; s: any; onAct: 
 
 function SubConfirm({ c, onClose, onGo }: { c: { s: any; action: 'remove' | 'reset_password' | 'block_withdrawals' }; onClose: () => void; onGo: () => void }) {
   const t = {
-    remove: { title: `Remove ${c.s.storeName}?`, body: ['Their store closes straight away and they leave your team.', 'Their order history is kept, and they can still withdraw what they have earned.', 'Richie’s Data Center can see this and bring them back.'], go: 'Remove from my team', danger: true },
+    remove: { title: `Remove ${c.s.storeName}?`, body: ['Their store closes straight away and they leave your team.', 'Their order history is kept, and they can still withdraw what they have earned.', 'RICHIE’S DATA CENTER can see this and bring them back.'], go: 'Remove from my team', danger: true },
     reset_password: { title: 'Send a password reset?', body: [`We send a one-time reset link straight to ${c.s.name} by email or SMS.`, 'You will not see the link or their password.'], go: 'Send reset link', danger: false },
-    block_withdrawals: { title: `Hold withdrawals for ${c.s.storeName}?`, body: ['They keep selling and earning, but cannot request a withdrawal until you allow it again.', 'Richie’s Data Center can see this and change it.'], go: 'Hold withdrawals', danger: false },
+    block_withdrawals: { title: `Hold withdrawals for ${c.s.storeName}?`, body: ['They keep selling and earning, but cannot request a withdrawal until you allow it again.', 'RICHIE’S DATA CENTER can see this and change it.'], go: 'Hold withdrawals', danger: false },
   }[c.action];
   return (
     <Modal title={t.title} onClose={onClose}>
@@ -1160,7 +1160,7 @@ function RecruitSettings({ d, onSaved, onError }: { d: any; onSaved: (m: string)
         <div className="split-bar" aria-hidden="true"><span style={{ width: `${100 - st.platformBps / 100}%` }} /></div>
         <div className="split-legend">
           <div className="is-you"><i aria-hidden="true" /><span>You get</span><b>{out ? '—' : ghs(mine)}</b><em>{100 - st.platformBps / 100}%</em></div>
-          <div><i aria-hidden="true" /><span>Richie’s Data Center</span><b>{out ? '—' : ghs(platform)}</b><em>{st.platformBps / 100}%</em></div>
+          <div><i aria-hidden="true" /><span>RICHIE’S DATA CENTER</span><b>{out ? '—' : ghs(platform)}</b><em>{st.platformBps / 100}%</em></div>
         </div>
         <p className="tiny muted">{fee === 0 ? 'Joining is free. Sub agents join without paying and you approve them.' : <>Every joining fee a sub agent pays is split like this. Your share is added to your profit once it is paid, and shows as "Joining fee" in your history.</>}</p>
       </div>
@@ -1179,7 +1179,7 @@ function AddSubModal({ onClose, onDone }: { onClose: () => void; onDone: () => v
   const [busy, setBusy] = useState(false);
   return (
     <Modal title="Add a sub agent" onClose={onClose}>
-      <p className="small muted" style={{ marginTop: 0 }}>They need an Richie’s Data Center account first. They are added straight away, with no fee.</p>
+      <p className="small muted" style={{ marginTop: 0 }}>They need an RICHIE’S DATA CENTER account first. They are added straight away, with no fee.</p>
       <Field label="Their account email" error={fieldErr(err, 'email')}><Input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
       <Field label="Store name" error={fieldErr(err, 'store_name')}><Input value={f.store_name} onChange={(e) => setF({ ...f, store_name: e.target.value })} /></Field>
       <Field label="Store link" error={fieldErr(err, 'slug')}><div className="prefix-input slug-input"><span>/store/</span><input value={f.slug} onChange={(e) => setF({ ...f, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '') })} /></div></Field>
@@ -1378,7 +1378,7 @@ export function AgentSettings() {
             <div><b>{f.store_name || 'Your store'} | Cheap data bundles</b><span>{f.store_description.trim() || `Buy MTN, Telecel and AirtelTigo data from ${f.store_name || 'your store'}. Pay with Mobile Money and get it in minutes.`}</span><em>{location.host}</em></div>
           </div>
         </div>
-        <Field label="Your WhatsApp group or channel link (optional)" error={fieldErr(err, 'whatsapp_group')} hint="Customers see a Join button on your store, instead of the Richie’s Data Center group. Paste the invite link from WhatsApp."><Input inputMode="url" value={f.whatsapp_group} onChange={(e) => setF({ ...f, whatsapp_group: e.target.value })} placeholder="https://chat.whatsapp.com/..." /></Field>
+        <Field label="Your WhatsApp group or channel link (optional)" error={fieldErr(err, 'whatsapp_group')} hint="Customers see a Join button on your store, instead of the RICHIE’S DATA CENTER group. Paste the invite link from WhatsApp."><Input inputMode="url" value={f.whatsapp_group} onChange={(e) => setF({ ...f, whatsapp_group: e.target.value })} placeholder="https://chat.whatsapp.com/..." /></Field>
         <div className="field"><span className="label">App colour</span>
           <div className="row" style={{ flexWrap: 'wrap', gap: 10 }}>
             {['', '#303F9F', '#512DA8', '#C2185B', '#D32F2F', '#E64A19', '#00796B', '#455A64'].map((c) => (
@@ -1426,7 +1426,7 @@ export function StorePage({ slug }: { slug: string }) {
     return () => io.disconnect();
   }, [d, netCodes]);
   const jump = (code: string) => { setNet(code); document.getElementById(`store-net-${code}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
-  if (err) return <SiteLayout><div className="container section"><Empty icon={<IcStore />} title="Store not found">{err}</Empty><div className="row" style={{ justifyContent: 'center' }}><Link to="/" className="btn btn-dark">Go to Richie’s Data Center</Link></div></div></SiteLayout>;
+  if (err) return <SiteLayout><div className="container section"><Empty icon={<IcStore />} title="Store not found">{err}</Empty><div className="row" style={{ justifyContent: 'center' }}><Link to="/" className="btn btn-dark">Go to RICHIE’S DATA CENTER</Link></div></div></SiteLayout>;
   if (!d) return <SiteLayout><Loading /></SiteLayout>;
   const s = d.store;
   const wa = s.whatsapp ? `https://wa.me/233${String(s.whatsapp).replace(/\D/g, '').replace(/^0/, '')}` : null;
@@ -1452,8 +1452,8 @@ export function StorePage({ slug }: { slug: string }) {
           <div className="card-elev status-hero">
             <div className="status-icon wait"><IcStore /></div>
             <h2>This store is closed for now</h2>
-            <p className="muted" style={{ maxWidth: '38ch', margin: '0 auto 16px' }}>{s.storeName} is not taking orders at the moment. You can still buy data on the main Richie’s Data Center website.</p>
-            <div className="row" style={{ justifyContent: 'center' }}><Link to="/data-bundles" className="btn btn-yellow">Buy on Richie’s Data Center</Link>{wa && <a href={wa} className="btn btn-light" target="_blank" rel="noopener"><IcWhatsApp width={18} height={18} />Message the store</a>}</div>
+            <p className="muted" style={{ maxWidth: '38ch', margin: '0 auto 16px' }}>{s.storeName} is not taking orders at the moment. You can still buy data on the main RICHIE’S DATA CENTER website.</p>
+            <div className="row" style={{ justifyContent: 'center' }}><Link to="/data-bundles" className="btn btn-yellow">Buy on RICHIE’S DATA CENTER</Link>{wa && <a href={wa} className="btn btn-light" target="_blank" rel="noopener"><IcWhatsApp width={18} height={18} />Message the store</a>}</div>
           </div>
         ) : (
           <div className="store-shop">
@@ -1516,7 +1516,7 @@ export function JoinPage({ slug }: { slug: string }) {
       </section>
       <div className="container agent-apply-wrap">
         {err ? <Empty icon={<IcTeam />} title="This link is not active">{err}</Empty> : !d ? <Loading /> : d.full ? <div className="card-soft">This team is full right now. Ask {d.storeName} to make room.</div>
-          : agent ? <div className="card apply-card"><h2>You already have a store</h2><p className="muted">You are already an agent on Richie’s Data Center.</p><Link to="/agent" className="btn btn-dark">Go to my store</Link></div>
+          : agent ? <div className="card apply-card"><h2>You already have a store</h2><p className="muted">You are already an agent on RICHIE’S DATA CENTER.</p><Link to="/agent" className="btn btn-dark">Go to my store</Link></div>
             : !user ? <div className="card apply-card"><h2>Create your account first</h2><p className="muted">It takes a minute. Then come back to this page to join.</p><div className="row"><Link to={`/register?next=/join/${slug}`} className="btn btn-yellow">Create account</Link><Link to={`/login?next=/join/${slug}`} className="btn btn-outline">Log in</Link></div></div>
               : <ApplyForm prog={null} parentSlug={slug} fee={d.feeMinor} />}
         {d && <div className="join-facts">

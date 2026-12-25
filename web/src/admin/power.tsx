@@ -404,7 +404,7 @@ export function MessagesPage() {
   const [aud, setAud] = useState<Aud>(pre ?? { type: 'all_customers' });
   const [kind, setKind] = useState<'promo' | 'service'>(pre ? 'service' : 'promo');
   const [ch, setCh] = useState<string[]>(pre ? ['sms'] : ['in_app']);
-  const [title, setTitle] = useState(pre ? 'Richie’s Data Center' : '');
+  const [title, setTitle] = useState(pre ? 'RICHIE’S DATA CENTER' : '');
   const [body, setBody] = useState(pre ? (new URLSearchParams(location.search).get('msg') === 'orders' ? 'Hello. We could not deliver your data order right now. Your payment is safe and we are sorting it out. If we cannot deliver it, you will be refunded in full. Thank you for your patience.' : 'Hello. We could not complete your data order because your number is not yet verified for data bundles. Please check the number and try again, or call 059 436 1266 for help. Thank you.') : '');
   const [who, setWho] = useState<any>(null);
   const [whoBusy, setWhoBusy] = useState(false);
@@ -613,7 +613,7 @@ function BrandEditor({ initial, edit, onSaved }: { initial: any; edit: boolean; 
   const pOk = isHex(v.primary) ? contrast(v.primary, '#FFFFFF') : 0;
   const aOk = isHex(v.accent) ? contrast(v.accent, '#1B3DD6') : 0;
   const logo = v.logo_asset_id ? `/api/public/media/${v.logo_asset_id}` : null;
-  const [first, ...rest] = (v.short_name || 'Richie’s Data Center').split(' ');
+  const [first, ...rest] = (v.short_name || 'RICHIE’S DATA CENTER').split(' ');
   const preview = { '--pv-p': isHex(v.primary) ? v.primary : '#1B3DD6', '--pv-a': isHex(v.accent) ? v.accent : '#BFD0FF' } as React.CSSProperties;
   return (
     <div className="brand-layout">
@@ -643,7 +643,7 @@ function BrandEditor({ initial, edit, onSaved }: { initial: any; edit: boolean; 
             </div>
           ))}
         </div>
-        <div className="row" style={{ marginTop: 6 }}><button className="btn btn-ghost btn-sm" disabled={!edit} onClick={() => setV({ ...v, primary: '#1B3DD6', accent: '#BFD0FF' })}>Back to the Richie’s blue and yellow</button></div>
+        <div className="row" style={{ marginTop: 6 }}><button className="btn btn-ghost btn-sm" disabled={!edit} onClick={() => setV({ ...v, primary: '#1B3DD6', accent: '#BFD0FF' })}>Back to the RICHIE’S blue and yellow</button></div>
         {sv.note}
         {edit && <button className="btn btn-dark" disabled={sv.busy || pOk < 4.5 || aOk < 4.5} onClick={() => sv.save(v)}>{sv.busy ? <Spinner /> : 'Save logo and colours'}</button>}
       </div>
@@ -692,7 +692,7 @@ function HomeEditor({ initial, edit, onSaved }: { initial: any; edit: boolean; o
         {(() => { const w = v.welcome ?? { enabled: false, text: '', bg: '#BFD0FF', color: '#101114', font: 'bold' }; const setW = (p: any) => setV({ ...v, welcome: { ...w, ...p } }); return (<>
           <Switch label="Show the welcome line" on={w.enabled} set={(x) => setW({ enabled: x })} disabled={!edit} />
           {w.enabled && (<>
-            <Field label="Your words" error={fieldErr(sv.err, 'welcome.text')}><Input disabled={!edit} value={w.text} maxLength={120} onChange={(e) => setW({ text: e.target.value })} placeholder="Welcome to Richie’s Data Center" /></Field>
+            <Field label="Your words" error={fieldErr(sv.err, 'welcome.text')}><Input disabled={!edit} value={w.text} maxLength={120} onChange={(e) => setW({ text: e.target.value })} placeholder="Welcome to RICHIE’S DATA CENTER" /></Field>
             <div className="grid-2" style={{ gap: 12 }}>
               <Field label="Background colour"><input type="color" disabled={!edit} value={w.bg} onChange={(e) => setW({ bg: e.target.value })} style={{ width: '100%', height: 40 }} /></Field>
               <Field label="Writing colour"><input type="color" disabled={!edit} value={w.color} onChange={(e) => setW({ color: e.target.value })} style={{ width: '100%', height: 40 }} /></Field>
@@ -788,7 +788,7 @@ function PagesEditor({ initial, edit, onSaved }: { initial: any; edit: boolean; 
       <div className="panel">
         <h2>Pages</h2>
         <Field label="Page"><Select value={key} onChange={(e) => setKey(e.target.value)}>{PAGES.map(([k, l]) => <option key={k} value={k}>{l}{v[k] ? ' (your text)' : ' (standard text)'}</option>)}</Select></Field>
-        <Field label="Text" hint="Leave empty to keep the standard page. Start a line with ## for a heading and - for a list. **bold** works too."><Textarea disabled={!edit} value={cur} maxLength={20000} onChange={(e) => setV({ ...v, [key]: e.target.value || null })} style={{ minHeight: 320, fontFamily: 'var(--font)' }} placeholder={'## Who we are\nRichie’s Data Center sells MTN, AirtelTigo and Telecel bundles…'} /></Field>
+        <Field label="Text" hint="Leave empty to keep the standard page. Start a line with ## for a heading and - for a list. **bold** works too."><Textarea disabled={!edit} value={cur} maxLength={20000} onChange={(e) => setV({ ...v, [key]: e.target.value || null })} style={{ minHeight: 320, fontFamily: 'var(--font)' }} placeholder={'## Who we are\nRICHIE’S DATA CENTER sells MTN, AirtelTigo and Telecel bundles…'} /></Field>
         <div className="row between"><span className="tiny muted">{cur.length.toLocaleString()} / 20,000</span><Link to={meta[2]} className="link small">Open {meta[1].toLowerCase()}</Link></div>
         {sv.note}
         {edit && <button className="btn btn-dark" style={{ marginTop: 10 }} disabled={sv.busy} onClick={() => sv.save(v)}>{sv.busy ? <Spinner /> : 'Save pages'}</button>}

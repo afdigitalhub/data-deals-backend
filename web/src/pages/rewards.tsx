@@ -82,7 +82,7 @@ export function ReferPage() {
             <span className="small muted">Your referral code</span>
             <div className="rw-code">{r.code}</div>
             <div className="store-link-bar flat"><span className="mono">{link.replace(/^https?:\/\//, '')}</span><CopyButton text={link} label="Copy link" /></div>
-            <a className="btn btn-whatsapp btn-block" href={wa(`Buy cheap data on Richie’s Data Center. Sign up with my link: ${link}`)} target="_blank" rel="noopener"><IcWhatsApp width={18} height={18} />Share on WhatsApp</a>
+            <a className="btn btn-whatsapp btn-block" href={wa(`Buy cheap data on RICHIE’S DATA CENTER. Sign up with my link: ${link}`)} target="_blank" rel="noopener"><IcWhatsApp width={18} height={18} />Share on WhatsApp</a>
           </div>
           {r.joinBonus && (
             <div className="card-soft" style={{ margin: '12px 0' }}>
@@ -310,7 +310,7 @@ export function ClaimPage() {
       <div className="claim-how">
         <div><b>1</b><span>We share a code on our WhatsApp channel, status or social media.</span></div>
         <div><b>2</b><span>Type it here with the number you buy bundles for.</span></div>
-        <div><b>3</b><span>The reward comes off that number's next bundle, on any Richie’s Data Center store.</span></div>
+        <div><b>3</b><span>The reward comes off that number's next bundle, on any RICHIE’S DATA CENTER store.</span></div>
       </div>
     </RewardsShell>
   );
@@ -350,7 +350,7 @@ export function PromosPage() {
           </div>
         ))}
       </div>
-      <p className="tiny muted" style={{ marginTop: 12 }}>One promo code per order. Store codes from an agent and Richie’s Data Center codes cannot be combined.</p>
+      <p className="tiny muted" style={{ marginTop: 12 }}>One promo code per order. Store codes from an agent and RICHIE’S DATA CENTER codes cannot be combined.</p>
     </RewardsShell>
   );
 }
@@ -508,7 +508,7 @@ export function OrderSpinCard({ reference, token }: { reference: string; token?:
       </div>
     );
   }
-  const share = result?.code ? `I won ${result.label} on Richie’s Data Center. My code: ${result.code}` : '';
+  const share = result?.code ? `I won ${result.label} on RICHIE’S DATA CENTER. My code: ${result.code}` : '';
   return (
     <div className="card ospin" id="spin">
       <div className="ospin-head">
@@ -528,7 +528,7 @@ export function OrderSpinCard({ reference, token }: { reference: string; token?:
           <b>{result.kind === 'none' ? 'Not this time' : result.kind === 'wallet' && result.guest ? `You won ${ghs(result.creditMinor)} off your next bundle` : `You won: ${result.label}`}</b>
           {result.kind === 'none' && <span>Better luck on your next order. Every qualifying order comes with a spin.</span>}
           {result.kind === 'wallet' && (result.guest
-            ? <span>{ghs(result.creditMinor)} comes off your next bundle for {result.phone}, automatically, on Richie’s Data Center and every Richie’s Data Center store{result.creditExpiresAt ? `, until ${until(result.creditExpiresAt)}` : ''}.{result.creditStatus === 'used' ? ' Already used.' : result.creditStatus === 'void' ? ' This prize was cancelled because the order was refunded.' : ''}</span>
+            ? <span>{ghs(result.creditMinor)} comes off your next bundle for {result.phone}, automatically, on RICHIE’S DATA CENTER and every RICHIE’S DATA CENTER store{result.creditExpiresAt ? `, until ${until(result.creditExpiresAt)}` : ''}.{result.creditStatus === 'used' ? ' Already used.' : result.creditStatus === 'void' ? ' This prize was cancelled because the order was refunded.' : ''}</span>
             : <span>{ghs(result.creditMinor)} has been added to your wallet.</span>)}
           {result.code && (
             <>

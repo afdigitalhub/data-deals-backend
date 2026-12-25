@@ -1,6 +1,6 @@
 {
-  "name": "Richie’s Data Center",
-  "short_name": "Richie’s",
+  "name": "RICHIE’S DATA CENTER",
+  "short_name": "RICHIE’S",
   "description": "Buy data bundles for MTN, Telecel and AT.",
   "start_url": "/?source=pwa",
   "scope": "/",

@@ -25,11 +25,11 @@ export async function setWithdrawPin(ctx: any, userId: number, b: { password: st
   const u = await one<any>('SELECT password_hash, withdraw_pin_hash, email, full_name FROM users WHERE id = $1', [userId]);
   if (!u || !(await verifyPassword(b.password, u.password_hash))) throw new HttpError(403, 'Your password is not right', 'bad_password', { password: 'Wrong password' });
   if (u.withdraw_pin_hash) {
-    if (!b.oldPin || !(await verifyPassword(b.oldPin, u.withdraw_pin_hash))) throw new HttpError(403, 'Your current PIN is not right. If you forgot it, ask Richie’s Data Center support to reset it.', 'bad_old_pin', { old_pin: 'Wrong PIN' });
+    if (!b.oldPin || !(await verifyPassword(b.oldPin, u.withdraw_pin_hash))) throw new HttpError(403, 'Your current PIN is not right. If you forgot it, ask RICHIE’S DATA CENTER support to reset it.', 'bad_old_pin', { old_pin: 'Wrong PIN' });
   }
   await q('UPDATE users SET withdraw_pin_hash = $2, pin_failures = 0, pin_locked_until = NULL WHERE id = $1', [userId, await hashPassword(b.pin)]);
   await audit(ctx, u.withdraw_pin_hash ? 'withdraw_pin.change' : 'withdraw_pin.set', 'user', userId, null, null);
-  await notify({ userId, email: u.email, type: 'security', title: 'Withdrawal PIN changed', body: 'Your withdrawal PIN was set or changed. If this was not you, contact Richie’s Data Center support right away.' });
+  await notify({ userId, email: u.email, type: 'security', title: 'Withdrawal PIN changed', body: 'Your withdrawal PIN was set or changed. If this was not you, contact RICHIE’S DATA CENTER support right away.' });
   alertAdmins('Withdrawal PIN changed', `${u.full_name} set or changed their withdrawal PIN.`);
   return { ok: true };
 }
@@ -47,7 +47,7 @@ export async function sendWithdrawCode(userId: number) {
   const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
   await q('UPDATE withdraw_codes SET used = true WHERE user_id = $1 AND NOT used', [userId]);
   await q(`INSERT INTO withdraw_codes (user_id, code_hash, expires_at) VALUES ($1,$2, now() + interval '10 minutes')`, [userId, sha256(`${userId}:${code}`)]);
-  const ok = await sendEmail(u.email, 'Your Richie’s Data Center withdrawal code', `Hello ${String(u.full_name).split(' ')[0]},\n\nYour withdrawal code is ${code}. It works once and expires in 10 minutes.\n\nIf you did not ask for this, do not share it and tell Richie’s Data Center support.`);
+  const ok = await sendEmail(u.email, 'Your RICHIE’S DATA CENTER withdrawal code', `Hello ${String(u.full_name).split(' ')[0]},\n\nYour withdrawal code is ${code}. It works once and expires in 10 minutes.\n\nIf you did not ask for this, do not share it and tell RICHIE’S DATA CENTER support.`);
   if (!ok) throw new HttpError(503, 'We could not send the email. Try again in a moment or use your PIN.', 'email_failed');
   return { sent: true, email: maskEmail(String(u.email)) };
 }
@@ -57,7 +57,7 @@ export async function verifyWithdrawAuth(userId: number, b: { pin?: string; code
   const u = await one<any>('SELECT withdraw_pin_hash, pin_failures, pin_locked_until, full_name FROM users WHERE id = $1', [userId]);
   if (!u) throw new HttpError(404, 'Account not found');
   const locked = u.pin_locked_until && new Date(u.pin_locked_until).getTime() > Date.now();
-  if (locked) throw new HttpError(429, 'Too many wrong attempts. Withdrawals are locked for a while. Try again later or ask Richie’s Data Center support.', 'withdraw_locked');
+  if (locked) throw new HttpError(429, 'Too many wrong attempts. Withdrawals are locked for a while. Try again later or ask RICHIE’S DATA CENTER support.', 'withdraw_locked');
   const fail = async (what: string) => {
     const r = await one<any>('UPDATE users SET pin_failures = pin_failures + 1 WHERE id = $1 RETURNING pin_failures', [userId]);
     if (r.pin_failures >= MAX_FAILS) {

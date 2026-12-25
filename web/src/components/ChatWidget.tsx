@@ -13,7 +13,7 @@ const TOKEN_KEY = 'dd_chat_token';
 const CHIPS = ["My data hasn't arrived", 'I paid but see no order', 'I need a refund', 'I have a question'];
 const time = (s: string) => new Date(s).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-/** Premium live chat with the Richie’s Data Center team. Guests get a private token; customers chat from their account. */
+/** Premium live chat with the RICHIE’S DATA CENTER team. Guests get a private token; customers chat from their account. */
 export function ChatWidget() {
   const { user } = useApp();
   const { path, search } = useLocation();
@@ -117,20 +117,20 @@ export function ChatWidget() {
         </button>
       )}
       {open && (
-        <div className="chat-panel" role="dialog" aria-label="Chat with Richie’s Data Center">
+        <div className="chat-panel" role="dialog" aria-label="Chat with RICHIE’S DATA CENTER">
           <div className="chat-head">
             <div className="chat-avatars">
               {team.length ? team.map((t) => <span key={t.initials}>{t.initials}</span>) : <span>RDC</span>}
             </div>
             <div className="chat-head-text">
-              <b>Richie’s Data Center Support</b>
+              <b>RICHIE’S DATA CENTER Support</b>
               <small>{data?.online ? <><i className="chat-dot" /> Online now</> : 'We usually reply within minutes'}</small>
             </div>
             <button className="chat-close" onClick={() => setOpen(false)} aria-label="Close chat"><IcX width={20} height={20} /></button>
           </div>
 
           <div className="chat-tabs" role="tablist">
-            <button role="tab" aria-selected={mode === 'bot'} className={mode === 'bot' ? 'on' : ''} onClick={() => setMode('bot')}>Ask Richie’s</button>
+            <button role="tab" aria-selected={mode === 'bot'} className={mode === 'bot' ? 'on' : ''} onClick={() => setMode('bot')}>Ask RICHIE’S</button>
             <button role="tab" aria-selected={mode === 'team'} className={mode === 'team' ? 'on' : ''} onClick={() => setMode('team')}>Our team</button>
           </div>
           {mode === 'bot' ? <AssistantView onTeam={() => setMode('team')} onNavigate={() => setOpen(false)} /> : (<>
@@ -144,7 +144,7 @@ export function ChatWidget() {
               ? <div key={m.id} className="chat-sys">{m.body}</div>
               : (
                 <div key={m.id} className={`chat-msg ${m.sender === 'customer' ? 'me' : 'them'}`}>
-                  {m.sender === 'staff' && <span className="chat-from">{m.staffName || 'Richie’s Data Center'} · Richie’s Data Center</span>}
+                  {m.sender === 'staff' && <span className="chat-from">{m.staffName || 'RICHIE’S DATA CENTER'} · RICHIE’S DATA CENTER</span>}
                   <div className="chat-bubble">{m.body}</div>
                   <span className="chat-time">{time(m.at)}</span>
                 </div>

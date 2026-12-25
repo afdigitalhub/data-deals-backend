@@ -32,7 +32,7 @@ export async function notifyStaffOfCustomerMessage(conv: any, body: string) {
 
 export async function notifyCustomerOfReply(conv: any, staffName: string, body: string) {
   if (!conv.user_id) return;
-  await queueUserPush([Number(conv.user_id)], { title: `💬 ${staffName} from Richie’s Data Center`, body: body.slice(0, 140), url: '/?chat=open', tag: 'chat-reply' }, `chat-cust:${conv.id}:${Date.now()}`);
+  await queueUserPush([Number(conv.user_id)], { title: `💬 ${staffName} from RICHIE’S DATA CENTER`, body: body.slice(0, 140), url: '/?chat=open', tag: 'chat-reply' }, `chat-cust:${conv.id}:${Date.now()}`);
 }
 
 /** Keeps nudging the team every 2 minutes while a customer message is still unread. It stops when someone opens the chat or replies. */

@@ -13,11 +13,11 @@ const XMAS_HAT = (
 /** Header logo: the uploaded logo (or the shield) and the short name set in Admin → Site & brand. */
 export function Logo({ to = '/', light = false }: { to?: string; light?: boolean }) {
   const { config } = useApp();
-  const name = config?.brand?.shortName || 'Richie’s';
+  const name = config?.brand?.shortName || 'RICHIE’S';
   const words = name.split(' ');
   const last = words.length > 1 ? words.pop() : null;
   return (
-    <Link to={to} className="logo" aria-label={`${config?.business?.name || 'Richie’s Data Center'} home`} style={light ? { color: '#fff' } : undefined}>
+    <Link to={to} className="logo" aria-label={`${config?.business?.name || 'RICHIE’S DATA CENTER'} home`} style={light ? { color: '#fff' } : undefined}>
       <span className="logo-tile" aria-hidden="true"><Shield width={36} height={36} /></span>
       <span className="logo-words"><span className="logo-name">{words.join(' ')}{last && <> <span className="deals">{last}</span></>}</span><small className="logo-tag">Data Center</small></span>
     </Link>

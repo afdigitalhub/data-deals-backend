@@ -21,24 +21,24 @@ const TYPES: Record<string, string> = {
 interface PageMeta { title: string; description: string; index: boolean }
 const DEFAULT_DESC = 'Buy MTN, Telecel and AirtelTigo data bundles in Ghana. Pay with Mobile Money or card and track every order.';
 const PAGES: Record<string, PageMeta> = {
-  '/': { title: 'Richie’s Data Center | Cheap data bundles', description: 'Buy MTN, Telecel and AirtelTigo data in Ghana. Pay with Mobile Money and get it in minutes.', index: true },
-  '/airtime': { title: 'Buy Airtime Online — MTN, Telecel, AT | Richie’s Data Center', description: 'Top up airtime for any MTN, Telecel or AT number in Ghana. Pay with Mobile Money or card.', index: true },
-  '/data-bundles': { title: 'Data Bundles — MTN, Telecel, AT | Richie’s Data Center', description: 'Browse daily, weekly and monthly data bundles for MTN, Telecel and AT. Clear prices, no surprises.', index: true },
-  '/rates': { title: 'Rates & Prices | Richie’s Data Center', description: 'Current Richie’s Data Center prices for data bundles on MTN, Telecel and AT.', index: true },
-  '/how-it-works': { title: 'How It Works | Richie’s Data Center', description: 'Choose a network, enter the number, pick a bundle and pay. Here is exactly what happens after you pay.', index: true },
-  '/notifications': { title: 'Notification settings | Richie’s Data Center', description: 'Manage Richie’s Data Center notifications on this device.', index: false },
-  '/track': { title: 'Track Your Order | Richie’s Data Center', description: 'Enter your order number and phone number to see if your data bundle has been delivered.', index: true },
-  '/hold-list': { title: 'Hold list: is my number on hold? | Richie’s Data Center', description: 'Check if a data bundle to your number is waiting or registering with the network.', index: true },
-  '/number-check': { title: 'Check a number before you buy | Richie’s Data Center', description: 'See which network a Ghana number is on, whether it has received bundles before, and if anything is on hold.', index: true },
-  '/bulk': { title: 'Bulk data orders | Richie’s Data Center', description: 'Send data bundles to many numbers at once and pay once.', index: false },
-  '/support': { title: 'Support & FAQs | Richie’s Data Center', description: 'Answers to common questions and a direct way to reach the Richie’s Data Center team about any order.', index: true },
-  '/about': { title: 'About Richie’s Data Center', description: 'Richie’s Data Center is a Ghanaian platform for buying data bundles online.', index: true },
-  '/contact': { title: 'Contact Richie’s Data Center', description: 'Get in touch with the Richie’s Data Center support team.', index: true },
-  '/terms': { title: 'Terms of Service | Richie’s Data Center', description: 'The terms that apply when you use Richie’s Data Center.', index: true },
-  '/privacy': { title: 'Privacy Policy | Richie’s Data Center', description: 'How Richie’s Data Center collects, uses and protects your information.', index: true },
-  '/refund-policy': { title: 'Refund Policy | Richie’s Data Center', description: 'When and how Richie’s Data Center refunds orders that could not be delivered.', index: true },
-  '/login': { title: 'Log in | Richie’s Data Center', description: DEFAULT_DESC, index: false },
-  '/register': { title: 'Create an account | Richie’s Data Center', description: DEFAULT_DESC, index: false },
+  '/': { title: 'RICHIE’S DATA CENTER | Cheap data bundles', description: 'Buy MTN, Telecel and AirtelTigo data in Ghana. Pay with Mobile Money and get it in minutes.', index: true },
+  '/airtime': { title: 'Buy Airtime Online — MTN, Telecel, AT | RICHIE’S DATA CENTER', description: 'Top up airtime for any MTN, Telecel or AT number in Ghana. Pay with Mobile Money or card.', index: true },
+  '/data-bundles': { title: 'Data Bundles — MTN, Telecel, AT | RICHIE’S DATA CENTER', description: 'Browse daily, weekly and monthly data bundles for MTN, Telecel and AT. Clear prices, no surprises.', index: true },
+  '/rates': { title: 'Rates & Prices | RICHIE’S DATA CENTER', description: 'Current RICHIE’S DATA CENTER prices for data bundles on MTN, Telecel and AT.', index: true },
+  '/how-it-works': { title: 'How It Works | RICHIE’S DATA CENTER', description: 'Choose a network, enter the number, pick a bundle and pay. Here is exactly what happens after you pay.', index: true },
+  '/notifications': { title: 'Notification settings | RICHIE’S DATA CENTER', description: 'Manage RICHIE’S DATA CENTER notifications on this device.', index: false },
+  '/track': { title: 'Track Your Order | RICHIE’S DATA CENTER', description: 'Enter your order number and phone number to see if your data bundle has been delivered.', index: true },
+  '/hold-list': { title: 'Hold list: is my number on hold? | RICHIE’S DATA CENTER', description: 'Check if a data bundle to your number is waiting or registering with the network.', index: true },
+  '/number-check': { title: 'Check a number before you buy | RICHIE’S DATA CENTER', description: 'See which network a Ghana number is on, whether it has received bundles before, and if anything is on hold.', index: true },
+  '/bulk': { title: 'Bulk data orders | RICHIE’S DATA CENTER', description: 'Send data bundles to many numbers at once and pay once.', index: false },
+  '/support': { title: 'Support & FAQs | RICHIE’S DATA CENTER', description: 'Answers to common questions and a direct way to reach the RICHIE’S DATA CENTER team about any order.', index: true },
+  '/about': { title: 'About RICHIE’S DATA CENTER', description: 'RICHIE’S DATA CENTER is a Ghanaian platform for buying data bundles online.', index: true },
+  '/contact': { title: 'Contact RICHIE’S DATA CENTER', description: 'Get in touch with the RICHIE’S DATA CENTER support team.', index: true },
+  '/terms': { title: 'Terms of Service | RICHIE’S DATA CENTER', description: 'The terms that apply when you use RICHIE’S DATA CENTER.', index: true },
+  '/privacy': { title: 'Privacy Policy | RICHIE’S DATA CENTER', description: 'How RICHIE’S DATA CENTER collects, uses and protects your information.', index: true },
+  '/refund-policy': { title: 'Refund Policy | RICHIE’S DATA CENTER', description: 'When and how RICHIE’S DATA CENTER refunds orders that could not be delivered.', index: true },
+  '/login': { title: 'Log in | RICHIE’S DATA CENTER', description: DEFAULT_DESC, index: false },
+  '/register': { title: 'Create an account | RICHIE’S DATA CENTER', description: DEFAULT_DESC, index: false },
 };
 const PRIVATE_PREFIXES = ['/account', '/admin', '/checkout', '/order', '/ticket', '/reset-password', '/forgot-password', '/store', '/join', '/g', '/agent', '/rewards', '/bulk', '/i', '/notifications', '/refer'];
 
@@ -99,12 +99,12 @@ async function renderIndex(ctx: Ctx, path: string, opts: { admin?: boolean; notF
       image0 = OFFICIAL_LOGO; // shared store and join links always show the official AIG logo
     }
   }
-  const title = title0 ?? meta?.title ?? (isPrivate ? 'Richie’s Data Center' : 'Page not found | Richie’s Data Center');
+  const title = title0 ?? meta?.title ?? (isPrivate ? 'RICHIE’S DATA CENTER' : 'Page not found | RICHIE’S DATA CENTER');
   const desc = desc0 ?? meta?.description ?? DEFAULT_DESC;
   const canonical = `${config.publicBaseUrl}${path === '/' ? '/' : path}`;
   const robots = meta?.index ? 'index,follow' : 'noindex,nofollow';
   const business = await getSetting('business').catch(() => null);
-  const org: Record<string, unknown> = { '@context': 'https://schema.org', '@type': 'Organization', name: business?.name || 'Richie’s Data Center', url: config.publicBaseUrl, logo: `${config.publicBaseUrl}/icons/icon-512.png` };
+  const org: Record<string, unknown> = { '@context': 'https://schema.org', '@type': 'Organization', name: business?.name || 'RICHIE’S DATA CENTER', url: config.publicBaseUrl, logo: `${config.publicBaseUrl}/icons/icon-512.png` };
   if (business?.show_founders) org.founder = foundersOf(business).map((f) => ({ '@type': 'Person', name: f.name, jobTitle: f.title }));
   if (business?.support_email || business?.support_phone) org.contactPoint = { '@type': 'ContactPoint', contactType: 'customer support', areaServed: 'GH', ...(business.support_email ? { email: business.support_email } : {}), ...(business.support_phone ? { telephone: business.support_phone } : {}) };
   const head = [
@@ -112,7 +112,7 @@ async function renderIndex(ctx: Ctx, path: string, opts: { admin?: boolean; notF
     `<meta name="description" content="${esc(desc)}">`,
     `<meta name="robots" content="${robots}">`,
     `<link rel="canonical" href="${esc(canonical)}">`,
-    `<meta property="og:type" content="website"><meta property="og:site_name" content="Richie’s Data Center">`,
+    `<meta property="og:type" content="website"><meta property="og:site_name" content="RICHIE’S DATA CENTER">`,
     `<meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}">`,
     `<meta property="og:url" content="${esc(canonical)}"><meta property="og:image" content="${image0 ? esc(image0) : `${config.publicBaseUrl}/icons/og.png`}">`,
     `<meta name="twitter:card" content="${image0 ? 'summary' : 'summary_large_image'}">`,

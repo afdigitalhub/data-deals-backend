@@ -10,7 +10,7 @@ test('health, config and the public catalogue (starter bundles live, airtime dra
   const c = new Client();
   assert.equal((await c.get('/api/health')).status, 200);
   const cfg = await c.get('/api/public/config');
-  assert.equal(cfg.data.business.name, 'Richie’s Data Center');
+  assert.equal(cfg.data.business.name, 'RICHIE’S DATA CENTER');
   assert.equal(cfg.data.networks.length, 3);
   assert.equal(cfg.data.payments.testMode, true);
   assert.equal(cfg.data.wallet.enabled, true);
@@ -364,7 +364,7 @@ test('web pages: per-page titles, canonical, noindex on private pages, 404 statu
   const c = new Client();
   const home = await c.get('/');
   if (typeof home.data !== 'string' || !home.data.includes('<div id="root">')) return; // web not built
-  assert.match(home.data, /<title>Richie’s Data Center | Cheap data bundles/);
+  assert.match(home.data, /<title>RICHIE’S DATA CENTER | Cheap data bundles/);
   assert.match(home.data, /application\/ld\+json/);
   assert.match(home.headers.get('content-security-policy'), /default-src 'self'/);
   const bundles = await c.get('/data-bundles');

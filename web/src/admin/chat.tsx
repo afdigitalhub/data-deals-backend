@@ -190,7 +190,7 @@ export function TeamChatPage() {
     <div className="achat-conv team">
       <div className="achat-conv-head">
         <span className="achat-av team">RDC</span>
-        <div style={{ flex: 1 }}><b>Richie’s Data Center team</b><div className="tiny muted">Private to staff: {reads.map((r) => r.name).join(', ') || 'you'}</div></div>
+        <div style={{ flex: 1 }}><b>RICHIE’S DATA CENTER team</b><div className="tiny muted">Private to staff: {reads.map((r) => r.name).join(', ') || 'you'}</div></div>
       </div>
       <div className="achat-msgs" ref={ref}>
         {!items.length && <div className="chat-sys">Say hello to the team. Type an order number like DD1234ABCD and it becomes a link.</div>}

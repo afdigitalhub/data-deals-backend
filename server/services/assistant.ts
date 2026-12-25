@@ -4,7 +4,7 @@ import { log } from '../lib/log.js';
 import { channelOf, foundersOf, getSetting } from './settings.js';
 
 /**
- * The site assistant. It answers from facts about Richie’s Data Center (who runs it, how buying works, live prices,
+ * The site assistant. It answers from facts about RICHIE’S DATA CENTER (who runs it, how buying works, live prices,
  * agents, rewards, refunds, support). With ANTHROPIC_API_KEY set it writes the answer in its own words from those
  * same facts; without one it picks the best matching fact. It cannot see anyone's orders or account, and it hands
  * those questions to the team.
@@ -35,9 +35,9 @@ async function facts(): Promise<Fact[]> {
   const contact = [phone && `call ${phone}`, wa && `WhatsApp us at wa.me/${wa}`, b?.support_email && `email ${b.support_email}`].filter(Boolean).join(', ');
   return [
     { id: 'founder', title: 'Founder and leadership', words: ['founder', 'ceo', 'owner', 'who', 'started', 'runs', 'boss', 'richard', 'tetteh', 'leadership', 'behind', 'created', 'built', 'management'],
-      text: `Richie’s Data Center was founded by ${founder.name}, ${founder.title}. ${founders.slice(1).map((f) => `${f.name} is ${f.title}. `).join('')}The business is a Ghanaian online platform selling data bundles for MTN, AirtelTigo and Telecel, with clear prices, secure payments and honest order tracking.`, links: [{ label: 'About us', to: '/about' }] },
+      text: `RICHIE’S DATA CENTER was founded by ${founder.name}, ${founder.title}. ${founders.slice(1).map((f) => `${f.name} is ${f.title}. `).join('')}The business is a Ghanaian online platform selling data bundles for MTN, AirtelTigo and Telecel, with clear prices, secure payments and honest order tracking.`, links: [{ label: 'About us', to: '/about' }] },
     { id: 'about', title: 'About the business', words: ['about', 'company', 'business', 'richie', 'richies', 'what', 'trust', 'legit', 'real', 'genuine', 'registered', 'independent', 'reseller', 'official', 'partner'],
-      text: 'Richie’s Data Center sells data bundles for MTN, AirtelTigo and Telecel across Ghana. It is an independent reseller, not owned by or an official partner of the networks. Payments go through Paystack and every order shows its real status, from Sending to Delivered.', links: [{ label: 'About us', to: '/about' }] },
+      text: 'RICHIE’S DATA CENTER sells data bundles for MTN, AirtelTigo and Telecel across Ghana. It is an independent reseller, not owned by or an official partner of the networks. Payments go through Paystack and every order shows its real status, from Sending to Delivered.', links: [{ label: 'About us', to: '/about' }] },
     { id: 'buy', title: 'How to buy data', words: ['buy', 'purchase', 'order', 'how', 'steps', 'start', 'get', 'data', 'bundle', 'works'],
       text: 'To buy data: choose a network (MTN, AirtelTigo or Telecel), type the phone number that should receive it, pick a bundle, then pay with Mobile Money or card and approve the prompt on your phone. You can follow the order live until it says Delivered. An account is optional; you can buy as a guest. You can buy for yourself or for anyone, just enter their number.', links: [{ label: 'Buy data', to: '/data-bundles' }, { label: 'How it works', to: '/how-it-works' }] },
     { id: 'delivery', title: 'Delivery time', words: ['delivery', 'deliver', 'long', 'time', 'minutes', 'fast', 'quick', 'arrive', 'slow', 'when', 'wait', 'delay', 'late', 'eta'],
@@ -53,7 +53,7 @@ async function facts(): Promise<Fact[]> {
     { id: 'account', title: 'Accounts and wallet', words: ['account', 'register', 'sign', 'signup', 'login', 'log', 'password', 'wallet', 'deposit', 'balance', 'top', 'forgot', 'profile'],
       text: 'An account is optional but useful: you get a wallet you can top up and spend from, saved numbers, all your orders in one place, a membership card with a tier and a personal payment code, and rewards. To deposit, open Wallet and choose Deposit. If you forgot your password, use Forgot password on the login page.', links: [{ label: 'Create account', to: '/register' }, { label: 'Log in', to: '/login' }] },
     { id: 'agent', title: 'Becoming a reseller', words: ['agent', 'sell', 'store', 'reseller', 'earn', 'business', 'profit', 'sub', 'subagent', 'own', 'withdraw', 'commission', 'join'],
-      text: 'You can open your own Richie’s Data Center store with your own link and set your own prices. You buy at the agent price, keep the difference as profit, and withdraw it to your Mobile Money. Joining is free and the team usually approves new stores the same day. Agents can also recruit resellers and earn from their sales.', links: [{ label: 'Become an agent', to: '/agent' }] },
+      text: 'You can open your own RICHIE’S DATA CENTER store with your own link and set your own prices. You buy at the agent price, keep the difference as profit, and withdraw it to your Mobile Money. Joining is free and the team usually approves new stores the same day. Agents can also recruit resellers and earn from their sales.', links: [{ label: 'Become an agent', to: '/agent' }] },
     { id: 'rewards', title: 'Rewards and referrals', words: ['reward', 'rewards', 'refer', 'referral', 'invite', 'friend', 'spin', 'win', 'promo', 'code', 'claim', 'bonus', 'free', 'discount', 'leaderboard', 'prize'],
       text: 'You earn points on every delivered bundle and can change them into wallet money. There is also a reward after a number of delivered orders, Refer and earn (share your code, earn when friends buy) and promo codes. Log in and open Rewards in the menu.', links: [{ label: 'Rewards', to: '/rewards' }] },
     { id: 'bulk', title: 'Bulk orders', words: ['bulk', 'many', 'multiple', 'several', 'numbers', 'list', 'excel', 'csv', 'batch'],
@@ -115,7 +115,7 @@ function fallback(): AssistantReply {
 async function viaModel(history: Turn[], all: Fact[], priceLines: string): Promise<string | null> {
   if (!config.assistant.anthropicKey) return null;
   const kb = all.map((f) => `## ${f.title}\n${f.text}`).join('\n\n');
-  const system = `You are the assistant on the website of Richie’s Data Center, a Ghanaian reseller of MTN, AirtelTigo and Telecel data bundles. Answer using ONLY the facts below. Be warm, brief (under 90 words), plain English, no markdown, no emoji. If the facts do not answer the question, say you are not sure and suggest chatting with the team. You cannot see anyone's orders or accounts: for a specific order or payment, tell them to use Track an order or chat with the team. Never ask for or accept PINs, passwords or card details. Never invent prices, dates, people or policies.\n\nFACTS\n${kb}\n\nCURRENT PRICES (GHS, data)\n${priceLines}`;
+  const system = `You are the assistant on the website of RICHIE’S DATA CENTER, a Ghanaian reseller of MTN, AirtelTigo and Telecel data bundles. Answer using ONLY the facts below. Be warm, brief (under 90 words), plain English, no markdown, no emoji. If the facts do not answer the question, say you are not sure and suggest chatting with the team. You cannot see anyone's orders or accounts: for a specific order or payment, tell them to use Track an order or chat with the team. Never ask for or accept PINs, passwords or card details. Never invent prices, dates, people or policies.\n\nFACTS\n${kb}\n\nCURRENT PRICES (GHS, data)\n${priceLines}`;
   try {
     const res = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
@@ -133,7 +133,7 @@ async function viaModel(history: Turn[], all: Fact[], priceLines: string): Promi
 export async function answer(history: Turn[]): Promise<AssistantReply> {
   const question = history[history.length - 1]?.content?.trim() || '';
   if (!question) return fallback();
-  if (GREETING.test(question) && question.length < 40) return { reply: 'Akwaaba! I can help with prices, buying data, delivery, refunds, becoming a reseller, or anything about Richie’s Data Center. What would you like to know?', links: [], handoff: false };
+  if (GREETING.test(question) && question.length < 40) return { reply: 'Akwaaba! I can help with prices, buying data, delivery, refunds, becoming a reseller, or anything about RICHIE’S DATA CENTER. What would you like to know?', links: [], handoff: false };
   if (THANKS.test(question) && question.length < 40) return { reply: 'You are welcome. Anything else I can help with?', links: [], handoff: false };
 
   const all = await facts();

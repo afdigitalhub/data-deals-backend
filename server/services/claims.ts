@@ -55,7 +55,7 @@ export async function claimCode(ctx: Ctx, input: { code: string; phone: string }
   if (!p || !p.active) { await fail(phone, ctx.ip); throw new HttpError(400, 'That code is not right. Check it and try again.', 'claim_bad_code', { code: 'Code not found' }); }
   if (p.expires_at && new Date(p.expires_at).getTime() < Date.now()) throw new HttpError(410, 'This code has expired.', 'claim_expired', { code: 'Expired' });
   const st = await phoneStanding(phone);
-  if (st.delivered === 0 && st.storeDelivered === 0) throw new HttpError(400, 'This number has not received a bundle from Richie’s Data Center yet. Buy your first bundle, then claim the code.', 'claim_unknown_number', { phone: 'Not on our system yet' });
+  if (st.delivered === 0 && st.storeDelivered === 0) throw new HttpError(400, 'This number has not received a bundle from RICHIE’S DATA CENTER yet. Buy your first bundle, then claim the code.', 'claim_unknown_number', { phone: 'Not on our system yet' });
   const req = requirement(p, st);
   if (p.audience === 'customers' && req.role === 'agent') throw new HttpError(403, 'This code is for customers only.', 'claim_audience');
   if (p.audience === 'agents' && req.role !== 'agent') throw new HttpError(403, 'This code is for agents only.', 'claim_audience');

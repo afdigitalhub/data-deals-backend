@@ -1,4 +1,4 @@
-/* Richie’s Data Center — design tokens and components (deep green / gold / white identity) */
+/* RICHIE’S DATA CENTER — design tokens and components (deep green / gold / white identity) */
 :root {
   --yellow: #BFD0FF;
   --yellow-2: #D6E0FF;
@@ -807,7 +807,7 @@ table.table { width: 100%; border-collapse: collapse; font-size: var(--fs-ui); }
 .dr-btn { margin-top: 12px; width: 100%; }
 .dr-note { font-size: var(--fs-caption); color: #C9C6BC; margin-top: 10px; line-height: 1.4; }
 
-/* ===================== Richie’s Data Center theme: deep green + gold ===================== */
+/* ===================== RICHIE’S DATA CENTER theme: deep green + gold ===================== */
 :root { --aig-green: #1B3DD6; --aig-green-2: #2A4FE6; --aig-dark: #0E1B5C; --aig-gold: #BFD0FF; --aig-gold-2: #D6E0FF; }
 .greet-card { background: var(--aig-green-2); border: 1px solid rgba(191,208,255,.28); }
 .greet-hello b { color: var(--aig-gold); }

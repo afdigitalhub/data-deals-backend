@@ -123,7 +123,7 @@ export function registerPublicRoutes(r: Router) {
       wallet: { enabled: !!s.wallet?.enabled, minDepositMinor: s.wallet?.min_deposit_minor ?? 100, maxDepositMinor: s.wallet?.max_deposit_minor ?? 500000 },
       refundWindowDays: s.policies.refund_window_days,
       paymentNumbers: s.business.payment_numbers ?? [],
-      brand: { primary: s.brand?.primary ?? '#1B3DD6', accent: s.brand?.accent ?? '#F5B800', shortName: s.brand?.short_name ?? 'Richie’s Data Center', logoUrl: s.brand?.logo_asset_id ? `/api/public/media/${s.brand.logo_asset_id}` : null },
+      brand: { primary: s.brand?.primary ?? '#1B3DD6', accent: s.brand?.accent ?? '#F5B800', shortName: s.brand?.short_name ?? 'RICHIE’S DATA CENTER', logoUrl: s.brand?.logo_asset_id ? `/api/public/media/${s.brand.logo_asset_id}` : null },
       homepage: s.homepage ? { kicker: s.homepage.kicker, headline: s.homepage.headline, lead: s.homepage.lead,
         banner: s.homepage.banner?.enabled ? { title: s.homepage.banner.title, text: s.homepage.banner.text, ctaLabel: s.homepage.banner.cta_label, ctaUrl: s.homepage.banner.cta_url, imageUrl: s.homepage.banner.image_asset_id ? `/api/public/media/${s.homepage.banner.image_asset_id}` : null } : null,
         welcome: s.homepage.welcome?.enabled && s.homepage.welcome.text ? { text: s.homepage.welcome.text, bg: s.homepage.welcome.bg, color: s.homepage.welcome.color, font: s.homepage.welcome.font } : null,
@@ -347,7 +347,7 @@ export function registerPublicRoutes(r: Router) {
     if (u && emailConfigured()) {
       const token = randomToken(32);
       await q(`INSERT INTO password_reset_tokens (user_id, token_hash, expires_at) VALUES ($1,$2, now() + interval '1 hour')`, [u.id, sha256(token)]);
-      await sendEmail(u.email, 'Reset your Richie’s Data Center password', `Use this link within 1 hour to choose a new password:\n\n${config.publicBaseUrl}/reset-password?token=${token}\n\nIf you didn't ask for this, ignore this email.`);
+      await sendEmail(u.email, 'Reset your RICHIE’S DATA CENTER password', `Use this link within 1 hour to choose a new password:\n\n${config.publicBaseUrl}/reset-password?token=${token}\n\nIf you didn't ask for this, ignore this email.`);
     }
     // Same answer whether or not the account exists (prevents account discovery).
     return { ok: true, emailAvailable: emailConfigured() };

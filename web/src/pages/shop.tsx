@@ -86,7 +86,7 @@ function TodayPhotos() {
 }
 
 export function HomePage() {
-  usePageTitle('Richie’s Data Center | Cheap data for MTN, AirtelTigo and Telecel');
+  usePageTitle('RICHIE’S DATA CENTER | Cheap data for MTN, AirtelTigo and Telecel');
   const { user, userLoaded, products, loadProducts, config } = useApp();
   const hp = config?.homepage;
   useEffect(() => { loadProducts().catch(() => {}); }, [loadProducts]);

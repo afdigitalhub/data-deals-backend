@@ -29,7 +29,7 @@ export function registerComplaintRoutes(r: Router) {
     return {
       suppliers,
       complaints: rows.map((c: any) => {
-        const text = composed({ supplier: c.supplier_name, order_reference: c.order_reference, supplier_reference: c.supplier_reference, recipient_phone: c.recipient_phone, subject: c.subject, message: c.message, brand: 'Richie’s Data Center' });
+        const text = composed({ supplier: c.supplier_name, order_reference: c.order_reference, supplier_reference: c.supplier_reference, recipient_phone: c.recipient_phone, subject: c.subject, message: c.message, brand: 'RICHIE’S DATA CENTER' });
         return { ...c, whatsappUrl: c.contact_whatsapp ? `https://wa.me/${waDigits(c.contact_whatsapp)}?text=${encodeURIComponent(text)}` : null, emailUrl: c.contact_email ? `mailto:${c.contact_email}?subject=${encodeURIComponent(c.subject)}&body=${encodeURIComponent(text)}` : null, text };
       }),
     };
