@@ -244,20 +244,20 @@ export function AgentHome() {
     load(); return () => { off = true; clearTimeout(t); };
   }, [feeRef, user, refreshAgent]);
   const isAgent = !!(userLoaded && user && agent && ['active', 'paused', 'suspended'].includes(agent.status));
-  usePageTitle(isAgent ? 'Agent dashboard' : 'Become an agent');
+  usePageTitle(isAgent ? 'Agent dashboard' : 'Become a reseller');
   if (isAgent) return <AgentDashboard />;
   return (
     <SiteLayout>
       <section className="agent-hero">
         <div className="container">
-          <p className="home-kicker">AIG Data agents</p>
+          <p className="home-kicker">AIG Data resellers</p>
           <h1>Sell data and earn from every bundle</h1>
           <p className="home-lead">Get your own store link, set your own prices and keep the difference. Your profit is paid to your Mobile Money.</p>
         </div>
       </section>
       <div className="container agent-apply-wrap">
         {feeState && <div style={{ marginBottom: 14 }}><Alert kind={feeState === 'paid' ? 'success' : feeState === 'failed' ? 'error' : 'info'}>{feeState === 'paid' ? 'Payment received. Thank you.' : feeState === 'failed' ? 'The payment did not go through. You can try again below.' : <><Spinner /> Confirming your payment with Paystack…</>}</Alert></div>}
-        {!userLoaded || !prog ? <Loading /> : !prog.enabled ? <div className="card-soft">The agent programme is not open yet. Please check back soon.</div>
+        {!userLoaded || !prog ? <Loading /> : !prog.enabled ? <div className="card-soft">The reseller programme is not open yet. Please check back soon.</div>
           : agent?.status === 'pending' ? <ApplicationStatus agent={agent} />
             : agent?.status === 'rejected' ? <div className="card"><h2>Application not approved</h2><p className="muted">Please contact support if you think this is a mistake.</p></div>
               : agent?.status === 'pending_payment' ? <PayFee agent={agent} prog={prog} />

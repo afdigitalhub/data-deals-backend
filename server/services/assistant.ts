@@ -52,7 +52,7 @@ async function facts(): Promise<Fact[]> {
       text: 'Our free number check tells you before you pay whether a phone number is verified. A verified number is delivered normally. A new number may take a little longer, and we tell you so you are not surprised. The Hold list shows numbers currently held.', links: [{ label: 'Check a number', to: '/number-check' }, { label: 'Hold list', to: '/hold-list' }] },
     { id: 'account', title: 'Accounts and wallet', words: ['account', 'register', 'sign', 'signup', 'login', 'log', 'password', 'wallet', 'deposit', 'balance', 'top', 'forgot', 'profile'],
       text: 'An account is optional but useful: you get a wallet you can top up and spend from, saved numbers, all your orders in one place, a membership card with a tier and a personal payment code, and rewards. To deposit, open Wallet and choose Deposit. If you forgot your password, use Forgot password on the login page.', links: [{ label: 'Create account', to: '/register' }, { label: 'Log in', to: '/login' }] },
-    { id: 'agent', title: 'Becoming an agent', words: ['agent', 'sell', 'store', 'reseller', 'earn', 'business', 'profit', 'sub', 'subagent', 'own', 'withdraw', 'commission', 'join'],
+    { id: 'agent', title: 'Becoming a reseller', words: ['agent', 'sell', 'store', 'reseller', 'earn', 'business', 'profit', 'sub', 'subagent', 'own', 'withdraw', 'commission', 'join'],
       text: 'You can open your own AIG Data store with your own link and set your own prices. You buy at the agent price, keep the difference as profit, and withdraw it to your Mobile Money. Joining is free and the team usually approves new stores the same day. Agents can also recruit resellers and earn from their sales.', links: [{ label: 'Become an agent', to: '/agent' }] },
     { id: 'rewards', title: 'Rewards, referrals and spin', words: ['reward', 'rewards', 'refer', 'referral', 'invite', 'friend', 'spin', 'win', 'promo', 'code', 'claim', 'bonus', 'free', 'discount', 'leaderboard', 'prize'],
       text: 'AIG Data has rewards: Refer and earn (share your code, earn when friends buy), Spin and Win after orders, promo and claim codes, and a weekly leaderboard for top buyers. Open Rewards in your account to see what you can claim right now.', links: [{ label: 'Rewards', to: '/rewards' }] },
@@ -133,7 +133,7 @@ async function viaModel(history: Turn[], all: Fact[], priceLines: string): Promi
 export async function answer(history: Turn[]): Promise<AssistantReply> {
   const question = history[history.length - 1]?.content?.trim() || '';
   if (!question) return fallback();
-  if (GREETING.test(question) && question.length < 40) return { reply: 'Akwaaba! I can help with prices, buying data, delivery, refunds, becoming an agent, or anything about AIG Data Solution. What would you like to know?', links: [], handoff: false };
+  if (GREETING.test(question) && question.length < 40) return { reply: 'Akwaaba! I can help with prices, buying data, delivery, refunds, becoming a reseller, or anything about AIG Data Solution. What would you like to know?', links: [], handoff: false };
   if (THANKS.test(question) && question.length < 40) return { reply: 'You are welcome. Anything else I can help with?', links: [], handoff: false };
 
   const all = await facts();

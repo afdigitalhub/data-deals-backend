@@ -17,7 +17,7 @@ const NAV = [
   { to: '/airtime', label: 'Airtime' },
   { to: '/rates', label: 'Prices' },
   { to: '/track', label: 'Track order' },
-  { to: '/agent', label: 'Become an agent' },
+  { to: '/agent', label: 'Become a reseller' },
   { to: '/support', label: 'Support' },
 ];
 
@@ -46,7 +46,7 @@ const TONE_BY_LABEL: Record<string, (typeof TONES)[number]> = {
   Dashboard: 'green', Home: 'green', 'Spin & win': 'rose', 'Get the app': 'blue', 'Phone notifications': 'orange', 'Buy airtime': 'teal',
   'MTN MashUp': 'gold', 'AFA registration': 'violet', 'Result checkers': 'blue', 'Agent store': 'violet', Prices: 'gold', 'Sub agents': 'teal', Customers: 'blue', Messages: 'green',
   'Free data codes': 'rose', 'Profit & withdrawals': 'green', 'Refer & earn': 'rose', Leaderboard: 'gold', 'Promo codes': 'orange', 'Claim a code': 'violet',
-  Transactions: 'orange', Orders: 'gold', 'Track an order': 'teal', 'Verify a number': 'blue', 'Become an agent': 'violet', 'Security & two-step': 'green', Profile: 'blue', Support: 'teal', 'WhatsApp us': 'green',
+  Transactions: 'orange', Orders: 'gold', 'Track an order': 'teal', 'Verify a number': 'blue', 'Become a reseller': 'violet', 'Security & two-step': 'green', Profile: 'blue', Support: 'teal', 'WhatsApp us': 'green',
 };
 const toneOf = (to: string, label: string) => TONE_BY_LABEL[label] ?? TONES[[...(to + label)].reduce((a, c) => a + c.charCodeAt(0), 0) % TONES.length];
 const IconTile = ({ to, label, children }: { to: string; label: string; children: ReactNode }) => <span className="di-ic" data-tone={toneOf(to, label)}>{children}</span>;
@@ -192,7 +192,7 @@ export function Footer() {
   const { config, agent } = useApp();
   const { path } = useLocation();
   const join = path.startsWith('/store/') ? getStoreJoin() : null;
-  const agentLink = join ? { to: `/join/${join}`, label: 'Become a reseller' } : { to: '/agent', label: agent && agent.status !== 'rejected' ? 'My agent dashboard' : 'Become an agent' };
+  const agentLink = join ? { to: `/join/${join}`, label: 'Become a reseller' } : { to: '/agent', label: agent && agent.status !== 'rejected' ? 'My agent dashboard' : 'Become a reseller' };
   const b = config?.business;
   return (
     <footer className="site-footer">
