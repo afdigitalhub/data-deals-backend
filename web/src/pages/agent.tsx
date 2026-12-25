@@ -245,13 +245,13 @@ export function AgentHome() {
     load(); return () => { off = true; clearTimeout(t); };
   }, [feeRef, user, refreshAgent]);
   const isAgent = !!(userLoaded && user && agent && ['active', 'paused', 'suspended'].includes(agent.status));
-  usePageTitle(isAgent ? 'Agent dashboard' : 'Become a reseller');
+  usePageTitle(isAgent ? 'Agent dashboard' : 'Become an agent');
   if (isAgent) return <AgentDashboard />;
   return (
     <SiteLayout>
       <section className="agent-hero">
         <div className="container">
-          <p className="home-kicker">Richie’s Data Center resellers</p>
+          <p className="home-kicker">For agents</p>
           <h1>Sell data and earn from every bundle</h1>
           <p className="home-lead">Get your own store link, set your own prices and keep the difference. Your profit is paid to your Mobile Money.</p>
         </div>
@@ -385,22 +385,6 @@ type Period = 'today' | 'week' | 'month' | 'all';
 const PERIOD_LABEL: Record<Period, string> = { today: 'Today', week: 'This week', month: 'This month', all: 'All time' };
 
 const TOOL_COLOR: Record<string, string> = {"/agent/products": "#1B3DD6", "/agent/free": "#D6336C", "/agent/spin": "#F59F00", "/agent/messages": "#1C7ED6", "/agent/customers": "#7048E8", "/agent/subagents": "#0CA678", "/agent/promos": "#E8590C", "/agent/settings": "#495057", "/agent/flyers": "#C2255C", "/agent/app": "#0B7285", "/agent/profit": "#2B8A3E"};
-function WatchGuide() {
-  const [open, setOpen] = useState(false);
-  return (
-    <section className="card" style={{ marginBottom: 14 }}>
-      <b>Watch: how to run your store</b>
-      <div className="small muted" style={{ margin: '2px 0 10px' }}>A one-minute video. Set your prices, share your link and grow your team.</div>
-      {open
-        ? <video src="/videos/agent-guide.mp4" poster="/videos/agent-guide.jpg" controls autoPlay playsInline preload="metadata" style={{ width: '100%', maxHeight: 520, borderRadius: 12, background: '#000' }} />
-        : <button type="button" onClick={() => setOpen(true)} aria-label="Play the video" style={{ position: 'relative', display: 'block', width: '100%', padding: 0, border: 0, background: 'none', cursor: 'pointer' }}>
-            <img src="/videos/agent-guide.jpg" alt="" style={{ width: '100%', maxHeight: 360, objectFit: 'cover', borderRadius: 12, display: 'block' }} />
-            <span style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center' }}><span style={{ width: 64, height: 64, borderRadius: '50%', background: 'rgba(0,0,0,.6)', color: '#fff', display: 'grid', placeItems: 'center', fontSize: 26 }}>▶</span></span>
-          </button>}
-    </section>
-  );
-}
-
 const AGENT_PHOTO = 'photo-1718765989186-1142a74441a6';
 const RESELLER_PHOTO = 'photo-1645736593731-4eef033ac37a';
 
@@ -454,7 +438,6 @@ export function AgentDashboard() {
         </section>
       )}
       <OrderTiles store={agent?.slug} />
-      <WatchGuide />
       <section className="agent-tools" aria-label="Your tools">
         {([
           ['/agent/products', agent?.isSubAgent ? 'My prices' : 'Prices', agent?.isSubAgent ? 'Your cost and your store prices' : 'Your prices and sub agent prices', IcBox],

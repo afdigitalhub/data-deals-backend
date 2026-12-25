@@ -10,6 +10,7 @@ export interface PublicConfig {
   noCharge?: { enabled: boolean; message: string };
   hasAirtime?: boolean;
   pointsOn?: boolean;
+  referralOn?: boolean;
   spinOn?: boolean;
   leaderboardOn?: boolean;
   networks: Network[];

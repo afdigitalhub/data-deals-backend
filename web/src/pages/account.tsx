@@ -32,7 +32,7 @@ export function AccountShell({ children, title }: { children: ReactNode; title: 
   const { path } = useLocation();
   useEffect(() => { if (userLoaded && !user) navigate(`/login?next=${encodeURIComponent(path)}`, { replace: true }); }, [user, userLoaded, path]);
   if (!user) return <SiteLayout><Loading /></SiteLayout>;
-  const tabs: { to: string; label: string; also?: string }[] = [...TABS.slice(0, 5), { to: '/agent', label: agent && agent.status !== 'rejected' ? 'My agent store' : 'Become a reseller' }, TABS[5], { to: '/account/profile', label: 'Profile' }, { to: '/account/security', label: 'Security' }];
+  const tabs: { to: string; label: string; also?: string }[] = [...TABS.slice(0, 5), { to: '/agent', label: agent && agent.status !== 'rejected' ? 'My agent store' : 'Become an agent' }, TABS[5], { to: '/account/profile', label: 'Profile' }, { to: '/account/security', label: 'Security' }];
   return (
     <SiteLayout>
       <div className="container account-layout">

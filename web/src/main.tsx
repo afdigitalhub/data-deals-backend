@@ -34,10 +34,7 @@ const TrackPage = lazy(() => import('./pages/track').then((m) => ({ default: m.T
 const NotificationsPage = lazy(() => import('./pages/track').then((m) => ({ default: m.NotificationsPage as ComponentType<any> })));
 const BulkPage = lazy(() => import('./pages/tools').then((m) => ({ default: m.BulkPage as ComponentType<any> })));
 const NumberCheckPage = lazy(() => import('./pages/tools').then((m) => ({ default: m.NumberCheckPage as ComponentType<any> })));
-const AfaPage = lazy(() => import('./pages/services').then((m) => ({ default: m.AfaPage as ComponentType<any> })));
 const BillsPage = lazy(() => import('./pages/services').then((m) => ({ default: m.BillsPage as ComponentType<any> })));
-const MashupPage = lazy(() => import('./pages/services').then((m) => ({ default: m.MashupPage as ComponentType<any> })));
-const ResultCheckersPage = lazy(() => import('./pages/services').then((m) => ({ default: m.ResultCheckersPage as ComponentType<any> })));
 const ServiceOrderPage = lazy(() => import('./pages/services').then((m) => ({ default: m.ServiceOrderPage as ComponentType<any> })));
 const InstallPage = lazy(() => import('./pages/app').then((m) => ({ default: m.InstallPage as ComponentType<any> })));
 const AgentRoute = lazy(() => import('./pages/agent').then((m) => ({ default: m.AgentRoute as ComponentType<any> })));
@@ -66,9 +63,9 @@ const routes: R[] = [
   ['/', () => <HomePage />],
   ['/airtime', () => <AirtimePage />],
   ['/app', () => <InstallPage />],
-  ['/result-checkers', () => <ResultCheckersPage />],
-  ['/afa', () => <AfaPage />],
-  ['/mashup', () => <MashupPage />],
+  ['/result-checkers', () => <Redirect to="/data-bundles" />],
+  ['/afa', () => <Redirect to="/data-bundles" />],
+  ['/mashup', () => <Redirect to="/data-bundles" />],
   ['/electricity', () => <BillsPage kind="electricity" />],
   ['/water', () => <BillsPage kind="water" />],
   ['/service/:ref', (p) => <ServiceOrderPage key={p.ref} reference={p.ref.toUpperCase()} />],
@@ -96,6 +93,7 @@ const routes: R[] = [
   ['/ticket/:ref', (p) => <TicketPage reference={p.ref.toUpperCase()} />],
   ['/account', () => <AccountHome />],
   ['/account/orders', () => <AccountOrdersOrGuest />],
+  ['/account/wallet', () => <Redirect to="/account/transactions" />],
   ['/account/deposit', () => <AccountDeposit />],
   ['/account/transactions', () => <AccountTransactions />],
   ['/account/recipients', () => <AccountRecipients />],

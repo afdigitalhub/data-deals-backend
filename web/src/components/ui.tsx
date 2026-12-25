@@ -18,7 +18,7 @@ export function Logo({ to = '/', light = false }: { to?: string; light?: boolean
   const last = words.length > 1 ? words.pop() : null;
   return (
     <Link to={to} className="logo" aria-label={`${config?.business?.name || 'Richie’s Data Center'} home`} style={light ? { color: '#fff' } : undefined}>
-      <span className="logo-mark-wrap"><img className="logo-mark" src="/images/logo-aig.png" alt="" width={56} height={56} />{XMAS_HAT}</span>
+      <span className="logo-tile" aria-hidden="true"><Shield width={36} height={36} /></span>
       <span className="logo-words"><span className="logo-name">{words.join(' ')}{last && <> <span className="deals">{last}</span></>}</span><small className="logo-tag">Data Center</small></span>
     </Link>
   );

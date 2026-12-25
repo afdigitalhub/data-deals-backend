@@ -7,7 +7,7 @@ import { PeopleRotor, XMAS } from './PeopleRotor';
 import { todaysPeople, ownPhotos } from '../lib/people';
 import { twiGreeting, isChristmas } from '../lib/greeting';
 import { COMING_SOON, MORE_SERVICES, quickActions } from '../lib/menu';
-import { Modal } from './ui';
+import { Alert, Modal } from './ui';
 import { HeroTracker } from './HeroTracker';
 import { IcArrow, IcBolt, IcBox, IcClock, IcDeposit, IcGift, IcHeadset, IcList, IcPhone, IcReceipt, IcShield, IcStore, IcTruck, IcUser } from './icons';
 import { ArrowDownToLine, Boxes, Gift, Headphones, PackageSearch, ReceiptText, Store, Truck } from 'lucide-react';
@@ -21,15 +21,11 @@ const TILE_ICON: Record<string, ReactNode> = {
 
 const QA_ICON: Record<string, ReactNode> = { deposit: <IcDeposit />, list: <IcList />, receipt: <IcReceipt />, stack: <IcBox />, store: <IcStore /> };
 
-const accraClock = () => { const p = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, timeZone: 'Africa/Accra' }).formatToParts(new Date()); const g = (t: string) => p.find((x) => x.type === t)?.value ?? '00'; return { hm: `${g('hour')}:${g('minute')}`, s: g('second') }; };
-
 export function DashHero({ onAgentPortal = false, tagline }: { onAgentPortal?: boolean; tagline?: string }) {
   const { user, agent, config } = useApp();
   const isAgent = !!agent && !['rejected', 'pending', 'pending_payment'].includes(agent.status);
   const g = twiGreeting();
   const first = (user?.fullName || '').split(' ')[0];
-  const [clock, setClock] = useState(accraClock);
-  useEffect(() => { const t = setInterval(() => setClock(accraClock()), 1000); return () => clearInterval(t); }, []);
   const online = !config?.maintenance?.enabled;
   const role = user?.role === 'owner' ? 'Owner' : user?.role === 'admin' ? 'Admin' : user?.role === 'support' ? 'Team' : isAgent ? 'Agent' : 'Member';
   const xmas = isChristmas();
@@ -49,7 +45,7 @@ export function DashHero({ onAgentPortal = false, tagline }: { onAgentPortal?: b
         <div className="dw-body">
           <p className="dw-kicker">{xmas ? `Afehyia pa · ${g.en}` : `${g.twi} · ${g.en}`}</p>
           <h1 className="dw-h">{xmas ? 'Merry Christmas' : g.en}<span className="cm">,</span> {first}.</h1>
-          <p className="dw-p">{xmas ? 'Sending data home for the holidays? It takes seconds.' : tagline || 'Top up in minutes. Follow every order live.'}</p>
+          <p className="dw-p">{xmas ? 'Send data home for the holidays.' : tagline || 'Buy a bundle and follow it until it lands.'}</p>
           <Link to="/data-bundles" className="dw-cta">{xmas ? 'Gift data' : 'Buy data'} <IcArrow width={18} height={18} /></Link>
         </div>
       </div>
@@ -59,14 +55,7 @@ export function DashHero({ onAgentPortal = false, tagline }: { onAgentPortal?: b
         {(bn.title || bn.text || bn.ctaLabel) && <div className="dh-flyer-text"><b>{bn.title}</b>{bn.text && <span>{bn.text}</span>}{bn.ctaLabel && <em>{bn.ctaLabel} <IcArrow width={16} height={16} /></em>}</div>}
       </>);
         return go ? (go.startsWith('/') ? <Link to={go} className={`dh-flyer ${bn.imageUrl ? 'has-img' : ''}`}>{inner}</Link> : <a href={go} className={`dh-flyer ${bn.imageUrl ? 'has-img' : ''}`} rel="noopener noreferrer" target="_blank">{inner}</a>) : <div className={`dh-flyer ${bn.imageUrl ? 'has-img' : ''}`}>{inner}</div>; })() : null}
-      <div className={`dh-status ${online ? 'on' : 'off'}`}>
-        <div className="dh-status-top">
-          <span className="dh-status-title"><i aria-hidden="true" />{online ? 'System online' : 'Under maintenance'}</span>
-          <span className="dh-status-time"><em>24/7</em><b>{clock.hm}</b> {clock.s}</span>
-        </div>
-        <p>{online ? 'Orders are processing normally.' : (config?.maintenance?.message || 'We will be back shortly.')}</p>
-        <div className="dh-status-chips"><span><IcBolt width={14} height={14} />Fast delivery</span><span><IcShield width={14} height={14} />Secure payments</span></div>
-      </div>
+      {!online && <Alert kind="warn">{config?.maintenance?.message || 'We will be back shortly.'}</Alert>}
       <HeroTracker inApp />
       <nav className="dh-tiles" aria-label="Quick actions">
         {actions.slice(0, 8).map((a) => <Link key={a.label} to={a.to} className={`dh-tile t-${a.k}`}><span className="dh-tile-ic" aria-hidden="true">{a.icon}</span><span>{a.label}</span></Link>)}

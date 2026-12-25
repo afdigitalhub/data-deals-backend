@@ -5,7 +5,7 @@ import { Link } from '../lib/router';
 import { NetworkBadge } from './ui';
 
 const STEPS = [
-  { title: 'Choose your network', text: 'Tap MTN, Telecel or AT.' },
+  { title: 'Choose your network', text: 'Tap MTN, Telecel or AirtelTigo.' },
   { title: 'Type the number', text: 'Yours or anyone you want to send data to.' },
   { title: 'Pick a bundle', text: 'See the full price before you pay.' },
   { title: 'Pay with MoMo', text: 'Approve on your phone. Data lands in minutes.' },
@@ -115,8 +115,7 @@ export function HowToBuyDemo() {
       </div>
 
       <div className="demo-steps">
-        <div className="eyebrow">How it works</div>
-        <h2>Four steps to your data</h2>
+        <h2>How to buy</h2>
         <ol>
           {STEPS.map((s, i) => (
             <li key={s.title}>

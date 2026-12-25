@@ -17,7 +17,8 @@ const NAV = [
   { to: '/airtime', label: 'Airtime' },
   { to: '/rates', label: 'Prices' },
   { to: '/track', label: 'Track order' },
-  { to: '/agent', label: 'Become a reseller' },
+  { to: '/agent', label: 'Become an agent' },
+  { to: '/about', label: 'About' },
   { to: '/support', label: 'Support' },
 ];
 
@@ -46,7 +47,7 @@ const TONE_BY_LABEL: Record<string, (typeof TONES)[number]> = {
   Dashboard: 'green', Home: 'green', 'Spin & win': 'rose', 'Get the app': 'blue', 'Phone notifications': 'orange', 'Buy airtime': 'teal',
   'MTN MashUp': 'gold', 'AFA registration': 'violet', 'Result checkers': 'blue', 'Agent store': 'violet', Prices: 'gold', 'Sub agents': 'teal', Customers: 'blue', Messages: 'green',
   'Free data codes': 'rose', 'Profit & withdrawals': 'green', 'Refer & earn': 'rose', 'My points': 'blue', Leaderboard: 'gold', 'Promo codes': 'orange', 'Claim a code': 'violet',
-  Transactions: 'orange', Orders: 'gold', 'Track an order': 'teal', 'Verify a number': 'blue', 'Become a reseller': 'violet', 'Security & two-step': 'green', Profile: 'blue', Support: 'teal', 'WhatsApp us': 'green',
+  Transactions: 'orange', Orders: 'gold', 'Track an order': 'teal', 'Verify a number': 'blue', 'Become a reseller': 'violet', 'Become an agent': 'violet', 'Security & two-step': 'green', Profile: 'blue', Support: 'teal', 'WhatsApp us': 'green',
 };
 const toneOf = (to: string, label: string) => TONE_BY_LABEL[label] ?? TONES[[...(to + label)].reduce((a, c) => a + c.charCodeAt(0), 0) % TONES.length];
 const IconTile = ({ to, label, children }: { to: string; label: string; children: ReactNode }) => <span className="di-ic" data-tone={toneOf(to, label)}>{children}</span>;
@@ -77,11 +78,6 @@ function storeMenu(b: StoreBrand): { title: string; items: DrawerItem[] }[] {
       { to: `/track${q}`, label: 'Track an order', icon: <IcTruck /> },
     ] },
     { title: 'App', items: [{ to: `/app${q}`, label: 'Get app', icon: <IcPhone /> }] },
-    { title: 'Packages', items: [
-      { to: `/afa${q}`, label: 'AFA registration', icon: <IcUser /> },
-      { to: `/result-checkers${q}`, label: 'Result checkers', icon: <IcList /> },
-      { to: `/mashup${q}`, label: 'MTN MashUp', icon: <NetDot code="MTN" /> },
-    ] },
     // Only a main agent's store link recruits; a reseller's store link has no such item.
     ...(b.joinSlug ? [{ title: 'Earn', items: [{ to: `/join/${b.joinSlug}`, label: 'Create account to sell with us', icon: <IcUser /> }] }] : []),
     ...(wa ? [{ title: 'Help', items: [{ to: wa, label: `Chat with ${b.name}`, icon: <IcWhatsApp />, external: true }] }] : []),
@@ -192,7 +188,7 @@ export function Footer() {
   const { config, agent } = useApp();
   const { path } = useLocation();
   const join = path.startsWith('/store/') ? getStoreJoin() : null;
-  const agentLink = join ? { to: `/join/${join}`, label: 'Become a reseller' } : { to: '/agent', label: agent && agent.status !== 'rejected' ? 'My agent dashboard' : 'Become a reseller' };
+  const agentLink = join ? { to: `/join/${join}`, label: 'Become a reseller' } : { to: '/agent', label: agent && agent.status !== 'rejected' ? 'My agent dashboard' : 'Become an agent' };
   const b = config?.business;
   return (
     <footer className="site-footer">
@@ -240,10 +236,9 @@ export function BottomNav() {
     const si = [
       { to: `/store/${brand.slug}`, label: 'Buy', icon: <IcWifi />, on: path.startsWith('/store/') || path.startsWith('/checkout') },
       { to: `/track${q}`, label: 'Track', icon: <IcTruck />, on: path.startsWith('/track') },
-      { to: `/afa${q}`, label: 'AFA', icon: <IcUser />, on: path.startsWith('/afa') },
-      { to: `/result-checkers${q}`, label: 'Results', icon: <IcList />, on: path.startsWith('/result-checkers') },
+      { to: `/app${q}`, label: 'Get app', icon: <IcPhone />, on: path.startsWith('/app') },
     ];
-    return <nav className="bottom-nav" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }} aria-label="Store navigation">{si.map((i) => <Link key={i.label} to={i.to} className={i.on ? 'active' : ''} aria-current={i.on ? 'page' : undefined}><span className="dot">{i.icon}</span>{i.label}</Link>)}</nav>;
+    return <nav className="bottom-nav" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }} aria-label="Store navigation">{si.map((i) => <Link key={i.label} to={i.to} className={i.on ? 'active' : ''} aria-current={i.on ? 'page' : undefined}><span className="dot">{i.icon}</span>{i.label}</Link>)}</nav>;
   }
   const items = [
     { to: user ? '/account' : '/', label: 'Home', icon: <IcHome />, on: (p: string) => p === '/' || p === '/account' },
@@ -270,7 +265,7 @@ export function SiteLayout({ children, onYellow = false }: { children: ReactNode
       {brand ? <footer className="store-foot tiny muted">{brand.name} · Pay safely with Mobile Money or card</footer> : <Footer />}
       {!brand && <InstallBanner />}
       <ClaimFab />
-      <ChannelFab />
+      {brand && <ChannelFab />}
       {!brand && <ChatWidget />}
       <BottomNav />
     </div>

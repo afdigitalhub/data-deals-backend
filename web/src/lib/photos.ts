@@ -12,10 +12,13 @@ const POOL: Photo[] = [
   { id: 'photo-1663919402880-1b80b17a0270', alt: 'People standing outside in Ghana', by: 'Charles William Adofo', handle: 'charlesadofo' },
   { id: 'photo-1725462749515-76759ad997a9', alt: 'A scarf in the colours of Ghana', by: 'Nene Odonkor', handle: 'neneodonkor' },
   { id: 'photo-1742108726056-172bfb232deb', alt: 'A person holding up the flag of Ghana', by: 'WyteShot', handle: 'wyteshot' },
-  { id: 'photo-1644043350898-2f4ff1e17912', alt: 'A man and a woman looking at a phone', by: 'Francis Odeyemi', handle: 'cutinamoment' },
-  { id: 'photo-1649261656779-59a7e8d4c39c', alt: 'A woman looking at her phone', by: 'Terrillo Walls', handle: 'terrillowalls' },
-  { id: 'photo-1612115958726-9af4b6bd28d1', alt: 'A woman using her smartphone', by: 'Good Faces', handle: 'goodfaces' },
 ];
+/** People with their phones, for the top of the home page: a different person every day, the next one if a picture cannot load. */
+const FACES = ['photo-1649261656779-59a7e8d4c39c', 'photo-1642165835095-528b68f00663', 'photo-1612115958726-9af4b6bd28d1', 'photo-1548002265-fb19782d00e7', 'photo-1644043350898-2f4ff1e17912', 'photo-1635856556040-81ebb25ad169', 'photo-1622556498246-755f44ca76f3'];
+export function todaysFaces(now = new Date()): string[] {
+  const at = Math.floor(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86_400_000) % FACES.length;
+  return [...FACES.slice(at), ...FACES.slice(0, at)];
+}
 function seeded(seed: number) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
 /** Four pictures for today. The pool is shuffled once per cycle and handed out four at a time, so each day is new. */
 export function todaysPhotos(now = new Date(), n = 4): Photo[] {

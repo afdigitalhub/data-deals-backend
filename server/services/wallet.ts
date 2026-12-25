@@ -154,7 +154,7 @@ export async function reconcileDeposits() {
 }
 
 // ---------- Customer views ----------
-const TX_LABEL: Record<string, string> = { deposit: 'Wallet top-up', purchase: 'Bundle purchase', refund: 'Refund to wallet', adjustment: 'Adjustment by Richie’s Data Center' };
+const TX_LABEL: Record<string, string> = { deposit: 'Wallet top-up', purchase: 'Bundle purchase', refund: 'Refund to wallet', adjustment: 'Adjustment by Richie’s Data Center', agent_fee: 'Agent fee', reward: 'Reward', reward_reversal: 'Reward taken back' };
 
 /** Ledger rows plus top-ups that are still pending or did not go through, newest first. */
 export async function walletTransactions(userId: number, limit: number, offset: number) {
@@ -169,7 +169,7 @@ export async function walletTransactions(userId: number, limit: number, offset: 
   return {
     total: Number(total?.n ?? 0),
     transactions: rows.map((r) => ({
-      id: r.id, type: r.type, label: TX_LABEL[r.type] ?? r.type, amountMinor: Number(r.amount_minor), status: r.status as 'completed' | 'pending' | 'failed',
+      id: r.id, type: r.type, label: r.type === 'reward' && r.note ? r.note : TX_LABEL[r.type] ?? 'Wallet change', amountMinor: Number(r.amount_minor), status: r.status as 'completed' | 'pending' | 'failed',
       orderReference: r.order_reference, depositReference: r.deposit_reference, note: r.type === 'adjustment' ? r.note : null, createdAt: r.created_at,
     })),
   };

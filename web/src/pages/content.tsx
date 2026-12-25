@@ -31,7 +31,7 @@ export function HowItWorksPage() {
   );
 }
 
-const FAQ: [string, ReactNode][] = [
+export const FAQ: [string, ReactNode][] = [
   ['How long does delivery take?', 'Most orders arrive within minutes of payment. Your order page updates live. Keep the link to check later.'],
   ['Which payment methods can I use?', 'Mobile Money (MTN MoMo, Telecel Cash, AT Money) and Visa or Mastercard, through Paystack.'],
   ['Can I buy for someone else?', 'Yes. Enter their number at checkout. With an account you can save numbers.'],
