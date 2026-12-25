@@ -112,6 +112,7 @@ const routes: R[] = [
   ['/rewards/claim', () => <ClaimPage />],
   ['/rewards/promos', () => <PromosPage />],
   ['/rewards/leaderboard', () => <CustomerLeaderboardPage />],
+  ['/rewards', () => <Redirect to="/rewards/refer" />],
   ['/refer', () => <Redirect to="/rewards/refer" />],
   ['/i/:token', (p) => <InviteLanding token={p.token} />],
   ['/g/:slug', (p) => <GroupLanding key={p.slug} slug={p.slug.toLowerCase()} />],
