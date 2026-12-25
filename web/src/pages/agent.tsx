@@ -411,7 +411,7 @@ function AgentBand({ agent, d }: { agent: MyAgent | null; d: any }) {
 }
 
 export function AgentDashboard() {
-  const { agent } = useApp();
+  const { agent, config } = useApp();
   const [d, setD] = useState<any>(null);
   const [period, setPeriod] = useState<Period>('today');
   useEffect(() => { get('/api/agent/dashboard').then(setD).catch(() => {}); }, []);
@@ -451,7 +451,7 @@ export function AgentDashboard() {
           ['/agent/app', 'Get app', 'Put your store on your phone', IcPhone],
           ['/agent/settings', 'Store settings', 'ON/OFF, WhatsApp group, logo', IcStore],
           ['/agent/profit', 'Profit & withdrawals', 'Your profit and cash out', IcWallet],
-        ] as [string, string, string, any][]).map(([to, t, sub, Ic]) => <Link key={to} to={to} className="agent-tool" style={{ ['--tc' as any]: TOOL_COLOR[to] || '#1B3DD6' }}><span className="agent-tool-ic"><Ic width={22} height={22} /></span><b>{t}</b><span>{sub}</span></Link>)}
+        ] as [string, string, string, any][]).filter(([to]) => to !== '/agent/spin' || config?.spinOn !== false).map(([to, t, sub, Ic]) => <Link key={to} to={to} className="agent-tool" style={{ ['--tc' as any]: TOOL_COLOR[to] || '#1B3DD6' }}><span className="agent-tool-ic"><Ic width={22} height={22} /></span><b>{t}</b><span>{sub}</span></Link>)}
       </section>
       <section className="wal-card agent-earn">
         <p className="wal-label">Profit ready to withdraw</p>
@@ -500,7 +500,7 @@ export function AgentDashboard() {
 
       <RewardsRow />
 
-      {d?.rank && <Link to="/agent/leaderboard" className="dash-banner"><IcTrophy /> <span>{d.rank.rank ? <><b>You are number {d.rank.rank}</b> on this week's leaderboard.</> : <><b>Make a sale this week</b> to join the leaderboard.</>}</span></Link>}
+      {d?.rank && config?.leaderboardOn !== false && <Link to="/agent/leaderboard" className="dash-banner"><IcTrophy /> <span>{d.rank.rank ? <><b>You are number {d.rank.rank}</b> on this week's leaderboard.</> : <><b>Make a sale this week</b> to join the leaderboard.</>}</span></Link>}
 
       <section className="dash-card">
         <div className="dash-card-head"><h3>Recent store orders</h3><Link to="/agent/orders" className="link small">All orders</Link></div>
