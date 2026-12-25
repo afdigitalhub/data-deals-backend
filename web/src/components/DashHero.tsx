@@ -4,7 +4,7 @@ import { useApp } from '../lib/app-state';
 import { Link } from '../lib/router';
 import { FlyerSlider } from './FlyerSlider';
 import { twiGreeting, isChristmas } from '../lib/greeting';
-import { COMING_SOON, MORE_SERVICES, quickActions } from '../lib/menu';
+import { MORE_SERVICES, quickActions } from '../lib/menu';
 import { Alert, Modal } from './ui';
 import { HeroTracker } from './HeroTracker';
 import { IcArrow, IcBolt, IcBox, IcClock, IcDeposit, IcGift, IcHeadset, IcList, IcPhone, IcReceipt, IcStore, IcTruck, IcUser } from './icons';
@@ -85,10 +85,6 @@ export function OrderTiles({ store }: { store?: string | null }) {
         <Modal title="More services" onClose={() => setMore(false)}>
           <ul className="more-list" style={{ listStyle: 'none', padding: 0, margin: '0 0 10px' }}>
             {MORE_SERVICES.map((s) => <li key={s.label}><Link to={s.to} className="drawer-item" onClick={() => setMore(false)}><span>{s.label}</span><IcArrow width={16} height={16} /></Link></li>)}
-          </ul>
-          <p className="small muted" style={{ margin: '0 0 6px' }}>On the way:</p>
-          <ul className="soon-list">
-            {COMING_SOON.map((s) => <li key={s.label} aria-disabled="true"><span>{s.label}</span><em>Coming soon</em></li>)}
           </ul>
         </Modal>
       )}

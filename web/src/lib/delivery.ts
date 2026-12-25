@@ -32,11 +32,13 @@ export function useNumberCheck(phone: string | null, network?: string | null, de
     if (!phone) { setRes(null); return; }
     let off = false;
     const t = setTimeout(() => {
-      post<{ phone: string; status: NumberStatus; name?: string; blocked?: boolean; pending?: boolean; trial?: boolean }>('/api/checkout/recipient-check', { phone, ...(network ? { network } : {}) })
+      post<{ phone: string; status: NumberStatus; name?: string; blocked?: boolean; pending?: boolean; trial?: boolean; slow?: boolean }>('/api/checkout/recipient-check', { phone, ...(network ? { network } : {}) })
         .then((r) => {
           if (off) return;
           setRes({ phone, status: r.status, name: r.name, blocked: r.blocked, pending: r.pending, trial: r.trial });
           // The network is still checking this number: ask again every 20 seconds (up to 8 times) so it flips to Verified by itself.
+          // The network answered slowly: the customer can go on, and the real answer is picked up a few seconds later.
+          if (r.slow && again < 2) { setTimeout(() => { if (!off) setAgain((n) => n + 1); }, 5_000); return; }
           if (r.pending && r.blocked && again < 8) setTimeout(() => { if (!off) setAgain((n) => n + 1); }, 20_000);
         }).catch(() => {});
     }, again === 0 ? delayMs : 0);

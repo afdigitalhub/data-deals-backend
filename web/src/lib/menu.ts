@@ -6,13 +6,9 @@ export interface MenuItem { to: string; label: string; icon: MenuIcon; external?
 export interface MenuGroup { title: string; items: MenuItem[] }
 export interface MenuViewer { signedIn: boolean; isAgent: boolean; isSubAgent?: boolean; whatsapp?: string | null; airtime?: boolean; moreServices?: boolean; points?: boolean; spin?: boolean; leaderboard?: boolean }
 
-/** Services we will add once a supplier is connected: shown, clearly marked, never clickable. */
-export const COMING_SOON: MenuItem[] = [
-  { to: '#', label: 'ECG electricity', icon: 'more', soon: true },
-  { to: '#', label: 'Ghana Water', icon: 'more', soon: true },
-  { to: '#', label: 'MTN Express', icon: 'more', soon: true },
-];
-/** Live now. Express stays above as Soon until its supplier guide arrives. */
+/** Nothing unfinished is shown to customers: a service joins MORE_SERVICES when it is on sale. */
+export const COMING_SOON: MenuItem[] = [];
+/** On sale. */
 export const MORE_SERVICES: MenuItem[] = [
   { to: '/mashup', label: 'MTN MashUp', icon: 'bolt' },
   { to: '/afa', label: 'AFA registration', icon: 'adduser' },

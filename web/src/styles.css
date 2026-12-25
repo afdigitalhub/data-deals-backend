@@ -3820,3 +3820,10 @@ html body .notify-card { border: 1px solid var(--line); box-shadow: none; border
 @media (min-width: 980px) { :root { --header-h: 72px; } }
 @media (max-width: 979px) { html body .bottom-nav { left: 0; right: 0; bottom: 0; border-radius: 0; border-top: 1px solid var(--line); padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); box-shadow: 0 -6px 20px rgba(11,19,48,.06); } .has-bottom-nav { padding-bottom: calc(76px + env(safe-area-inset-bottom)); } html body .chat-fab { bottom: calc(88px + env(safe-area-inset-bottom)); } }
 html body .agent-tool .agent-tool-ic svg { color: var(--brand-text); }
+/* Shown when a page could not open (slow internet, or the site was just updated) */
+.page-guard { min-height: 70vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 32px 20px; text-align: center; } .page-guard h1 { font-size: 1.5rem; margin: 0; } .page-guard p { max-width: 40ch; margin: 0 0 8px; } .page-guard .btn { min-width: 240px; }
+html body { overflow-x: clip; }
+/* Small phones: the three network buttons stay inside their box */
+@media (max-width: 389px) { html body .buy-bar .nets { display: flex; gap: 3px; padding: 4px; } html body .buy-bar .net { flex: 1 1 auto; min-width: 0; gap: 5px; padding: 0 5px; font-size: .8rem; } .buy-bar .net .net-badge { width: 20px; height: 20px; font-size: .42rem; } }
+@media (max-width: 345px) { html body .buy-bar .net { gap: 4px; padding: 0 2px; font-size: .74rem; } .buy-bar .net .net-badge { width: 16px; height: 16px; font-size: .34rem; } }
+@media (max-width: 345px) { .pt-tabs { gap: 0; padding: 4px; } .pt-tabs button { padding: 0 6px 0 4px; gap: 4px; font-size: .8rem; } .pt-tabs .net-badge { width: 20px; height: 20px; font-size: .42rem; } .n3-flat { overflow: clip; overflow-clip-margin: 8px; } }

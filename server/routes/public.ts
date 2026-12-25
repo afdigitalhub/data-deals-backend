@@ -169,8 +169,8 @@ export function registerPublicRoutes(r: Router) {
     // The registered name is for signed-in people on the website only; guests and store links get the Verified badge alone.
     const name = ctx.user ? await registeredName(b.phone, b.network ?? null) : null;
     const blocked = await numberBlocked(c);
-    if (supplierUnverified(c)) await recordBlockedNumber(c.phone, b.network ?? null, 'check', null, blocked);
-    return { phone: c.phone, status: c.status, verified: c.status === 'verified', firstTime: c.status !== 'verified', blocked, pending: !!c.pending, trial: blocked && !c.pending && (await trialEnabled()), ...(name ? { name } : {}) };
+    if (supplierUnverified(c) && !c.slow) await recordBlockedNumber(c.phone, b.network ?? null, 'check', null, blocked);
+    return { phone: c.phone, status: c.status, verified: c.status === 'verified', firstTime: c.status !== 'verified', blocked, pending: !!c.pending, ...(c.slow ? { slow: true } : {}), trial: blocked && !c.pending && (await trialEnabled()), ...(name ? { name } : {}) };
   });
 
   // Estimated delivery time per network (empty when the owner has switched it off).

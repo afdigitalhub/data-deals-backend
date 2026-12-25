@@ -30,6 +30,7 @@ export function TrackForm({ compact = false }: { compact?: boolean }) {
       if (ref && hasPhone) {
         const r = await post<{ reference: string; accessToken: string }>('/api/orders/track', { reference: ref, phone });
         rememberOrder(r.reference, r.accessToken);
+        setBusy(false);
         navigate(`/order/${r.reference}?t=${r.accessToken}`);
       } else {
         const r = await post<{ orders: any[] }>('/api/orders/lookup', { reference: ref || null, phone: ref ? null : phone });

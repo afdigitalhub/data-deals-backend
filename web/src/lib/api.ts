@@ -4,19 +4,25 @@ export class ApiError extends Error {
 
 export async function api<T = any>(method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<T> {
   let res: Response;
+  // A request that gets stuck (weak signal, or the server restarting) must end with a clear message, never spin for ever.
+  // Staff actions that wait for a supplier are allowed longer.
+  const stop = new AbortController();
+  const limit = path.startsWith('/api/admin') ? 200_000 : method === 'GET' ? 25_000 : 60_000;
+  const timer = window.setTimeout(() => stop.abort(), limit);
+  let data: any = null;
   try {
     res = await fetch(path, {
-      method,
+      method, signal: stop.signal,
       credentials: 'same-origin',
       headers: { 'X-Requested-With': 'datadeals', ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...headers },
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
+    if (res.status !== 204) try { data = await res.json(); } catch (e) { if (stop.signal.aborted) throw e; }
   } catch {
-    throw new ApiError(0, 'No connection. Check your internet and try again.', 'network');
-  }
+    if (!stop.signal.aborted) throw new ApiError(0, 'No connection. Check your internet and try again.', 'network');
+    throw new ApiError(0, method === 'GET' ? 'This is taking too long. Check your internet and try again.' : 'This is taking too long. Check your orders first, then try again.', 'timeout');
+  } finally { clearTimeout(timer); }
   if (res.status === 204) return null as T;
-  let data: any = null;
-  try { data = await res.json(); } catch { /* empty */ }
   if (!res.ok) {
     const e = data?.error;
     throw new ApiError(res.status, e?.message || (res.status >= 500 ? 'Something went wrong on our side. Please try again.' : 'Request failed'), e?.code, e?.details);
