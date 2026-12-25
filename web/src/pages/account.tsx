@@ -83,8 +83,8 @@ function Stat({ label, value, icon, wide = false }: { label: string; value: stri
 }
 
 const BUY_NETWORKS = [
-  { code: 'MTN', name: 'MTN', sub: 'Non-expiry bundles' },
-  { code: 'AT', name: 'AirtelTigo', sub: 'AT data bundles' },
+  { code: 'MTN', name: 'MTN', sub: 'Data bundles' },
+  { code: 'AT', name: 'AirtelTigo', sub: 'Data bundles' },
   { code: 'TELECEL', name: 'Telecel', sub: 'Data bundles' },
 ] as const;
 

@@ -42,3 +42,6 @@ UPDATE settings SET value = value || '{"kicker":"MTN · Telecel · AirtelTigo","
 INSERT INTO agent_cost_prices (product_id, price_minor)
 SELECT id, GREATEST(5, (floor(price_minor * 0.95 / 5) * 5)::bigint) FROM products WHERE kind = 'data'
 ON CONFLICT (product_id) DO NOTHING;
+
+-- The delivery-time card shows guesses until real deliveries exist. Richard can switch it on in Admin once he has orders.
+UPDATE settings SET value = jsonb_set(value, '{enabled}', 'false') WHERE key = 'eta';

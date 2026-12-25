@@ -49,7 +49,7 @@ export function DashHero({ onAgentPortal = false, tagline }: { onAgentPortal?: b
         <div className="dw-body">
           <p className="dw-kicker">{xmas ? `Afehyia pa · ${g.en}` : `${g.twi} · ${g.en}`}</p>
           <h1 className="dw-h">{xmas ? 'Merry Christmas' : g.en}<span className="cm">,</span> {first}.</h1>
-          <p className="dw-p">{xmas ? 'Sending data home for the holidays? It takes seconds.' : tagline || 'Top up in seconds. Follow every order live.'}</p>
+          <p className="dw-p">{xmas ? 'Sending data home for the holidays? It takes seconds.' : tagline || 'Top up in minutes. Follow every order live.'}</p>
           <Link to="/data-bundles" className="dw-cta">{xmas ? 'Gift data' : 'Buy data'} <IcArrow width={18} height={18} /></Link>
         </div>
       </div>

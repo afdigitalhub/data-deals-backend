@@ -650,7 +650,7 @@ function BrandEditor({ initial, edit, onSaved }: { initial: any; edit: boolean; 
       <div className="panel brand-preview" style={preview}>
         <h2>Live preview</h2>
         <div className="pv-header">{logo ? <img src={logo} alt="" /> : <span className="pv-shield" />}<b>{first} <span>{rest.join(' ')}</span></b><span className="pv-login">Log in</span></div>
-        <div className="pv-hero"><span className="pv-kicker">MTN · AirtelTigo · Telecel</span><b>Buy cheap data in seconds</b><span className="pv-btn">Buy data bundle</span></div>
+        <div className="pv-hero"><span className="pv-kicker">MTN · AirtelTigo · Telecel</span><b>Data bundles in minutes</b><span className="pv-btn">Buy data bundle</span></div>
         <div className="pv-card"><span>Wallet balance</span><b>GHS 185.33</b><span className="pv-chip">Deposit</span></div>
       </div>
     </div>

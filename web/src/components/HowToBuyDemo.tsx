@@ -8,7 +8,7 @@ const STEPS = [
   { title: 'Choose your network', text: 'Tap MTN, Telecel or AT.' },
   { title: 'Type the number', text: 'Yours or anyone you want to send data to.' },
   { title: 'Pick a bundle', text: 'See the full price before you pay.' },
-  { title: 'Pay with MoMo', text: 'Approve on your phone. Data lands in seconds.' },
+  { title: 'Pay with MoMo', text: 'Approve on your phone. Data lands in minutes.' },
 ];
 const DEMO_NUMBER = '024 123 4567';
 const STEP_MS = 3400;
@@ -165,7 +165,7 @@ export function HeroStage() {
         <span className="stage-pill">⚡ Instant top-up</span>
         <div className="stage-line">Buy</div>
         <div className="stage-word" aria-live="polite"><span key={i}>{WORDS[i]}</span></div>
-        <div className="stage-sub">for yourself or anyone, in seconds</div>
+        <div className="stage-sub">for yourself or anyone</div>
       </div>
       <div className="stage-strip" aria-hidden="true"><div className="ticker-track">{strip}{strip}</div></div>
     </div>

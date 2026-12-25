@@ -237,6 +237,8 @@ test('customer-facing words: only Sending, Unverified, Delivered, Failed once pa
 
 test('estimated delivery time: off shows nothing; typed minutes; real recent times once 5 orders exist', async () => {
   const c = new Client();
+  const cur = (await owner.get('/api/admin/settings')).data.settings.eta;
+  assert.equal((await owner.put('/api/admin/settings/eta', { ...cur, enabled: true })).status, 200);
   const settings = (await owner.get('/api/admin/settings')).data.settings.eta;
   assert.equal(settings.enabled, true);
   // Off

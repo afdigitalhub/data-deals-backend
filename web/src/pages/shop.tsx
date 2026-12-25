@@ -28,6 +28,30 @@ function HeadlineText({ text }: { text: string }) {
   return <>{w.slice(0, -2).join(' ')} <em>{w.slice(-2).join(' ')}</em></>;
 }
 
+/** Real prices straight from the price list, near the top, so nobody has to hunt for them. */
+function PriceStrip({ products }: { products: Product[] | null | undefined }) {
+  const nets = [{ code: 'MTN', name: 'MTN' }, { code: 'TELECEL', name: 'Telecel' }, { code: 'AT', name: 'AirtelTigo' }];
+  const data = (products || []).filter((p) => p.kind === 'data' && !p.soldOut);
+  const cols = nets.map((n) => ({ ...n, items: [1, 5, 10].map((gb) => data.find((p) => p.network === n.code && p.dataMb === gb * 1024)).filter(Boolean) as Product[] })).filter((c) => c.items.length);
+  if (!cols.length) return null;
+  return (
+    <section className="home-sec">
+      <div className="container">
+        <div className="price-strip">
+          {cols.map((c) => (
+            <Link key={c.code} to={`/data-bundles?network=${c.code}`} className="price-col" data-tilt="5">
+              <span className="price-net"><NetworkBadge code={c.code} size="sm" /> {c.name}</span>
+              {c.items.map((p) => <span key={p.id} className="price-row"><span>{dataSize(p.dataMb || 0)}</span><b>{ghs((p.priceMinor ?? 0) + p.feeMinor)}</b></span>)}
+              <span className="price-more">All {c.name} bundles <IcArrow width={14} height={14} /></span>
+            </Link>
+          ))}
+        </div>
+        <p className="price-guarantee"><b>If we cannot deliver your bundle, you get your money back.</b> Follow your order on the Track page, and ask for a refund from your order page if it fails.</p>
+      </div>
+    </section>
+  );
+}
+
 /** Today's real pictures: a new set every day. Pictures that fail to load are hidden. */
 function TodayPhotos() {
   const [bad, setBad] = useState<Record<string, boolean>>({});
@@ -154,6 +178,7 @@ export function HomePage() {
         </div>
       </section>
 
+      <PriceStrip products={products} />
       <TodayPhotos />
       <section className="home-sec"><div className="container"><ChannelCard /></div></section>
       {!!hp?.flyers?.length && <section className="home-sec"><div className="container"><FlyerSlider /></div></section>}
@@ -174,7 +199,7 @@ export function HomePage() {
         <div className="container">
           <div className="home-sec-head"><div><h2>Choose your network</h2><p className="home-sec-sub">Pick a network to see every bundle and price.</p></div></div>
           <div className="net-pick">
-            {[{ code: 'MTN', name: 'MTN', sub: 'Non-expiry bundles' }, { code: 'AT', name: 'AirtelTigo', sub: 'AT data bundles' }, { code: 'TELECEL', name: 'Telecel', sub: 'Data bundles' }].map((n) => (
+            {[{ code: 'MTN', name: 'MTN', sub: 'Data bundles' }, { code: 'AT', name: 'AirtelTigo', sub: 'Data bundles' }, { code: 'TELECEL', name: 'Telecel', sub: 'Data bundles' }].map((n) => (
               <Link key={n.code} to={`/data-bundles?network=${n.code}`} className="net-pick-tile" data-tilt="10">
                 <NetworkBadge code={n.code} size="lg" /><span className="net-pick-name">{n.name}</span><span className="net-pick-sub">{n.sub}</span>
               </Link>
