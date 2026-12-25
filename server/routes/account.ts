@@ -1,3 +1,4 @@
+import { withRefundState } from '../services/orders.js';
 import { z } from 'zod';
 import { one, q, tx, isUniqueViolation } from '../db/pool.js';
 import { hashPassword, humanCode, verifyPassword } from '../lib/crypto.js';
@@ -13,8 +14,8 @@ import { paymentsMode } from '../config.js';
 import { todayTotals } from '../services/today.js';
 
 const orderRow = (o: any) => {
-  const cs = customerStatus(o.status);
-  return { reference: o.reference, status: cs.status, statusLabel: cs.label, refundNote: cs.refundNote, kind: o.kind, network: o.network_code, product: o.product_snapshot, recipientPhone: o.recipient_phone, totalMinor: o.total_minor, deliveredAt: o.delivered_at ?? null, faceValueMinor: o.face_value_minor, createdAt: o.created_at, isTest: o.is_test };
+  const cs = customerStatus(o.status, o.refund_state);
+  return { reference: o.reference, status: cs.status, statusLabel: cs.label, refundNote: cs.refundNote, refundState: o.refund_state ?? null, kind: o.kind, network: o.network_code, product: o.product_snapshot, recipientPhone: o.recipient_phone, totalMinor: o.total_minor, deliveredAt: o.delivered_at ?? null, faceValueMinor: o.face_value_minor, createdAt: o.created_at, isTest: o.is_test };
 };
 
 export function registerAccountRoutes(r: Router) {
@@ -72,7 +73,7 @@ export function registerAccountRoutes(r: Router) {
         AND ($4::text IS NULL OR reference LIKE '%' || $4 || '%') AND ($5::text IS NULL OR recipient_phone LIKE '%' || $5 || '%') AND ($6::text IS NULL OR network_code = $6)
         ORDER BY created_at DESC LIMIT $2 OFFSET $3`, [ctx.user!.id, limit, offset, byRef, byPhone, net]);
     return {
-      orders: rows.map(orderRow),
+      orders: (await withRefundState(rows as any[])).map(orderRow),
       page: p, pageSize, total: rows[0]?.total ?? 0,
     };
   });
@@ -121,7 +122,7 @@ export function registerAccountRoutes(r: Router) {
     ]);
     return { dashboard: {
       balanceMinor: balance, ordersToday: s.orders_today, dataTodayMb: Number(s.data_today_mb), spentTodayMinor: Number(s.spent_today_minor),
-      totalDepositsMinor: Number(money.deposits), inProgress: s.in_progress, totalOrders: s.total_orders, recentOrders: recent.map(orderRow),
+      totalDepositsMinor: Number(money.deposits), inProgress: s.in_progress, totalOrders: s.total_orders, recentOrders: (await withRefundState(recent as any[])).map(orderRow),
     } };
   });
 

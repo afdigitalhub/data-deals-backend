@@ -41,8 +41,8 @@ export function TrackLookup() {
               <div className="htrack-res-top"><NetworkBadge code={o.network} size="sm" /><b>{o.product}</b><StatusPill status={o.status} label={o.statusLabel} /></div>
               <div className="htrack-res-line">Order <span className="mono">{o.reference}</span>{o.recipient ? <> · to {o.recipient}</> : null}</div>
               <div className="htrack-res-line">Placed {dateTime(o.placedAt)}</div>
-              {o.deliveredAt ? <div className="htrack-res-line ok">Delivered {dateTime(o.deliveredAt)} · took {took(o.placedAt, o.deliveredAt)}</div> : <div className="htrack-res-line">Not delivered yet. We are working on it.</div>}
-              <Link to={`/track?ref=${o.reference}`} className="htrack-res-more">Full details</Link>
+              {o.deliveredAt ? <div className="htrack-res-line ok">Delivered {dateTime(o.deliveredAt)} · took {took(o.placedAt, o.deliveredAt)}</div> : <div className="htrack-res-line">{o.refundState === 'number' ? 'Not delivered. You get your money back. Tap below and send us your Mobile Money number.' : o.refundState ? 'Not delivered. Your refund is coming.' : 'Not delivered yet. We are working on it.'}</div>}
+              <Link to={`/track?ref=${o.reference}`} className="htrack-res-more">{o.refundState === 'number' ? 'Get my money back' : 'Full details'}</Link>
             </li>
           ))}
         </ul>

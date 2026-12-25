@@ -96,3 +96,33 @@ test('admin can mark refund needed on an order that is "Being checked" (needs th
   assert.equal(done.status, 200, JSON.stringify(done.data));
   assert.equal((await sql(`SELECT status FROM orders WHERE id = $1`, [row.id]))[0].status, 'refunded');
 });
+
+test('refund needed: the customer sees Refund (not Pending), is told, sends the MoMo number, and the agents of the store are told', async () => {
+  const o = await failedOrder('0241230177', 1); const g = new Client();
+  const mk = async (email, slug, parent) => { const u = (await sql(`INSERT INTO users (email, full_name, phone, password_hash, role, status) VALUES ($1,'Ag','0245550077','x','customer','active') RETURNING id`, [email]))[0]; return { uid: Number(u.id), id: Number((await sql(`INSERT INTO agents (user_id, name, phone, referral_code, slug, store_name, status, parent_agent_id) VALUES ($1,'A','0245550099',$2,$2,$2,'active',$3) RETURNING id`, [u.id, slug, parent]))[0].id) }; };
+  const top = await mk('rt@example.com', 'rftop', null); const sub = await mk('rs@example.com', 'rfsub', top.id);
+  await sql('UPDATE orders SET via_store = true, agent_id = $2, parent_agent_id = $3 WHERE id = $1', [o.id, sub.id, top.id]);
+  const look = async () => (await g.post('/api/orders/lookup', { reference: o.ref })).data.orders[0];
+  assert.equal((await look()).statusLabel, 'Pending');
+  assert.equal((await owner.post(`/api/admin/orders/${o.ref}/refund-needed`, { note: 'Not delivered by the supplier' })).status, 200);
+  let l = await look(); assert.equal(l.statusLabel, 'Refund: send your number'); assert.equal(l.refundState, 'number');
+  let v = (await g.get(`/api/orders/${o.ref}?t=${o.token}`)).data.order;
+  assert.equal(v.refundOffer.canRequest, true, 'no 24 hour wait'); assert.equal(v.refundOffer.numberNeeded, true);
+  for (const a of [top, sub]) { const n = await sql(`SELECT body FROM notifications WHERE user_id = $1 AND type = 'store_refund'`, [a.uid]); assert.equal(n.length, 1); assert.match(n[0].body, /Mobile Money number/); }
+  assert.equal((await g.post(`/api/orders/${o.ref}/refund-request?t=${o.token}`, { momo: '0551234567', name: 'Kofi Mensah' })).status, 400, 'proof of payment is still needed');
+  assert.equal((await new Client().post(`/api/orders/${o.ref}/refund-request`, { momo: '0551234567', name: 'Bad Person', paid_time: 'noon' })).status >= 400, true, 'strangers cannot');
+  const ok = await g.post(`/api/orders/${o.ref}/refund-request?t=${o.token}`, { momo: '0551234567', name: 'Kofi Mensah', paid_time: 'today 11am' }); assert.equal(ok.status, 200, JSON.stringify(ok.data));
+  assert.equal(ok.data.order.statusLabel, 'Refund coming'); assert.equal((await look()).statusLabel, 'Refund coming');
+  assert.equal((await g.post(`/api/orders/${o.ref}/refund-request?t=${o.token}`, { momo: '0200000000', name: 'Other', paid_time: 'x time' })).status, 409, 'the number cannot be changed afterwards');
+  const rows = await sql('SELECT payout_momo, payout_name FROM refunds WHERE order_id = $1', [o.id]); assert.equal(rows.length, 1); assert.equal(rows[0].payout_momo, '0551234567');
+  assert.equal((await owner.post(`/api/admin/orders/${o.ref}/mark-refunded`, { note: 'Sent by MoMo' })).status, 200);
+  v = (await g.get(`/api/orders/${o.ref}?t=${o.token}`)).data.order; assert.equal(v.refundNote, 'Refunded'); assert.equal(v.refundState, null);
+});
+test('an order paid from the wallet: no number is asked, and the buyer gets the notice in the app', async () => {
+  const o = await failedOrder('0241230178', 1);
+  const u = (await sql(`INSERT INTO users (email, full_name, phone, password_hash, role, status) VALUES ('rw@example.com','W','0245550078','x','customer','active') RETURNING id`))[0];
+  await sql(`UPDATE orders SET payment_source = 'wallet', user_id = $2 WHERE id = $1`, [o.id, u.id]);
+  assert.equal((await owner.post(`/api/admin/orders/${o.ref}/refund-needed`, { note: 'Not delivered by the supplier' })).status, 200);
+  const v = (await new Client().get(`/api/orders/${o.ref}?t=${o.token}`)).data.order; assert.equal(v.statusLabel, 'Refund coming'); assert.equal(v.refundOffer.canRequest, false);
+  const n = await sql(`SELECT body FROM notifications WHERE user_id = $1 AND type = 'order_refund'`, [u.id]); assert.equal(n.length, 1); assert.match(n[0].body, /back to your wallet/);
+});

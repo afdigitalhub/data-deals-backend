@@ -51,7 +51,7 @@ export function TrackForm({ compact = false }: { compact?: boolean }) {
       {found && (
         <div style={{ marginTop: 14 }}>
           {found.map((o) => (
-            <div key={o.reference} className="list-row" style={{ alignItems: 'flex-start' }}>
+            <div key={o.reference} className="list-row" style={{ alignItems: 'flex-start', flexWrap: 'wrap' }}>
               <NetworkBadge code={o.network} size="sm" />
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontWeight: 700 }}>{o.product}</div>
@@ -59,6 +59,8 @@ export function TrackForm({ compact = false }: { compact?: boolean }) {
                 <div className="tiny muted">Placed {dateTime(o.placedAt)}{o.deliveredAt ? <> · <b style={{ color: 'var(--success)' }}>Delivered {dateTime(o.deliveredAt)}</b></> : ''}</div>
               </div>
               <StatusPill status={o.status} label={o.statusLabel} />
+                {o.refundState === 'number' && <div className="small" style={{ flexBasis: '100%', marginTop: 4 }}><b>Not delivered. You get your money back.</b> Fill in both the order number and the phone number above, tap Track order, then send us your Mobile Money number.{!reference && <button type="button" className="btn btn-light btn-sm" style={{ marginTop: 6 }} onClick={() => setReference(o.reference)}>Use this order number</button>}</div>}
+                {o.refundState === 'waiting' && <div className="small" style={{ flexBasis: '100%', marginTop: 4 }}>Not delivered. Your refund is coming.</div>}
             </div>
           ))}
         </div>

@@ -221,7 +221,7 @@ interface Order {
   reference: string; status: string; statusLabel: string; kind: string; network: string; product: any; recipientPhone: string; faceValueMinor: number | null;
   priceMinor: number; feeMinor: number; totalMinor: number; currency: string; isTest: boolean; createdAt: string; paidAt: string | null; deliveredAt: string | null;
   paymentChannel: string | null; contactEmail: string; timeline: { status: string; label: string; at: string }[]; refund: { status: string; amountMinor: number; toWallet?: boolean } | null;
-  refundNote: string | null; investigating?: boolean; refundOffer?: { canRequest: boolean; hoursLeft: number; needsMomo: boolean } | null; eta: { minutes: number; text: string } | null; paymentSource?: string; store?: { name: string; slug: string; whatsappGroup?: string | null } | null; discountMinor?: number; discounts?: { label: string; minor: number }[];
+  refundNote: string | null; investigating?: boolean; refundState?: 'number' | 'waiting' | null; refundOffer?: { canRequest: boolean; hoursLeft: number; needsMomo: boolean; numberNeeded?: boolean } | null; eta: { minutes: number; text: string } | null; paymentSource?: string; store?: { name: string; slug: string; whatsappGroup?: string | null } | null; discountMinor?: number; discounts?: { label: string; minor: number }[];
 }
 // Customer statuses: pending_payment, payment_failed, expired, then only sending, registering, delivered, failed.
 const LIVE = ['pending_payment', 'sending', 'registering'];
@@ -281,9 +281,10 @@ export function OrderPage({ reference }: { reference: string }) {
           <StatusIcon tone={view.tone} icon={view.icon} order={order} />
           <h1 style={{ fontSize: '1.6rem', marginBottom: 6 }}>{view.title}</h1>
           <p className="muted" style={{ maxWidth: '42ch', margin: '0 auto 12px' }}>{view.body}</p>
-          <div className="row" style={{ justifyContent: 'center' }}><StatusPill status={s === 'failed' && !order.refundNote ? 'sending' : s} label={s === 'failed' && !order.refundNote ? 'Pending' : order.statusLabel} />{order.refundNote && <span className="pill pill-neutral">{order.refundNote}</span>}{order.isTest && <span className="tag-test">TEST ORDER</span>}</div>
-          {['sending', 'registering', 'delivered', 'failed'].includes(s) && <DeliverySteps status={s} refunded={!!(order as any).refundNote} />}
+          <div className="row" style={{ justifyContent: 'center' }}><StatusPill status={s === 'failed' && !order.refundNote && !order.refundState ? 'sending' : s} label={order.statusLabel} />{order.refundNote && <span className="pill pill-neutral">{order.refundNote}</span>}{order.isTest && <span className="tag-test">TEST ORDER</span>}</div>
+          {['sending', 'registering', 'delivered', 'failed'].includes(s) && <DeliverySteps status={s} refunded={!!(order as any).refundNote} refund={!!order.refundState} />}
           {s === 'sending' && order.eta && <div className="row" style={{ justifyContent: 'center', marginTop: 14 }}><EtaLine eta={order.eta} /></div>}
+          {order.refundState === 'number' && <a href="#refund" className="btn btn-dark btn-block btn-lg" style={{ marginTop: 14 }}>Send my Mobile Money number</a>}
           {IN_DELIVERY.includes(s) && <div className="row tiny muted" style={{ justifyContent: 'center', marginTop: 12 }}><Spinner /> This page updates automatically</div>}
           {PAID_STATES.includes(s) && (
             <>
@@ -362,9 +363,9 @@ function StatusIcon({ tone, icon, order }: { tone: string; icon: ReactNode; orde
 }
 
 /** Paid → Sending (or Reviewing) → Delivered, with Failed shown on the last step. */
-function DeliverySteps({ status, refunded = false }: { status: string; refunded?: boolean }) {
+function DeliverySteps({ status, refunded = false, refund = false }: { status: string; refunded?: boolean; refund?: boolean }) {
   const middle = status === 'registering' ? 'Reviewing' : 'Sending';
-  const steps = ['Paid', middle, status === 'failed' ? (refunded ? 'Failed' : 'Pending') : 'Delivered'];
+  const steps = ['Paid', middle, status === 'failed' ? (refunded ? 'Failed' : refund ? 'Refund' : 'Pending') : 'Delivered'];
   const at = status === 'delivered' || status === 'failed' ? 2 : 1;
   return (
     <ol className={`dsteps ${status === 'failed' ? (refunded ? 'is-failed' : 'is-pending') : ''}`} aria-label="Delivery progress">
@@ -392,6 +393,8 @@ function statusView(o: Order, justPaid: boolean) {
     case 'failed':
       if (o.refundNote === 'Refunded') return { ...bad, title: 'Delivery failed', body: `We could not deliver this order, so we refunded ${ghs(o.refund?.amountMinor ?? o.totalMinor)}${o.refund?.toWallet ? ' to your wallet' : ''}.` };
       if (o.refundNote) return { ...bad, title: 'Delivery failed', body: 'We could not deliver this order. Your refund is on the way. It can take a few working days to reach your Mobile Money or card.' };
+      if (o.refundState === 'number') return { ...bad, title: 'Not delivered. You get your money back', body: `We could not deliver this order, so we are refunding ${ghs(o.refund?.amountMinor ?? o.totalMinor)}. Send us the Mobile Money number below and we will pay you.` };
+      if (o.refundState) return { ...wait, title: 'Your refund is coming', body: `We could not deliver this order, so we are refunding ${ghs(o.refund?.amountMinor ?? o.totalMinor)}${o.refund?.toWallet ? ' to your wallet' : ''}. This page changes to Refunded when it is sent.` };
       return { ...wait, title: 'Delivery pending', body: 'We are sending your data another way. Your payment is safe. If we cannot deliver it, we refund you in full. You can also request a refund below.' };
     default: return { ...wait, title: 'Order status', body: '' };
   }
@@ -407,7 +410,7 @@ function RefundRequestCard({ order, token, onChange }: { order: Order; token: st
   const [err, setErr] = useState<string | null>(null);
   const offer = order.refundOffer;
   const open = order.refund && ['requested', 'approved', 'processing'].includes(order.refund.status);
-  if (open) return <div style={{ marginTop: 16 }}><Alert kind="info"><b>Refund request received.</b> We are processing it. We will update this page when the money is sent.</Alert></div>;
+  if (open && !offer?.numberNeeded) return <div style={{ marginTop: 16 }}><Alert kind="info"><b>{order.refund?.toWallet ? 'Your refund goes to your wallet.' : 'We have your refund details.'}</b> We will update this page when the money is sent.</Alert></div>;
   if (!offer) return null;
   if (!offer.canRequest) {
     return offer.hoursLeft > 0 ? <div className="card-soft" style={{ marginTop: 16 }}><b>Want your money back?</b><p className="small muted" style={{ margin: '4px 0 0' }}>If this order is still not delivered after 24 hours, a refund button will appear here. About {offer.hoursLeft} hour{offer.hoursLeft === 1 ? '' : 's'} to go.</p></div> : null;
@@ -421,8 +424,8 @@ function RefundRequestCard({ order, token, onChange }: { order: Order; token: st
     } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); }
   };
   return (
-    <div className="card-soft" style={{ marginTop: 16 }}>
-      <b>Want your money back?</b>
+    <div id="refund" className="card-soft" style={{ marginTop: 16, scrollMarginTop: 90 }}>
+      <b>{offer.numberNeeded ? `Get your ${ghs(order.refund?.amountMinor ?? order.totalMinor)} back` : 'Want your money back?'}</b>
       <p className="small muted" style={{ margin: '4px 0 12px' }}>{offer.needsMomo ? 'Tell us where to send your refund.' : 'Your refund goes back to your wallet.'}</p>
       {offer.needsMomo && (
         <>
@@ -434,7 +437,7 @@ function RefundRequestCard({ order, token, onChange }: { order: Order; token: st
         </>
       )}
       {err && <div style={{ marginBottom: 10 }}><Alert>{err}</Alert></div>}
-      <button className="btn btn-dark btn-block" disabled={busy || !momoOk} onClick={send}>{busy ? <Spinner /> : <><IcRefund width={16} height={16} /> Request refund</>}</button>
+      <button className="btn btn-dark btn-block" disabled={busy || !momoOk} onClick={send}>{busy ? <Spinner /> : <><IcRefund width={16} height={16} /> {offer.numberNeeded ? 'Send my number' : 'Request refund'}</>}</button>
     </div>
   );
 }

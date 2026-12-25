@@ -12,7 +12,7 @@ import { createSession, destroySession, permissionsFor, requireUser, revokeAllSe
 import { paymentProvider } from '../payments/provider.js';
 import { audit } from '../services/audit.js';
 import { alertAdmins, emailConfigured, sendEmail } from '../services/notify.js';
-import { confirmPayment, createOrder, customerRequestRefund, priceOrder, refundOffer, retryPayment } from '../services/orders.js';
+import { confirmPayment, createOrder, customerRequestRefund, priceOrder, refundOffer, retryPayment, withRefundState } from '../services/orders.js';
 import { attachReferral } from '../services/rewards.js';
 import { customerStatus, customerTimeline } from '../services/status.js';
 import { estimateAll, estimateDelivery } from '../services/eta.js';
@@ -43,7 +43,8 @@ export async function publicOrder(o: any) {
   const payment = await one(`SELECT channel, status, paid_at FROM payments WHERE order_id = $1 AND status = 'success' ORDER BY id LIMIT 1`, [o.id]);
   const refund = await one(`SELECT status, amount_minor, created_at, notes FROM refunds WHERE order_id = $1 ORDER BY id DESC LIMIT 1`, [o.id]);
   const offer = await refundOffer(o);
-  const cs = customerStatus(o.status);
+  const refundState = (await withRefundState([o]))[0]!.refund_state ?? null;
+  const cs = customerStatus(o.status, refundState);
   const store = o.via_store && o.agent_id ? await one('SELECT store_name, slug, whatsapp_group FROM agents WHERE id = $1', [o.agent_id]) : null;
   const eta = cs.status === 'sending' ? await estimateDelivery(o.network_code) : null;
   return {
@@ -59,7 +60,7 @@ export async function publicOrder(o: any) {
     isTest: o.is_test, createdAt: o.created_at, paidAt: o.paid_at, deliveredAt: o.delivered_at,
     paymentChannel: o.payment_source === 'wallet' ? 'wallet' : payment?.channel ?? null, paymentSource: o.payment_source ?? 'paystack', contactEmail: o.contact_email,
     timeline: customerTimeline(events),
-    investigating: !!o.investigating_at,
+    investigating: !!o.investigating_at, refundState: o.status === 'failed' ? refundState : null,
     refundOffer: o.status === 'failed' || offer.canRequest || offer.hoursLeft > 0 ? offer : null,
     refund: refund ? { status: refund.status, amountMinor: refund.amount_minor, requestedAt: refund.created_at, toWallet: o.payment_source === 'wallet' } : null,
     eta: eta ? { minutes: eta.minutes, text: eta.text, source: eta.source } : null,
@@ -222,7 +223,7 @@ export function registerPublicRoutes(r: Router) {
       WHERE status NOT IN ('pending_payment','expired','payment_failed') AND (($1::text IS NOT NULL AND reference = $1) OR ($1::text IS NULL AND (recipient_phone = $2 OR contact_phone = $2) AND created_at > now() - interval '60 days'))
       ORDER BY created_at DESC LIMIT 10`, [ref || null, phone]);
     if (!rows.length) throw notFound(ref ? 'We could not find an order with that number.' : 'We could not find recent orders for that phone number.');
-    return { orders: rows.map((o: any) => { const s = customerStatus(o.status); return { reference: o.reference, status: s.status, statusLabel: s.label, network: o.network_code, product: o.product, placedAt: o.paid_at ?? o.created_at, deliveredAt: o.delivered_at ?? null, recipient: o.recipient_phone ? String(o.recipient_phone).replace(/^(\d{3})\d+(\d{3})$/, '$1****$2') : null }; }) };
+    return { orders: (await withRefundState(rows as any[])).map((o: any) => { const s = customerStatus(o.status, o.refund_state); return { refundState: o.status === 'failed' ? o.refund_state ?? null : null, reference: o.reference, status: s.status, statusLabel: s.label, network: o.network_code, product: o.product, placedAt: o.paid_at ?? o.created_at, deliveredAt: o.delivered_at ?? null, recipient: o.recipient_phone ? String(o.recipient_phone).replace(/^(\d{3})\d+(\d{3})$/, '$1****$2') : null }; }) };
   });
 
   // A customer whose order stayed failed for 24 hours asks for their money back. It goes to the admin; nothing is paid automatically.

@@ -1,3 +1,5 @@
+import { type RefundState } from './status.js';
+import { smsProvider } from './sms.js';
 import { config, paymentsMode } from '../config.js';
 import { can } from '../auth/sessions.js';
 import { one, pool, q, tx, isUniqueViolation, type Queryable } from '../db/pool.js';
@@ -8,7 +10,7 @@ import { HttpError, conflict, notFound, type Ctx } from '../http/core.js';
 import { paymentProvider, PaymentUnavailable } from '../payments/provider.js';
 import { adapterFor, isAdapterReady, type DeliveryRequest, type DeliveryResult } from '../suppliers/adapters.js';
 import { enqueue, registerJob } from './jobs.js';
-import { alertAdmins, notify } from './notify.js';
+import { alertAdmins, notify, sendEmail } from './notify.js';
 import { queueUserPush, scheduleDailyPush } from './push.js';
 import { fillMissingCosts } from './costs.js';
 import { scheduleEndOfDayReport, scheduleOwnerReport } from './report.js';
@@ -1305,9 +1307,20 @@ async function numberRefused(o: any, db: Queryable = pool): Promise<boolean> {
   const last = await one<{ event_type: string }>(`SELECT event_type FROM order_events WHERE order_id = $1 AND to_status = 'needs_review' ORDER BY id DESC LIMIT 1`, [o.id], db);
   return last?.event_type === 'number_refused';
 }
-export async function refundOffer(o: any, db: Queryable = pool): Promise<{ canRequest: boolean; hoursLeft: number; needsMomo: boolean }> {
+const REFUND_STATE = `CASE WHEN r.status = 'requested' AND o.payment_source IS DISTINCT FROM 'wallet' AND r.payout_momo IS NULL THEN 'number' ELSE 'waiting' END`;
+/** For lists: marks each failed order that has an open refund (o.refund_state), so its status says Refund and not Pending. */
+export async function withRefundState<T extends { reference: string; status: string }>(rows: T[]): Promise<(T & { refund_state?: RefundState })[]> {
+  const refs = rows.filter((o) => o.status === 'failed').map((o) => o.reference);
+  if (!refs.length) return rows;
+  const found = await q(`SELECT DISTINCT ON (o.id) o.reference, ${REFUND_STATE} AS s FROM refunds r JOIN orders o ON o.id = r.order_id WHERE o.reference = ANY($1::text[]) AND r.status IN ('requested','approved','processing') ORDER BY o.id, r.id DESC`, [refs]);
+  const m = new Map(found.map((r: any) => [r.reference, r.s as RefundState]));
+  return rows.map((o) => (m.has(o.reference) ? { ...o, refund_state: m.get(o.reference) } : o));
+}
+export async function refundOffer(o: any, db: Queryable = pool): Promise<{ canRequest: boolean; hoursLeft: number; needsMomo: boolean; numberNeeded?: boolean }> {
   if ((o.status !== 'failed' && !(await numberRefused(o, db))) || !o.paid_at) return { canRequest: false, hoursLeft: 0, needsMomo: false };
-  const open = await one(`SELECT 1 FROM refunds WHERE order_id = $1 AND status NOT IN ('rejected','failed')`, [o.id], db);
+  const open = await one(`SELECT status, payout_momo FROM refunds WHERE order_id = $1 AND status NOT IN ('rejected','failed') ORDER BY id DESC LIMIT 1`, [o.id], db);
+  // The admin already decided to refund: no 24 hour wait, we only need to know where to send the money.
+  if (open?.status === 'requested' && !open.payout_momo && o.payment_source !== 'wallet' && o.status === 'failed') return { canRequest: true, hoursLeft: 0, needsMomo: true, numberNeeded: true };
   if (open) return { canRequest: false, hoursLeft: 0, needsMomo: false };
   const since = await failedSince(Number(o.id), db);
   const left = since ? Math.max(0, Math.ceil(REFUND_WAIT_HOURS - (Date.now() - since.getTime()) / 3_600_000)) : REFUND_WAIT_HOURS;
@@ -1331,7 +1344,10 @@ export async function customerRequestRefund(ctx: Ctx, reference: string, input: 
     }
     const payment = await one(`SELECT id, amount_minor FROM payments WHERE order_id = $1 AND status = 'success' ORDER BY id LIMIT 1`, [o.id], db);
     const amount = Number(payment?.amount_minor ?? o.total_minor);
-    try {
+    if (offer.numberNeeded) {
+      await db.query(`UPDATE refunds SET payout_momo = $2, payout_name = $3, proof_time = $4, proof_txn = $5, updated_at = now() WHERE id = (SELECT id FROM refunds WHERE order_id = $1 AND status = 'requested' AND payout_momo IS NULL ORDER BY id DESC LIMIT 1)`,
+        [o.id, input.momo ?? null, input.name ?? null, input.paidTime ?? null, input.txnId ?? null]);
+    } else try {
       await db.query(`INSERT INTO refunds (order_id, payment_id, amount_minor, reason, status, requested_by_type, requested_by_user_id, payout_momo, payout_name, proof_time, proof_txn)
         VALUES ($1,$2,$3,$4,'requested','customer',$5,$6,$7,$8,$9)`, [o.id, payment?.id ?? null, amount, `Customer asked for a refund (failed for ${REFUND_WAIT_HOURS}+ hours)`, ctx.user?.id ?? null, input.momo ?? null, input.name ?? null, input.paidTime ?? null, input.txnId ?? null]);
     } catch (e) {
@@ -1339,13 +1355,13 @@ export async function customerRequestRefund(ctx: Ctx, reference: string, input: 
       throw e;
     }
     await addEvent(db, o.id, 'refund_requested', offer.needsMomo ? `Customer asked for a refund to MoMo ${input.momo} (${input.name})${input.paidTime ? `, says they paid at ${input.paidTime}` : ''}${input.txnId ? `, MoMo ID ${input.txnId}` : ''}` : 'Customer asked for a refund to their wallet', { type: 'customer', userId: ctx.user?.id ?? null });
-    await alertAdmins(`Refund asked: ${o.reference}`, `A customer asked for a refund of ${formatGhs(amount)} on ${o.reference}${offer.needsMomo ? ` to MoMo ${input.momo} (${input.name})` : ''}.`).catch(() => {});
+    await alertAdmins(offer.numberNeeded ? `Refund number received: ${o.reference}` : `Refund asked: ${o.reference}`, `${offer.numberNeeded ? 'Send' : 'A customer asked for'} a refund of ${formatGhs(amount)} on ${o.reference}${offer.needsMomo ? ` to MoMo ${input.momo} (${input.name})` : ''}.${offer.numberNeeded ? ' After you send it, open the order and tap Mark refunded.' : ''}`).catch(() => {});
   });
 }
 
 /** The admin marks a failed order as needing a refund before the customer can ask (for example inside the first 24 hours). */
 export async function adminRefundNeeded(ctx: Ctx, reference: string, input: { note: string; momo?: string | null; name?: string | null; supplierChecked?: boolean }) {
-  await tx(async (db) => {
+  const told = await tx(async (db) => {
     let o = await loadForUpdate(db, reference);
     if (o.status === 'needs_review' || o.status === 'queued') {
       // Orders "Being checked": the admin says it was not delivered. Close the open supplier request, then mark it failed.
@@ -1372,7 +1388,33 @@ export async function adminRefundNeeded(ctx: Ctx, reference: string, input: { no
     }
     await addEvent(db, o.id, 'refund_needed', `Admin marked a refund as needed: ${input.note}`, { type: 'admin', userId: ctx.user!.id });
     await audit(ctx, 'order.refund_needed', 'order', o.reference, null, input, db);
+    return { o, amount, needNumber: o.payment_source !== 'wallet' && !input.momo };
   });
+  await tellRefundNeeded(told.o, told.amount, told.needNumber).catch((e) => log.warn('refund notice failed', { err: e }));
+}
+
+/** Tells the buyer (in the app, on their phone, by email and by SMS) and the agent and sub agent of the store that the money is going back, and what to do. */
+async function tellRefundNeeded(o: any, amount: number, needNumber: boolean) {
+  const what = `${o.product_snapshot?.name ?? 'bundle'} to ${o.recipient_phone}`;
+  const link = `${config.publicBaseUrl}/track?ref=${o.reference}`;
+  const todo = needNumber ? 'Send us the Mobile Money number for your refund' : o.payment_source === 'wallet' ? 'The money goes back to your wallet' : 'The money will be sent to your Mobile Money number';
+  const title = `Refund for order ${o.reference}`;
+  const body = `Your ${what} was not delivered, so we are giving you back ${formatGhs(amount)}. ${todo}${needNumber ? `: ${link}` : '.'}`;
+  await notify({ userId: o.user_id, orderId: o.id, type: 'order_refund', title, body });
+  if (o.contact_email) void sendEmail(String(o.contact_email), title, body);
+  const u = o.user_id ? await one('SELECT phone FROM users WHERE id = $1', [o.user_id]) : null;
+  const phone = o.contact_phone || u?.phone || o.recipient_phone;
+  const ms = await getSetting('messaging'); const sms = smsProvider(ms.sms_provider);
+  if (phone && sms.connected()) void sms.send([String(phone)], `AIG Data: your ${what} was not delivered. We are refunding ${formatGhs(amount)}. ${needNumber ? `Send your MoMo number here: ${link}` : `${todo}.`}`, ms.sender_id || 'AIG').then((r) => { if (!r.ok) log.warn('refund sms not sent', { message: r.message }); });
+  if (!o.via_store) return;
+  for (const id of [o.agent_id, o.parent_agent_id].filter(Boolean)) {
+    const ag = await one('SELECT user_id FROM agents WHERE id = $1', [id]);
+    if (!ag || Number(ag.user_id) === Number(o.user_id)) continue;
+    const t = `Refund needed: order ${o.reference}`;
+    const b = `${what}, sold ${Number(id) === Number(o.agent_id) ? 'in your store' : 'by your sub agent'}, was not delivered. The customer gets ${formatGhs(amount)} back.${needNumber ? ` Ask them to open ${link} and send their Mobile Money number.` : ''}`;
+    await notify({ userId: Number(ag.user_id), type: 'store_refund', title: t, body: b });
+    await queueUserPush([Number(ag.user_id)], { title: '💸 ' + t, body: b, url: '/agent/orders', tag: `store-refund-${o.reference}` }, `push-store-refund:${o.id}:${id}`);
+  }
 }
 
 /** Put an order under investigation (or take it off). The customer sees "Under investigation" on their order. */
