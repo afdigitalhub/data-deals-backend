@@ -635,6 +635,12 @@ export async function applyDeliveryResult(attemptId: number, result: DeliveryRes
         await transition(db, order, 'queued', { type: 'system' }, 'delivery_delayed', `${attempt.supplier_name} is still checking this number, so nothing was sent or charged. It will be sent automatically when the check finishes (try ${attempt.attempt_no} of ${NUMBER_CHECK_MAX_TRIES}, every 5 minutes).`);
         return { retryLater: true, orderId: Number(order.id), tryNo: Number(attempt.attempt_no), waitMs: NUMBER_CHECK_WAIT_MS };
       }
+      // The supplier will not serve this number (or its check never finished). Nothing was sent or charged. The admin decides: send it another way, or tap Refund needed.
+      if (result.numberRefused && order.status === 'processing') {
+        await transition(db, order, 'needs_review', { type: 'system' }, 'number_refused', `${attempt.supplier_name} did not accept this number, so nothing was sent or charged. Send it with another supplier, or tap Refund needed. (${result.message || 'no reason given'})`);
+        alertAdmins(`Number not accepted: ${order.reference}`, `${attempt.supplier_name} did not accept ${order.recipient_phone} for ${orderLine(order)}. Nothing was sent or charged. Open the order to send it with another supplier or tap Refund needed.`);
+        return null;
+      }
       // The supplier already has an identical order for this number in progress, so it took nothing. Wait and try again (customer keeps seeing "Sending").
       if (result.retryLater && order.status === 'processing' && Number(attempt.attempt_no) < RETRY_LATER_MAX_TRIES) {
         await transition(db, order, 'queued', { type: 'system' }, 'delivery_delayed', `${attempt.supplier_name} already has an order for this number in progress, so nothing was sent or charged. This one will be sent automatically after it finishes (try ${attempt.attempt_no}).`);
@@ -1071,11 +1077,11 @@ async function adminRefundToWallet(ctx: Ctx, reference: string, input: { reason:
 export async function adminSetRegistering(ctx: Ctx, reference: string, note: string) {
   await tx(async (db) => {
     const o = await loadForUpdate(db, reference);
-    if (!['paid', 'queued', 'processing'].includes(o.status)) throw conflict(`Only orders that are being sent can be set to Unverified (order is "${STATUS_LABEL[o.status as OrderStatus]}")`);
+    if (!['paid', 'queued', 'processing'].includes(o.status)) throw conflict(`Only orders that are being sent can be set to Reviewing (order is "${STATUS_LABEL[o.status as OrderStatus]}")`);
     const before = { status: o.status };
-    await transition(db, o, 'needs_review', { type: 'admin', userId: ctx.user!.id }, 'marked_registering', `Admin set the order to Unverified (number unverified): ${note}`, { unverified: true });
+    await transition(db, o, 'needs_review', { type: 'admin', userId: ctx.user!.id }, 'marked_registering', `Admin set the order to Reviewing (new number): ${note}`, { unverified: true });
     await audit(ctx, 'order.set_registering', 'order', o.reference, before, { status: 'needs_review', note }, db);
-    await notify({ userId: o.user_id, email: o.contact_email, orderId: o.id, type: 'order_registering', title: `Unverified: order ${o.reference}`,
+    await notify({ userId: o.user_id, email: o.contact_email, orderId: o.id, type: 'order_registering', title: `Reviewing: order ${o.reference}`,
       body: `The network is registering ${o.recipient_phone} before the bundle can land. A first delivery to a new number can take longer. Your payment is safe. Reference: ${o.reference}` }, db);
   });
 }
@@ -1090,7 +1096,7 @@ async function cancelHeld(ctx: Ctx, reference: string, role: CancelRole, who: st
   const res = await tx(async (db) => {
     const o = await one('SELECT * FROM orders WHERE reference = $1 FOR UPDATE', [reference], db);
     if (!o || !guard(o)) throw notFound('Order not found');
-    if (!['needs_review', 'queued'].includes(o.status)) throw conflict('Only orders that are held (Unverified or waiting to be sent) can be cancelled');
+    if (!['needs_review', 'queued'].includes(o.status)) throw conflict('Only orders that are held (Reviewing or waiting to be sent) can be cancelled');
     const unresolved = await one(`SELECT 1 FROM delivery_attempts WHERE order_id = $1 AND status IN ('sending','pending','unknown','success')`, [o.id], db);
     if (unresolved) throw conflict('The supplier may still deliver this order, so it cannot be cancelled now. Ask Richie’s Data Center support to check it.');
     const heldStatus = o.status;
@@ -1268,13 +1274,19 @@ export const REFUND_WAIT_HOURS = 24;
 
 /** When the order last became failed (null if never). */
 export async function failedSince(orderId: number, db: Queryable = pool): Promise<Date | null> {
-  const e = await one<{ created_at: Date }>(`SELECT created_at FROM order_events WHERE order_id = $1 AND to_status = 'failed' ORDER BY id DESC LIMIT 1`, [orderId], db);
+  const e = await one<{ created_at: Date }>(`SELECT created_at FROM order_events WHERE order_id = $1 AND (to_status = 'failed' OR event_type = 'number_refused') ORDER BY id DESC LIMIT 1`, [orderId], db);
   return e ? new Date(e.created_at) : null;
 }
 
 /** What the customer can do about a failed order: ask for a refund once it has been failed for 24 hours. */
+/** In review only because the supplier did not accept the number: nothing was sent, so it can be refunded like a failed order. */
+async function numberRefused(o: any, db: Queryable = pool): Promise<boolean> {
+  if (o.status !== 'needs_review') return false;
+  const last = await one<{ event_type: string }>(`SELECT event_type FROM order_events WHERE order_id = $1 AND to_status = 'needs_review' ORDER BY id DESC LIMIT 1`, [o.id], db);
+  return last?.event_type === 'number_refused';
+}
 export async function refundOffer(o: any, db: Queryable = pool): Promise<{ canRequest: boolean; hoursLeft: number; needsMomo: boolean }> {
-  if (o.status !== 'failed' || !o.paid_at) return { canRequest: false, hoursLeft: 0, needsMomo: false };
+  if ((o.status !== 'failed' && !(await numberRefused(o, db))) || !o.paid_at) return { canRequest: false, hoursLeft: 0, needsMomo: false };
   const open = await one(`SELECT 1 FROM refunds WHERE order_id = $1 AND status NOT IN ('rejected','failed')`, [o.id], db);
   if (open) return { canRequest: false, hoursLeft: 0, needsMomo: false };
   const since = await failedSince(Number(o.id), db);
@@ -1285,14 +1297,18 @@ export async function refundOffer(o: any, db: Queryable = pool): Promise<{ canRe
 /** The customer asks for their money back on an order that stayed failed for 24 hours. Goes to the admin; nothing is paid automatically. */
 export async function customerRequestRefund(ctx: Ctx, reference: string, input: { momo?: string | null; name?: string | null; paidTime?: string | null; txnId?: string | null }) {
   await tx(async (db) => {
-    const o = await loadForUpdate(db, reference);
-    if (o.status !== 'failed') throw conflict('Only an order that did not get delivered can be refunded.');
+    let o = await loadForUpdate(db, reference);
+    if (o.status !== 'failed' && !(await numberRefused(o, db))) throw conflict('Only an order that did not get delivered can be refunded.');
     const offer = await refundOffer(o, db);
     if (!offer.canRequest) throw conflict(offer.hoursLeft > 0 ? `You can ask for a refund after ${REFUND_WAIT_HOURS} hours. Please check again in about ${offer.hoursLeft} hour${offer.hoursLeft === 1 ? '' : 's'}.` : 'A refund is already being handled for this order.');
     const unresolved = await one(`SELECT 1 FROM delivery_attempts WHERE order_id = $1 AND status IN ('sending','pending','unknown')`, [o.id], db);
     if (unresolved) throw conflict('We are still checking this order with the supplier. Please try again later.');
     if (offer.needsMomo && (!input.momo || !input.name)) throw new HttpError(400, 'Enter the Mobile Money number and the name on it', 'momo_required');
     if (offer.needsMomo && !input.paidTime && !input.txnId) throw new HttpError(400, 'Enter the time you paid, or the transaction ID from your Mobile Money message', 'proof_required');
+    if (o.status === 'needs_review') {
+      await transition(db, o, 'failed', { type: 'customer', userId: ctx.user?.id ?? null }, 'marked_failed', 'The number was not accepted and the customer asked for the money back');
+      o = await loadForUpdate(db, reference);
+    }
     const payment = await one(`SELECT id, amount_minor FROM payments WHERE order_id = $1 AND status = 'success' ORDER BY id LIMIT 1`, [o.id], db);
     const amount = Number(payment?.amount_minor ?? o.total_minor);
     try {

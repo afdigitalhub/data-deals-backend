@@ -689,7 +689,7 @@ export function AgentProducts({ embed }: { embed?: 'sub' } = {}) {
 }
 
 // ---------- Orders ----------
-const ORDER_FILTERS = [['', 'All'], ['delivered', 'Delivered'], ['sending', 'Sending'], ['registering', 'Unverified'], ['failed', 'Failed'], ['unpaid', 'Not paid']] as const;
+const ORDER_FILTERS = [['', 'All'], ['delivered', 'Delivered'], ['sending', 'Sending'], ['registering', 'Reviewing'], ['failed', 'Failed'], ['unpaid', 'Not paid']] as const;
 export function AgentOrders() {
   const [filter, setFilter] = useState('');
   const [network, setNetwork] = useState('');
@@ -742,7 +742,7 @@ function AgentHolds() {
   return (
     <AgentShell title="Hold list">
       <div className="page-title-row"><h2>Hold list</h2><Link to="/hold-list" className="link small">Customer check page</Link></div>
-      <p className="small muted" style={{ marginTop: -4 }}>Orders from your store that are waiting or registering. Your customers see these as Unverified or Sending. You can cancel a Unverified order for a refund.</p>
+      <p className="small muted" style={{ marginTop: -4 }}>Orders from your store that are waiting or registering. Your customers see these as Reviewing or Sending. You can cancel a Reviewing order for a refund.</p>
       {msg && <div style={{ marginBottom: 12 }}><Alert kind="success">{msg}</Alert></div>}
       {err && <Alert>{err}</Alert>}
       <div className="search-row"><input className="input" placeholder="Search phone number or order number" value={find} onChange={(e) => setFind(e.target.value)} aria-label="Search the hold list" /></div>

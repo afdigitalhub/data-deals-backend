@@ -28,6 +28,9 @@ const BY_SUPPLIER = (n: number) => `($${n}::int IS NULL OR orders.supplier_id = 
 const NOT_OVERTAKEN = `(SELECT count(*) FROM orders newer WHERE newer.network_code = orders.network_code AND newer.supplier_id IS NOT DISTINCT FROM orders.supplier_id
   AND newer.status = 'successful' AND newer.paid_at > orders.paid_at) < 2`;
 
+/** SQL test: an order waiting because the supplier has a problem with that one number says nothing about how fast the network is. */
+const NOT_NUMBER_ISSUE = `NOT EXISTS (SELECT 1 FROM delivery_attempts na WHERE na.order_id = orders.id AND na.status = 'failed' AND na.error_message ~ 'number_(check_unavailable|not_verified|not_eligible)')`;
+
 export function clearEtaCache() { cache.clear(); liveCache.clear(); }
 
 /** "under a minute", "about 5 minutes", "about 1 hour", "about 2 hours 30 minutes" */
@@ -140,9 +143,9 @@ export async function liveDelivery(network: string): Promise<LiveDelivery | null
            (SELECT COALESCE(json_agg(x), '[]'::json) FROM (SELECT secs, delivered_at AS at, right(ref, 4) AS ref FROM d ORDER BY delivered_at DESC LIMIT 2) x) AS recent,
            (SELECT right(reference, 4) FROM orders WHERE network_code = $1 AND status = 'processing' AND paid_at > now() - interval '3 hours' AND ($2 OR NOT is_test OR product_snapshot->>'admin_placed' = 'true') AND ${BY_SUPPLIER(3)} ORDER BY paid_at DESC LIMIT 1) AS flight_ref,
            (SELECT paid_at FROM orders WHERE network_code = $1 AND status = 'processing' AND paid_at > now() - interval '3 hours' AND ($2 OR NOT is_test OR product_snapshot->>'admin_placed' = 'true') AND ${BY_SUPPLIER(3)} ORDER BY paid_at DESC LIMIT 1) AS flight_at,
-           (SELECT count(*)::int FROM orders WHERE network_code = $1 AND status IN ('processing','needs_review') AND paid_at < now() - make_interval(mins => $4::int) AND paid_at > now() - interval '6 hours' AND ($2 OR NOT is_test OR product_snapshot->>'admin_placed' = 'true') AND ${BY_SUPPLIER(3)} AND ${NOT_OVERTAKEN}) AS waiting,
-           (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM now() - paid_at)) FROM orders WHERE network_code = $1 AND status IN ('processing','needs_review') AND paid_at < now() - make_interval(mins => $4::int) AND paid_at > now() - interval '6 hours' AND ($2 OR NOT is_test OR product_snapshot->>'admin_placed' = 'true') AND ${BY_SUPPLIER(3)} AND ${NOT_OVERTAKEN}) AS wait_median,
-           (SELECT count(*)::int FROM orders WHERE network_code = $1 AND status IN ('queued','needs_review') AND paid_at > now() - interval '6 hours' AND ($2 OR NOT is_test OR product_snapshot->>'admin_placed' = 'true')) AS held`,
+           (SELECT count(*)::int FROM orders WHERE network_code = $1 AND status IN ('processing','needs_review') AND paid_at < now() - make_interval(mins => $4::int) AND paid_at > now() - interval '6 hours' AND ($2 OR NOT is_test OR product_snapshot->>'admin_placed' = 'true') AND ${BY_SUPPLIER(3)} AND ${NOT_OVERTAKEN} AND ${NOT_NUMBER_ISSUE}) AS waiting,
+           (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM now() - paid_at)) FROM orders WHERE network_code = $1 AND status IN ('processing','needs_review') AND paid_at < now() - make_interval(mins => $4::int) AND paid_at > now() - interval '6 hours' AND ($2 OR NOT is_test OR product_snapshot->>'admin_placed' = 'true') AND ${BY_SUPPLIER(3)} AND ${NOT_OVERTAKEN} AND ${NOT_NUMBER_ISSUE}) AS wait_median,
+           (SELECT count(*)::int FROM orders WHERE network_code = $1 AND status IN ('queued','needs_review') AND paid_at > now() - interval '6 hours' AND ($2 OR NOT is_test OR product_snapshot->>'admin_placed' = 'true') AND ${NOT_NUMBER_ISSUE}) AS held`,
     [net, includeTest, sup, Math.max(30, typed * 2)]);
   // Only fresh orders from the supplier that is switched on. Old ones (yesterday, hours ago) are never shown: with none, the card shows just the headline.
   const r = await stats('3 hours');

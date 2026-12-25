@@ -93,7 +93,7 @@ export function TrackPage() {
       <div className="container" style={{ maxWidth: 560, padding: '24px 16px 48px' }}>
         <div className="eyebrow">Track order</div>
         <h1>Where is my bundle?</h1>
-        <p className="muted">Enter your order number and phone number to see where your order is: Sending, Unverified, Delivered or Failed.</p>
+        <p className="muted">Enter your order number and phone number to see where your order is: Sending, Reviewing, Delivered or Failed.</p>
         <TrackForm />
         <Link to="/hold-list" className="hold-link"><span><b>Is my number on hold?</b><span>Check if a bundle to your number is waiting or registering.</span></span><IcArrow width={18} height={18} /></Link>
         <div style={{ marginTop: 16 }}><DeliveryTimes /></div>

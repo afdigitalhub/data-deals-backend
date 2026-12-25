@@ -186,10 +186,10 @@ test('customer dashboard: one call with balance, today figures and recent orders
   assert.equal((await new Client().get('/api/account/dashboard')).status, 401);
 });
 
-test('customer-facing words: only Sending, Unverified, Delivered, Failed once paid; admin keeps full statuses', async () => {
+test('customer-facing words: only Sending, Reviewing, Delivered, Failed once paid; admin keeps full statuses', async () => {
   const map = (s) => mod.orders.customerStatus(s);
   for (const s of ['paid', 'queued', 'processing']) assert.equal(map(s).label, 'Sending');
-  assert.equal(map('needs_review').label, 'Unverified');
+  assert.equal(map('needs_review').label, 'Reviewing');
   assert.equal(map('successful').label, 'Delivered');
   assert.equal(map('failed').label, 'Pending', 'failed but not refunded shows Pending');
   for (const s of ['refund_pending', 'refunded']) assert.equal(map(s).label, 'Failed');
@@ -215,8 +215,8 @@ test('customer-facing words: only Sending, Unverified, Delivered, Failed once pa
   assert.equal(await orderStatus(o.data.reference), 'needs_review');
   v = (await c.get(url)).data.order;
   assert.equal(v.status, 'registering');
-  assert.equal(v.statusLabel, 'Unverified');
-  assert.deepEqual(v.timeline.map((t) => t.label), ['Sending', 'Unverified']);
+  assert.equal(v.statusLabel, 'Reviewing');
+  assert.deepEqual(v.timeline.map((t) => t.label), ['Sending', 'Reviewing']);
   const admin = (await owner.get(`/api/admin/orders/${o.data.reference}`)).data;
   assert.equal(admin.order.status, 'needs_review', 'admins keep the internal status');
   assert.ok((await sql(`SELECT 1 FROM audit_logs WHERE action = 'order.set_registering' AND entity_id = $1`, [o.data.reference])).length);
@@ -226,7 +226,7 @@ test('customer-facing words: only Sending, Unverified, Delivered, Failed once pa
   v = (await c.get(url)).data.order;
   assert.equal(v.statusLabel, 'Delivered');
   const words = new Set(v.timeline.map((t) => t.label));
-  for (const w of words) assert.ok(['Awaiting payment', 'Sending', 'Unverified', 'Delivered'].includes(w), w);
+  for (const w of words) assert.ok(['Awaiting payment', 'Sending', 'Reviewing', 'Delivered'].includes(w), w);
   // Account order list uses the same words.
   const reg = await customer('words@example.com', '0241000009');
   await credit(reg, 1000);

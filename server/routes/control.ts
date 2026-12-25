@@ -66,7 +66,7 @@ function holdReason(o: any): HoldReason {
   return 'waiting';
 }
 export const HOLD_LABEL: Record<HoldReason, string> = {
-  registering: 'Unverified number', supplier_check: 'Supplier result unknown', wallet_empty: 'Supplier wallet empty', waiting_manual: 'Waiting for manual delivery', waiting: 'Waiting to be sent',
+  registering: 'Reviewing (new number)', supplier_check: 'Supplier result unknown', wallet_empty: 'Supplier wallet empty', waiting_manual: 'Waiting for manual delivery', waiting: 'Waiting to be sent',
 };
 
 async function heldOrders(where: string, params: unknown[]) {

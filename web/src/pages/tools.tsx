@@ -134,7 +134,7 @@ export function BulkPage() {
                   <span className="bulk-n">{l.line}</span>
                   {l.status === 'ok' ? <>
                     <NetworkBadge code={l.network} size="sm" />
-                    <div className="bulk-main"><b className="mono">{l.phone}</b><span>{l.productName} · {l.verified ? <span className="ok-text"><IcBadgeCheck width={14} height={14} /> Verified</span> : <span className="warn-text">Not verified, first delivery can take longer</span>}</span></div>
+                    <div className="bulk-main"><b className="mono">{l.phone}</b><span>{l.productName} · {l.verified ? <span className="ok-text"><IcBadgeCheck width={14} height={14} /> Verified</span> : <span className="warn-text">Reviewing: new number, first delivery can take longer</span>}</span></div>
                     <b className="num">{ghs(l.priceMinor)}</b>
                   </> : <div className="bulk-main"><b className="mono">{l.raw}</b><span className="danger-text">{l.error}</span></div>}
                 </div>

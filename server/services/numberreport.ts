@@ -24,7 +24,7 @@ export async function numberReport(phone: string) {
   const waiting = count((o) => stuck.includes(o.status));
   if (waiting) issues.push(`${waiting} paid order${waiting === 1 ? ' is' : 's are'} still not delivered`);
   const unverified = count((o) => o.status === 'needs_review');
-  if (unverified) issues.push(`${unverified} order${unverified === 1 ? '' : 's'} on hold as Unverified`);
+  if (unverified) issues.push(`${unverified} order${unverified === 1 ? '' : 's'} on hold as Reviewing`);
   if (blocked.some((b: any) => b.blocked)) issues.push('The supplier says this number is not verified for data');
   const slow = real.filter((o: any) => o.status === 'successful' && o.delivered_at && o.paid_at && (+new Date(o.delivered_at) - +new Date(o.paid_at)) > 30 * 60_000).length;
   if (slow) issues.push(`${slow} order${slow === 1 ? '' : 's'} took over 30 minutes to arrive`);

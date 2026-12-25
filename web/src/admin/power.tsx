@@ -158,12 +158,12 @@ function HistoryModal({ s, onClose }: { s: any; onClose: () => void }) {
 // =====================================================================================
 export type BulkAction = 'send_to' | 'sending' | 'registering' | 'delivered' | 'failed' | 'cancel';
 export const ACTION_LABEL: Record<BulkAction, string> = {
-  send_to: 'Send to a supplier', sending: 'Sending (send again)', registering: 'Unverified', delivered: 'Delivered', failed: 'Failed', cancel: 'Cancel and refund',
+  send_to: 'Send to a supplier', sending: 'Sending (send again)', registering: 'Reviewing', delivered: 'Delivered', failed: 'Failed', cancel: 'Cancel and refund',
 };
 const ACTION_HELP: Record<BulkAction, string> = {
   send_to: 'The orders go back on their way through the supplier you pick (even a different one). Works for failed orders too, and the customer pays nothing more. Customers see "Sending".',
   sending: 'The orders go back on their way through their normal route. Customers see "Sending".',
-  registering: 'Use for new or unverified numbers. Customers see "Unverified".',
+  registering: 'Use for new or unverified numbers. Customers see "Reviewing".',
   delivered: 'Only if the number really received the bundle. Customers see "Delivered".',
   failed: 'The bundle was not delivered. Customers see "Failed" and can be refunded.',
   cancel: 'Held orders are cancelled. Wallet orders are refunded at once; card and MoMo refunds go to Refunds.',
@@ -233,7 +233,7 @@ export function BulkBar({ count, onAction, onClear, actions, extra }: { count: n
 // =====================================================================================
 // Hold list
 // =====================================================================================
-const REASONS: [string, string][] = [['', 'All'], ['registering', 'Unverified'], ['wallet_empty', 'Supplier wallet empty'], ['waiting_manual', 'Manual delivery'], ['supplier_check', 'Supplier result unknown'], ['waiting', 'Waiting to send']];
+const REASONS: [string, string][] = [['', 'All'], ['registering', 'Reviewing'], ['wallet_empty', 'Supplier wallet empty'], ['waiting_manual', 'Manual delivery'], ['supplier_check', 'Supplier result unknown'], ['waiting', 'Waiting to send']];
 export function HoldsPage() {
   usePageTitle('Hold list');
   const can = useCan();
@@ -250,12 +250,12 @@ export function HoldsPage() {
   return (
     <>
       <div className="admin-head"><h1>Hold list</h1><button className="btn btn-light btn-sm" onClick={reload}>{loading ? <Spinner /> : 'Refresh'}</button></div>
-      <p className="muted small" style={{ marginTop: -6 }}>Every paid order that is not on its way yet, grouped by number. Customers, agents and sub agents see these as Unverified or Sending.</p>
+      <p className="muted small" style={{ marginTop: -6 }}>Every paid order that is not on its way yet, grouped by number. Customers, agents and sub agents see these as Reviewing or Sending.</p>
       {!data ? <Loading /> : (
         <>
           <div className="hold-stats">
             <div><span>On hold</span><b>{data.total}</b></div>
-            <div><span>Unverified</span><b>{data.counts.registering ?? 0}</b></div>
+            <div><span>Reviewing</span><b>{data.counts.registering ?? 0}</b></div>
             <div><span>Wallet empty</span><b>{data.counts.wallet_empty ?? 0}</b></div>
             <div><span>First-time numbers</span><b>{data.firstTime}</b></div>
           </div>
@@ -282,7 +282,7 @@ export function HoldsPage() {
                   <label key={o.reference} className="hold-row">
                     {can('orders.fulfil') && <input type="checkbox" checked={sel.has(o.reference)} onChange={(e) => toggle([o.reference], e.target.checked)} />}
                     <div className="hold-main">
-                      <div className="row" style={{ gap: 8 }}><b>{o.product}</b><StatusPill status={o.word === 'Unverified' ? 'registering' : 'sending'} label={o.word} />{o.isTest && <span className="tag-test">TEST</span>}</div>
+                      <div className="row" style={{ gap: 8 }}><b>{o.product}</b><StatusPill status={o.word === 'Reviewing' ? 'registering' : 'sending'} label={o.word} />{o.isTest && <span className="tag-test">TEST</span>}</div>
                       <div className="tiny" style={{ marginTop: 2 }}>{o.gb ? `${o.gb}GB · ` : ''}placed {o.placedAt ? dateTime(o.placedAt) : '—'} · paid {o.paidAt ? dateTime(o.paidAt) : '—'}{o.payRef ? <> · Paystack <span className="mono">{o.payRef}</span></> : ''}</div>
                       <div className="tiny muted">{o.reasonLabel} · paid {o.paidAt ? timeAgo(o.paidAt) : '—'} · {o.store ? `${o.store} store` : o.customer || 'Guest'}{o.routedTo ? ` · sent to ${o.routedTo}` : ''}</div>
                     </div>
@@ -399,7 +399,7 @@ export function MessagesPage() {
   usePageTitle('Messages');
   const can = useCan();
   const { data, reload } = useLoad<any>('/api/admin/messages');
-  // Coming from the Unverified numbers page: ?aud=unverified (all of them) or ?aud=phones (the ticked ones, kept in sessionStorage).
+  // Coming from the Reviewing numbers page: ?aud=unverified (all of them) or ?aud=phones (the ticked ones, kept in sessionStorage).
   const pre = (() => { try { const a = new URLSearchParams(location.search).get('aud'); if (a === 'unverified') return { type: 'unverified_numbers' } as Aud; if (a === 'phones') { const p = JSON.parse(sessionStorage.getItem('dd_msg_phones') || '[]'); if (p.length) return { type: 'phones', phones: p } as Aud; } } catch { /* ignore */ } return null; })();
   const [aud, setAud] = useState<Aud>(pre ?? { type: 'all_customers' });
   const [kind, setKind] = useState<'promo' | 'service'>(pre ? 'service' : 'promo');
