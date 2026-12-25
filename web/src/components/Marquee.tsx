@@ -50,14 +50,14 @@ export function Marquee({ lead }: { lead?: string | null }) {
   if (!items.length) return null;
   const row = (hidden: boolean) => (
     <div className="mq-half" ref={hidden ? undefined : half} aria-hidden={hidden || undefined}>
-      {items.map((t, i) => <span key={i} className="mq-item"><Mark /><NetText tone="dark">{t}</NetText></span>)}
+      {items.map((t, i) => <span key={i} className="mq-item"><Mark /><span className="mq-t"><NetText tone="dark">{t}</NetText></span></span>)}
     </div>
   );
   return (
     <section className={`mq ${reduced ? 'is-still' : ''} ${paused ? 'is-paused' : ''}`} aria-label="What you get with AIG Data"
       onTouchStart={() => setPaused(true)}>
       {reduced ? (
-        <ul className="mq-still">{items.map((t, i) => <li key={i}><Mark /><NetText tone="dark">{t}</NetText></li>)}</ul>
+        <ul className="mq-still">{items.map((t, i) => <li key={i}><Mark /><span className="mq-t"><NetText tone="dark">{t}</NetText></span></li>)}</ul>
       ) : (
         <div className="mq-track" style={dur ? { animationDuration: `${dur}s` } : undefined}>
           {row(false)}{row(true)}

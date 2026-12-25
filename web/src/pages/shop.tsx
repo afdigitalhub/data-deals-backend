@@ -257,10 +257,10 @@ export function AirtimePage() {
   usePageTitle('Buy Airtime Online | MTN, Telecel, AT');
   return (
     <SiteLayout>
-      <div className="container page-head"><div className="eyebrow">Airtime</div><h1>Buy airtime for any network</h1><p className="muted" style={{ maxWidth: '52ch' }}>Top up yourself or someone else on MTN, Telecel or AT. Choose the amount, pay with Mobile Money or card, and follow the delivery live.</p></div>
-      <div className="container" style={{ maxWidth: 560, marginLeft: 'auto', marginRight: 'auto', paddingBottom: 40 }}>
+      <div className="container air-page"><div className="page-head"><div className="eyebrow">Airtime</div><h1>Buy airtime for any network</h1><p className="muted" style={{ maxWidth: '52ch' }}>Top up yourself or someone else on MTN, Telecel or AT. Choose the amount, pay with Mobile Money or card, and follow the delivery live.</p></div>
+      <div className="air-form">
         <BuyWidget initialMode="airtime" />
-      </div>
+      </div></div>
     </SiteLayout>
   );
 }
@@ -294,6 +294,7 @@ export function DataBundlesPage() {
     <SiteLayout>
       <div className="container page-head"><div className="eyebrow">Data bundles</div><h1>Pick a bundle</h1></div>
       <div className="container" style={{ paddingBottom: 40 }}>
+        <div className="buy-top">
         <div className="nets" style={{ maxWidth: 520 }} role="tablist" aria-label="Network">
           {(config?.networks || []).map((n) => (
             <button key={n.code} role="tab" aria-selected={network === n.code} data-net={n.code} className={`net ${network === n.code ? 'active' : ''}`} onClick={() => { setNetwork(n.code); setCat('all'); }}>
@@ -307,6 +308,7 @@ export function DataBundlesPage() {
             <NumberCheckLink network={network} />
             <Link to="/bulk" className="ncheck-link"><IcList aria-hidden="true" /><span><b>Buying for many numbers?</b> Bulk orders</span><IcArrow aria-hidden="true" width={16} height={16} /></Link>
           </div>
+        </div>
         </div>
         <div className="row" style={{ marginBottom: 16 }}>
           <div className="filters" style={{ flex: '1 1 260px' }}>
