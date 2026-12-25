@@ -15,7 +15,7 @@ import { adminClearWithdrawPin } from '../services/withdrawsecurity.js';
 import { dailyReport, isoDay } from '../services/report.js';
 import { audit as booksAudit } from '../services/books.js';
 import {
-  STATUS_LABEL, adminEscalate, adminMarkFailed, adminReconcile, adminRecordDelivery, adminMarkRefunded, adminRefund, adminRetry, adminSetRegistering, type OrderStatus,
+  STATUS_LABEL, adminEscalate, adminMarkFailed, adminReconcile, adminRecordDelivery, adminMarkRefunded, adminRefund, adminRefundNeeded, adminSetInvestigation, adminRetry, adminSetRegistering, type OrderStatus,
   orderRecord,
 } from '../services/orders.js';
 import { adminAdjustWallet, confirmDeposit, walletBalance } from '../services/wallet.js';
@@ -66,7 +66,7 @@ function adminOrderRow(o: any, ctx: Ctx) {
     customer: o.customer_name ? `${o.customer_name}` : 'Guest', customerEmail: isNoEmail(o.contact_email) ? '' : full ? o.contact_email : maskEmail(o.contact_email),
     totalMinor: o.total_minor, paymentStatus: o.payment_source === 'wallet' ? 'wallet' : o.payment_status || 'none', supplierReference: o.supplier_reference, fulfilmentMode: o.fulfilment_mode,
     payRef: o.pay_ref ?? null, paidAt: o.paid_at ?? null, gb: o.product_snapshot?.data_mb ? Math.round((Number(o.product_snapshot.data_mb) / 1024) * 100) / 100 : null,
-    escalated: o.escalated, isTest: o.is_test, createdAt: o.created_at, deliveredAt: o.delivered_at ?? null, updatedAt: o.updated_at,
+    escalated: o.escalated, investigating: !!o.investigating_at, isTest: o.is_test, createdAt: o.created_at, deliveredAt: o.delivered_at ?? null, updatedAt: o.updated_at,
     cancelledBy: o.cancelled_at ? o.cancelled_by_name || 'Agent' : null, cancelledByRole: o.cancelled_by_role ?? null, cancelledAt: o.cancelled_at ?? null,
     store: o.via_store ? o.store_name ?? 'Agent store' : null, sellerRole: o.via_store ? (o.store_is_reseller ? 'Sub agent' : 'Agent') : null, parentStore: o.via_store && o.store_is_reseller ? o.parent_store ?? null : null, discountMinor: Number(o.discount_minor ?? 0),
   };
@@ -268,6 +268,8 @@ export function registerAdminRoutes(r: Router) {
       retry: full && o.status === 'failed' && (!last || last.status === 'failed') && !refunds.some((x: any) => ['requested', 'approved', 'processing', 'processed'].includes(x.status) && !x.reason.startsWith('Duplicate')),
       refund: can(ctx.user, 'refunds.manage') && o.status === 'failed' && !attempts.some((a: any) => ['sending', 'pending', 'unknown'].includes(a.status)) && (o.payment_source !== 'wallet' || !!o.user_id),
       refundToWallet: o.payment_source === 'wallet',
+      refundNeeded: can(ctx.user, 'refunds.manage') && o.status === 'failed' && !refunds.some((x: any) => ['requested', 'approved', 'processing', 'processed'].includes(x.status)),
+      investigate: can(ctx.user, 'orders.fulfil'),
       reconcile: full,
       escalate: true,
       supplierCheckRequired: last?.status === 'unknown' || (last?.status === 'pending' && o.status !== 'processing'),
@@ -307,6 +309,16 @@ export function registerAdminRoutes(r: Router) {
   r.post('/api/admin/orders/:ref/mark-refunded', requirePerm('refunds.manage'), async (ctx) => {
     const b = z.object({ note: note }).parse(ctx.body);
     await adminMarkRefunded(ctx, ctx.params.ref.toUpperCase(), { note: b.note });
+    return { ok: true };
+  });
+  r.post('/api/admin/orders/:ref/refund-needed', requirePerm('refunds.manage'), async (ctx) => {
+    const b = z.object({ note, momo: zPhone.optional().nullable(), name: z.string().trim().max(80).optional().nullable() }).parse(ctx.body);
+    await adminRefundNeeded(ctx, ctx.params.ref.toUpperCase(), { note: b.note, momo: b.momo ?? null, name: b.name ?? null });
+    return { ok: true };
+  });
+  r.post('/api/admin/orders/:ref/investigate', requirePerm('orders.fulfil'), async (ctx) => {
+    const b = z.object({ on: z.boolean(), note }).parse(ctx.body);
+    await adminSetInvestigation(ctx, ctx.params.ref.toUpperCase(), b);
     return { ok: true };
   });
   // "Verified always": the number is treated as verified from now on (a trial order was delivered, or the admin decided).

@@ -85,7 +85,7 @@ export function OrdersPage({ queue }: { queue?: 'manual' | 'review' | 'failed' |
             <tbody>{data.orders.map((o: any) => (
               <tr key={o.reference} className={`clickable ${sel.has(o.reference) ? 'selected' : ''}`} onClick={() => navigate(`/admin/orders/${o.reference}`)}>
                 {canBulk && <td onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`Select ${o.reference}`} checked={sel.has(o.reference)} onChange={(e) => tog(o.reference, e.target.checked)} /></td>}
-                <td className="mono nowrap"><Hl text={o.reference} term={term} /> {o.isTest && <span className="tag-test">TEST</span>} {o.escalated && <span className="pill pill-danger">Escalated</span>}{o.cancelledBy && <div className="tiny muted" style={{ fontFamily: 'var(--font)' }}>Cancelled by {o.cancelledBy}</div>}</td>
+                <td className="mono nowrap"><Hl text={o.reference} term={term} /> {o.isTest && <span className="tag-test">TEST</span>} {o.investigating && <span className="pill pill-warn">Investigating</span>} {o.escalated && <span className="pill pill-danger">Escalated</span>}{o.cancelledBy && <div className="tiny muted" style={{ fontFamily: 'var(--font)' }}>Cancelled by {o.cancelledBy}</div>}</td>
                 <td>{o.customer}<div className="tiny muted">{o.customerEmail}</div></td>
                 <td className="nowrap"><Hl text={o.recipientPhone} term={term} /></td>
                 <td><NetworkBadge code={o.network} size="sm" /></td>
@@ -117,7 +117,7 @@ export function OrdersPage({ queue }: { queue?: 'manual' | 'review' | 'failed' |
   );
 }
 
-type ActionKind = 'markrefund' | 'verifyalways' | 'deliver' | 'fail' | 'retry' | 'refund' | 'escalate' | 'reconcile' | 'message' | 'registering' | null;
+type ActionKind = 'markrefund' | 'refundneeded' | 'investigate' | 'endinvestigate' | 'verifyalways' | 'deliver' | 'fail' | 'retry' | 'refund' | 'escalate' | 'reconcile' | 'message' | 'registering' | null;
 
 export function OrderDetailPage({ reference }: { reference: string }) {
   usePageTitle(`Order ${reference}`);
@@ -148,6 +148,9 @@ export function OrderDetailPage({ reference }: { reference: string }) {
           {a.retry && <button className="btn btn-dark btn-sm" onClick={() => setAction('retry')}>Retry delivery</button>}
           {a.refund && <button className="btn btn-light btn-sm" onClick={() => setAction('refund')}>Refund</button>}
           {o.status === 'failed' && <button className="btn btn-light btn-sm" onClick={() => setAction('markrefund')}>Mark refunded (sent by hand)</button>}
+          {a.refundNeeded && <button className="btn btn-light btn-sm" onClick={() => setAction('refundneeded')}>Refund needed</button>}
+          {a.investigate && !o.investigating_at && <button className="btn btn-light btn-sm" onClick={() => setAction('investigate')}>Under investigation</button>}
+          {a.investigate && o.investigating_at && <button className="btn btn-light btn-sm" onClick={() => setAction('endinvestigate')}>End investigation</button>}
           {o.kind === 'data' && <button className="btn btn-light btn-sm" onClick={() => setAction('verifyalways')}>Always verify this number</button>}
           {a.reconcile && <button className="btn btn-light btn-sm" onClick={() => setAction('reconcile')}>Check Paystack / supplier</button>}
           <button className="btn btn-yellow btn-sm" onClick={() => setAction('message')}><IcChat width={16} height={16} /> Message customer</button>
@@ -213,7 +216,7 @@ export function OrderDetailPage({ reference }: { reference: string }) {
             <Panel title="Refunds">
               {data.refunds.map((r: any) => (
                 <div key={r.id} className="list-row" style={{ alignItems: 'flex-start' }}>
-                  <div style={{ flex: 1 }}><div className="small">{r.reason}</div><div className="tiny muted">{r.requested_by_type} request · {dateTime(r.created_at)}{r.reviewed_by ? ` · by ${r.reviewed_by}` : ''}{r.notes ? ` · ${r.notes}` : ''}</div>
+                  <div style={{ flex: 1 }}><div className="small">{r.reason}</div>{(r.payout_momo || r.payout_name) && <div className="small" style={{ marginTop: 2 }}>Send to: <b className="mono">{r.payout_momo}</b> · {r.payout_name}</div>}<div className="tiny muted">{r.requested_by_type} request · {dateTime(r.created_at)}{r.reviewed_by ? ` · by ${r.reviewed_by}` : ''}{r.notes ? ` · ${r.notes}` : ''}</div>
                     {r.status === 'requested' && a.refund !== undefined && (r.reason.startsWith('Duplicate') || o.status === 'failed') && <RefundApprove reference={o.reference} refundId={r.id} onDone={done} />}
                   </div>
                   <div style={{ textAlign: 'right' }}><b>{ghs(r.amount_minor)}</b><div><StatusPill status={r.status} /></div></div>
@@ -239,6 +242,9 @@ export function OrderDetailPage({ reference }: { reference: string }) {
       {action === 'deliver' && <DeliverModal o={o} unknown={a.supplierCheckRequired} onClose={() => setAction(null)} onDone={() => done('Delivery recorded.')} />}
       {action === 'fail' && <FailModal o={o} unknown={a.supplierCheckRequired} onClose={() => setAction(null)} onDone={() => done('Order marked as failed.')} />}
       {action === 'markrefund' && <ReasonAction title="Mark as refunded" label="How you refunded (for example: MoMo to 0551234567, ref 123)" confirmLabel="Mark refunded" onClose={() => setAction(null)} body={<Alert kind="warn">Only tap this after you have really sent {ghs(o.total_minor)} back to the customer. The order will show as Refunded.</Alert>} run={(note) => post(`/api/admin/orders/${o.reference}/mark-refunded`, { note })} onDone={() => done('Order marked as refunded.')} />}
+      {action === 'refundneeded' && <ReasonAction title="Refund needed" label="Why a refund is needed (and the MoMo number if you have it)" confirmLabel="Mark refund needed" onClose={() => setAction(null)} body={<Alert kind="info">This puts the order on the Refunds list as waiting. Nothing is paid. When you have sent the money, tap <b>Mark refunded (sent by hand)</b>.</Alert>} run={(note) => post(`/api/admin/orders/${o.reference}/refund-needed`, { note })} onDone={() => done('Marked as refund needed.')} />}
+      {action === 'investigate' && <ReasonAction title="Under investigation" label="What are you checking?" confirmLabel="Mark under investigation" onClose={() => setAction(null)} body={<p className="small" style={{ margin: 0 }}>The customer will see <b>Under investigation</b> on their order page.</p>} run={(note) => post(`/api/admin/orders/${o.reference}/investigate`, { on: true, note })} onDone={() => done('Order is now under investigation.')} />}
+      {action === 'endinvestigate' && <ReasonAction title="End investigation" label="What did you find?" confirmLabel="End investigation" onClose={() => setAction(null)} run={(note) => post(`/api/admin/orders/${o.reference}/investigate`, { on: false, note })} onDone={() => done('Investigation ended.')} />}
       {action === 'verifyalways' && <ReasonAction title="Always verify this number" label="Note (why)" confirmLabel="Verify always" onClose={() => setAction(null)} body={<p className="small">{o.recipient_phone} will always be treated as verified and customers can buy for it without the warning.</p>} run={(note) => post('/api/admin/numbers/verified', { phone: o.recipient_phone, note })} onDone={() => done('Number is verified always.')} />}
       {action === 'message' && <MessageCustomer reference={o.reference} onClose={() => setAction(null)} />}
       {action === 'retry' && <SimpleAction title="Retry delivery" onClose={() => setAction(null)} confirmLabel="Retry now" body={<p>The previous supplier request was a confirmed failure, so it is safe to try again. A new request will be created (or it goes to the manual queue if no supplier is connected).</p>} run={() => post(`/api/admin/orders/${o.reference}/retry`)} onDone={() => done('Retry queued.')} />}

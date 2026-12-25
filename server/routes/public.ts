@@ -12,7 +12,7 @@ import { createSession, destroySession, permissionsFor, requireUser, revokeAllSe
 import { paymentProvider } from '../payments/provider.js';
 import { audit } from '../services/audit.js';
 import { emailConfigured, sendEmail } from '../services/notify.js';
-import { confirmPayment, createOrder, priceOrder, retryPayment } from '../services/orders.js';
+import { confirmPayment, createOrder, customerRequestRefund, priceOrder, refundOffer, retryPayment } from '../services/orders.js';
 import { attachReferral } from '../services/rewards.js';
 import { customerStatus, customerTimeline } from '../services/status.js';
 import { estimateAll, estimateDelivery } from '../services/eta.js';
@@ -42,6 +42,7 @@ export async function publicOrder(o: any) {
   const events = await q(`SELECT event_type, to_status, created_at FROM order_events WHERE order_id = $1 AND to_status IS NOT NULL ORDER BY id`, [o.id]);
   const payment = await one(`SELECT channel, status, paid_at FROM payments WHERE order_id = $1 AND status = 'success' ORDER BY id LIMIT 1`, [o.id]);
   const refund = await one(`SELECT status, amount_minor, created_at, notes FROM refunds WHERE order_id = $1 ORDER BY id DESC LIMIT 1`, [o.id]);
+  const offer = await refundOffer(o);
   const cs = customerStatus(o.status);
   const store = o.via_store && o.agent_id ? await one('SELECT store_name, slug, whatsapp_group FROM agents WHERE id = $1', [o.agent_id]) : null;
   const eta = cs.status === 'sending' ? await estimateDelivery(o.network_code) : null;
@@ -58,6 +59,8 @@ export async function publicOrder(o: any) {
     isTest: o.is_test, createdAt: o.created_at, paidAt: o.paid_at, deliveredAt: o.delivered_at,
     paymentChannel: o.payment_source === 'wallet' ? 'wallet' : payment?.channel ?? null, paymentSource: o.payment_source ?? 'paystack', contactEmail: o.contact_email,
     timeline: customerTimeline(events),
+    investigating: !!o.investigating_at,
+    refundOffer: o.status === 'failed' ? offer : null,
     refund: refund ? { status: refund.status, amountMinor: refund.amount_minor, requestedAt: refund.created_at, toWallet: o.payment_source === 'wallet' } : null,
     eta: eta ? { minutes: eta.minutes, text: eta.text, source: eta.source } : null,
     store: store ? { name: store.store_name, slug: store.slug, whatsappGroup: store.whatsapp_group || null } : null,
@@ -220,6 +223,14 @@ export function registerPublicRoutes(r: Router) {
       ORDER BY created_at DESC LIMIT 10`, [ref || null, phone]);
     if (!rows.length) throw notFound(ref ? 'We could not find an order with that number.' : 'We could not find recent orders for that phone number.');
     return { orders: rows.map((o: any) => { const s = customerStatus(o.status); return { reference: o.reference, status: s.status, statusLabel: s.label, network: o.network_code, product: o.product, placedAt: o.paid_at ?? o.created_at, deliveredAt: o.delivered_at ?? null, recipient: o.recipient_phone ? String(o.recipient_phone).replace(/^(\d{3})\d+(\d{3})$/, '$1****$2') : null }; }) };
+  });
+
+  // A customer whose order stayed failed for 24 hours asks for their money back. It goes to the admin; nothing is paid automatically.
+  r.post('/api/orders/:ref/refund-request', rateLimit('refund-request', 6, 60 * 60_000), async (ctx) => {
+    const o = await loadOrderForViewer(ctx, ctx.params.ref);
+    const b = z.object({ momo: zPhone.optional(), name: zName.optional() }).parse(ctx.body || {});
+    await customerRequestRefund(ctx, o.reference, { momo: b.momo ?? null, name: b.name ?? null });
+    return { ok: true, order: await publicOrder((await one('SELECT * FROM orders WHERE id = $1', [o.id]))!) };
   });
 
   r.post('/api/orders/:ref/pay', rateLimit('pay-again', 10, 10 * 60_000), async (ctx) => {

@@ -221,7 +221,7 @@ interface Order {
   reference: string; status: string; statusLabel: string; kind: string; network: string; product: any; recipientPhone: string; faceValueMinor: number | null;
   priceMinor: number; feeMinor: number; totalMinor: number; currency: string; isTest: boolean; createdAt: string; paidAt: string | null; deliveredAt: string | null;
   paymentChannel: string | null; contactEmail: string; timeline: { status: string; label: string; at: string }[]; refund: { status: string; amountMinor: number; toWallet?: boolean } | null;
-  refundNote: string | null; eta: { minutes: number; text: string } | null; paymentSource?: string; store?: { name: string; slug: string; whatsappGroup?: string | null } | null; discountMinor?: number; discounts?: { label: string; minor: number }[];
+  refundNote: string | null; investigating?: boolean; refundOffer?: { canRequest: boolean; hoursLeft: number; needsMomo: boolean } | null; eta: { minutes: number; text: string } | null; paymentSource?: string; store?: { name: string; slug: string; whatsappGroup?: string | null } | null; discountMinor?: number; discounts?: { label: string; minor: number }[];
 }
 // Customer statuses: pending_payment, payment_failed, expired, then only sending, registering, delivered, failed.
 const LIVE = ['pending_payment', 'sending', 'registering'];
@@ -338,10 +338,12 @@ export function OrderPage({ reference }: { reference: string }) {
           </div>
         )}
 
+        {order.investigating && <div style={{ marginTop: 16 }}><Alert kind="info"><b>Under investigation.</b> We are looking into this order. We will update this page as soon as we know more.</Alert></div>}
+        {s === 'failed' && !order.refundNote && <RefundRequestCard order={order} token={token} onChange={setOrder} />}
         <div className="card-soft" style={{ marginTop: 16 }}>
           <b>Need help with this order?</b>
           <p className="small muted" style={{ margin: '4px 0 12px' }}>Quote your order number <span className="mono">{order.reference}</span> and we'll look into it. You can also check this order any time at <Link to="/track" className="link">Track order</Link> with that number and your phone number.</p>
-          <div className="row"><Link to={supportLink} className="btn btn-dark btn-sm">Report a problem</Link>{s === 'failed' && !order.refundNote && <Link to={`/support?order=${order.reference}${token ? `&t=${token}` : ''}&type=refund#contact`} className="btn btn-light btn-sm"><IcRefund width={16} height={16} />Request refund</Link>}</div>
+          <div className="row"><Link to={supportLink} className="btn btn-dark btn-sm">Report a problem</Link></div>
         </div>
       </div>
     </SiteLayout>
@@ -393,4 +395,41 @@ function statusView(o: Order, justPaid: boolean) {
       return { ...wait, title: 'Delivery pending', body: 'We are sending your data another way. Your payment is safe. If we cannot deliver it, we refund you in full. You can also request a refund below.' };
     default: return { ...wait, title: 'Order status', body: '' };
   }
+}
+
+/** A failed order: after 24 hours the customer can ask for the money back. It goes to the admin. */
+function RefundRequestCard({ order, token, onChange }: { order: Order; token: string; onChange: (o: Order) => void }) {
+  const [momo, setMomo] = useState('');
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const offer = order.refundOffer;
+  const open = order.refund && ['requested', 'approved', 'processing'].includes(order.refund.status);
+  if (open) return <div style={{ marginTop: 16 }}><Alert kind="info"><b>Refund request received.</b> We are processing it. We will update this page when the money is sent.</Alert></div>;
+  if (!offer) return null;
+  if (!offer.canRequest) {
+    return offer.hoursLeft > 0 ? <div className="card-soft" style={{ marginTop: 16 }}><b>Want your money back?</b><p className="small muted" style={{ margin: '4px 0 0' }}>If this order is still not delivered after 24 hours, a refund button will appear here. About {offer.hoursLeft} hour{offer.hoursLeft === 1 ? '' : 's'} to go.</p></div> : null;
+  }
+  const momoOk = !offer.needsMomo || (!!normalizePhone(momo) && name.trim().length >= 3);
+  const send = async () => {
+    setBusy(true); setErr(null);
+    try {
+      const r = await post<{ order: Order }>(`/api/orders/${encodeURIComponent(order.reference)}/refund-request${token ? `?t=${encodeURIComponent(token)}` : ''}`, offer.needsMomo ? { momo: normalizePhone(momo), name: name.trim() } : {});
+      onChange(r.order);
+    } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); }
+  };
+  return (
+    <div className="card-soft" style={{ marginTop: 16 }}>
+      <b>Want your money back?</b>
+      <p className="small muted" style={{ margin: '4px 0 12px' }}>{offer.needsMomo ? 'Tell us where to send your refund.' : 'Your refund goes back to your wallet.'}</p>
+      {offer.needsMomo && (
+        <>
+          <Field label="Mobile Money number"><Input inputMode="tel" placeholder="0551234567" value={momo} onChange={(e) => setMomo(e.target.value)} /></Field>
+          <Field label="Name on that Mobile Money number"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Full name" autoComplete="name" /></Field>
+        </>
+      )}
+      {err && <div style={{ marginBottom: 10 }}><Alert>{err}</Alert></div>}
+      <button className="btn btn-dark btn-block" disabled={busy || !momoOk} onClick={send}>{busy ? <Spinner /> : <><IcRefund width={16} height={16} /> Request refund</>}</button>
+    </div>
+  );
 }

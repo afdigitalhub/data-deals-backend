@@ -1,0 +1,71 @@
+// Customer refund request after 24 hours, admin "refund needed", "mark refunded" and "under investigation".
+import test from 'node:test';
+import assert from 'node:assert/strict';
+const { start, stop, sql, makeOwner, liveDataProduct, checkout, payOrder, Client, mod } = await import('./helpers.mjs');
+let owner, product;
+test.before(async () => { await start(); owner = await makeOwner(); product = await liveDataProduct(owner); });
+test.after(async () => { await stop(); });
+
+async function failedOrder(phone, hoursAgo) {
+  const c = await checkout(new Client(), product, { recipient_phone: phone });
+  await payOrder(c.data.reference);
+  await mod.jobs.drainJobs();
+  const ref = c.data.reference;
+  const row = (await sql(`SELECT id, status FROM orders WHERE reference = $1`, [ref]))[0];
+  await sql(`UPDATE delivery_attempts SET status = 'failed' WHERE order_id = $1`, [row.id]);
+  await sql(`UPDATE orders SET status = 'failed' WHERE id = $1`, [row.id]);
+  await sql(`INSERT INTO order_events (order_id, event_type, message, actor_type, from_status, to_status, created_at) VALUES ($1,'x','failed','system',$2,'failed', now() - ($3 || ' hours')::interval)`, [row.id, row.status, String(hoursAgo)]);
+  return { ref, token: c.data.accessToken, id: row.id };
+}
+
+test('a customer cannot ask for a refund before 24 hours, and can after', async () => {
+  const o = await failedOrder('0241230101', 3);
+  const g = new Client();
+  const v = await g.get(`/api/orders/${o.ref}?t=${o.token}`);
+  assert.equal(v.data.order.refundOffer.canRequest, false);
+  assert.ok(v.data.order.refundOffer.hoursLeft > 0);
+  const early = await g.post(`/api/orders/${o.ref}/refund-request?t=${o.token}`, { momo: '0551234567', name: 'Kofi Mensah' });
+  assert.equal(early.status, 409);
+  await sql(`INSERT INTO order_events (order_id, event_type, message, actor_type, to_status, created_at) VALUES ($1,'x','failed','system','failed', now() - interval '30 hours')`, [o.id]);
+  // the latest failed event is still the 3-hour one, so make the timing honest: replace by a fresh order
+  const o2 = await failedOrder('0241230102', 30);
+  const noMomo = await g.post(`/api/orders/${o2.ref}/refund-request?t=${o2.token}`, {});
+  assert.equal(noMomo.status, 400);
+  const ok = await g.post(`/api/orders/${o2.ref}/refund-request?t=${o2.token}`, { momo: '0551234567', name: 'Kofi Mensah' });
+  assert.equal(ok.status, 200, JSON.stringify(ok.data));
+  assert.equal(ok.data.order.refund.status, 'requested');
+  const again = await g.post(`/api/orders/${o2.ref}/refund-request?t=${o2.token}`, { momo: '0551234567', name: 'Kofi Mensah' });
+  assert.equal(again.status, 409);
+  const detail = (await owner.get(`/api/admin/orders/${o2.ref}`)).data;
+  assert.equal(detail.refunds[0].payout_momo, '0551234567');
+  assert.equal(detail.refunds[0].payout_name, 'Kofi Mensah');
+  // admin marks it refunded: the waiting request is closed, no second refund row
+  const done = await owner.post(`/api/admin/orders/${o2.ref}/mark-refunded`, { note: 'MoMo sent to 0551234567' });
+  assert.equal(done.status, 200, JSON.stringify(done.data));
+  const rows = await sql(`SELECT status FROM refunds WHERE order_id = $1`, [o2.id]);
+  assert.equal(rows.length, 1); assert.equal(rows[0].status, 'processed');
+  assert.equal((await sql(`SELECT status FROM orders WHERE id = $1`, [o2.id]))[0].status, 'refunded');
+});
+
+test('admin can mark refund needed inside 24 hours, then mark it refunded', async () => {
+  const o = await failedOrder('0241230103', 2);
+  const need = await owner.post(`/api/admin/orders/${o.ref}/refund-needed`, { note: 'Customer called, wants money back' });
+  assert.equal(need.status, 200, JSON.stringify(need.data));
+  const twice = await owner.post(`/api/admin/orders/${o.ref}/refund-needed`, { note: 'again please ok' });
+  assert.equal(twice.status, 409);
+  const done = await owner.post(`/api/admin/orders/${o.ref}/mark-refunded`, { note: 'Sent by MoMo' });
+  assert.equal(done.status, 200, JSON.stringify(done.data));
+  assert.equal((await sql(`SELECT status FROM orders WHERE id = $1`, [o.id]))[0].status, 'refunded');
+});
+
+test('admin can put an order under investigation and the customer sees it', async () => {
+  const o = await failedOrder('0241230104', 1);
+  const on = await owner.post(`/api/admin/orders/${o.ref}/investigate`, { on: true, note: 'Checking with the supplier' });
+  assert.equal(on.status, 200);
+  const v = await new Client().get(`/api/orders/${o.ref}?t=${o.token}`);
+  assert.equal(v.data.order.investigating, true);
+  const off = await owner.post(`/api/admin/orders/${o.ref}/investigate`, { on: false, note: 'All sorted out now' });
+  assert.equal(off.status, 200);
+  const v2 = await new Client().get(`/api/orders/${o.ref}?t=${o.token}`);
+  assert.equal(v2.data.order.investigating, false);
+});

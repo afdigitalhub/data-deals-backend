@@ -49,6 +49,7 @@ const TABS = [
   { to: '/agent/leaderboard', label: 'Leaderboard' },
   { to: '/agent/flyers', label: 'My flyers' },
   { to: '/agent/app', label: 'Get app' },
+  { to: '/support', label: 'Support center' },
   { to: '/agent/settings', label: 'Store settings' },
 ];
 

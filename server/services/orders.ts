@@ -1210,16 +1210,97 @@ export async function adminMarkRefunded(ctx: Ctx, reference: string, input: { no
     const unresolved = await one(`SELECT 1 FROM delivery_attempts WHERE order_id = $1 AND status IN ('sending','pending','unknown')`, [o.id], db);
     if (unresolved) throw conflict('A supplier request has no final result. It may have been delivered. Resolve it first.');
     const payment = await one(`SELECT * FROM payments WHERE order_id = $1 AND status = 'success' ORDER BY id LIMIT 1`, [o.id], db);
-    const open = await one(`SELECT 1 FROM refunds WHERE order_id = $1 AND status NOT IN ('rejected','failed')`, [o.id], db);
-    if (open) throw conflict('A refund is already open for this order.');
+    const open = await one(`SELECT id, status FROM refunds WHERE order_id = $1 AND status NOT IN ('rejected','failed') ORDER BY id DESC LIMIT 1 FOR UPDATE`, [o.id], db);
+    if (open && !['requested', 'approved'].includes(open.status)) throw conflict('A refund is already open for this order.');
     const amount = Number(payment?.amount_minor ?? o.total_minor);
-    await db.query(`INSERT INTO refunds (order_id, payment_id, amount_minor, reason, status, requested_by_type, requested_by_user_id, reviewed_by_user_id, reviewed_at, processed_at, notes)
+    if (open) {
+      // A request is already waiting (from the customer or from you): this closes it as refunded.
+      await db.query(`UPDATE refunds SET status = 'processed', reviewed_by_user_id = $2, reviewed_at = now(), processed_at = now(), notes = $3, updated_at = now() WHERE id = $1`, [open.id, ctx.user!.id, `Refunded by hand: ${input.note}`]);
+    } else {
+      await db.query(`INSERT INTO refunds (order_id, payment_id, amount_minor, reason, status, requested_by_type, requested_by_user_id, reviewed_by_user_id, reviewed_at, processed_at, notes)
       VALUES ($1,$2,$3,$4,'processed','admin',$5,$5,now(),now(),$4)`, [o.id, payment?.id ?? null, amount, `Refunded by hand: ${input.note}`, ctx.user!.id]);
+    }
     await transition(db, o, 'refund_pending', { type: 'admin', userId: ctx.user!.id }, 'refund_started', `Admin refunded ${formatGhs(amount)} by hand: ${input.note}`);
     await transition(db, o, 'refunded', { type: 'admin', userId: ctx.user!.id }, 'refunded', `Marked as refunded by the admin (${formatGhs(amount)}). ${input.note}`);
     await reverseStoreProfit(db, o);
     await rewardsOnRefund(db, o);
     await audit(ctx, 'order.mark_refunded', 'order', o.reference, null, input, db);
     await notify({ userId: o.user_id, email: o.contact_email, orderId: o.id, type: 'order_refunded', title: `Refunded: order ${o.reference}`, body: `This order could not be delivered and your ${formatGhs(amount)} has been refunded.` });
+  });
+}
+
+
+// ---------- Refund requests and investigation marks ----------
+export const REFUND_WAIT_HOURS = 24;
+
+/** When the order last became failed (null if never). */
+export async function failedSince(orderId: number, db: Queryable = pool): Promise<Date | null> {
+  const e = await one<{ created_at: Date }>(`SELECT created_at FROM order_events WHERE order_id = $1 AND to_status = 'failed' ORDER BY id DESC LIMIT 1`, [orderId], db);
+  return e ? new Date(e.created_at) : null;
+}
+
+/** What the customer can do about a failed order: ask for a refund once it has been failed for 24 hours. */
+export async function refundOffer(o: any, db: Queryable = pool): Promise<{ canRequest: boolean; hoursLeft: number; needsMomo: boolean }> {
+  if (o.status !== 'failed' || !o.paid_at) return { canRequest: false, hoursLeft: 0, needsMomo: false };
+  const open = await one(`SELECT 1 FROM refunds WHERE order_id = $1 AND status NOT IN ('rejected','failed')`, [o.id], db);
+  if (open) return { canRequest: false, hoursLeft: 0, needsMomo: false };
+  const since = await failedSince(Number(o.id), db);
+  const left = since ? Math.max(0, Math.ceil(REFUND_WAIT_HOURS - (Date.now() - since.getTime()) / 3_600_000)) : REFUND_WAIT_HOURS;
+  return { canRequest: left === 0, hoursLeft: left, needsMomo: o.payment_source !== 'wallet' };
+}
+
+/** The customer asks for their money back on an order that stayed failed for 24 hours. Goes to the admin; nothing is paid automatically. */
+export async function customerRequestRefund(ctx: Ctx, reference: string, input: { momo?: string | null; name?: string | null }) {
+  await tx(async (db) => {
+    const o = await loadForUpdate(db, reference);
+    if (o.status !== 'failed') throw conflict('Only an order that did not get delivered can be refunded.');
+    const offer = await refundOffer(o, db);
+    if (!offer.canRequest) throw conflict(offer.hoursLeft > 0 ? `You can ask for a refund after ${REFUND_WAIT_HOURS} hours. Please check again in about ${offer.hoursLeft} hour${offer.hoursLeft === 1 ? '' : 's'}.` : 'A refund is already being handled for this order.');
+    const unresolved = await one(`SELECT 1 FROM delivery_attempts WHERE order_id = $1 AND status IN ('sending','pending','unknown')`, [o.id], db);
+    if (unresolved) throw conflict('We are still checking this order with the supplier. Please try again later.');
+    if (offer.needsMomo && (!input.momo || !input.name)) throw new HttpError(400, 'Enter the Mobile Money number and the name on it', 'momo_required');
+    const payment = await one(`SELECT id, amount_minor FROM payments WHERE order_id = $1 AND status = 'success' ORDER BY id LIMIT 1`, [o.id], db);
+    const amount = Number(payment?.amount_minor ?? o.total_minor);
+    try {
+      await db.query(`INSERT INTO refunds (order_id, payment_id, amount_minor, reason, status, requested_by_type, requested_by_user_id, payout_momo, payout_name)
+        VALUES ($1,$2,$3,$4,'requested','customer',$5,$6,$7)`, [o.id, payment?.id ?? null, amount, `Customer asked for a refund (failed for ${REFUND_WAIT_HOURS}+ hours)`, ctx.user?.id ?? null, input.momo ?? null, input.name ?? null]);
+    } catch (e) {
+      if (isUniqueViolation(e)) throw conflict('A refund is already being handled for this order.');
+      throw e;
+    }
+    await addEvent(db, o.id, 'refund_requested', offer.needsMomo ? `Customer asked for a refund to MoMo ${input.momo} (${input.name})` : 'Customer asked for a refund to their wallet', { type: 'customer', userId: ctx.user?.id ?? null });
+    await alertAdmins(`Refund asked: ${o.reference}`, `A customer asked for a refund of ${formatGhs(amount)} on ${o.reference}${offer.needsMomo ? ` to MoMo ${input.momo} (${input.name})` : ''}.`).catch(() => {});
+  });
+}
+
+/** The admin marks a failed order as needing a refund before the customer can ask (for example inside the first 24 hours). */
+export async function adminRefundNeeded(ctx: Ctx, reference: string, input: { note: string; momo?: string | null; name?: string | null }) {
+  await tx(async (db) => {
+    const o = await loadForUpdate(db, reference);
+    if (o.status !== 'failed') throw conflict('Only a failed order can be marked as needing a refund.');
+    const unresolved = await one(`SELECT 1 FROM delivery_attempts WHERE order_id = $1 AND status IN ('sending','pending','unknown')`, [o.id], db);
+    if (unresolved) throw conflict('A supplier request has no final result. It may have been delivered. Resolve it first.');
+    const payment = await one(`SELECT id, amount_minor FROM payments WHERE order_id = $1 AND status = 'success' ORDER BY id LIMIT 1`, [o.id], db);
+    const amount = Number(payment?.amount_minor ?? o.total_minor);
+    try {
+      await db.query(`INSERT INTO refunds (order_id, payment_id, amount_minor, reason, status, requested_by_type, requested_by_user_id, payout_momo, payout_name)
+        VALUES ($1,$2,$3,$4,'requested','admin',$5,$6,$7)`, [o.id, payment?.id ?? null, amount, `Refund needed: ${input.note}`, ctx.user!.id, input.momo || null, input.name || null]);
+    } catch (e) {
+      if (isUniqueViolation(e)) throw conflict('A refund is already open for this order.');
+      throw e;
+    }
+    await addEvent(db, o.id, 'refund_needed', `Admin marked a refund as needed: ${input.note}`, { type: 'admin', userId: ctx.user!.id });
+    await audit(ctx, 'order.refund_needed', 'order', o.reference, null, input, db);
+  });
+}
+
+/** Put an order under investigation (or take it off). The customer sees "Under investigation" on their order. */
+export async function adminSetInvestigation(ctx: Ctx, reference: string, input: { on: boolean; note: string }) {
+  await tx(async (db) => {
+    const o = await loadForUpdate(db, reference);
+    if (input.on) await db.query(`UPDATE orders SET investigating_at = COALESCE(investigating_at, now()), investigation_note = $2, updated_at = now() WHERE id = $1`, [o.id, input.note]);
+    else await db.query(`UPDATE orders SET investigating_at = NULL, investigation_note = NULL, updated_at = now() WHERE id = $1`, [o.id]);
+    await addEvent(db, o.id, input.on ? 'investigation_started' : 'investigation_ended', input.on ? `Admin put this order under investigation: ${input.note}` : `Admin finished the investigation: ${input.note}`, { type: 'admin', userId: ctx.user!.id });
+    await audit(ctx, input.on ? 'order.investigate' : 'order.investigate_end', 'order', o.reference, null, input, db);
   });
 }

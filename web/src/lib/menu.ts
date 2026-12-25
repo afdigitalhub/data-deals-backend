@@ -43,6 +43,7 @@ export function buildMenu(v: MenuViewer): MenuGroup[] {
     { to: '/agent/messages', label: 'Messages', icon: 'msg' },
     { to: '/agent/free', label: 'Free data codes', icon: 'gift' },
     { to: '/agent/profit', label: 'Profit & withdrawals', icon: 'wallet' },
+    { to: '/support', label: 'Support center', icon: 'help' },
   ] });
   g.push({ title: 'Rewards', items: [
     { to: '/rewards/refer', label: 'Refer & earn', icon: 'gift' },
