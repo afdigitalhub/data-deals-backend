@@ -3807,3 +3807,15 @@ html body .demo-net.pick, html body .demo-bundle.pick { background: var(--soft);
 html:root[data-theme="dark"] body :is(.claim-strip, .dash-banner, .rw-tile-ic, .nocharge, .no-charge) { background: var(--soft) !important; border-color: var(--line); } html:root[data-theme="dark"] body .dh-tile-ic { box-shadow: none !important; }
 .buy-bar > .alert, .buy-bar > div:not([class]) { margin-top: 12px; }
 html body .link-amber { color: var(--brand-text); }
+
+/* The menu bar is one solid bar fixed to the top edge. Nothing shows above it or through it. */
+html body .site-header.r-head { top: 0; padding: 0; pointer-events: auto; background: var(--surface); border-bottom: 1px solid var(--line); box-shadow: 0 6px 20px rgba(11,19,48,.05); }
+html body .site-header.r-head .inner { height: 72px; } html body .site-header.r-head .inner::before { display: none; }
+html body .site-header.r-head .logo { margin-left: 0; } html body .site-header.r-head .header-actions { margin-right: 0; }
+.rh { margin-top: 0; } .rh-panel { margin-top: 10px; border-radius: 34px; } .rh-in { padding-top: 34px; }
+html body .page-head { padding-top: 32px; } html body .account-layout { padding-top: 22px; }
+html body .notify-card { border: 1px solid var(--line); box-shadow: none; border-radius: 22px; }
+@media (max-width: 979px) { html body .site-header.r-head .inner { height: 64px; padding-inline: 16px; } }
+@media (min-width: 1000px) { .rh-in { padding-top: 0; } .rh-copy { padding: 56px 0 104px; } }
+@media (min-width: 980px) { :root { --header-h: 72px; } }
+@media (max-width: 979px) { html body .bottom-nav { left: 0; right: 0; bottom: 0; border-radius: 0; border-top: 1px solid var(--line); padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); box-shadow: 0 -6px 20px rgba(11,19,48,.06); } .has-bottom-nav { padding-bottom: calc(76px + env(safe-area-inset-bottom)); } html body .chat-fab { bottom: calc(88px + env(safe-area-inset-bottom)); } }
