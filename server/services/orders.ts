@@ -928,6 +928,17 @@ export async function reconcileOpenPayments() {
 export async function agentVerifyPayment(ctx: Ctx, agentId: number, reference: string) {
   const o = await one('SELECT * FROM orders WHERE reference = $1 AND agent_id = $2 AND via_store', [reference, agentId]);
   if (!o) throw notFound('Order not found');
+  return verifyOrderPayment(o);
+}
+/** The same button for the admin, on any unpaid order. Paystack decides: an order is only marked paid when Paystack says so. */
+export async function adminVerifyPayment(ctx: Ctx, reference: string) {
+  const o = await one('SELECT * FROM orders WHERE reference = $1', [reference]);
+  if (!o) throw notFound('Order not found');
+  const r = await verifyOrderPayment(o);
+  await audit(ctx, 'order.verify_payment', 'order', o.reference, { status: o.status }, r);
+  return r;
+}
+async function verifyOrderPayment(o: any) {
   if (!['pending_payment', 'payment_failed', 'expired'].includes(o.status)) return { status: o.status, result: 'already_paid' };
   const pays = await q(`SELECT provider_reference FROM payments WHERE order_id = $1 AND status IN ('initialized','abandoned','failed') ORDER BY id DESC LIMIT 5`, [o.id]);
   let result = 'no_payment_started';

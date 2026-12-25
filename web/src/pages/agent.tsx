@@ -699,6 +699,8 @@ export function AgentOrders() {
   const [cancel, setCancel] = useState<any>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const load = () => get(`/api/agent/orders?status=${filter}${network ? `&network=${network}` : ''}${term ? `&q=${encodeURIComponent(term)}` : ''}`).then(setData).catch(() => setData({ orders: [] }));
+  // Search while typing: on a phone nobody presses Enter.
+  useEffect(() => { const v = q.trim(); if (v === term) return; const t = window.setTimeout(() => { setTerm(v); }, 400); return () => clearTimeout(t); }, [q, term]);
   useEffect(() => { setData(null); load(); }, [filter, term, network]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { const t = window.setInterval(() => { if (document.visibilityState === 'visible') load(); }, 12_000); return () => clearInterval(t); }); // statuses update by themselves
   return (

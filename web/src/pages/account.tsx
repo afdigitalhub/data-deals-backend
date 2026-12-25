@@ -350,7 +350,9 @@ export function AccountOrders() {
   const [status, setStatus] = useState('');
   const [network, setNetwork] = useState('');
   const qs = `page=${pg}${status ? `&status=${status}` : ''}${network ? `&network=${network}` : ''}${term ? `&q=${encodeURIComponent(term)}` : ''}`;
-  useEffect(() => { get(`/api/account/orders?${qs}`).then(setData).catch(() => setData({ orders: [], total: 0, pageSize: 20 })); }, [qs]);
+  // Search while typing: on a phone nobody presses Enter.
+  useEffect(() => { const v = qText.trim(); if (v === term) return; const t = window.setTimeout(() => { setTerm(v); setPg(1); }, 400); return () => clearTimeout(t); }, [qText, term]);
+  useEffect(() => { let on = true; get(`/api/account/orders?${qs}`).then((d) => { if (on) setData(d); }).catch(() => { if (on) setData({ orders: [], total: 0, pageSize: 20 }); }); return () => { on = false; }; }, [qs]);
   // Statuses update by themselves while the page is open (no need to refresh to see Delivered).
   useEffect(() => { const t = window.setInterval(() => { if (document.visibilityState === 'visible') get(`/api/account/orders?${qs}`).then(setData).catch(() => {}); }, 12_000); return () => clearInterval(t); }, [qs]);
   const guest = rememberedOrders();
@@ -368,7 +370,7 @@ export function AccountOrders() {
         </div>
       )}
       <div className={isAgent ? '' : 'card'}>
-        {!data ? <Loading /> : data.orders.length ? (isAgent ? <OrderTable orders={data.orders} /> : <OrderList orders={data.orders} />) : <Empty icon={<IcList />} title="No orders on this account yet" />}
+        {!data ? <Loading /> : data.orders.length ? (isAgent ? <OrderTable orders={data.orders} /> : <OrderList orders={data.orders} />) : <Empty icon={<IcList />} title={term ? `No order found for ${term}` : status || network ? 'No orders match' : 'No orders on this account yet'}>{term && isAgent ? <>This page shows what you bought on this account. Orders from your store are in <Link to="/agent/orders" className="link">Store orders</Link>.</> : null}</Empty>}
         {data && data.total > data.pageSize && (
           <div className="row between" style={{ marginTop: 12 }}>
             <button className="btn btn-light btn-sm" disabled={pg <= 1} onClick={() => setPg(pg - 1)}>Previous</button>

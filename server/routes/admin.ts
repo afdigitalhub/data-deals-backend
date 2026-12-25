@@ -15,7 +15,7 @@ import { adminClearWithdrawPin } from '../services/withdrawsecurity.js';
 import { dailyReport, isoDay } from '../services/report.js';
 import { audit as booksAudit } from '../services/books.js';
 import {
-  STATUS_LABEL, adminEscalate, adminMarkFailed, adminReconcile, adminRecordDelivery, adminMarkRefunded, adminRefund, adminRefundNeeded, adminSetInvestigation, adminRetry, adminSetRegistering, type OrderStatus,
+  STATUS_LABEL, adminEscalate, adminMarkFailed, adminReconcile, adminVerifyPayment, adminRecordDelivery, adminMarkRefunded, adminRefund, adminRefundNeeded, adminSetInvestigation, adminRetry, adminSetRegistering, type OrderStatus,
   orderRecord,
 } from '../services/orders.js';
 import { adminAdjustWallet, confirmDeposit, walletBalance } from '../services/wallet.js';
@@ -354,6 +354,7 @@ export function registerAdminRoutes(r: Router) {
     await adminEscalate(ctx, ctx.params.ref.toUpperCase(), b.note);
     return { ok: true };
   });
+  r.post('/api/admin/orders/:ref/verify-payment', requirePerm('orders.fulfil'), async (ctx) => adminVerifyPayment(ctx, ctx.params.ref.toUpperCase()));
   r.post('/api/admin/orders/:ref/reconcile', requirePerm('orders.fulfil'), async (ctx) => ({ results: await adminReconcile(ctx, ctx.params.ref.toUpperCase()) }));
   r.post('/api/admin/orders/:ref/mark-refunded', requirePerm('refunds.manage'), async (ctx) => {
     const b = z.object({ note: note }).parse(ctx.body);
