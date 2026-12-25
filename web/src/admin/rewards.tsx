@@ -93,7 +93,7 @@ function RewardSettings() {
       })() })}
       {Box({ title: 'Invite a friend', children: <>
         <Toggle on={v.invite.enabled} set={(x) => set('invite', { enabled: x })} label="Invite a friend is on" />
-        <Field label="Credit for each first-time buyer (GHS)" hint="On agent stores it comes out of that sale's agent profit; the platform covers the rest"><MoneyInput inputMode="decimal" minor={v.invite.amount_minor} onMinor={(m) => set('invite', { amount_minor: m })} /></Field>
+        <Field label="Credit for each first-time buyer (GHS)" hint="You pay this from your own side. On agent stores the agent still keeps his full profit. Keep it small so you do not lose money on small bundles."><MoneyInput inputMode="decimal" minor={v.invite.amount_minor} onMinor={(m) => set('invite', { amount_minor: m })} /></Field>
       </> })}
       {Box({ title: 'Promo codes and the free promo', children: <>
         <label className="check" style={{ marginBottom: 12 }}><input type="checkbox" checked={v.promos.allow_stacking} onChange={(e) => set('promos', { allow_stacking: e.target.checked })} /><span>Allow an AIG Data promo code and an agent store code on the same order</span></label>
