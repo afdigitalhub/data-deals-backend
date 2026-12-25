@@ -66,7 +66,7 @@ const ghs = (minor: number) => `GHS ${(minor / 100).toFixed(2).replace(/\.00$/, 
 const dayLabel = (day: string) => new Date(day + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 
 export function reportMessage(r: DailyReport): PushMessage {
-  const title = `AIG Data report, ${dayLabel(r.day)}`;
+  const title = `Richie’s Data Center report, ${dayLabel(r.day)}`;
   const extra: string[] = [];
   if (r.deposits) extra.push(`${r.deposits} deposit${r.deposits === 1 ? '' : 's'} (${ghs(r.depositsMinor)})`);
   if (r.newCustomers) extra.push(`${r.newCustomers} new customer${r.newCustomers === 1 ? '' : 's'}`);
@@ -114,7 +114,7 @@ registerJob('owner_report', async (p) => {
     }
     await queueUserPush(ids, { title: "Today's channel post is ready", body: 'Open your dashboard, tap Copy, and post it to the WhatsApp channel.', url: '/admin', tag: 'channel-post' }, `channel-post-push:${p.day}`);
   } catch (e) { log.warn('channel post failed', { err: e }); }
-  for (const o of owners) await queueUserPush([Number(o.id)], { ...msg, title: `${hello(o.full_name)} ☀️ Yesterday on AIG Data` }, `owner-report-push:${p.day}:${o.id}`).catch((e) => log.warn('owner report push failed', { err: e }));
+  for (const o of owners) await queueUserPush([Number(o.id)], { ...msg, title: `${hello(o.full_name)} ☀️ Yesterday on Richie’s Data Center` }, `owner-report-push:${p.day}:${o.id}`).catch((e) => log.warn('owner report push failed', { err: e }));
   if (emailConfigured()) for (const o of owners) if (o.email) await sendEmail(String(o.email), msg.title, `${msg.body}\n\nOpen your dashboard: /admin`);
   log.info('owner report queued', { day: p.day, owners: ids.length });
 });

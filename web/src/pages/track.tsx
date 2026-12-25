@@ -23,7 +23,7 @@ export function TrackForm({ compact = false }: { compact?: boolean }) {
     const ref = reference.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
     const hasPhone = phone.replace(/\D/g, '').length >= 9;
     if (!ref && !phone.trim()) return setErr('Enter your order number or your phone number.');
-    if (ref && ref.length < 6) return setErr('That order number looks too short. It starts with AIG and is on your receipt.');
+    if (ref && ref.length < 6) return setErr('That order number looks too short. It starts with RDC and is on your receipt.');
     if (phone.trim() && !hasPhone) return setErr('Enter a valid phone number, for example 0551234567.');
     setBusy(true);
     try {
@@ -40,8 +40,8 @@ export function TrackForm({ compact = false }: { compact?: boolean }) {
   return (
     <form className={compact ? '' : 'card-elev'} onSubmit={submit} noValidate>
       {!compact && <h2 style={{ fontSize: '1.3rem' }}>Find your order</h2>}
-      <Field label="Order number" hint="Starts with AIG, for example AIGK7M2Q9X. Use this OR your phone number.">
-        <Input value={reference} onChange={(e) => setReference(e.target.value)} placeholder="AIG…" autoCapitalize="characters" autoComplete="off" style={{ textTransform: 'uppercase' }} />
+      <Field label="Order number" hint="Starts with RDC, for example RDCK7M2Q9X. Use this OR your phone number.">
+        <Input value={reference} onChange={(e) => setReference(e.target.value)} placeholder="RDC…" autoCapitalize="characters" autoComplete="off" style={{ textTransform: 'uppercase' }} />
       </Field>
       <Field label="Phone number" hint="The number that received the bundle, or the one you gave at checkout. Use this OR the order number.">
         <Input inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="e.g. 0551234567" />
@@ -115,7 +115,7 @@ export function NotificationsPage() {
     <SiteLayout>
       <div className="container" style={{ maxWidth: 620, padding: '24px 16px 48px' }}>
         <h1>Notification settings</h1>
-        <p className="muted">Choose what AIG Data Solution sends to this phone. Changes apply to this device only.</p>
+        <p className="muted">Choose what Richie’s Data Center sends to this phone. Changes apply to this device only.</p>
         <NotifyCard variant="settings" />
         <p className="tiny muted">If you don't see any options here, notifications aren't turned on for this browser.</p>
       </div>

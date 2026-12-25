@@ -579,7 +579,7 @@ export function registerAgentRoutes(r: Router) {
     });
     return { ok: true };
   });
-  // Add a reseller by hand: the person must already have an AIG Data Solution account.
+  // Add a reseller by hand: the person must already have an Richie’s Data Center account.
   r.post('/api/agent/subagents', requireUser, async (ctx) => {
     const a = await requireRecruiter(ctx);
     if (a.status !== 'active') throw conflict('Your agent account is not active yet');

@@ -97,7 +97,7 @@ function RewardSettings() {
         <Field label="Smallest order the credit can be used on (GHS)" hint="An order below this amount cannot use an invite credit, so small bundles like 1GB are safe. Put 0 for no limit."><MoneyInput inputMode="decimal" minor={v.invite.min_order_minor ?? 0} onMinor={(m) => set('invite', { min_order_minor: m })} /></Field>
       </> })}
       {Box({ title: 'Promo codes and the free promo', children: <>
-        <label className="check" style={{ marginBottom: 12 }}><input type="checkbox" checked={v.promos.allow_stacking} onChange={(e) => set('promos', { allow_stacking: e.target.checked })} /><span>Allow an AIG Data promo code and an agent store code on the same order</span></label>
+        <label className="check" style={{ marginBottom: 12 }}><input type="checkbox" checked={v.promos.allow_stacking} onChange={(e) => set('promos', { allow_stacking: e.target.checked })} /><span>Allow an Richie’s Data Center promo code and an agent store code on the same order</span></label>
         <Toggle on={v.claim_button?.enabled !== false} set={(x) => set('claim_button', { enabled: x })} label="Floating Claim code button is on" />
         <p className="small muted" style={{ margin: '-4px 0 14px' }}>Shows a gold Claim code button while a campaign code is open. Signed-in people only see it when they qualify or are 2 orders away. Make campaign codes in Promo codes.</p>
         <Toggle on={v.claim.enabled} set={(x) => set('claim', { enabled: x })} label="Claim free promo button is on" />
@@ -226,7 +226,7 @@ function Promos() {
         </div>
         {f.campaign && <p className="small muted" style={{ margin: '0 0 12px' }}>Share this code on WhatsApp or anywhere outside the site. People type it with their phone number in Claim a code. The code is never shown or copied on the site. The reward sits on that number and comes off its next bundle on any store.</p>}
         <div className="grid-3">
-          <Field label="Code"><Input value={f.code} onChange={(e) => setF({ ...f, code: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') })} placeholder={f.campaign ? 'e.g. AIGXMAS' : 'e.g. WEEKEND10'} /></Field>
+          <Field label="Code"><Input value={f.code} onChange={(e) => setF({ ...f, code: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') })} placeholder={f.campaign ? 'e.g. XMAS' : 'e.g. WEEKEND10'} /></Field>
           {f.campaign ? <>
             <Field label="Reward"><Select value={f.reward_kind} onChange={(e) => setF({ ...f, reward_kind: e.target.value })}><option value="amount">Amount off next bundle</option><option value="percent">Percent off next bundle</option><option value="bundle">A free bundle</option></Select></Field>
             {f.reward_kind === 'bundle'

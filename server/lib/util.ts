@@ -20,7 +20,7 @@ export function normalizeGhPhone(input: string): string | null {
 }
 
 /** Guests are not asked for an email. Paystack still needs one, so a private placeholder is used (it never receives mail and is never shown). */
-export const NOEMAIL_DOMAIN = 'noemail.aigdatasolution.com';
+export const NOEMAIL_DOMAIN = 'noemail.richiesdatacenter.com';
 export const noEmailFor = (phone: string | null | undefined) => `guest${String(phone || '').replace(/\D/g, '').slice(-12) || 'customer'}@${NOEMAIL_DOMAIN}`;
 export const isNoEmail = (e: string | null | undefined) => !!e && e.toLowerCase().endsWith('@' + NOEMAIL_DOMAIN);
 

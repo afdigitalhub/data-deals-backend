@@ -68,7 +68,7 @@ export async function adminSend(ctx: Ctx, input: AdminSendInput) {
     if (dup) { results.push({ phone, reference: dup.reference, ok: true, message: 'Already sent in this batch (not sent twice)' }); continue; }
     try {
       const plan = await tx(async (db) => {
-        const reference = `AIG${humanCode(7)}`;
+        const reference = `RDC${humanCode(7)}`;
         const cost = pv.costEachMinor ?? 0;
         const snapshot = { name: pv.product.name, kind: 'data', network: pv.product.network_code, data_mb: pv.product.data_mb, validity_label: pv.product.validity_label, category: pv.product.category, admin_placed: true, admin_user_id: ctx.user!.id };
         const price = Math.max(1, Number(pv.product.price_minor) || cost || 1);

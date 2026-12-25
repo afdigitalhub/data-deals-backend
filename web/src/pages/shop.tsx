@@ -57,7 +57,7 @@ function FacesStrip() {
   const list = HERO_PEOPLE.filter((p) => !bad.includes(p.id));
   if (!list.length || config?.homepage?.heroPhotosOff) return null;
   return (
-    <section className="container home-faces" aria-label="People who use AIG Data Solution">
+    <section className="container home-faces" aria-label="People who use Richie’s Data Center">
       <div className="faces-head">
         <h2>Cheap data for everyone in Ghana</h2>
         <p>Students, traders, workers and families. Pick your network, pay with Mobile Money, done in minutes.</p>
@@ -74,7 +74,7 @@ function FacesStrip() {
 }
 
 export function HomePage() {
-  usePageTitle('AIG Data Solution | Cheap data for MTN, AirtelTigo and Telecel');
+  usePageTitle('Richie’s Data Center | Cheap data for MTN, AirtelTigo and Telecel');
   const { user, userLoaded, products, loadProducts, config } = useApp();
   const hp = config?.homepage;
   useEffect(() => { loadProducts().catch(() => {}); }, [loadProducts]);
@@ -114,40 +114,20 @@ export function HomePage() {
   }, [products]);
   return (
     <SiteLayout onYellow>
-      <Marquee />
       <section className="home-hero">
         <div className="container home-hero-inner">
           <div className="home-hero-copy">
             <p className="home-kicker"><NetText tone="light">{hp?.kicker ?? 'MTN · AirtelTigo · Telecel'}</NetText></p>
-            <h1 className="hero-h1"><HeadlineText text={hp?.headline || 'Buy cheap data in seconds'} /></h1>
+            <h1 className="hero-h1"><HeadlineText text={hp?.headline || 'Data bundles, sent to any number in minutes.'} /></h1>
             <p className="home-lead">{hp?.lead ?? 'Pay with Mobile Money or card. Most bundles arrive in minutes, and you can follow every order live.'}</p>
-            <HeroTracker />
-            <p className="hero-trust"><span>MoMo or card, secured by Paystack</span><span>Chat or WhatsApp support, every day</span></p>
-            <FreeDataButton floating />
-          </div>
-          <div className="home-photo">
-            <HeroPhoto w={780} h={975} fetchPriority="high" />
-            <div className="home-caption">
-              <p className="home-caption-kicker">Built in Wa, for all of Ghana</p>
-              <h2>Three steps. Done in minutes.</h2>
-              <p>No account needed. Every order is tracked live.</p>
-            </div>
-            <ul className="slip-stack" aria-label="How buying works">
-              <li className="slip slip-1">Pick your network</li>
-              <li className="slip slip-2">Type the number</li>
-              <li className="slip slip-3">Pay with Mobile Money</li>
-              <li className="slip slip-top"><b>Data in minutes</b><span>MTN, Telecel, AirtelTigo</span></li>
+            <div className="hero-cta"><Link to="/data-bundles" className="btn btn-dark">See all bundles</Link><Link to="/track" className="btn btn-light">Track an order</Link></div>
+            <ul className="hero-facts">
+              <li><b>Pay your way</b><span>Mobile Money or card</span></li>
+              <li><b>Track every order</b><span>With your order number</span></li>
+              <li><b>Real people</b><span>Support on WhatsApp</span></li>
             </ul>
           </div>
           <BuyWidget />
-        </div>
-      </section>
-      <FacesStrip />
-      <section className="container home-lady-card" data-tilt="5">
-        <div>
-          <h2>Data and airtime in minutes</h2>
-          <p>MTN, AirtelTigo and Telecel. Pay with MoMo or card.</p>
-          <a href="/data-bundles" className="btn btn-dark">See all bundles</a>
         </div>
       </section>
 

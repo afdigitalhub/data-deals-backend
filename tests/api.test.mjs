@@ -10,7 +10,7 @@ test('health, config and the public catalogue (starter bundles live, airtime dra
   const c = new Client();
   assert.equal((await c.get('/api/health')).status, 200);
   const cfg = await c.get('/api/public/config');
-  assert.equal(cfg.data.business.name, 'AIG Data Solution');
+  assert.equal(cfg.data.business.name, 'Richie’s Data Center');
   assert.equal(cfg.data.networks.length, 3);
   assert.equal(cfg.data.payments.testMode, true);
   assert.equal(cfg.data.wallet.enabled, true);
@@ -364,7 +364,7 @@ test('web pages: per-page titles, canonical, noindex on private pages, 404 statu
   const c = new Client();
   const home = await c.get('/');
   if (typeof home.data !== 'string' || !home.data.includes('<div id="root">')) return; // web not built
-  assert.match(home.data, /<title>AIG Data Solution | Cheap data bundles/);
+  assert.match(home.data, /<title>Richie’s Data Center | Cheap data bundles/);
   assert.match(home.data, /application\/ld\+json/);
   assert.match(home.headers.get('content-security-policy'), /default-src 'self'/);
   const bundles = await c.get('/data-bundles');
@@ -418,10 +418,10 @@ test('a guest can pay without giving an email: a private placeholder is used and
   const r = await c.post('/api/checkout/orders', { idempotency_key: newKey(), product_id: p.id, network_code: p.network_code, recipient_phone: '0241234561' });
   assert.equal(r.status, 200, JSON.stringify(r.data));
   const row = (await sql('SELECT contact_email FROM orders WHERE reference = $1', [r.data.reference]))[0];
-  assert.match(row.contact_email, /^guest\d+@noemail\.aigdatasolution\.com$/);
+  assert.match(row.contact_email, /^guest\d+@noemail\.richiesdatacenter\.com$/);
   const list = await owner.get('/api/admin/orders?search=' + r.data.reference);
   assert.equal(list.status, 200);
-  assert.ok(!JSON.stringify(list.data).includes('noemail.aigdatasolution'), 'the placeholder is hidden from the admin');
+  assert.ok(!JSON.stringify(list.data).includes('noemail.richiesdatacenter'), 'the placeholder is hidden from the admin');
 });
 
 test('delivery alert: owner sets the notice bar, sends to everyone, and removes it', async () => {

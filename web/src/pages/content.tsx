@@ -111,7 +111,7 @@ function SupportForm({ defaultOrder, orderToken, defaultType }: { defaultOrder: 
           <option value="general">General question</option><option value="order">An order</option><option value="failed_transaction">Paid but not delivered / failed</option><option value="refund">Refund request</option><option value="account">My account</option>
         </Select>
       </Field>
-      {needsOrder && <Field label="Order reference" error={fieldErr(err, 'order_reference')} hint="Starts with AIG. It is on your receipt"><Input value={f.order_reference} onChange={set('order_reference')} placeholder="AIG…" style={{ textTransform: 'uppercase' }} /></Field>}
+      {needsOrder && <Field label="Order reference" error={fieldErr(err, 'order_reference')} hint="Starts with RDC. It is on your receipt"><Input value={f.order_reference} onChange={set('order_reference')} placeholder="RDC…" style={{ textTransform: 'uppercase' }} /></Field>}
       <Field label="Subject" error={fieldErr(err, 'subject')}><Input value={f.subject} onChange={set('subject')} maxLength={150} /></Field>
       <Field label="Message" error={fieldErr(err, 'message')}><Textarea value={f.message} onChange={set('message')} maxLength={4000} placeholder="What happened? For a payment, add the phone number and time." /></Field>
       <Field label="Phone (optional)" error={fieldErr(err, 'phone')}><Input inputMode="tel" value={f.phone} onChange={set('phone')} /></Field>
@@ -142,7 +142,7 @@ export function TicketPage({ reference }: { reference: string }) {
             <div className="stack" style={{ marginTop: 16 }}>
               {ticket.messages.map((m: any, i: number) => (
                 <div key={i} className={m.author_type === 'customer' ? 'card' : m.author_type === 'admin' ? 'card-soft' : ''} style={m.author_type === 'system' ? { textAlign: 'center' } : { borderLeft: m.author_type === 'admin' ? '4px solid var(--yellow)' : undefined }}>
-                  {m.author_type !== 'system' && <div className="tiny muted" style={{ marginBottom: 4 }}><b>{m.author_type === 'admin' ? 'AIG Data Solution support' : 'You'}</b> · {dateTime(m.created_at)}</div>}
+                  {m.author_type !== 'system' && <div className="tiny muted" style={{ marginBottom: 4 }}><b>{m.author_type === 'admin' ? 'Richie’s Data Center support' : 'You'}</b> · {dateTime(m.created_at)}</div>}
                   <div className={m.author_type === 'system' ? 'tiny muted' : ''} style={{ whiteSpace: 'pre-wrap' }}>{m.body}</div>
                 </div>
               ))}
@@ -183,11 +183,11 @@ function ContactLine() {
 }
 
 export function AboutPage() {
-  usePageTitle('About AIG Data Solution');
+  usePageTitle('About Richie’s Data Center');
   const { config } = useApp();
   return (
     <Legal title="About us" pageKey="about" hideDate>
-      <p className="lead">Allah Is Great Data Solution, known as AIG Data, sells data bundles and airtime for <NetText>MTN, AirtelTigo and Telecel</NetText> to people and businesses across Ghana.</p>
+      <p className="lead">Richie’s Data Center sells data bundles and airtime for <NetText>MTN, AirtelTigo and Telecel</NetText> to people and businesses across Ghana.</p>
       <p>We started with a simple idea: buying data should be quick, priced fairly and never leave you guessing. Every order shows its real status, from Sending to Delivered, and a person answers when something needs fixing.</p>
       {config?.business.showFounders && !!config.business.founders?.length && (
         <>
@@ -196,7 +196,7 @@ export function AboutPage() {
             {config.business.founders.map((f) => (
               <div key={f.name} className="founder">
                 <span className="founder-av" aria-hidden="true">{f.name.trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase()}</span>
-                <div><b>{f.name}</b><div className="small muted">{f.title}, AIG Data Solution</div></div>
+                <div><b>{f.name}</b><div className="small muted">{f.title}, Richie’s Data Center</div></div>
               </div>
             ))}
           </div>
@@ -210,19 +210,19 @@ export function AboutPage() {
         <li><b>Real support.</b> Chat with us on the site or reach us on WhatsApp and by phone.</li>
       </ul>
       <h2>Sell with us</h2>
-      <p>Businesses and individuals can open their own data store on AIG Data, set their own prices and withdraw their profit to Mobile Money. <Link to="/agent" className="link">See how it works</Link>.</p>
-      <p className="small muted">AIG Data Solution is an independent reseller. We are not owned by, or an official partner of, MTN, AirtelTigo or Telecel unless stated otherwise.</p>
+      <p>Businesses and individuals can open their own data store on Richie’s Data Center, set their own prices and withdraw their profit to Mobile Money. <Link to="/agent" className="link">See how it works</Link>.</p>
+      <p className="small muted">Richie’s Data Center is an independent reseller. We are not owned by, or an official partner of, MTN, AirtelTigo or Telecel unless stated otherwise.</p>
     </Legal>
   );
 }
 
 export function ContactPage() {
-  usePageTitle('Contact AIG Data Solution');
+  usePageTitle('Contact Richie’s Data Center');
   const { config } = useApp();
   const b = config?.business;
   return (
     <Legal title="Contact us">
-      <p>The fastest way to reach us about an order is the <Link to="/support#contact" className="link">support form</Link>. Include your order reference (it starts with AIG).</p>
+      <p>The fastest way to reach us about an order is the <Link to="/support#contact" className="link">support form</Link>. Include your order reference (it starts with RDC).</p>
       {b?.supportEmail && <p><b>Email:</b> <a href={`mailto:${b.supportEmail}`}>{b.supportEmail}</a></p>}
       {b?.supportPhone && <p><b>Phone:</b> <a href={`tel:${b.supportPhone.replace(/\s/g, '')}`}>{b.supportPhone}</a></p>}
       {b?.whatsappNumber && <p><b>WhatsApp:</b> <a href={`https://wa.me/${b.whatsappNumber.replace(/\D/g, '')}`} target="_blank" rel="noopener">Chat with us</a></p>}
@@ -231,7 +231,7 @@ export function ContactPage() {
         <>
           <h2>Payment numbers</h2>
           <div className="paynums">{config.paymentNumbers.map((n) => <div key={n.number} className="paynum"><span>{n.label}</span><b className="mono">{n.number}</b>{n.name && <em>{n.name}</em>}</div>)}</div>
-          <p className="small muted">Only send money to these numbers. AIG Data staff will never ask for your PIN.</p>
+          <p className="small muted">Only send money to these numbers. Richie’s Data Center staff will never ask for your PIN.</p>
         </>
       )}
       <Link to="/support#contact" className="btn btn-dark">Open a support request</Link>
@@ -242,14 +242,14 @@ export function ContactPage() {
 export function TermsPage() {
   return (
     <Legal title="Terms of service" pageKey="terms">
-      <p>These terms apply when you use the AIG Data Solution website and services ("AIG Data Solution", "we", "us"). By placing an order you agree to them.</p>
+      <p>These terms apply when you use the Richie’s Data Center website and services ("Richie’s Data Center", "we", "us"). By placing an order you agree to them.</p>
       <h2>1. What we provide</h2>
       <p>We sell mobile airtime and data bundles for networks in Ghana. Products, prices and availability are shown on the website and may change. The price shown at checkout is the price you pay for that order.</p>
       <h2>2. Your responsibilities</h2>
       <ul>
         <li>Enter the correct recipient number and network. Top-ups delivered to a valid number you entered cannot be reversed.</li>
         <li>Only use payment methods you are authorised to use.</li>
-        <li>Do not use AIG Data Solution for fraud, abuse or anything unlawful. We may restrict accounts involved in suspected fraud or chargeback abuse.</li>
+        <li>Do not use Richie’s Data Center for fraud, abuse or anything unlawful. We may restrict accounts involved in suspected fraud or chargeback abuse.</li>
       </ul>
       <h2>3. Payments</h2>
       <p>Payments are processed by Paystack. An order is only treated as paid once we have verified the payment with Paystack. We do not store your card details or Mobile Money PIN.</p>
@@ -258,7 +258,7 @@ export function TermsPage() {
       <h2>5. Failed orders and refunds</h2>
       <p>If we cannot deliver an order, we will retry or refund it as described in our <Link to="/refund-policy" className="link">Refund policy</Link>.</p>
       <h2>6. Networks</h2>
-      <p>MTN, Telecel and AT are trademarks of their owners. AIG Data Solution is an independent reseller and is not affiliated with them unless we state otherwise. Bundle usage, speeds and expiry are governed by the network's own terms.</p>
+      <p>MTN, Telecel and AT are trademarks of their owners. Richie’s Data Center is an independent reseller and is not affiliated with them unless we state otherwise. Bundle usage, speeds and expiry are governed by the network's own terms.</p>
       <h2>7. Liability</h2>
       <p>To the extent allowed by law, our liability for any order is limited to the amount you paid for it. Nothing in these terms limits rights you have under Ghanaian consumer law.</p>
       <h2>8. Changes and contact</h2>
@@ -271,7 +271,7 @@ export function TermsPage() {
 export function PrivacyPage() {
   return (
     <Legal title="Privacy policy" pageKey="privacy">
-      <p>This policy explains what information AIG Data Solution collects and how we use it.</p>
+      <p>This policy explains what information Richie’s Data Center collects and how we use it.</p>
       <h2>Information we collect</h2>
       <ul>
         <li><b>Order details:</b> recipient phone number, network, product, amount, and the email/phone you give for receipts.</li>

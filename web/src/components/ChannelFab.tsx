@@ -10,7 +10,7 @@ const KEY = 'aig-channel-joined';
 const POS_KEY = 'aig-channel-pos';
 const suppress = { current: false };
 
-// A store page (or the receipt of a store order) shows the store owner's own WhatsApp group, never the AIG Data one.
+// A store page (or the receipt of a store order) shows the store owner's own WhatsApp group, never the Richie’s Data Center one.
 let override: string | null | undefined;
 const listeners = new Set<() => void>();
 /** Call from a page: pass the store's group link (or '' for none) while it is shown. Cleared when the page goes. */
@@ -32,7 +32,7 @@ export function ChannelFab({ url: own }: { url?: string | null } = {}) {
   // Service pages opened from a store link (AFA, result checkers, MashUp, track) carry ?store=slug and count as store pages.
   const brand = useStoreBrand();
   const onStore = path.startsWith('/store/') || !!search.get('store') || !!brand;
-  // Resellers never see the AIG Data group, on their dashboard or anywhere else.
+  // Resellers never see the Richie’s Data Center group, on their dashboard or anywhere else.
   const url = own !== undefined ? own : ov !== undefined ? (ov || null) : brand ? (brand.group || null) : onStore || agent?.isSubAgent ? null : config?.business?.whatsappChannel;
   const [seen, setSeen] = useState(() => !!safeStorage().get(KEY));
   // Hold the button and move it anywhere on the screen; it remembers where it was left.

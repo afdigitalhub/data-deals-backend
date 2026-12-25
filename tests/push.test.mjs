@@ -61,7 +61,7 @@ test('test message is encrypted, signed with VAPID and decrypts correctly on the
   const t = await owner.post('/api/admin/push/test');
   assert.equal(t.data.delivered, 1);
   const m = received.at(-1);
-  assert.equal(m.payload.title, 'AIG Data Solution test ✅');
+  assert.equal(m.payload.title, 'Richie’s Data Center test ✅');
   assert.equal(m.headers['content-encoding'], 'aes128gcm');
   // VAPID JWT is a valid ES256 signature by our public key
   const [, jwt, k] = m.headers.authorization.match(/^vapid t=([^,]+), k=(.+)$/);

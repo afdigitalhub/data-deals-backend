@@ -82,7 +82,7 @@ export function ReferPage() {
             <span className="small muted">Your referral code</span>
             <div className="rw-code">{r.code}</div>
             <div className="store-link-bar flat"><span className="mono">{link.replace(/^https?:\/\//, '')}</span><CopyButton text={link} label="Copy link" /></div>
-            <a className="btn btn-whatsapp btn-block" href={wa(`Buy cheap data on AIG Data Solution. Sign up with my link: ${link}`)} target="_blank" rel="noopener"><IcWhatsApp width={18} height={18} />Share on WhatsApp</a>
+            <a className="btn btn-whatsapp btn-block" href={wa(`Buy cheap data on Richie’s Data Center. Sign up with my link: ${link}`)} target="_blank" rel="noopener"><IcWhatsApp width={18} height={18} />Share on WhatsApp</a>
           </div>
           {r.joinBonus && (
             <div className="card-soft" style={{ margin: '12px 0' }}>
@@ -146,8 +146,8 @@ export function ReferPage() {
 
 // ---------- Spin & win ----------
 // Premium palette: deep green, warm gold, ink-green, ivory, in turn (labels chosen for contrast on each).
-const SLICE_FILLS = ['#0D4F38', '#FFC800', '#08352A', '#FFF4C2'];
-const SLICE_INK = ['#FFD94D', '#08352A', '#FFF4C2', '#0D4F38'];
+const SLICE_FILLS = ['#1B3DD6', '#F5B800', '#0E1B5C', '#FFF4C2'];
+const SLICE_INK = ['#FFD04D', '#0E1B5C', '#FFF4C2', '#1B3DD6'];
 /** Slice colour index, never repeating the first colour on the last slice. */
 const sliceIdx = (i: number, n: number) => (i === n - 1 && n > 1 && i % 4 === 0 ? 1 : i % 4);
 
@@ -166,10 +166,10 @@ function Wheel({ prizes, rotation, spinning }: { prizes: { id: string; label: st
   const pt = (deg: number, r = R) => { const a = ((deg - 90) * Math.PI) / 180; return [C + r * Math.cos(a), C + r * Math.sin(a)]; };
   return (
     <div className="wheel-wrap">
-      <svg className="wheel-pointer" viewBox="0 0 40 40" aria-hidden="true"><path d="M20 38 6 8a16 16 0 0 1 28 0Z" fill="#FFC800" stroke="#08352A" strokeWidth="2.5" /><circle cx="20" cy="13" r="3.2" fill="#08352A" /></svg>
+      <svg className="wheel-pointer" viewBox="0 0 40 40" aria-hidden="true"><path d="M20 38 6 8a16 16 0 0 1 28 0Z" fill="#F5B800" stroke="#0E1B5C" strokeWidth="2.5" /><circle cx="20" cy="13" r="3.2" fill="#0E1B5C" /></svg>
       <svg viewBox="0 0 320 320" className={`wheel ${spinning ? 'is-spinning' : ''}`} style={{ transform: `rotate(${rotation}deg)` }} role="img" aria-label="Prize wheel">
-        <circle cx={C} cy={C} r={R + 9} fill="#08352A" />
-        <circle cx={C} cy={C} r={R + 5} fill="none" stroke="#FFC800" strokeWidth="2.5" />
+        <circle cx={C} cy={C} r={R + 9} fill="#0E1B5C" />
+        <circle cx={C} cy={C} r={R + 5} fill="none" stroke="#F5B800" strokeWidth="2.5" />
         {prizes.map((p, i) => {
           const [x1, y1] = pt(i * step); const [x2, y2] = pt((i + 1) * step);
           const mid = i * step + step / 2; const [tx, ty] = pt(mid, R * 0.56);
@@ -185,8 +185,8 @@ function Wheel({ prizes, rotation, spinning }: { prizes: { id: string; label: st
             </g>
           );
         })}
-        <circle cx={C} cy={C} r={R} fill="none" stroke="#08352A" strokeWidth="1.5" />
-        <circle cx={C} cy={C} r={29} fill="#08352A" stroke="#FFC800" strokeWidth="2.5" />
+        <circle cx={C} cy={C} r={R} fill="none" stroke="#0E1B5C" strokeWidth="1.5" />
+        <circle cx={C} cy={C} r={29} fill="#0E1B5C" stroke="#F5B800" strokeWidth="2.5" />
         <circle cx={C} cy={C} r={23} fill="none" stroke="rgba(203,160,74,.35)" strokeWidth="1" />
         <text x={C} y={C + 1} fill="#FFE14D" fontSize="11" fontWeight={700} textAnchor="middle" dominantBaseline="middle" letterSpacing="1.6">SPIN</text>
       </svg>
@@ -256,7 +256,7 @@ export function ClaimPage() {
       <div className="claim-how">
         <div><b>1</b><span>We share a code on our WhatsApp channel, status or social media.</span></div>
         <div><b>2</b><span>Type it here with the number you buy bundles for.</span></div>
-        <div><b>3</b><span>The reward comes off that number's next bundle, on any AIG Data store.</span></div>
+        <div><b>3</b><span>The reward comes off that number's next bundle, on any Richie’s Data Center store.</span></div>
       </div>
     </RewardsShell>
   );
@@ -296,7 +296,7 @@ export function PromosPage() {
           </div>
         ))}
       </div>
-      <p className="tiny muted" style={{ marginTop: 12 }}>One promo code per order. Store codes from an agent and AIG Data codes cannot be combined.</p>
+      <p className="tiny muted" style={{ marginTop: 12 }}>One promo code per order. Store codes from an agent and Richie’s Data Center codes cannot be combined.</p>
     </RewardsShell>
   );
 }
@@ -369,15 +369,15 @@ function InviteArt() {
   return (
     <svg viewBox="0 0 320 150" className="invite-art" role="img" aria-label="Two friends sharing a gift">
       <defs>
-        <linearGradient id="ia-bg" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stopColor="#0D4F38" /><stop offset="1" stopColor="#127a56" /></linearGradient>
+        <linearGradient id="ia-bg" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stopColor="#1B3DD6" /><stop offset="1" stopColor="#142878" /></linearGradient>
         <radialGradient id="ia-glow" cx=".5" cy=".4" r=".6"><stop offset="0" stopColor="#FFE14D" stopOpacity=".55" /><stop offset="1" stopColor="#FFE14D" stopOpacity="0" /></radialGradient>
       </defs>
       <rect width="320" height="150" rx="16" fill="url(#ia-bg)" />
       <circle cx="160" cy="70" r="70" fill="url(#ia-glow)" />
-      <g fill="#FFC800"><circle cx="38" cy="28" r="4" /><circle cx="286" cy="38" r="3" /><circle cx="262" cy="118" r="4" /><circle cx="52" cy="112" r="3" /></g>
-      <g transform="translate(70 40)"><circle cx="26" cy="22" r="16" fill="#FFD9B0" /><path d="M6 78c0-20 9-32 20-32s20 12 20 32z" fill="#FFC800" /><path d="M10 18c2-12 12-16 18-14 8 2 12 10 10 16-6-6-18-8-28-2z" fill="#3b2415" /></g>
+      <g fill="#F5B800"><circle cx="38" cy="28" r="4" /><circle cx="286" cy="38" r="3" /><circle cx="262" cy="118" r="4" /><circle cx="52" cy="112" r="3" /></g>
+      <g transform="translate(70 40)"><circle cx="26" cy="22" r="16" fill="#FFD9B0" /><path d="M6 78c0-20 9-32 20-32s20 12 20 32z" fill="#F5B800" /><path d="M10 18c2-12 12-16 18-14 8 2 12 10 10 16-6-6-18-8-28-2z" fill="#3b2415" /></g>
       <g transform="translate(204 40)"><circle cx="26" cy="22" r="16" fill="#C98B5B" /><path d="M6 78c0-20 9-32 20-32s20 12 20 32z" fill="#fff" /><path d="M10 20c0-12 8-18 17-18s15 6 15 16c-6-6-20-8-32 2z" fill="#1d1208" /></g>
-      <g transform="translate(130 52)"><rect x="0" y="22" width="60" height="42" rx="6" fill="#FFC800" /><rect x="0" y="22" width="60" height="12" rx="4" fill="#FFE14D" /><rect x="26" y="22" width="8" height="42" fill="#d99a00" /><path d="M30 22c-14-18-28-8-18 0zM30 22c14-18 28-8 18 0z" fill="#fff" stroke="#d99a00" strokeWidth="2" /></g>
+      <g transform="translate(130 52)"><rect x="0" y="22" width="60" height="42" rx="6" fill="#F5B800" /><rect x="0" y="22" width="60" height="12" rx="4" fill="#FFE14D" /><rect x="26" y="22" width="8" height="42" fill="#d99a00" /><path d="M30 22c-14-18-28-8-18 0zM30 22c14-18 28-8 18 0z" fill="#fff" stroke="#d99a00" strokeWidth="2" /></g>
       <g transform="translate(238 18)"><circle r="18" fill="#FFE14D" stroke="#d99a00" strokeWidth="3" /><text y="6" textAnchor="middle" fontSize="16" fontWeight="800" fill="#7a5600" fontFamily="system-ui, sans-serif">GH₵</text></g>
     </svg>
   );
@@ -454,7 +454,7 @@ export function OrderSpinCard({ reference, token }: { reference: string; token?:
       </div>
     );
   }
-  const share = result?.code ? `I won ${result.label} on AIG Data Solution. My code: ${result.code}` : '';
+  const share = result?.code ? `I won ${result.label} on Richie’s Data Center. My code: ${result.code}` : '';
   return (
     <div className="card ospin" id="spin">
       <div className="ospin-head">
@@ -474,7 +474,7 @@ export function OrderSpinCard({ reference, token }: { reference: string; token?:
           <b>{result.kind === 'none' ? 'Not this time' : result.kind === 'wallet' && result.guest ? `You won ${ghs(result.creditMinor)} off your next bundle` : `You won: ${result.label}`}</b>
           {result.kind === 'none' && <span>Better luck on your next order. Every qualifying order comes with a spin.</span>}
           {result.kind === 'wallet' && (result.guest
-            ? <span>{ghs(result.creditMinor)} comes off your next bundle for {result.phone}, automatically, on AIG Data and every AIG Data store{result.creditExpiresAt ? `, until ${until(result.creditExpiresAt)}` : ''}.{result.creditStatus === 'used' ? ' Already used.' : result.creditStatus === 'void' ? ' This prize was cancelled because the order was refunded.' : ''}</span>
+            ? <span>{ghs(result.creditMinor)} comes off your next bundle for {result.phone}, automatically, on Richie’s Data Center and every Richie’s Data Center store{result.creditExpiresAt ? `, until ${until(result.creditExpiresAt)}` : ''}.{result.creditStatus === 'used' ? ' Already used.' : result.creditStatus === 'void' ? ' This prize was cancelled because the order was refunded.' : ''}</span>
             : <span>{ghs(result.creditMinor)} has been added to your wallet.</span>)}
           {result.code && (
             <>

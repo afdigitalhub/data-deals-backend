@@ -193,7 +193,7 @@ export function registerChatRoutes(r: Router) {
     await q(`UPDATE chat_conversations SET status = 'open', closed_at = NULL WHERE id = $1`, [conv.id]);
     const who = ctx.user!.full_name.split(' ')[0];
     if (o.user_id) await notifyCustomerOfReply(conv, who, b.message);
-    else await queueOrderPush(Number(o.id), { title: `💬 ${who} from AIG Data Solution`, body: b.message.slice(0, 140), tag: `chat-order-${Date.now()}` });
+    else await queueOrderPush(Number(o.id), { title: `💬 ${who} from Richie’s Data Center`, body: b.message.slice(0, 140), tag: `chat-order-${Date.now()}` });
     return { ok: true, conversationId: Number(conv.id) };
   });
 

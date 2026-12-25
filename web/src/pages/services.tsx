@@ -229,7 +229,7 @@ function MashupOwn() {
           <>
             <div className="stack" style={{ gap: 10 }}>
               {cat.items.map((i: any) => (
-                <button type="button" key={i.comboCost} onClick={() => setPick(i.comboCost)} className="card" style={{ textAlign: 'left', cursor: 'pointer', borderColor: pick === i.comboCost ? '#0D4F38' : undefined, borderWidth: pick === i.comboCost ? 2 : 1 }}>
+                <button type="button" key={i.comboCost} onClick={() => setPick(i.comboCost)} className="card" style={{ textAlign: 'left', cursor: 'pointer', borderColor: pick === i.comboCost ? '#1B3DD6' : undefined, borderWidth: pick === i.comboCost ? 2 : 1 }}>
                   <div className="row" style={{ justifyContent: 'space-between' }}><b style={{ fontSize: '1.15rem' }}>{ghs(i.priceMinor)}</b><span className="tiny muted">{i.validityDays} days</span></div>
                   <div className="small" style={{ marginTop: 6 }}>{mbText(i.mb)} data · {i.onnetMins} MTN mins · {i.offnetMins} other-network mins · {i.sms} SMS</div>
                 </button>
@@ -283,7 +283,7 @@ export function ServiceOrderPage({ reference }: { reference: string }) {
           <>
             <div className="row" style={{ justifyContent: 'space-between' }}><div><div className="eyebrow">{o.kind === 'afa' ? 'AFA registration' : o.kind === 'electricity' ? 'ECG electricity' : o.kind === 'water' ? 'Ghana Water' : o.kind === 'mashup' ? 'MTN MashUp' : 'Result checker'}</div><h1 style={{ fontSize: '1.5rem', margin: 0 }}>{o.title}</h1></div><ServicePill o={o} /></div>
             <div className="tiny muted mono" style={{ margin: '6px 0 14px' }}>{o.reference} · {ghs(o.priceMinor)} · {dateTime(o.createdAt)}</div>
-            <div className="row" style={{ gap: 6, margin: '8px 0 16px' }}>{steps.map((s, i) => <div key={s} style={{ flex: 1, textAlign: 'center', padding: '8px 4px', borderRadius: 10, fontWeight: 700, fontSize: '.8rem', background: i < at ? (o.status === 'failed' && i === 2 ? '#FDE8E8' : '#E5F3EC') : '#F1F3F5', color: i < at ? (o.status === 'failed' && i === 2 ? '#C92A2A' : '#0D4F38') : '#868E96' }}>{s}</div>)}</div>
+            <div className="row" style={{ gap: 6, margin: '8px 0 16px' }}>{steps.map((s, i) => <div key={s} style={{ flex: 1, textAlign: 'center', padding: '8px 4px', borderRadius: 10, fontWeight: 700, fontSize: '.8rem', background: i < at ? (o.status === 'failed' && i === 2 ? '#FDE8E8' : '#E5E8F3') : '#F1F3F5', color: i < at ? (o.status === 'failed' && i === 2 ? '#C92A2A' : '#1B3DD6') : '#868E96' }}>{s}</div>)}</div>
             {o.message && <Alert kind={o.status === 'failed' ? 'error' : 'info'}>{o.message}</Alert>}
             {o.items?.length ? (
               <div className="card" style={{ marginTop: 12 }}>

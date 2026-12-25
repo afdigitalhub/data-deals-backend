@@ -169,7 +169,7 @@ export function CheckoutPage() {
                 ))}
               </div>
               {storeSlug && <p className="small" style={{ margin: '12px 0 0' }}>{check && eta?.enabled && eta.networks[network] ? <>Your data arrives {eta.networks[network].text ? `in about ${eta.networks[network].text}` : 'shortly'} after you pay.</> : 'Your data is sent to the number above as soon as payment is confirmed.'} You will enter your Mobile Money number once, on Paystack.</p>}
-              <p className="tiny muted" style={{ margin: '10px 0 0' }}>{method === 'wallet' ? 'The amount is taken from your AIG Data Solution wallet straight away. If the order fails, it goes back into your wallet.' : "You'll confirm the payment on Paystack's secure page. AIG Data Solution never sees your Mobile Money PIN or card details."}</p>
+              <p className="tiny muted" style={{ margin: '10px 0 0' }}>{method === 'wallet' ? 'The amount is taken from your Richie’s Data Center wallet straight away. If the order fails, it goes back into your wallet.' : "You'll confirm the payment on Paystack's secure page. Richie’s Data Center never sees your Mobile Money PIN or card details."}</p>
             </div>
 
 
@@ -178,7 +178,7 @@ export function CheckoutPage() {
                 <label className="step-label" htmlFor="co-promo" style={{ display: 'block' }}>Promo code</label>
                 {promo ? <div className="row between"><span><span className="promo-code">{promo}</span> <span className="small" style={{ color: 'var(--success)', fontWeight: 700, marginLeft: 6 }}>Applied</span></span><button className="link small" onClick={() => { setPromo(null); setPromoInput(''); }}>Remove</button></div> : (
                   <div className="search-row" style={{ marginBottom: 0 }}>
-                    <input id="co-promo" className="input" value={promoInput} onChange={(e) => setPromoInput(e.target.value.toUpperCase())} placeholder={storeSlug ? 'Store or AIG Data code' : 'Enter a promo code'} maxLength={24} autoCapitalize="characters" />
+                    <input id="co-promo" className="input" value={promoInput} onChange={(e) => setPromoInput(e.target.value.toUpperCase())} placeholder={storeSlug ? 'Store or Richie’s Data Center code' : 'Enter a promo code'} maxLength={24} autoCapitalize="characters" />
                     <button className="btn btn-dark" disabled={!promoInput.trim() || promoBusy} onClick={() => {
                       setPromoBusy(true); setPromoErr(null);
                       setPromo(promoInput.trim().toUpperCase().replace(/[^A-Z0-9]/g, ''));
@@ -383,7 +383,7 @@ function statusView(o: Order, justPaid: boolean) {
   const wait = { tone: 'wait', icon: <IcClock /> };
   const bad = { tone: 'bad', icon: <IcAlert /> };
   switch (o.status) {
-    case 'delivered': return { ...ok, title: 'Delivered', body: `The ${o.kind === 'airtime' ? 'airtime' : 'bundle'} has been delivered to ${o.recipientPhone}. Thank you for buying from AIG Data Solution.` };
+    case 'delivered': return { ...ok, title: 'Delivered', body: `The ${o.kind === 'airtime' ? 'airtime' : 'bundle'} has been delivered to ${o.recipientPhone}. Thank you for buying from Richie’s Data Center.` };
     case 'pending_payment': return justPaid ? { ...wait, title: 'Confirming your payment', body: 'This usually takes a few seconds. If you approved the Mobile Money prompt, please wait on this page.' } : { ...wait, title: 'Waiting for payment', body: 'Your order is saved. Complete the payment to continue.' };
     case 'payment_failed': return { ...bad, title: 'Payment not completed', body: 'No money was taken for this attempt. You can try again below.' };
     case 'expired': return { ...bad, title: 'Order expired', body: 'This order was not paid in time. Please start a new purchase.' };

@@ -7,9 +7,9 @@ interface Reply { reply: string; links: Array<{ label: string; to: string }>; ha
 interface Line { role: 'user' | 'assistant'; content: string; links?: Reply['links']; handoff?: boolean }
 
 const CHIPS = ['How do I buy data?', 'Who is the founder?', 'How long does delivery take?', 'MTN 5GB price', 'How do I become a reseller?'];
-const HELLO: Line = { role: 'assistant', content: 'Akwaaba! I am the AIG assistant. Ask me about prices, buying data, delivery, refunds, becoming a reseller, or who is behind AIG Data Solution.' };
+const HELLO: Line = { role: 'assistant', content: 'Akwaaba! I am the Richie’s assistant. Ask me about prices, buying data, delivery, refunds, becoming a reseller, or who is behind Richie’s Data Center.' };
 
-/** Instant answers about AIG Data Solution. Anything about a specific order goes to the team. */
+/** Instant answers about Richie’s Data Center. Anything about a specific order goes to the team. */
 export function AssistantView({ onTeam, onNavigate }: { onTeam: () => void; onNavigate: () => void }) {
   const [lines, setLines] = useState<Line[]>([HELLO]);
   const [draft, setDraft] = useState('');

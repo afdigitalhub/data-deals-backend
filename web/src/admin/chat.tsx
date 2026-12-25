@@ -9,7 +9,7 @@ const time = (s: string) => new Date(s).toLocaleTimeString([], { hour: '2-digit'
 
 /** Turns order numbers (DDXXXXXXXX) in a message into links to the order. Everything else stays plain text. */
 function Linkify({ text }: { text: string }) {
-  const parts = text.split(/\b((?:AIG|DD)[A-Z0-9]{7,8})\b/g);
+  const parts = text.split(/\b((?:RDC|AIG|DD)[A-Z0-9]{7,8})\b/g);
   return <>{parts.map((p, i) => (i % 2 ? <Link key={i} to={`/admin/orders/${p}`} className="chat-link">{p}</Link> : <span key={i}>{p}</span>))}</>;
 }
 
@@ -189,8 +189,8 @@ export function TeamChatPage() {
   else body = (
     <div className="achat-conv team">
       <div className="achat-conv-head">
-        <span className="achat-av team">AIG</span>
-        <div style={{ flex: 1 }}><b>AIG Data Solution team</b><div className="tiny muted">Private to staff: {reads.map((r) => r.name).join(', ') || 'you'}</div></div>
+        <span className="achat-av team">RDC</span>
+        <div style={{ flex: 1 }}><b>Richie’s Data Center team</b><div className="tiny muted">Private to staff: {reads.map((r) => r.name).join(', ') || 'you'}</div></div>
       </div>
       <div className="achat-msgs" ref={ref}>
         {!items.length && <div className="chat-sys">Say hello to the team. Type an order number like DD1234ABCD and it becomes a link.</div>}
@@ -221,7 +221,7 @@ function NumberReportPanel({ r }: { r: any }) {
       <button className="btn btn-light btn-sm" style={{ float: 'right' }} onClick={() => setOpen(!open)}>{open ? 'Hide orders' : 'Show orders'}</button>
       <b>Number {r.phone}</b>
       <div className="small muted">{r.totals.orders} order{r.totals.orders === 1 ? '' : 's'} · {r.totals.delivered} delivered · {r.totals.failed} failed or refunded · {r.totals.waiting} waiting</div>
-      {r.issues.length > 0 ? <div className="small" style={{ color: '#B3261E', fontWeight: 700, marginTop: 4 }}>{r.issues.join(' · ')}</div> : <div className="small" style={{ color: '#1A5A3C', marginTop: 4 }}>No problems found on this number.</div>}
+      {r.issues.length > 0 ? <div className="small" style={{ color: '#B3261E', fontWeight: 700, marginTop: 4 }}>{r.issues.join(' · ')}</div> : <div className="small" style={{ color: '#1B3DD6', marginTop: 4 }}>No problems found on this number.</div>}
       {open && r.orders.length > 0 && (
         <div className="table-wrap" style={{ marginTop: 8 }}><table className="table"><thead><tr><th>Order</th><th>Status</th><th>Placed</th><th>Delivered</th></tr></thead>
           <tbody>{r.orders.map((o: any) => (

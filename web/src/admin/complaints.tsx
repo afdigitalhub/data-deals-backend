@@ -20,7 +20,7 @@ export function ReportToSupplierModal({ suppliers, supplierId, orderReference, o
     <Modal title="Report to supplier" onClose={onClose}>
       <form noValidate onSubmit={async (e) => { e.preventDefault(); setBusy(true); setErr(null); try { await post('/api/admin/supplier-complaints', { supplier_id: Number(f.supplier_id), order_reference: f.order_reference.trim() || null, subject: f.subject, message: f.message }); onDone(); } catch (x) { setErr(x); } finally { setBusy(false); } }}>
         <Field label="Which supplier"><Select value={f.supplier_id} onChange={(e) => setF({ ...f, supplier_id: e.target.value })}>{suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field>
-        <Field label="Order number (optional)" hint="Our order number, like AIG1234567. The supplier's own reference is added for you."><Input value={f.order_reference} onChange={(e) => setF({ ...f, order_reference: e.target.value.toUpperCase() })} /></Field>
+        <Field label="Order number (optional)" hint="Our order number, like RDC1234567. The supplier's own reference is added for you."><Input value={f.order_reference} onChange={(e) => setF({ ...f, order_reference: e.target.value.toUpperCase() })} /></Field>
         <Field label="Title"><Input value={f.subject} maxLength={120} onChange={(e) => setF({ ...f, subject: e.target.value })} placeholder="e.g. Shows delivered but customer has no data" /></Field>
         <Field label="What happened"><Textarea rows={4} value={f.message} onChange={(e) => setF({ ...f, message: e.target.value })} /></Field>
         {err ? <div style={{ marginBottom: 10 }}><Alert>{errMsg(err)}</Alert></div> : null}

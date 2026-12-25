@@ -10,7 +10,6 @@ const b64u = (b: Uint8Array) => Buffer.from(b).toString('base64url');
 function allowed() {
   const base = new URL(config.publicBaseUrl);
   const hosts = new Map<string, string>([[base.hostname, base.origin]]);
-  hosts.set('aig-data-solution.onrender.com', 'https://aig-data-solution.onrender.com');
   return hosts;
 }
 /** Which site address this request came from (a passkey belongs to one address). */
@@ -21,7 +20,7 @@ function site(ctx: Ctx) {
   const base = new URL(config.publicBaseUrl);
   return { rpID: base.hostname, origin: base.origin };
 }
-const RP_NAME = 'AIG Data';
+const RP_NAME = 'Richie’s Data Center';
 
 async function keepChallenge(kind: 'reg' | 'login', challenge: string, rpID: string, userId: number | null) {
   const id = randomToken(24);

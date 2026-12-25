@@ -124,10 +124,10 @@ export async function claimFree(ctx: any, input: { code: string; phone: string; 
     if (dup) throw conflict('This number already claimed a code from this batch', 'dup');
     const product = await one<any>(`SELECT * FROM products WHERE id = $1`, [c.product_id], db);
     const snapshot = { name: product.name, kind: product.kind, network: product.network_code, data_mb: product.data_mb, validity_label: product.validity_label, category: product.category, free: true };
-    const reference = `AIG${humanCode(7)}`;
+    const reference = `RDC${humanCode(7)}`;
     const o = await one<any>(`INSERT INTO orders (reference, idempotency_key, access_token_hash, user_id, contact_email, contact_phone, recipient_phone, network_code, product_id, kind, product_snapshot, face_value_minor, price_minor, fee_minor, total_minor, expected_cost_minor, currency, is_test, client_ip, free_code_id)
         VALUES ($1,$2,$3,NULL,$4,$5,$5,$6,$7,'data',$8,NULL,$9,0,$9,$10,'GHS',$11,$12,$13) RETURNING *`,
-      [reference, `free:${c.id}`, sha256(accessToken('order', reference)), 'free-code@aigdatasolution.com', input.phone, c.network_code, c.product_id, snapshot, c.cost_each_minor, product.cost_minor ?? null, paymentsMode() !== 'live', ctx.ip, c.id], db);
+      [reference, `free:${c.id}`, sha256(accessToken('order', reference)), 'free-code@richiesdatacenter.com', input.phone, c.network_code, c.product_id, snapshot, c.cost_each_minor, product.cost_minor ?? null, paymentsMode() !== 'live', ctx.ip, c.id], db);
     await addEvent(db, o.id, 'created', `Free data code claimed for ${input.phone}`, { type: 'system' }, { code_id: Number(c.id) });
     await transition(db, o, 'paid', { type: 'system' }, 'payment_confirmed', 'Prepaid by the code owner', { source: 'free_code' }, "paid_at = now(), payment_source = 'wallet'");
     await db.query(`UPDATE free_codes SET claimed_phone = $2, claimed_order_id = $3, claimed_at = now() WHERE id = $1`, [c.id, input.phone, o.id]);

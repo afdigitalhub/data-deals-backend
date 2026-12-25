@@ -1,5 +1,5 @@
 // A store link (and the service pages opened from it) shows the store's own name and a small menu,
-// never the AIG Data brand, logins or the full site menu.
+// never the Richie’s Data Center brand, logins or the full site menu.
 import { useEffect, useState } from 'react';
 import { get } from './api';
 import { useLocation } from './router';

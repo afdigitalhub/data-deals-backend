@@ -118,7 +118,7 @@ export async function smsStatus() {
   const pref = smsProvider(m?.sms_provider || 'arkesel');
   // Use the chosen company when its key is set, otherwise whichever company has a key.
   const p = pref.connected() ? pref : (Object.values(SMS_PROVIDERS).find((x) => x.connected()) ?? pref);
-  return { provider: p.code, name: p.name, envKey: p.envKey, connected: p.connected(), senderId: m?.sender_id || 'AIGDATA', unitCostMinor: m?.sms_unit_cost_minor ?? 0 };
+  return { provider: p.code, name: p.name, envKey: p.envKey, connected: p.connected(), senderId: m?.sender_id || 'RICHIESDATA', unitCostMinor: m?.sms_unit_cost_minor ?? 0 };
 }
 
 export async function previewMessage(input: { audience: Audience; kind: 'promo' | 'service'; body: string; title?: string }) {

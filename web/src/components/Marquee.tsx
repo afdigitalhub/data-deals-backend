@@ -54,7 +54,7 @@ export function Marquee({ lead }: { lead?: string | null }) {
     </div>
   );
   return (
-    <section className={`mq ${reduced ? 'is-still' : ''} ${paused ? 'is-paused' : ''}`} aria-label="What you get with AIG Data"
+    <section className={`mq ${reduced ? 'is-still' : ''} ${paused ? 'is-paused' : ''}`} aria-label="What you get with Richie’s Data Center"
       onTouchStart={() => setPaused(true)}>
       {reduced ? (
         <ul className="mq-still">{items.map((t, i) => <li key={i}><Mark /><NetText tone="dark">{t}</NetText></li>)}</ul>

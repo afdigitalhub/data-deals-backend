@@ -83,7 +83,7 @@ test('payment code: made on request, kept, unique per person', async () => {
   const c1 = (await people.A.post('/api/account/payment-code')).data.paymentCode;
   const c2 = (await people.A.post('/api/account/payment-code')).data.paymentCode;
   const c3 = (await people.B.post('/api/account/payment-code')).data.paymentCode;
-  assert.match(c1, /^AIG[A-Z0-9]{6}$/);
+  assert.match(c1, /^RDC[A-Z0-9]{6}$/);
   assert.equal(c1, c2, 'the same code every time');
   assert.notEqual(c1, c3);
   await assert.rejects(sql('UPDATE users SET payment_code = $1 WHERE id = $2', [c1, people.B.id]), 'database refuses a duplicate');

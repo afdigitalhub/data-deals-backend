@@ -57,7 +57,7 @@ function NetDot({ code }: { code: string }) {
 
 import { ThemeToggle } from './ThemeToggle';
 
-/** The store's own mark in the header: its logo (or first letter) and its name. No AIG Data wording. */
+/** The store's own mark in the header: its logo (or first letter) and its name. No Richie’s Data Center wording. */
 function StoreMark({ brand, light = false }: { brand: StoreBrand; light?: boolean }) {
   return (
     <Link to={`/store/${brand.slug}`} className="logo store-logo" style={light ? { color: '#fff' } : undefined} aria-label={`${brand.name} home`}>
@@ -224,7 +224,7 @@ export function Footer() {
           </div>
         </div>
         <div className="small" style={{ borderTop: '1px solid #2A2C31', marginTop: 32, paddingTop: 18, color: '#8E9197' }}>
-          © {new Date().getFullYear()} {b?.name || 'AIG Data Solution'}. MTN, Telecel and AT are trademarks of their respective owners. AIG Data Solution is an independent reseller and is not affiliated with any network.
+          © {new Date().getFullYear()} {b?.name || 'Richie’s Data Center'}. MTN, Telecel and AT are trademarks of their respective owners. Richie’s Data Center is an independent reseller and is not affiliated with any network.
         </div>
       </div>
     </footer>
@@ -277,12 +277,12 @@ export function SiteLayout({ children, onYellow = false }: { children: ReactNode
   );
 }
 
-/** AIG Data Solution WhatsApp channel link. Empty until the owner creates one: the bar, card and footer link stay hidden. */
+/** Richie’s Data Center WhatsApp channel link. Empty until the owner creates one: the bar, card and footer link stay hidden. */
 
-/** Invites a buyer to follow the AIG Data Solution WhatsApp channel, where delivery delays and network notices are posted. */
+/** Invites a buyer to follow the Richie’s Data Center WhatsApp channel, where delivery delays and network notices are posted. */
 export function ChannelCard({ waiting = false, url: own, name }: { waiting?: boolean; url?: string | null; name?: string }) {
   const { config, agent } = useApp();
-  // Resellers never see the AIG Data channel. A store order shows the store's own group (or nothing).
+  // Resellers never see the Richie’s Data Center channel. A store order shows the store's own group (or nothing).
   const url = own !== undefined ? own : agent?.isSubAgent ? null : config?.business.whatsappChannel;
   if (!url) return null;
   return (

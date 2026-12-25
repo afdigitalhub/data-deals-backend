@@ -70,7 +70,7 @@ export async function ensurePaymentCode(userId: number) {
   const cur = await one('SELECT payment_code FROM users WHERE id = $1', [userId]);
   if (cur?.payment_code) return cur.payment_code as string;
   for (let i = 0; i < 8; i++) {
-    const code = `AIG${humanCode(6)}`;
+    const code = `RDC${humanCode(6)}`;
     try {
       const r = await one('UPDATE users SET payment_code = $2 WHERE id = $1 AND payment_code IS NULL RETURNING payment_code', [userId, code]);
       if (r) return r.payment_code as string;

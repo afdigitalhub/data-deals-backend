@@ -269,11 +269,11 @@ test('brand colours, homepage text and logo apply site-wide; unreadable colours 
   // Back to AIG colours: no override is injected.
   assert.equal((await owner.put('/api/admin/settings/brand', cur)).status, 200);
   assert.doesNotMatch(await (await fetch(`${base}/`)).text(), /brand-colours/);
-  assert.equal(web.brandCss({ primary: '#0D4F38', accent: '#FFC800' }), '');
+  assert.equal(web.brandCss({ primary: '#1B3DD6', accent: '#F5B800' }), '');
   // Pages editor: custom text replaces the built-in page.
   const pages = (await owner.get('/api/admin/settings')).data.settings.pages;
-  await owner.put('/api/admin/settings/pages', { ...pages, about: '## Who we are\nAIG Data sells bundles.' });
-  assert.equal((await new Client().get('/api/public/page/about')).data.text, '## Who we are\nAIG Data sells bundles.');
+  await owner.put('/api/admin/settings/pages', { ...pages, about: '## Who we are\nRichie’s Data Center sells bundles.' });
+  assert.equal((await new Client().get('/api/public/page/about')).data.text, '## Who we are\nRichie’s Data Center sells bundles.');
 });
 
 test('two-step verification: setup, login needs the code, codes cannot be replayed, backup codes, enforcement, hidden admin path', async () => {

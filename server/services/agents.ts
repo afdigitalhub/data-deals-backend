@@ -146,7 +146,7 @@ export async function storeQuote(slug: string, productId: number, buyerUserId: n
   const agent = await agentBySlug(slug, db);
   if (!agent) throw notFound('This store does not exist');
   const closed = storeClosedReason(agent);
-  if (closed) throw new HttpError(409, 'This store is closed right now. You can still buy on the main AIG Data Solution website.', 'store_closed');
+  if (closed) throw new HttpError(409, 'This store is closed right now. You can still buy on the main Richie’s Data Center website.', 'store_closed');
   const price = (await storePrices(agent, db)).find((p) => p.productId === productId);
   if (!price) throw new HttpError(404, 'This bundle is not sold in this store', 'product_unavailable');
   if (price.soldOut) throw new HttpError(409, 'Sorry, this bundle is out of stock right now. Please choose another size.', 'out_of_stock');
@@ -479,7 +479,7 @@ export async function requestWithdrawal(agentId: number, input: { amountMinor: n
   if (lim.max > 0 && input.amountMinor > lim.max) throw new HttpError(400, `The most you can withdraw at once is ${formatGhs(lim.max)}`, 'above_maximum');
   return tx(async (db) => {
     const a = await lockAgent(db, agentId);
-    if ((a as any).withdrawals_blocked) throw new HttpError(403, 'Withdrawals are on hold for this account. Please talk to your agent or AIG Data support.', 'withdrawals_blocked');
+    if ((a as any).withdrawals_blocked) throw new HttpError(403, 'Withdrawals are on hold for this account. Please talk to your agent or Richie’s Data Center support.', 'withdrawals_blocked');
     // Removed resellers can still take out what they earned.
     if (a.status !== 'active' && !(a as any).removed_at) throw conflict('Withdrawals are available once your agent account is active');
     const bal = await agentBalance(agentId, db);
@@ -498,7 +498,7 @@ export async function transferProfitToWallet(ctx: Ctx, agentId: number, amountMi
   if (!Number.isInteger(amountMinor) || amountMinor < 100) throw new HttpError(400, `The smallest transfer is ${formatGhs(100)}`, 'below_minimum');
   return tx(async (db) => {
     const a = await lockAgent(db, agentId);
-    if ((a as any).withdrawals_blocked) throw new HttpError(403, 'Transfers are on hold for this account. Please talk to your agent or AIG Data support.', 'withdrawals_blocked');
+    if ((a as any).withdrawals_blocked) throw new HttpError(403, 'Transfers are on hold for this account. Please talk to your agent or Richie’s Data Center support.', 'withdrawals_blocked');
     if (a.status !== 'active') throw conflict('Transfers are available once your agent account is active');
     const userId = Number((a as any).user_id);
     const profit = await agentBalance(agentId, db);
@@ -567,9 +567,9 @@ export async function sendSubagentReset(_ctx: Ctx, s: { user_id: number; email: 
   const token = randomToken(32);
   await q(`INSERT INTO password_reset_tokens (user_id, token_hash, expires_at) VALUES ($1,$2, now() + interval '1 hour')`, [s.user_id, sha256(token)]);
   const link = `${config.publicBaseUrl}/reset-password?token=${token}`;
-  if (canEmail && (await sendEmail(s.email, 'Reset your AIG Data Solution password', `Hello ${s.full_name.split(' ')[0]},\n\nYour agent asked us to help you set a new password. Use this link within 1 hour:\n\n${link}\n\nIf you did not expect this, you can ignore it.`))) return 'email';
+  if (canEmail && (await sendEmail(s.email, 'Reset your Richie’s Data Center password', `Hello ${s.full_name.split(' ')[0]},\n\nYour agent asked us to help you set a new password. Use this link within 1 hour:\n\n${link}\n\nIf you did not expect this, you can ignore it.`))) return 'email';
   if (sms?.connected) {
-    const r = await smsProvider(sms.provider).send([s.phone || s.whatsapp || ''], `AIG Data: set a new password within 1 hour: ${link}`, sms.senderId);
+    const r = await smsProvider(sms.provider).send([s.phone || s.whatsapp || ''], `Richie’s Data Center: set a new password within 1 hour: ${link}`, sms.senderId);
     if (r.ok) return 'sms';
   }
   return 'not_sent';

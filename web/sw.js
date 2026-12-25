@@ -1,4 +1,4 @@
-// AIG Data Solution service worker. Caches ONLY the public app shell (hashed JS/CSS, icons).
+// Richie’s Data Center service worker. Caches ONLY the public app shell (hashed JS/CSS, icons).
 // Never caches API responses, account data, payment pages or admin content.
 const VERSION = '__VERSION__';
 const SHELL = `dd-shell-${VERSION}`;
@@ -54,8 +54,8 @@ self.addEventListener('fetch', (e) => {
 // ---------- Phone notifications ----------
 self.addEventListener('push', (e) => {
   let d = {};
-  try { d = e.data ? e.data.json() : {}; } catch { d = { title: 'AIG Data Solution', body: e.data ? e.data.text() : '' }; }
-  const title = d.title || 'AIG Data Solution';
+  try { d = e.data ? e.data.json() : {}; } catch { d = { title: 'Richie’s Data Center', body: e.data ? e.data.text() : '' }; }
+  const title = d.title || 'Richie’s Data Center';
   e.waitUntil(self.registration.showNotification(title, {
     body: d.body || '',
     icon: d.icon || '/icons/icon-192.png',

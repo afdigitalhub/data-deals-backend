@@ -65,7 +65,7 @@ export function openSecret(sealed: string): string {
 }
 
 export const newSecret = () => base32Encode(randomBytes(20));
-export function otpauthUri(secret: string, account: string, issuer = 'AIG Data') {
+export function otpauthUri(secret: string, account: string, issuer = 'Richie’s Data Center') {
   return `otpauth://totp/${encodeURIComponent(issuer)}:${encodeURIComponent(account)}?secret=${secret}&issuer=${encodeURIComponent(issuer)}&algorithm=SHA1&digits=6&period=${STEP_S}`;
 }
 

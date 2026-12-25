@@ -207,7 +207,7 @@ export function SettingsPage() {
           <label className="check" style={{ marginBottom: 12 }}><input type="checkbox" checked={v.show_founders} onChange={(e) => set({ ...v, show_founders: e.target.checked })} /><span>Show the founders and their titles on the About page and to Google (owners only)</span></label>
           {v.show_founders && (
             <div className="grid-2" style={{ marginBottom: 8 }}>
-              {(v.founders?.length ? v.founders : [{ name: 'Mohammed Shaibu', title: 'Founder & CEO' }]).map((f: any, i: number, arr: any[]) => (
+              {(v.founders?.length ? v.founders : [{ name: 'Richard Tetteh', title: 'Founder & CEO' }]).map((f: any, i: number, arr: any[]) => (
                 <div key={i} className="stack" style={{ gap: 6 }}>
                   <Field label={`Founder ${i + 1} name`}><Input value={f.name} onChange={(e) => { const n = arr.map((x: any) => ({ ...x })); n[i].name = e.target.value; set({ ...v, founders: n }); }} /></Field>
                   <Field label="Title"><Input value={f.title} onChange={(e) => { const n = arr.map((x: any) => ({ ...x })); n[i].title = e.target.value; set({ ...v, founders: n }); }} /></Field>
@@ -326,11 +326,11 @@ export function SettingsPage() {
           <div style={{ marginTop: 10 }}><Switch checked={v.withdraw_email_code !== false} onChange={(on) => set({ ...v, withdraw_email_code: on })} label="Send a code to the email before a withdrawal (off = PIN only)" /></div>
           <div className="sub-fee-admin">
             <b>Sub agent joining fee</b>
-            <p className="tiny muted" style={{ margin: '2px 0 10px' }}>Agents choose a fee inside this range, one-time or monthly. Every fee paid is split between AIG Data and the agent, once.</p>
+            <p className="tiny muted" style={{ margin: '2px 0 10px' }}>Agents choose a fee inside this range, one-time or monthly. Every fee paid is split between Richie’s Data Center and the agent, once.</p>
             <div className="grid-3">
               <Field label="Lowest fee (GHS)" hint="0 allows free joining"><MoneyInput inputMode="decimal" minor={v.sub_fee_min_minor ?? 1000} onMinor={(m) => set({ ...v, sub_fee_min_minor: m })} /></Field>
               <Field label="Highest fee (GHS)"><MoneyInput inputMode="decimal" minor={v.sub_fee_max_minor ?? 8000} onMinor={(m) => set({ ...v, sub_fee_max_minor: m })} /></Field>
-              <Field label="AIG Data share (%)" hint={`The agent gets ${100 - (v.sub_fee_platform_bps ?? 3000) / 100}%`}><Input inputMode="decimal" value={String((v.sub_fee_platform_bps ?? 3000) / 100)} onChange={(e) => set({ ...v, sub_fee_platform_bps: Math.min(10000, Math.round(Number(e.target.value) * 100) || 0) })} /></Field>
+              <Field label="Richie’s Data Center share (%)" hint={`The agent gets ${100 - (v.sub_fee_platform_bps ?? 3000) / 100}%`}><Input inputMode="decimal" value={String((v.sub_fee_platform_bps ?? 3000) / 100)} onChange={(e) => set({ ...v, sub_fee_platform_bps: Math.min(10000, Math.round(Number(e.target.value) * 100) || 0) })} /></Field>
             </div>
           </div>
           <label className="check" style={{ marginBottom: 10 }}><input type="checkbox" checked={v.leaderboard_enabled !== false} onChange={(e) => set({ ...v, leaderboard_enabled: e.target.checked })} /><span><b>Show the weekly leaderboard</b> to agents (ranked by delivered sales, store names only)</span></label>

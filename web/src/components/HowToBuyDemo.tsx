@@ -63,7 +63,7 @@ export function HowToBuyDemo() {
       <div className="demo-phone" aria-hidden="true">
         <div className="demo-notch" />
         <div className="demo-screen">
-          <div className="demo-top"><span className="demo-logo">AIG <b>Data</b></span><span className="demo-step">Step {step + 1}/4</span></div>
+          <div className="demo-top"><span className="demo-logo">Richie’s <b>Data</b></span><span className="demo-step">Step {step + 1}/4</span></div>
 
           <div className={`demo-pane ${step === 0 ? 'on' : ''}`}>
             <div className="demo-label">1. Select network</div>
@@ -147,7 +147,7 @@ export function Ticker() {
 
 const WORDS = ['MTN data', 'Telecel data', 'AT data', 'airtime'];
 
-/** Phone-size hero stage: the AIG Data Solution lady with rotating text and a moving strip. */
+/** Phone-size hero stage: the Richie’s Data Center lady with rotating text and a moving strip. */
 export function HeroStage() {
   const [i, setI] = useState(0);
   const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;

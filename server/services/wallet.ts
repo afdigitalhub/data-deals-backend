@@ -123,7 +123,7 @@ export async function confirmDeposit(reference: string, source: 'webhook' | 'ver
         [d.id, v.channel, v.gatewayResponse, v.feesMinor, v.paidAt]);
       await db.query(`INSERT INTO wallet_ledger (user_id, type, amount_minor, deposit_id, note) VALUES ($1,'deposit',$2,$3,$4) ON CONFLICT (deposit_id) WHERE type = 'deposit' DO NOTHING`,
         [d.user_id, d.amount_minor, d.id, `Top-up ${d.reference}${v.channel ? ` (${v.channel === 'mobile_money' ? 'Mobile Money' : v.channel})` : ''}`]);
-      await notify({ userId: d.user_id, type: 'wallet_deposit', title: `Wallet topped up: ${formatGhs(Number(d.amount_minor))}`, body: `${formatGhs(Number(d.amount_minor))} was added to your AIG Data Solution wallet. Reference ${d.reference}.` }, db);
+      await notify({ userId: d.user_id, type: 'wallet_deposit', title: `Wallet topped up: ${formatGhs(Number(d.amount_minor))}`, body: `${formatGhs(Number(d.amount_minor))} was added to your Richie’s Data Center wallet. Reference ${d.reference}.` }, db);
       log.info('wallet deposit credited', { reference: d.reference, source });
       return 'credited';
     }
@@ -154,7 +154,7 @@ export async function reconcileDeposits() {
 }
 
 // ---------- Customer views ----------
-const TX_LABEL: Record<string, string> = { deposit: 'Wallet top-up', purchase: 'Bundle purchase', refund: 'Refund to wallet', adjustment: 'Adjustment by AIG Data' };
+const TX_LABEL: Record<string, string> = { deposit: 'Wallet top-up', purchase: 'Bundle purchase', refund: 'Refund to wallet', adjustment: 'Adjustment by Richie’s Data Center' };
 
 /** Ledger rows plus top-ups that are still pending or did not go through, newest first. */
 export async function walletTransactions(userId: number, limit: number, offset: number) {

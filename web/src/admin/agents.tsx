@@ -57,12 +57,12 @@ export function AgentsPage() {
       ) : tab === 'fees' ? (
         <>
           <div className="row" style={{ gap: 10, marginBottom: 12 }}>
-            <div className="panel" style={{ margin: 0, flex: '1 1 180px' }}><div className="small muted">AIG Data share received</div><div style={{ fontWeight: 800, fontSize: '1.3rem' }}>{fees.data ? ghs(fees.data.totals.platform_minor) : '—'}</div></div>
+            <div className="panel" style={{ margin: 0, flex: '1 1 180px' }}><div className="small muted">Richie’s Data Center share received</div><div style={{ fontWeight: 800, fontSize: '1.3rem' }}>{fees.data ? ghs(fees.data.totals.platform_minor) : '—'}</div></div>
             <div className="panel" style={{ margin: 0, flex: '1 1 180px' }}><div className="small muted">Fees paid</div><div style={{ fontWeight: 800, fontSize: '1.3rem' }}>{fees.data ? fees.data.totals.n : '—'}</div></div>
           </div>
           {!fees.data ? <Loading /> : fees.data.fees.length === 0 ? <div className="panel empty">No sub agent fees paid yet.</div> : (
             <div className="table-wrap"><table className="table">
-              <thead><tr><th>Paid</th><th>Sub agent</th><th>Agent</th><th>Type</th><th className="num">Fee</th><th className="num">AIG Data</th><th className="num">Agent</th></tr></thead>
+              <thead><tr><th>Paid</th><th>Sub agent</th><th>Agent</th><th>Type</th><th className="num">Fee</th><th className="num">Richie’s Data Center</th><th className="num">Agent</th></tr></thead>
               <tbody>{fees.data.fees.map((f: any) => <tr key={f.reference}><td className="small nowrap">{dateTime(f.paid_at)}</td><td><b>{f.subagent}</b><div className="tiny muted mono">{f.reference}</div></td><td>{f.agent}</td><td className="small">{f.kind === 'sub_renewal' ? 'Monthly' : 'Joining'}</td><td className="num">{ghs(f.amount_minor)}</td><td className="num"><b>{ghs(f.platform_share_minor)}</b></td><td className="num">{ghs(f.agent_share_minor)}</td></tr>)}</tbody>
             </table></div>
           )}
@@ -179,7 +179,7 @@ export function AgentDetailPage({ id }: { id: string }) {
       </Panel>
       <div className="grid-2" style={{ gap: 16, alignItems: 'start' }}>
         <Panel title="Recent store orders">{data.orders.length === 0 ? <div className="small muted">None.</div> : data.orders.map((o: any) => <Link key={o.reference} to={`/admin/orders/${o.reference}`} className="list-row"><span className="mono small" style={{ flex: 1 }}>{o.reference}</span><span className="small">{ghs(o.total_minor)}</span><StatusPill status={o.status} /></Link>)}</Panel>
-        <Panel title="Fees paid">{data.fees.length === 0 ? <div className="small muted">None.</div> : data.fees.map((f: any) => <div key={f.reference} className="list-row"><span className="small" style={{ flex: 1 }}>{FEE_LABEL[f.kind] || f.kind} · {f.method} · {dateTime(f.created_at)}{f.platform_share_minor ? <span className="tiny muted"> · AIG Data {ghs(f.platform_share_minor)}, agent {ghs(f.agent_share_minor)}</span> : null}</span><b className="small">{ghs(f.amount_minor)}</b><StatusPill status={f.status} /></div>)}</Panel>
+        <Panel title="Fees paid">{data.fees.length === 0 ? <div className="small muted">None.</div> : data.fees.map((f: any) => <div key={f.reference} className="list-row"><span className="small" style={{ flex: 1 }}>{FEE_LABEL[f.kind] || f.kind} · {f.method} · {dateTime(f.created_at)}{f.platform_share_minor ? <span className="tiny muted"> · Richie’s Data Center {ghs(f.platform_share_minor)}, agent {ghs(f.agent_share_minor)}</span> : null}</span><b className="small">{ghs(f.amount_minor)}</b><StatusPill status={f.status} /></div>)}</Panel>
       </div>
       <Panel title="History">{data.history.length === 0 ? <div className="small muted">No admin actions yet.</div> : <ul className="event-list">{data.history.map((h: any, i: number) => <li key={i}><b>{h.action}</b> by {h.actor || 'system'} <span className="tiny muted">· {dateTime(h.created_at)}</span>{h.after_data?.note && <div className="tiny muted">{h.after_data.note}</div>}</li>)}</ul>}</Panel>
       {act && act !== 'plan' && <ReasonAction title={act === 'approve' ? 'Approve this agent' : act === 'reject' ? 'Reject this application' : act === 'pause' ? 'Pause this store' : 'Restore this store'} label="Note (recorded permanently; the agent sees it)" confirmLabel={act === 'approve' ? 'Approve' : act === 'reject' ? 'Reject' : act === 'pause' ? 'Pause store' : 'Restore'} onClose={() => setAct(null)} run={(note) => post(`/api/admin/agents/${id}/status`, { action: act, note })} onDone={() => done(act === 'approve' ? 'Agent approved. Their store is live.' : 'Saved.')} />}

@@ -18,7 +18,7 @@ test('the morning post uses real prices and only the owner team can read it', as
   assert.ok([401, 403, 404].includes(anon.status));
   const r = await owner.get('/api/admin/channel-post');
   assert.equal(r.status, 200);
-  assert.match(r.data.text, /AIG Data Solution/);
+  assert.match(r.data.text, /Richie’s Data Center/);
   assert.match(r.data.text, /GHS \d/);
   assert.match(r.data.channelUrl, /whatsapp\.com\/channel/);
 });

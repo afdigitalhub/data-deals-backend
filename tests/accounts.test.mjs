@@ -65,6 +65,6 @@ test('messages: unverified numbers and chosen numbers can be messaged; lists spl
   assert.ok(Array.isArray(list.data.groups.customer) && Array.isArray(list.data.groups.agent) && Array.isArray(list.data.groups.reseller));
   const customers = await owner.post('/api/admin/messages/audience', { audience: { type: 'all_customers' } });
   assert.equal(customers.data.groups.agent.length + customers.data.groups.reseller.length, 0, 'agents are not counted as customers');
-  const send = await owner.post('/api/admin/messages/send', { audience: { type: 'phones', phones: [a, b] }, kind: 'service', channels: ['sms'], title: 'AIG Data', body: 'Please check your number' });
+  const send = await owner.post('/api/admin/messages/send', { audience: { type: 'phones', phones: [a, b] }, kind: 'service', channels: ['sms'], title: 'Richie’s Data Center', body: 'Please check your number' });
   assert.equal(send.status, 409); assert.equal(send.data.error.code, 'sms_not_connected');
 });

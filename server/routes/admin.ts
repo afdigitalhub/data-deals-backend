@@ -1038,7 +1038,7 @@ export function registerAdminRoutes(r: Router) {
     let smsWhy = '';
     const phone = w.agent_phone || w.momo_number;
     if (sms.connected && phone) {
-      const r = await smsProvider(sms.provider).send([phone], `${body} AIG Data`, sms.senderId);
+      const r = await smsProvider(sms.provider).send([phone], `${body} Richie’s Data Center`, sms.senderId);
       smsResult = r.ok ? 'sent' : 'failed';
       if (!r.ok) smsWhy = r.message;
     }

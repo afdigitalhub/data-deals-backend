@@ -76,7 +76,7 @@ export default function AdminApp() {
   if (!userLoaded) return <Loading text="Checking your access…" />;
   if (!user) return <AdminLogin />;
   if (sec.data?.me?.enforced && !sec.data.me.enabled) return <TwoStepGate onDone={() => location.reload()} />;
-  if (user.role === 'customer') return <div className="container section"><Alert>This area is for AIG Data Solution administrators only.</Alert><Link to="/" className="btn btn-dark" style={{ marginTop: 12 }}>Back to the website</Link></div>;
+  if (user.role === 'customer') return <div className="container section"><Alert>This area is for Richie’s Data Center administrators only.</Alert><Link to="/" className="btn btn-dark" style={{ marginTop: 12 }}>Back to the website</Link></div>;
   const can = (p: string) => user.permissions.includes(p);
   const q = counts.data?.queue;
 
@@ -132,7 +132,7 @@ export default function AdminApp() {
     <div className="admin">
       <header className="admin-top">
         <button className="icon-btn admin-menu-btn" aria-label="Menu" onClick={() => setOpen(!open)}><IcMenu /></button>
-        <Link to="/admin" className="logo"><Shield style={{ width: 24, height: 28 }} /><span>AIG <span className="deals">Data</span></span></Link>
+        <Link to="/admin" className="logo"><Shield style={{ width: 24, height: 28 }} /><span>Richie’s <span className="deals">Data</span></span></Link>
         <div className="admin-user">
           <div className="desktop-only" style={{ flexDirection: 'column', alignItems: 'flex-end', lineHeight: 1.2 }}><b>{user.fullName}</b><span style={{ color: '#9FA2A8', textTransform: 'capitalize' }}>{user.role}</span></div>
           <div className="avatar">{user.fullName.split(' ').map((s) => s[0]).slice(0, 2).join('').toUpperCase()}</div>
@@ -251,9 +251,9 @@ function AdminLogin() {
   return (
     <div className="admin-login">
       <div className="admin-login-card">
-        <div className="admin-login-brand"><Shield style={{ width: 34, height: 40 }} /><div><b>AIG Data</b><span>Team dashboard</span></div></div>
+        <div className="admin-login-brand"><Shield style={{ width: 34, height: 40 }} /><div><b>Richie’s Data Center</b><span>Team dashboard</span></div></div>
         <h1>Sign in</h1>
-        <p className="muted small">For the AIG Data team only. Every sign-in is recorded.</p>
+        <p className="muted small">For the Richie’s Data Center team only. Every sign-in is recorded.</p>
         <LoginForm cta="Sign in" onDone={(u) => { if (u.role === 'customer') navigate('/account', { replace: true }); }} />
       </div>
     </div>
@@ -266,7 +266,7 @@ function TwoStepGate({ onDone }: { onDone: () => void }) {
   return (
     <div className="admin-login">
       <div className="admin-login-card wide">
-        <div className="admin-login-brand"><Shield style={{ width: 34, height: 40 }} /><div><b>AIG Data</b><span>Team dashboard</span></div></div>
+        <div className="admin-login-brand"><Shield style={{ width: 34, height: 40 }} /><div><b>Richie’s Data Center</b><span>Team dashboard</span></div></div>
         <h1>Set up two-step verification</h1>
         <p className="muted small">The owner requires it for every owner and admin. It takes a minute, then the dashboard opens.</p>
         <TwoStepSetup onDone={onDone} />
