@@ -1260,7 +1260,7 @@ export async function refundOffer(o: any, db: Queryable = pool): Promise<{ canRe
 }
 
 /** The customer asks for their money back on an order that stayed failed for 24 hours. Goes to the admin; nothing is paid automatically. */
-export async function customerRequestRefund(ctx: Ctx, reference: string, input: { momo?: string | null; name?: string | null }) {
+export async function customerRequestRefund(ctx: Ctx, reference: string, input: { momo?: string | null; name?: string | null; paidTime?: string | null; txnId?: string | null }) {
   await tx(async (db) => {
     const o = await loadForUpdate(db, reference);
     if (o.status !== 'failed') throw conflict('Only an order that did not get delivered can be refunded.');
@@ -1269,16 +1269,17 @@ export async function customerRequestRefund(ctx: Ctx, reference: string, input: 
     const unresolved = await one(`SELECT 1 FROM delivery_attempts WHERE order_id = $1 AND status IN ('sending','pending','unknown')`, [o.id], db);
     if (unresolved) throw conflict('We are still checking this order with the supplier. Please try again later.');
     if (offer.needsMomo && (!input.momo || !input.name)) throw new HttpError(400, 'Enter the Mobile Money number and the name on it', 'momo_required');
+    if (offer.needsMomo && !input.paidTime && !input.txnId) throw new HttpError(400, 'Enter the time you paid, or the transaction ID from your Mobile Money message', 'proof_required');
     const payment = await one(`SELECT id, amount_minor FROM payments WHERE order_id = $1 AND status = 'success' ORDER BY id LIMIT 1`, [o.id], db);
     const amount = Number(payment?.amount_minor ?? o.total_minor);
     try {
-      await db.query(`INSERT INTO refunds (order_id, payment_id, amount_minor, reason, status, requested_by_type, requested_by_user_id, payout_momo, payout_name)
-        VALUES ($1,$2,$3,$4,'requested','customer',$5,$6,$7)`, [o.id, payment?.id ?? null, amount, `Customer asked for a refund (failed for ${REFUND_WAIT_HOURS}+ hours)`, ctx.user?.id ?? null, input.momo ?? null, input.name ?? null]);
+      await db.query(`INSERT INTO refunds (order_id, payment_id, amount_minor, reason, status, requested_by_type, requested_by_user_id, payout_momo, payout_name, proof_time, proof_txn)
+        VALUES ($1,$2,$3,$4,'requested','customer',$5,$6,$7,$8,$9)`, [o.id, payment?.id ?? null, amount, `Customer asked for a refund (failed for ${REFUND_WAIT_HOURS}+ hours)`, ctx.user?.id ?? null, input.momo ?? null, input.name ?? null, input.paidTime ?? null, input.txnId ?? null]);
     } catch (e) {
       if (isUniqueViolation(e)) throw conflict('A refund is already being handled for this order.');
       throw e;
     }
-    await addEvent(db, o.id, 'refund_requested', offer.needsMomo ? `Customer asked for a refund to MoMo ${input.momo} (${input.name})` : 'Customer asked for a refund to their wallet', { type: 'customer', userId: ctx.user?.id ?? null });
+    await addEvent(db, o.id, 'refund_requested', offer.needsMomo ? `Customer asked for a refund to MoMo ${input.momo} (${input.name})${input.paidTime ? `, says they paid at ${input.paidTime}` : ''}${input.txnId ? `, MoMo ID ${input.txnId}` : ''}` : 'Customer asked for a refund to their wallet', { type: 'customer', userId: ctx.user?.id ?? null });
     await alertAdmins(`Refund asked: ${o.reference}`, `A customer asked for a refund of ${formatGhs(amount)} on ${o.reference}${offer.needsMomo ? ` to MoMo ${input.momo} (${input.name})` : ''}.`).catch(() => {});
   });
 }
