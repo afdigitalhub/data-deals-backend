@@ -1,21 +1,27 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { ApiError, get, post, safeStorage } from '../lib/api';
 import { rememberedOrders, useApp } from '../lib/app-state';
-import { useLocation } from '../lib/router';
+import { Link, useLocation } from '../lib/router';
 import { Spinner } from './ui';
 import { IcChat, IcX } from './icons';
 import { AssistantView } from './Assistant';
 
-interface Msg { id: number; sender: 'customer' | 'staff' | 'system'; body: string; at: string; staffName: string | null }
+interface Msg { id: number; sender: 'customer' | 'staff' | 'system'; body: string; at: string; bot?: boolean; staffName: string | null }
 interface ChatData { conversation: { id: number; status: string; name: string; orderReference: string | null } | null; messages: Msg[]; unread: number; online: boolean; team: { name: string; initials: string }[] }
 
 const TOKEN_KEY = 'dd_chat_token';
 const CHIPS = ["My data hasn't arrived", 'I paid but see no order', 'I need a refund', 'I have a question'];
 const time = (s: string) => new Date(s).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
+/** Links to our own pages open inside the site. Any other address stays plain text, so nobody can be sent somewhere else. */
+function SiteLinks({ text }: { text: string }) {
+  const parts = text.split(/(https?:\/\/[^\s]+)/g);
+  return <>{parts.map((p, i) => { if (!(i % 2)) return p; try { const u = new URL(p); if (u.host === location.host || /(^|\.)aigdatasolution\.com$/.test(u.host)) return <Link key={i} to={u.pathname + u.search} className="chat-link">open</Link>; } catch { /* not an address */ } return p; })}</>;
+}
+
 /** Premium live chat with the AIG Data Solution team. Guests get a private token; customers chat from their account. */
 export function ChatWidget() {
-  const { user } = useApp();
+  const { user, config } = useApp();
   const { path, search } = useLocation();
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<'bot' | 'team'>('bot');
@@ -98,8 +104,10 @@ export function ChatWidget() {
     } catch (e2) { setErr(e2 instanceof ApiError ? (e2.details?.name || e2.message) : 'Message not sent. Check your connection.'); } finally { setBusy(false); }
   };
 
-  useEffect(() => { if (data?.conversation) setMode('team'); }, [data?.conversation?.id]);
-  useEffect(() => { if (open && orderRef) setMode('team'); }, [open, orderRef]);
+  const shaizy = config?.shaizyOn !== false;
+  useEffect(() => { if (!shaizy) setMode('team'); }, [shaizy]);
+  // Someone from the team has written: open that conversation. Otherwise Shaizy greets first, because it answers at once.
+  useEffect(() => { if (msgs.some((m) => m.sender === 'staff' && !m.bot)) setMode('team'); }, [msgs.length]);
   const unread = open ? 0 : data?.unread || 0;
   const team = data?.team || [];
   const needsIntro = !data?.conversation;
@@ -129,11 +137,11 @@ export function ChatWidget() {
             <button className="chat-close" onClick={() => setOpen(false)} aria-label="Close chat"><IcX width={20} height={20} /></button>
           </div>
 
-          <div className="chat-tabs" role="tablist">
-            <button role="tab" aria-selected={mode === 'bot'} className={mode === 'bot' ? 'on' : ''} onClick={() => setMode('bot')}>Ask AIG</button>
+          <div className="chat-tabs" role="tablist" hidden={!shaizy}>
+            <button role="tab" aria-selected={mode === 'bot'} className={mode === 'bot' ? 'on' : ''} onClick={() => setMode('bot')}>Shaizy</button>
             <button role="tab" aria-selected={mode === 'team'} className={mode === 'team' ? 'on' : ''} onClick={() => setMode('team')}>Our team</button>
           </div>
-          {mode === 'bot' ? <AssistantView onTeam={() => setMode('team')} onNavigate={() => setOpen(false)} /> : (<>
+          {mode === 'bot' ? <AssistantView orderRef={orderRef} orderToken={orderToken} onTeam={(said) => { if (said && !draft) setDraft(said); setMode('team'); }} onNavigate={() => { if (window.matchMedia('(max-width: 640px)').matches) setOpen(false); }} /> : (<>
           <div className="chat-body" ref={listRef}>
             <div className="chat-welcome">
               <b>{firstName ? `Akwaaba, ${firstName}` : 'Akwaaba'}</b>
@@ -144,8 +152,8 @@ export function ChatWidget() {
               ? <div key={m.id} className="chat-sys">{m.body}</div>
               : (
                 <div key={m.id} className={`chat-msg ${m.sender === 'customer' ? 'me' : 'them'}`}>
-                  {m.sender === 'staff' && <span className="chat-from">{m.staffName || 'AIG Data Solution'} · AIG Data Solution</span>}
-                  <div className="chat-bubble">{m.body}</div>
+                  {m.sender === 'staff' && <span className="chat-from">{m.bot ? 'Shaizy · assistant' : `${m.staffName || 'AIG Data Solution'} · AIG Data Solution`}</span>}
+                  <div className="chat-bubble"><SiteLinks text={m.body} /></div>
                   <span className="chat-time">{time(m.at)}</span>
                 </div>
               ))}

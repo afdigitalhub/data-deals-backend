@@ -116,6 +116,8 @@ export function registerPublicRoutes(r: Router) {
       networks,
       payments: { enabled: mode !== 'not_configured', testMode: mode !== 'live' },
       agentsEnabled: !!s.agents?.enabled,
+      communityOn: s.community?.enabled !== false,
+      shaizyOn: s.shaizy?.enabled !== false,
       wallet: { enabled: !!s.wallet?.enabled, minDepositMinor: s.wallet?.min_deposit_minor ?? 100, maxDepositMinor: s.wallet?.max_deposit_minor ?? 500000 },
       refundWindowDays: s.policies.refund_window_days,
       paymentNumbers: s.business.payment_numbers ?? [],

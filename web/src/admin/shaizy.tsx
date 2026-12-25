@@ -1,0 +1,65 @@
+// Shaizy, for the owner: ask about the business, teach it answers, switch it on or off, and share delivery news on WhatsApp.
+import { useState, type FormEvent } from 'react';
+import { del, post, put } from '../lib/api';
+import { useApp } from '../lib/app-state';
+import { usePageTitle } from '../lib/router';
+import { useLoad } from './common';
+import { AssistantView } from '../components/Assistant';
+import { Alert, CopyButton, Field, Input, Loading, Spinner, Textarea, errMsg, fieldErr } from '../components/ui';
+import { IcWhatsApp } from '../components/icons';
+
+function Row({ on, label, note, set, busy }: { on: boolean; label: string; note: string; set: (v: boolean) => void; busy: boolean }) {
+  return (
+    <label className="switch-row sz-row"><span className="switch-label"><b>{label}</b><small>{note}</small></span>
+      <span className={`switch ${on ? 'on' : ''}`}><input type="checkbox" role="switch" aria-label={label} checked={on} disabled={busy} onChange={(e) => set(e.target.checked)} /><span className="switch-track" aria-hidden="true"><span className="switch-knob" /></span></span></label>
+  );
+}
+
+export function ShaizyPage() {
+  usePageTitle('Shaizy');
+  const { user } = useApp(); const canEdit = !!user?.permissions.includes('settings.manage'); const seesMoney = !!user?.permissions.includes('analytics.view');
+  const { data, error, reload } = useLoad<any>('/api/admin/shaizy');
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState<unknown>(null); const [flash, setFlash] = useState('');
+  const [f, setF] = useState<{ question: string; answer: string; id?: number }>({ question: '', answer: '' });
+  if (error) return <Alert>{error}</Alert>; if (!data) return <Loading />;
+  const s = data.settings ?? { enabled: true, reply_in_chat: true, speed_alerts: true };
+  const run = async (fn: () => Promise<unknown>, msg = '') => { setBusy(true); setErr(null); setFlash(''); try { await fn(); setFlash(msg); await reload(); } catch (e) { setErr(e); } finally { setBusy(false); } };
+  const save = (p: object) => run(() => put('/api/admin/shaizy', { ...s, ...p }), 'Saved.');
+  const teach = (e: FormEvent) => { e.preventDefault(); void run(async () => { await post('/api/admin/shaizy/answers', { question: f.question, answer: f.answer, question_id: f.id }); setF({ question: '', answer: '' }); }, 'Shaizy has learned it.'); };
+  const away = `Hello, thank you for messaging AIG Data Solution 🙏 For a quick answer, chat with Shaizy here: ${data.chatLink} Shaizy can check your order, give you prices and help you buy. We will also reply to you here soon.`;
+  return (
+    <>
+      <div className="admin-head"><h1>Shaizy</h1><span className="tiny muted">Your assistant. It answers customers and agents, and tells you what needs you.</span></div>
+      {flash && <div style={{ marginBottom: 12 }}><Alert kind="success">{flash}</Alert></div>}
+      {err && !fieldErr(err, 'question') && !fieldErr(err, 'answer') ? <div style={{ marginBottom: 12 }}><Alert>{errMsg(err)}</Alert></div> : null}
+      {data.days.length > 0 && (() => { const t0 = new Date().toISOString().slice(0, 10); const today = data.days.find((x: any) => x.day === t0) ?? { answered: 0, passed: 0 }; const sum = (k: string) => data.days.reduce((n: number, x: any) => n + x[k], 0); return <p className="sz-count"><b>{today.answered}</b> answered today by Shaizy, <b>{today.passed}</b> passed to you. In the last 7 days: {sum('answered')} answered, {sum('passed')} passed to you.</p>; })()}
+      <div className="sz-grid">
+        <section className="panel sz-ask"><h2>Ask Shaizy</h2><div className="sz-chat"><AssistantView owner={seesMoney} /></div></section>
+        <div>
+          <section className="panel"><h2>On and off</h2>
+            <Row on={s.enabled} busy={busy || !canEdit} set={(v) => save({ enabled: v })} label="Shaizy is on" note="Customers and agents can ask it questions on the website." />
+            <Row on={s.reply_in_chat} busy={busy || !canEdit || !s.enabled} set={(v) => save({ reply_in_chat: v })} label="Reply in Live chat" note="It answers at once. When you reply, it keeps quiet for 20 minutes." />
+            <Row on={s.speed_alerts} busy={busy || !canEdit || !s.enabled} set={(v) => save({ speed_alerts: v })} label="Tell everyone when delivery is fast or slow" note="A phone notification to customers and agents who allowed it. Between 7am and 9pm only." />
+          </section>
+          <section className="panel"><h2>Share on WhatsApp</h2><p className="small muted">WhatsApp does not let a website post to Status, groups or a channel by itself. The words are ready: tap Share and choose where to post.</p>
+            {data.posts.map((p: any) => <details key={p.key} className="sz-post"><summary>{p.title}</summary><pre>{p.text}</pre><div className="row"><a className="btn btn-whatsapp btn-sm" href={`https://wa.me/?text=${encodeURIComponent(p.text)}`} target="_blank" rel="noopener"><IcWhatsApp width={16} height={16} />Share</a><CopyButton text={p.text} label="Copy" /></div></details>)}
+            <details className="sz-post"><summary>Automatic reply for your WhatsApp</summary><p className="small">In WhatsApp Business open Settings, Business tools, Away message. Turn it on and paste this. People who message you get the link to Shaizy at once. It is free.</p><pre>{away}</pre><CopyButton text={away} label="Copy" /></details>
+          </section>
+        </div>
+      </div>
+      {canEdit && <div className="sz-grid">
+        <section className="panel"><h2>{f.id ? 'Answer this question' : 'Teach Shaizy'}</h2><p className="small muted">Write a question people ask and the answer you want. Shaizy uses your words from now on.</p>
+          <form noValidate onSubmit={teach}>
+            <Field label="Question" error={fieldErr(err, 'question')}><Input value={f.question} maxLength={300} onChange={(e) => setF({ ...f, question: e.target.value })} placeholder="Do you sell data on Sunday?" /></Field>
+            <Field label="Answer" error={fieldErr(err, 'answer')}><Textarea rows={4} value={f.answer} maxLength={1500} onChange={(e) => setF({ ...f, answer: e.target.value })} placeholder="Yes, we sell every day, also on Sunday." /></Field>
+            <div className="row"><button className="btn btn-dark" disabled={busy || f.question.trim().length < 5 || f.answer.trim().length < 2}>{busy ? <Spinner /> : 'Save answer'}</button>{f.id && <button type="button" className="btn btn-light" onClick={() => setF({ question: '', answer: '' })}>Cancel</button>}</div>
+          </form>
+        </section>
+        <section className="panel"><h2>Questions it could not answer</h2>
+          {data.questions.length === 0 ? <p className="small muted">None right now. New ones show here so you can teach the answer.</p> : <ul className="sz-list">{data.questions.map((x: any) => <li key={x.id}><div><b>{x.question}</b><small>Asked {x.times} time{x.times === 1 ? '' : 's'}</small></div><span className="row"><button type="button" className="btn btn-yellow btn-sm" onClick={() => { setF({ question: x.question, answer: '', id: x.id }); document.querySelector('.sz-grid form')?.scrollIntoView({ block: 'center' }); }}>Answer</button><button type="button" className="btn btn-light btn-sm" disabled={busy} onClick={() => run(() => post(`/api/admin/shaizy/questions/${x.id}/close`))}>Remove</button></span></li>)}</ul>}
+          {data.answers.length > 0 && <><h2 style={{ marginTop: 20 }}>What you taught it</h2><ul className="sz-list">{data.answers.map((x: any) => <li key={x.id}><div><b>{x.question}</b><p>{x.answer}</p><small>Used {x.uses} time{x.uses === 1 ? '' : 's'}</small></div><button type="button" className="btn btn-light btn-sm" disabled={busy} onClick={() => run(() => del(`/api/admin/shaizy/answers/${x.id}`), 'Removed.')}>Remove</button></li>)}</ul></>}
+        </section>
+      </div>}
+    </>
+  );
+}

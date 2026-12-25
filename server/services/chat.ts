@@ -12,17 +12,17 @@ export async function staffIds(exceptUserId?: number) {
   return rows.filter((u) => can(u as unknown as SessionUser, 'support.reply') && u.id !== exceptUserId).map((u) => Number(u.id));
 }
 
-export async function addMessage(conversationId: number, sender: 'customer' | 'staff' | 'system', body: string, staffUserId: number | null = null) {
-  const m = await one(`INSERT INTO chat_messages (conversation_id, sender, staff_user_id, body) VALUES ($1,$2,$3,$4) RETURNING id, created_at`, [conversationId, sender, staffUserId, body]);
+export async function addMessage(conversationId: number, sender: 'customer' | 'staff' | 'system', body: string, staffUserId: number | null = null, bot = false) {
+  const m = await one(`INSERT INTO chat_messages (conversation_id, sender, staff_user_id, body, bot) VALUES ($1,$2,$3,$4,$5) RETURNING id, created_at`, [conversationId, sender, staffUserId, body, bot]);
   await q(`UPDATE chat_conversations SET last_message_at = now(), status = CASE WHEN $2 = 'customer' THEN 'open' ELSE status END, closed_at = CASE WHEN $2 = 'customer' THEN NULL ELSE closed_at END WHERE id = $1`, [conversationId, sender]);
   return m;
 }
 
 export async function messagesAfter(conversationId: number, since: number) {
-  const rows = await q(`SELECT m.id, m.sender, m.body, m.created_at, u.full_name AS staff_name
+  const rows = await q(`SELECT m.id, m.sender, m.body, m.bot, m.created_at, u.full_name AS staff_name
       FROM chat_messages m LEFT JOIN users u ON u.id = m.staff_user_id
       WHERE m.conversation_id = $1 AND m.id > $2 ORDER BY m.id LIMIT 200`, [conversationId, since]);
-  return rows.map((r) => ({ id: Number(r.id), sender: r.sender, body: r.body, at: r.created_at, staffName: r.staff_name ? String(r.staff_name).split(' ')[0] : null }));
+  return rows.map((r) => ({ id: Number(r.id), sender: r.sender, body: r.body, at: r.created_at, bot: r.bot, staffName: r.bot ? 'Shaizy' : r.staff_name ? String(r.staff_name).split(' ')[0] : null }));
 }
 
 export async function notifyStaffOfCustomerMessage(conv: any, body: string) {
@@ -41,7 +41,7 @@ export async function chatReminders() {
   const rows = await q(`SELECT c.id, c.name, c.phone,
       (SELECT count(*)::int FROM chat_messages m WHERE m.conversation_id = c.id AND m.sender = 'customer' AND m.id > c.staff_last_read_id) AS unread,
       (SELECT created_at FROM chat_messages m WHERE m.conversation_id = c.id AND m.sender = 'customer' ORDER BY id DESC LIMIT 1) AS last_at
-    FROM chat_conversations c WHERE c.status = 'open'`);
+    FROM chat_conversations c WHERE c.status = 'open' AND c.needs_team`);
   const ids = await staffIds();
   const open = new Set<number>();
   for (const c of rows) {

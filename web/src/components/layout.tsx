@@ -35,7 +35,7 @@ const MENU_ICON: Record<MenuIcon, ReactNode> = {
 function useMenu(): { title: string; items: DrawerItem[] }[] {
   const { user, agent, config } = useApp();
   const isAgent = !!agent && !['rejected', 'pending', 'pending_payment'].includes(agent.status);
-  return buildMenu({ signedIn: !!user, isAgent, isSubAgent: !!agent?.isSubAgent, whatsapp: config?.business.whatsappNumber }).map((g) => ({
+  return buildMenu({ signedIn: !!user, isAgent, isSubAgent: !!agent?.isSubAgent, whatsapp: config?.business.whatsappNumber, community: config?.communityOn !== false }).map((g) => ({
     title: g.title, items: g.items.map((i) => ({ ...i, icon: MENU_ICON[i.icon] })),
   }));
 }
@@ -220,7 +220,7 @@ export function Footer() {
           </div>
           <div>
             <h4>Company</h4>
-            <ul><li><Link to="/about">About</Link></li><li><Link to="/terms">Terms</Link></li><li><Link to="/privacy">Privacy</Link></li><li><Link to="/refund-policy">Refund policy</Link></li></ul>
+            <ul><li><Link to="/about">About</Link></li>{config?.communityOn !== false && <li><Link to="/community">Agent community</Link></li>}<li><Link to="/terms">Terms</Link></li><li><Link to="/privacy">Privacy</Link></li><li><Link to="/refund-policy">Refund policy</Link></li></ul>
           </div>
         </div>
         <div className="small" style={{ borderTop: '1px solid #2A2C31', marginTop: 32, paddingTop: 18, color: '#8E9197' }}>

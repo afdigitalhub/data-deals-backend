@@ -36,8 +36,8 @@ const ALLOWED: Record<OrderStatus, OrderStatus[]> = {
   paid: ['queued', 'processing', 'needs_review'],
   queued: ['processing', 'successful', 'failed', 'needs_review'],
   processing: ['successful', 'failed', 'needs_review', 'queued'],
-  // Back to the queue only by an admin (hold list / order control), and only when no supplier request is open.
-  needs_review: ['successful', 'failed', 'queued'],
+  // Back to the queue or to Sending only by an admin (hold list / order control).
+  needs_review: ['successful', 'failed', 'queued', 'processing'],
   failed: ['queued', 'successful', 'refund_pending'],
   refund_pending: ['refunded', 'failed'],
   successful: [],
@@ -785,6 +785,7 @@ export async function periodicTasks() {
   await scheduleDailyPush().catch((e) => log.warn('daily push schedule failed', { err: e }));
   // 7) Slow supplier: sent, accepted, but still not delivered after 15 minutes. One alert an hour per supplier.
   await checkSlowSuppliers().catch((e) => log.warn('slow supplier check failed', { err: e }));
+  await (await import('./shaizy.js')).speedNews().catch((e) => log.warn('speed news failed', { err: e }));
   await checkFasterSupplier().catch((e) => log.warn('supplier speed check failed', { err: e }));
   await birthdayGreetings().catch((e) => log.warn('birthday greetings failed', { err: e }));
   await unpaidOrderAlerts().catch((e) => log.warn('unpaid order alerts failed', { err: e }));
@@ -895,7 +896,9 @@ export async function adminRecordDelivery(ctx: Ctx, reference: string, input: { 
   const admin: Actor = { type: 'admin', userId: ctx.user!.id };
   await tx(async (db) => {
     const o = await loadForUpdate(db, reference);
-    if (!['queued', 'needs_review', 'failed'].includes(o.status)) throw conflict(`Delivery can't be recorded while the order is "${STATUS_LABEL[o.status as OrderStatus]}"`);
+    // An order the admin moved to Sending without the supplier's order number cannot be followed by us, so the admin finishes it.
+    const byHand = o.status === 'processing' && !!(await one(`SELECT 1 FROM delivery_attempts WHERE order_id = $1 AND status = 'pending' AND supplier_reference IS NULL AND attempt_no = (SELECT max(attempt_no) FROM delivery_attempts WHERE order_id = $1)`, [o.id], db));
+    if (!byHand && !['queued', 'needs_review', 'failed'].includes(o.status)) throw conflict(`Delivery can't be recorded while the order is "${STATUS_LABEL[o.status as OrderStatus]}"`);
     const product = (await one('SELECT manual_fulfilment_allowed FROM products WHERE id = $1', [o.product_id], db))!;
     const last = await one('SELECT * FROM delivery_attempts WHERE order_id = $1 ORDER BY attempt_no DESC LIMIT 1', [o.id], db);
     // Only a request that is being sent right now blocks the admin. A supplier that accepted the order ("pending") but whose
@@ -1196,6 +1199,30 @@ export async function adminSendAgain(ctx: Ctx, reference: string, input: { note:
     await enqueue('fulfil', { orderId: o.id, retry: true }, { uniqueKey: `fulfil:${o.id}:send:${Date.now()}:${Math.random().toString(36).slice(2, 7)}` }, db);
     await audit(ctx, 'order.send_again', 'order', o.reference, { status: o.status }, { supplier_id: input.supplierId ?? null, note: input.note, closed_open_attempts: open.length }, db);
   });
+}
+
+/**
+ * The supplier's own page shows the order as processing, but we never got its number back (their answer timed out), so it sat
+ * under review. The admin says it is being sent. With the supplier's order number we follow it by ourselves until Delivered.
+ */
+export async function adminMarkSending(ctx: Ctx, reference: string, input: { supplierReference?: string | null }) {
+  const admin: Actor = { type: 'admin', userId: ctx.user!.id }; const sref = input.supplierReference?.trim() || null; let attemptId = 0;
+  await tx(async (db) => {
+    const o = await loadForUpdate(db, reference);
+    if (o.status !== 'needs_review') throw conflict(`Only an order under Reviewing can be moved to Sending (this one is "${STATUS_LABEL[o.status as OrderStatus]}")`);
+    const last = await one(`SELECT a.*, s.name AS supplier_name FROM delivery_attempts a JOIN suppliers s ON s.id = a.supplier_id WHERE a.order_id = $1 ORDER BY a.attempt_no DESC LIMIT 1`, [o.id], db);
+    if (!last || !['unknown', 'pending'].includes(last.status)) throw conflict('No supplier has this order right now, so it is not being sent. Choose a supplier and send it instead.', 'not_sent');
+    if (sref) {
+      const used = await one(`SELECT o.reference FROM delivery_attempts a JOIN orders o ON o.id = a.order_id WHERE a.supplier_reference = $1 AND a.supplier_id = $2 AND a.order_id <> $3`, [sref, last.supplier_id, o.id], db);
+      if (used) throw conflict(`That supplier order number already belongs to ${used.reference}. Please check it again.`, 'ref_used');
+    }
+    await db.query(`UPDATE delivery_attempts SET status = 'pending', supplier_reference = COALESCE($2, supplier_reference), error_message = $3 WHERE id = $1`, [last.id, sref, `${last.supplier_name} has the order (confirmed by the admin). Waiting for delivery.`]);
+    await transition(db, o, 'processing', admin, 'admin_sending', `Admin confirmed ${last.supplier_name} is sending it${sref ? ` (supplier order ${sref})` : ''}`);
+    await audit(ctx, 'order.mark_sending', 'order', o.reference, { status: 'needs_review' }, { status: 'processing', supplier_reference: sref }, db);
+    attemptId = sref || last.supplier_reference ? Number(last.id) : 0;
+  });
+  if (attemptId) await enqueue('check_delivery', { attemptId, n: 1 }, { uniqueKey: `check:${attemptId}:sending:${Date.now()}` });
+  return { tracked: !!attemptId };
 }
 
 export type AdminTarget = 'delivered' | 'failed' | 'sending' | 'registering';

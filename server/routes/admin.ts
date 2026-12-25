@@ -15,7 +15,7 @@ import { adminClearWithdrawPin } from '../services/withdrawsecurity.js';
 import { dailyReport, isoDay } from '../services/report.js';
 import { audit as booksAudit } from '../services/books.js';
 import {
-  STATUS_LABEL, adminEscalate, adminMarkFailed, adminReconcile, adminVerifyPayment, adminRecordDelivery, adminMarkRefunded, adminRefund, adminRefundNeeded, adminSetInvestigation, adminRetry, adminSetRegistering, type OrderStatus,
+  STATUS_LABEL, adminEscalate, adminMarkFailed, adminMarkSending, adminReconcile, adminVerifyPayment, adminRecordDelivery, adminMarkRefunded, adminRefund, adminRefundNeeded, adminSetInvestigation, adminRetry, adminSetRegistering, type OrderStatus,
   orderRecord,
 } from '../services/orders.js';
 import { adminAdjustWallet, confirmDeposit, walletBalance } from '../services/wallet.js';
@@ -259,7 +259,8 @@ export function registerAdminRoutes(r: Router) {
     ]);
     const last = attempts[attempts.length - 1];
     const actions = {
-      recordDelivery: full && (['queued', 'needs_review', 'failed'].includes(o.status)) && !(last && last.status === 'sending') && (product!.manual_fulfilment_allowed || last?.status === 'unknown' || last?.status === 'pending'),
+      markSending: full && o.status === 'needs_review' && ['unknown', 'pending'].includes(last?.status),
+      recordDelivery: full && (['queued', 'needs_review', 'failed'].includes(o.status) || (o.status === 'processing' && last?.status === 'pending' && !last.supplier_reference)) && !(last && last.status === 'sending') && (product!.manual_fulfilment_allowed || last?.status === 'unknown' || last?.status === 'pending'),
       markFailed: full && ['queued', 'needs_review'].includes(o.status) && !(last && last.status === 'sending'),
       setRegistering: full && ['paid', 'queued', 'processing'].includes(o.status),
       sendAgain: full && ['paid', 'queued', 'needs_review', 'failed'].includes(o.status) && !!o.paid_at && !refunds.some((x: any) => ['requested', 'approved', 'processing', 'processed'].includes(x.status) && !x.reason.startsWith('Duplicate')),
@@ -298,6 +299,10 @@ export function registerAdminRoutes(r: Router) {
     const b = z.object({ note }).parse(ctx.body);
     await adminSetRegistering(ctx, ctx.params.ref.toUpperCase(), b.note);
     return { ok: true };
+  });
+  r.post('/api/admin/orders/:ref/sending', requirePerm('orders.fulfil'), async (ctx) => {
+    const b = z.object({ supplier_reference: z.string().trim().max(60).regex(/^[A-Za-z0-9_-]*$/, 'Use only the letters and numbers of the supplier order number').nullable().optional() }).parse(ctx.body || {});
+    return { ok: true, ...(await adminMarkSending(ctx, ctx.params.ref.toUpperCase(), { supplierReference: b.supplier_reference ?? null })) };
   });
   r.post('/api/admin/orders/:ref/retry', requirePerm('orders.fulfil'), async (ctx) => { await adminRetry(ctx, ctx.params.ref.toUpperCase()); return { ok: true }; });
   r.post('/api/admin/orders/:ref/escalate', requirePerm('orders.view'), async (ctx) => {

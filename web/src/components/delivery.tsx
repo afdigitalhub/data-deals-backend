@@ -138,7 +138,7 @@ export function DeliveryCard({ network, info }: { network: string | null; info: 
       {d.checkedAt && <div className="dcard-checked">Last checked {ghClock(d.checkedAt)}</div>}
       <div className="dcard-bar" aria-hidden="true"><i style={{ width: pct + '%' }} /></div>
       <div className="dcard-foot">
-        <span>{d.lastOrder ? null : slow && d.held ? `${d.held} orders are waiting on ${NET_LABEL[network] || network}. Your payment stays safe.` : 'Usual delivery time for this network'}</span>
+        <span>{d.lastOrder ? null : slow && d.held ? `${d.held} ${d.held === 1 ? "order is" : "orders are"} waiting on ${NET_LABEL[network] || network}. Your payment stays safe.` : 'Usual delivery time for this network'}</span>
         <button type="button" className="dcard-why" onClick={() => setWhy(true)}>Why does data sometimes take longer?</button>
       </div>
       <TrackLookup />

@@ -37,7 +37,7 @@ test('staff see the chat, reply, unread counts update, customers see the reply; 
   assert.equal((await owner.get('/api/admin/chat-unread')).data.support, 0, 'opening marks as read');
   assert.equal((await owner.post(`/api/admin/chat/${conv.id}/messages`, { message: 'Sorry Kwame, checking now 🙏' })).status, 200);
   const g1 = (await sql(`SELECT id FROM chat_conversations WHERE name = 'Kwame'`))[0];
-  const msgs = (await sql(`SELECT sender, body FROM chat_messages WHERE conversation_id = $1 ORDER BY id`, [g1.id]));
+  const msgs = (await sql(`SELECT sender, body FROM chat_messages WHERE conversation_id = $1 AND NOT bot ORDER BY id`, [g1.id]));
   assert.deepEqual(msgs.map((m) => m.sender).filter((s) => s !== 'system'), ['customer', 'staff']);
   // close, then a customer message reopens it
   await owner.post(`/api/admin/chat/${conv.id}/status`, { status: 'closed' });

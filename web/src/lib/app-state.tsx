@@ -11,6 +11,8 @@ export interface PublicConfig {
   networks: Network[];
   payments: { enabled: boolean; testMode: boolean };
   agentsEnabled: boolean;
+  communityOn?: boolean;
+  shaizyOn?: boolean;
   wallet?: { enabled: boolean; minDepositMinor: number; maxDepositMinor: number };
   refundWindowDays: number;
   paymentNumbers?: { label: string; number: string; name: string }[];

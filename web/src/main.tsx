@@ -60,6 +60,7 @@ const RefundPolicyPage = lazy(() => import('./pages/content').then((m) => ({ def
 const SupportPage = lazy(() => import('./pages/content').then((m) => ({ default: m.SupportPage as ComponentType<any> })));
 const TermsPage = lazy(() => import('./pages/content').then((m) => ({ default: m.TermsPage as ComponentType<any> })));
 const TicketPage = lazy(() => import('./pages/content').then((m) => ({ default: m.TicketPage as ComponentType<any> })));
+const CommunityDoor = lazy(() => import('./pages/community').then((m) => ({ default: m.CommunityDoor as ComponentType<any> })));
 const AdminApp = lazy(() => import('./admin/AdminApp'));
 
 type R = [string, (p: Record<string, string>) => ReactNode];
@@ -83,6 +84,7 @@ const routes: R[] = [
   ['/account/inbox', () => <AccountInbox />],
   ['/notifications', () => <NotificationsPage />],
   ['/support', () => <SupportPage />],
+  ['/community', () => <CommunityDoor />],
   ['/about', () => <AboutPage />],
   ['/contact', () => <ContactPage />],
   ['/terms', () => <TermsPage />],
@@ -105,6 +107,7 @@ const routes: R[] = [
   ['/account/security', () => <AccountSecurity />],
   ['/account/agent', () => <Redirect to="/agent" />],
   ['/agent', () => <AgentRoute path="/agent" />],
+  ['/agent/community/:id', (p) => <AgentRoute path={`/agent/community/${p.id}`} />],
   ['/agent/:page', (p) => <AgentRoute path={`/agent/${p.page}`} />],
   ['/store/:slug', (p) => <StorePage key={p.slug} slug={p.slug.toLowerCase()} />],
   ['/rewards/refer', () => <ReferPage />],

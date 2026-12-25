@@ -1,16 +1,20 @@
 import { z } from 'zod';
+import { config } from '../config.js';
 import { one, q } from '../db/pool.js';
 import { HttpError, notFound, type Ctx, type Router } from '../http/core.js';
 import { rateLimit } from '../http/security.js';
-import { requirePerm, requireStaff } from '../auth/sessions.js';
+import { can, requirePerm, requireStaff } from '../auth/sessions.js';
 import { randomToken, safeEqual, sha256 } from '../lib/crypto.js';
 import { zPhone } from '../lib/util.js';
-import { foundersOf, getSetting } from '../services/settings.js';
+import { foundersOf, getSetting, putSetting, settingSchemas } from '../services/settings.js';
 import { STATUS_LABEL, type OrderStatus } from '../services/orders.js';
 import { addMessage, markStaffSeen, messagesAfter, notifyCustomerOfReply, notifyStaffOfCustomerMessage, staffOnline } from '../services/chat.js';
 import { queueOrderPush, queueUserPush } from '../services/push.js';
 import { loadOrderForViewer } from './public.js';
-import { answer } from '../services/assistant.js';
+import { shaizy, shaizyOn, speedPosts, type Turn, type Viewer } from '../services/shaizy.js';
+import { agentByUser, agentLapsed } from '../services/agents.js';
+import { audit } from '../services/audit.js';
+import { log } from '../lib/log.js';
 import { numberReport } from '../services/numberreport.js';
 
 const zBody = z.string().trim().min(1, 'Type a message').max(2000, 'Message is too long (2000 characters max)');
@@ -60,12 +64,40 @@ async function team() {
   return b?.show_founders ? foundersOf(b).map((f) => ({ name: f.name.split(' ')[0], initials: f.name.trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase() })) : [];
 }
 
+/** Who Shaizy is talking to. Only the signed-in person's own account, store and orders are ever used. */
+async function viewerOf(user: any, extra: Partial<Viewer> = {}): Promise<Viewer> {
+  const a = user && user.role === 'customer' ? await agentByUser(Number(user.id)) : undefined;
+  return { userId: user ? Number(user.id) : null, name: user?.full_name ?? null, phone: user?.phone ?? null, agent: a && ['active', 'paused'].includes(a.status) && !agentLapsed(a) ? a : null, owner: !!user && can(user, 'analytics.view'), ...extra };
+}
+/** Shaizy answers a message in the live chat straight away, unless a person from the team is already talking there. */
+async function answerInChat(ctx: Ctx, conv: any, message: string) {
+  let needs = true; let report = message;
+  try {
+    const s = await getSetting('shaizy');
+    const person = await one(`SELECT 1 FROM chat_messages WHERE conversation_id = $1 AND sender = 'staff' AND NOT bot AND created_at > now() - interval '20 minutes'`, [conv.id]);
+    if (s?.enabled && s.reply_in_chat && !person) {
+      const rows = await q(`SELECT sender, body FROM chat_messages WHERE conversation_id = $1 AND sender IN ('customer','staff') ORDER BY id DESC LIMIT 8`, [conv.id]);
+      const history: Turn[] = rows.reverse().map((m: any) => ({ role: m.sender === 'customer' ? 'user' : 'assistant', content: m.body }));
+      const o = conv.order_id ? await one('SELECT reference FROM orders WHERE id = $1', [conv.order_id]) : null;
+      const a = await shaizy(history, await viewerOf(ctx.user, { owner: false, inChat: true, orderRef: o?.reference ?? null, phone: conv.phone, name: conv.name }));
+      const links = a.links.map((l) => `${l.label}: ${config.publicBaseUrl.replace(/\/$/, '')}${l.to}`).join('\n');
+      await addMessage(conv.id, 'staff', `${a.reply}${links ? `\n\n${links}` : ''}`, null, true);
+      needs = a.handoff; if (needs) report = `${message}\nShaizy answered and says this one needs you.`;
+    }
+  } catch (e) { log.warn('shaizy could not answer in chat', { err: e }); }
+  await q('UPDATE chat_conversations SET needs_team = $2 WHERE id = $1', [conv.id, needs]);
+  if (needs) await notifyStaffOfCustomerMessage(conv, `${conv.phone ? `${conv.phone}: ` : ''}${report}`);
+}
+
 export function registerChatRoutes(r: Router) {
-  // The site assistant: answers from facts about the business and live prices. Cannot see anyone's orders.
+  // Shaizy: answers from live orders, prices and what the owner taught it.
   r.post('/api/assistant', rateLimit('assistant', 25, 10 * 60_000), async (ctx) => {
-    const b = z.object({ messages: z.array(z.object({ role: z.enum(['user', 'assistant']), content: z.string().trim().min(1).max(600) })).min(1).max(12) }).parse(ctx.body);
+    const b = z.object({ messages: z.array(z.object({ role: z.enum(['user', 'assistant']), content: z.string().trim().min(1).max(2500) })).min(1).max(12), order_reference: z.string().trim().max(20).optional(), order_token: z.string().max(80).optional() }).parse(ctx.body);
     if (b.messages[b.messages.length - 1].role !== 'user') throw new HttpError(400, 'Ask a question');
-    return await answer(b.messages);
+    if (!(await shaizyOn())) return { reply: 'Our team will help you here. Tap the button to start a chat.', links: [], handoff: true, topic: 'off' };
+    if (b.order_reference && b.order_token) ctx.req.headers['x-order-token'] = b.order_token;
+    const o = b.order_reference ? await loadOrderForViewer(ctx, b.order_reference).catch(() => null) : null;
+    return await shaizy(b.messages.map((m) => ({ role: m.role, content: m.content.slice(0, m.role === 'user' ? 600 : 2500) })), await viewerOf(ctx.user, { orderRef: o?.reference ?? null }));
   });
 
   // ---------- Customer side ----------
@@ -102,11 +134,11 @@ export function registerChatRoutes(r: Router) {
     }
     // A returning chat keeps working: the number given now replaces the one on file, so the team always sees the latest.
     if (conv.phone !== b.phone) { await q('UPDATE chat_conversations SET phone = $2 WHERE id = $1', [conv.id, b.phone]); conv.phone = b.phone; }
-    await attachOrder(ctx, conv.id, b.order_reference, b.order_token);
+    const at = await attachOrder(ctx, conv.id, b.order_reference, b.order_token); if (at) conv.order_id = at.id;
     await addMessage(conv.id, 'customer', b.message);
     const rep = await numberReport(b.phone).catch(() => null);
     if (rep) await addMessage(conv.id, 'system', `Number ${b.phone}: ${rep.totals.orders} order${rep.totals.orders === 1 ? '' : 's'}, ${rep.totals.delivered} delivered${rep.issues.length ? `. Check: ${rep.issues.join('; ')}` : '. No problems found.'}`);
-    await notifyStaffOfCustomerMessage(conv, `${b.phone}: ${b.message}`);
+    await answerInChat(ctx, conv, b.message);
     return { ok: true, token, conversationId: Number(conv.id) };
   });
 
@@ -116,7 +148,8 @@ export function registerChatRoutes(r: Router) {
     if (!conv) throw notFound('Start a chat first');
     await attachOrder(ctx, conv.id, b.order_reference, b.order_token);
     const m = await addMessage(conv.id, 'customer', b.message);
-    await notifyStaffOfCustomerMessage(conv, b.message);
+    if (b.order_reference) conv.order_id = (await one('SELECT order_id FROM chat_conversations WHERE id = $1', [conv.id]))?.order_id;
+    await answerInChat(ctx, conv, b.message);
     return { ok: true, id: Number(m.id) };
   });
 
@@ -130,7 +163,7 @@ export function registerChatRoutes(r: Router) {
         (SELECT count(*)::int FROM chat_messages m WHERE m.conversation_id = c.id AND m.sender = 'customer' AND m.id > c.staff_last_read_id) AS unread
       FROM chat_conversations c LEFT JOIN orders o ON o.id = c.order_id LEFT JOIN users u ON u.id = c.user_id
       WHERE c.status = $1 ORDER BY c.last_message_at DESC LIMIT 100`, [status]);
-    return { conversations: rows.map((c) => ({ id: Number(c.id), name: c.name, phone: c.phone, email: c.user_email, isGuest: !c.user_id, status: c.status, orderReference: c.order_reference, lastBody: c.last_body, lastSender: c.last_sender, unread: c.unread, lastMessageAt: c.last_message_at })) };
+    return { conversations: rows.map((c) => ({ id: Number(c.id), name: c.name, phone: c.phone, email: c.user_email, isGuest: !c.user_id, status: c.status, orderReference: c.order_reference, lastBody: c.last_body, lastSender: c.last_sender, needsTeam: c.needs_team, unread: c.unread, lastMessageAt: c.last_message_at })) };
   });
 
   r.get('/api/admin/chat/:id', requirePerm('support.reply'), async (ctx) => {
@@ -157,6 +190,7 @@ export function registerChatRoutes(r: Router) {
     const c = await one('SELECT * FROM chat_conversations WHERE id = $1', [Number(ctx.params.id) || 0]);
     if (!c) throw notFound('Conversation not found');
     const m = await addMessage(c.id, 'staff', b.message, ctx.user!.id);
+    await q('UPDATE chat_conversations SET needs_team = false WHERE id = $1', [c.id]);
     if (c.status === 'closed') await q(`UPDATE chat_conversations SET status = 'open', closed_at = NULL WHERE id = $1`, [c.id]);
     await notifyCustomerOfReply(c, ctx.user!.full_name.split(' ')[0], b.message);
     return { ok: true, id: Number(m.id) };
@@ -209,6 +243,31 @@ export function registerChatRoutes(r: Router) {
     const teamN = (await one('SELECT count(*)::int AS n FROM team_messages WHERE id > $1 AND user_id <> $2', [read?.last_read_id ?? 0, ctx.user!.id])).n;
     return { support, team: teamN };
   });
+
+  // ---------- Shaizy: switches, teaching, and posts for WhatsApp ----------
+  r.get('/api/admin/shaizy', requirePerm('support.reply'), async () => ({
+    settings: await getSetting('shaizy'),
+    posts: await speedPosts(),
+    days: (await q(`SELECT to_char(day, 'YYYY-MM-DD') AS day, answered, passed FROM shaizy_days WHERE day > now()::date - 7 ORDER BY day DESC`)),
+    chatLink: `${config.publicBaseUrl.replace(/\/$/, '')}/?chat=open`,
+    questions: (await q('SELECT id, question, times, last_at FROM shaizy_questions WHERE closed_at IS NULL ORDER BY times DESC, last_at DESC LIMIT 30')).map((x) => ({ id: Number(x.id), question: x.question, times: x.times, at: x.last_at })),
+    answers: (await q('SELECT id, question, answer, uses FROM shaizy_answers ORDER BY id DESC LIMIT 300')).map((x) => ({ id: Number(x.id), question: x.question, answer: x.answer, uses: x.uses })),
+  }));
+  r.put('/api/admin/shaizy', requirePerm('settings.manage'), async (ctx) => {
+    const b = settingSchemas.shaizy.parse(ctx.body); const before = await putSetting('shaizy', b, Number(ctx.user!.id));
+    await audit(ctx, 'settings.update', 'setting', 'shaizy', before, b); return { settings: b };
+  });
+  r.post('/api/admin/shaizy/answers', requirePerm('settings.manage'), async (ctx) => {
+    const b = z.object({ question: z.string().trim().min(5, 'Write the question people ask').max(300), answer: z.string().trim().min(2, 'Write the answer').max(1500), question_id: z.number().int().positive().optional() }).parse(ctx.body);
+    const a = await one('INSERT INTO shaizy_answers (question, answer, created_by) VALUES ($1,$2,$3) RETURNING id', [b.question, b.answer, ctx.user!.id]);
+    if (b.question_id) await q('UPDATE shaizy_questions SET closed_at = now() WHERE id = $1', [b.question_id]);
+    await audit(ctx, 'shaizy.teach', 'shaizy_answer', a.id, null, { question: b.question }); return { id: Number(a.id) };
+  });
+  r.delete('/api/admin/shaizy/answers/:id', requirePerm('settings.manage'), async (ctx) => {
+    const a = await one('DELETE FROM shaizy_answers WHERE id = $1 RETURNING question, answer', [Number(ctx.params.id) || 0]); if (!a) throw notFound('That answer is not here any more');
+    await audit(ctx, 'shaizy.forget', 'shaizy_answer', ctx.params.id, a, null); return { ok: true };
+  });
+  r.post('/api/admin/shaizy/questions/:id/close', requirePerm('settings.manage'), async (ctx) => { await q('UPDATE shaizy_questions SET closed_at = now() WHERE id = $1', [Number(ctx.params.id) || 0]); return { ok: true }; });
 
   // ---------- Staff: private team chat ----------
   r.get('/api/admin/team-chat', requireStaff, async (ctx) => {

@@ -19,15 +19,16 @@ test('quotes live prices', async () => {
   assert.match(r.reply, /MTN 5GB: GHS 22\.5/);
 });
 test('explains buying, delivery, refunds and agents', async () => {
-  assert.match((await ask('how do I buy data')).reply, /choose a network/i);
+  assert.match((await ask('how do I buy data')).reply, /choose the network/i);
   assert.match((await ask('how long does delivery take')).reply, /minutes/i);
   assert.match((await ask('can I get a refund')).reply, /refund/i);
-  assert.match((await ask('I want to become an agent')).reply, /own AIG Data store/i);
+  assert.match((await ask('I want to become an agent')).reply, /own data store/i);
 });
-test('order problems go to the team, nonsense gets a polite handoff', async () => {
-  assert.equal((await ask('my data has not arrived')).handoff, true);
+test('an order problem asks for the number, nonsense is admitted, then goes to the team', async () => {
+  assert.match((await ask('my data has not arrived')).reply, /phone number that was to get the data/);
   const r = await ask('what is the weather on mars');
-  assert.equal(r.handoff, true);
+  assert.match(r.reply, /did not understand/); assert.ok(r.chips.includes('Talk to a person'));
+  assert.equal((await ask('what is the weather on mars', [{ role: 'assistant', content: r.reply }])).handoff, true);
 });
 test('rejects bad input', async () => {
   assert.equal((await c.post('/api/assistant', { messages: [] })).status, 400);

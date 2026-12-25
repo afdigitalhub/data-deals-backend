@@ -79,7 +79,7 @@ export function LiveChatPage({ id }: { id?: string }) {
               <span className="achat-av">{c.name.trim().charAt(0).toUpperCase()}</span>
               <span className="achat-mid">
                 <span className="achat-name">{c.name}{c.isGuest && <em>guest</em>}</span>
-                <span className="achat-prev">{c.lastSender === 'staff' ? 'You: ' : ''}{c.lastBody}</span>
+                <span className="achat-prev">{c.needsTeam ? '' : c.lastSender === 'staff' ? 'Answered: ' : ''}{c.lastBody}</span>
               </span>
               <span className="achat-side">
                 <span className="tiny muted">{timeAgo(c.lastMessageAt)}</span>

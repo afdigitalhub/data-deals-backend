@@ -1,4 +1,6 @@
 import { BlockedNumbersPage } from './blocked';
+import { CommunityFeed, CommunityPost, useCommunityUnread } from '../pages/community';
+import { ShaizyPage } from './shaizy';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useApp } from '../lib/app-state';
 import { get } from '../lib/api';
@@ -50,7 +52,9 @@ const NAV: { to: string; label: string; icon: ReactNode; perm: string; group?: s
   { to: '/admin/rewards', label: 'Rewards & promos', icon: <IcGift />, perm: 'analytics.view' },
   { to: '/admin/messages', label: 'Messages', icon: <IcBell />, perm: 'customers.view', group: 'Reach people' },
   { to: '/admin/contacts', label: 'Saved contacts', icon: <IcContacts />, perm: 'customers.view' },
-  { to: '/admin/chat', label: 'Live chat', icon: <IcChat />, perm: 'support.reply', group: 'Operations' },
+  { to: '/admin/shaizy', label: 'Shaizy', icon: <IcChat />, perm: 'support.reply', group: 'Operations' },
+  { to: '/admin/chat', label: 'Live chat', icon: <IcChat />, perm: 'support.reply' },
+  { to: '/admin/community', label: 'Agent community', icon: <IcUsers />, perm: 'agents.manage' },
   { to: '/admin/team-chat', label: 'Team chat', icon: <IcUsers />, perm: 'orders.view' },
   { to: '/admin/support', label: 'Support tickets', icon: <IcLife />, perm: 'support.reply' },
   { to: '/admin/team', label: 'Team', icon: <IcUsers />, perm: 'team.manage' },
@@ -72,6 +76,7 @@ export default function AdminApp() {
     const tick = () => { if (document.visibilityState === 'visible') get('/api/admin/chat-unread').then(setUnread).catch(() => {}); };
     tick(); const t = setInterval(tick, 12000); return () => clearInterval(t);
   }, [user?.id, path]);
+  const community = useCommunityUnread(!!user && user.permissions.includes('agents.manage'), path);
   const sec = useLoad<any>(user && (user.role === 'owner' || user.role === 'admin') && !user.twoStep ? '/api/admin/security' : null, [user?.id]);
   if (!userLoaded) return <Loading text="Checking your access…" />;
   if (!user) return <AdminLogin />;
@@ -104,6 +109,9 @@ export default function AdminApp() {
   else if (path === '/admin/reports') page = <Dashboard reports />;
   else if (path === '/admin/customers') page = <CustomersPage />;
   else if (m('/admin/customers/:id')) page = <CustomerDetailPage id={m('/admin/customers/:id')!.id} />;
+  else if (path === '/admin/shaizy') page = <ShaizyPage />;
+  else if (path === '/admin/community') page = <CommunityFeed base="/admin/community" />;
+  else if (m('/admin/community/:id')) page = <CommunityPost base="/admin/community" id={m('/admin/community/:id')!.id} />;
   else if (path === '/admin/chat') page = <LiveChatPage />;
   else if (m('/admin/chat/:id')) page = <LiveChatPage id={m('/admin/chat/:id')!.id} />;
   else if (path === '/admin/team-chat') page = <TeamChatPage />;
@@ -119,6 +127,7 @@ export default function AdminApp() {
   else if (path === '/admin/settings') page = <SettingsPage />;
 
   const badge = (to: string) => {
+    if (to === '/admin/community' && community) return <span className="badge-count cnt">{community}</span>;
     if (to === '/admin/holds' && (q?.manual_queue || q?.reviews)) return <span className="badge-count cnt">{(q.manual_queue || 0) + (q.reviews || 0)}</span>;
     if (to === '/admin/queue' && q?.manual_queue) return <span className="badge-count cnt">{q.manual_queue}</span>;
     if (to === '/admin/failed' && q?.failed_orders) return <span className="badge-count cnt">{q.failed_orders}</span>;

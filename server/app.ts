@@ -9,6 +9,7 @@ import { registerAdminRoutes } from './routes/admin.js';
 import { registerWebhookRoutes } from './routes/webhooks.js';
 import { registerPushRoutes } from './routes/push.js';
 import { registerChatRoutes } from './routes/chat.js';
+import { registerCommunityRoutes } from './routes/community.js';
 import { registerAgentRoutes } from './routes/agent.js';
 import { registerRewardRoutes } from './routes/rewards.js';
 import { enforceStaffTwoStep, registerControlRoutes } from './routes/control.js';
@@ -31,6 +32,7 @@ export function buildRouter() {
   registerWebhookRoutes(r);
   registerPushRoutes(r);
   registerChatRoutes(r);
+  registerCommunityRoutes(r);
   registerAgentRoutes(r);
   registerRewardRoutes(r);
   registerControlRoutes(r);

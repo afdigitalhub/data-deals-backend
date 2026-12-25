@@ -56,6 +56,8 @@ export const settingSchemas = {
     // Temporary: let a customer with an unverified number try a small order (up to 1GB) after accepting a warning.
     trial_unverified: z.boolean().optional(),
   }),
+  community: z.object({ enabled: z.boolean() }),
+  shaizy: z.object({ enabled: z.boolean(), reply_in_chat: z.boolean(), speed_alerts: z.boolean() }),
   maintenance: z.object({ enabled: z.boolean(), message: z.string().trim().max(300) }),
   notice: z.object({ enabled: z.boolean(), message: z.string().trim().max(240) }),
   nocharge: z.object({ enabled: z.boolean(), message: z.string().trim().max(160) }),
