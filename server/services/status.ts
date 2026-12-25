@@ -1,11 +1,11 @@
 // What customers see. Once an order is paid, customers only ever see four delivery words:
-// Sending, Unverified, Delivered, Failed. Admins keep the full internal statuses.
+// Sending, Reviewing, Delivered, Failed. Admins keep the full internal statuses.
 
 export type CustomerStatus = 'pending_payment' | 'payment_failed' | 'expired' | 'sending' | 'registering' | 'delivered' | 'failed';
 
 export const CUSTOMER_STATUS_LABEL: Record<CustomerStatus, string> = {
   pending_payment: 'Awaiting payment', payment_failed: 'Payment failed', expired: 'Expired (not paid)',
-  sending: 'Sending', registering: 'Unverified', delivered: 'Delivered', failed: 'Failed',
+  sending: 'Sending', registering: 'Reviewing', delivered: 'Delivered', failed: 'Failed',
 };
 
 const MAP: Record<string, CustomerStatus> = {

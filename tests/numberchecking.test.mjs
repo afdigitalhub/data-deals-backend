@@ -45,9 +45,25 @@ test('waits while checking, then goes out once and stays delivered', async () =>
   assert.equal(await orderStatus(ref), 'successful'); assert.equal(buys.length, 3);
   await due(); await mod.jobs.drainJobs(); assert.equal(buys.length, 3, 'nothing is sent again after delivery');
 });
-test('gives up after about an hour, and a "weeks" answer fails at once', async () => {
+test('gives up after about an hour; a "weeks" answer goes to review at once; then the admin or the customer can ask for the refund', async () => {
   mode = 'checking'; const before = buys.length; const ref = await buy('0241270002');
   for (let i = 0; i < 14; i++) { await due(); await mod.jobs.drainJobs(); }
-  assert.equal(await orderStatus(ref), 'failed'); assert.equal(buys.length - before, 12);
-  mode = 'weeks'; const w = await buy('0241270003'); assert.equal(await orderStatus(w), 'failed');
+  assert.equal(await orderStatus(ref), 'needs_review'); assert.equal(buys.length - before, 12);
+  mode = 'weeks';
+  const g = new Client(); const c = await checkout(g, product, { recipient_phone: '0241270003' }); const w = c.data.reference; const t = c.data.accessToken ?? c.data.access_token ?? c.data.token;
+  await payOrder(w); await mod.jobs.drainJobs();
+  assert.equal(await orderStatus(w), 'needs_review');
+  const url = `/api/orders/${w}?t=${encodeURIComponent(t)}`;
+  let v = (await g.get(url)).data.order;
+  assert.equal(v.statusLabel, 'Reviewing'); assert.equal(v.refundOffer.canRequest, false); assert.ok(v.refundOffer.hoursLeft > 0);
+  // the admin taps Refund needed: no extra supplier question, because nothing is open there
+  const rn = await owner.post(`/api/admin/orders/${ref}/refund-needed`, { note: 'Number not accepted' });
+  assert.equal(rn.status, 200, JSON.stringify(rn.data)); assert.equal(await orderStatus(ref), 'failed');
+  assert.equal((await sql(`SELECT count(*)::int AS n FROM refunds r JOIN orders o ON o.id = r.order_id WHERE o.reference = $1 AND r.status = 'requested'`, [ref]))[0].n, 1);
+  // the customer can ask too, once 24 hours have passed
+  const body = { momo: '0551234567', name: 'Kofi Mensah', paid_time: 'about 11 am' };
+  assert.equal((await g.post(`/api/orders/${w}/refund-request?t=${encodeURIComponent(t)}`, body)).status, 409);
+  await sql('ALTER TABLE order_events DISABLE TRIGGER USER'); await sql(`UPDATE order_events SET created_at = now() - interval '30 hours' WHERE order_id = (SELECT id FROM orders WHERE reference = $1)`, [w]); await sql('ALTER TABLE order_events ENABLE TRIGGER USER');
+  const ask = await g.post(`/api/orders/${w}/refund-request?t=${encodeURIComponent(t)}`, body);
+  assert.equal(ask.status, 200, JSON.stringify(ask.data)); assert.equal(await orderStatus(w), 'failed');
 });

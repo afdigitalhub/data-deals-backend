@@ -274,7 +274,7 @@ export function ServiceOrderPage({ reference }: { reference: string }) {
     return () => { off = true; if (t) clearTimeout(t); };
   }, [user, reference, guest, token]);
   const payAgain = async () => { try { const r = await post(`/api/store-services/orders/${reference}/pay?t=${encodeURIComponent(token)}`, {}); if (r.authorizationUrl) window.location.href = r.authorizationUrl; else window.location.reload(); } catch (x) { setErr(x); } };
-  const steps = ['Paid', o?.status === 'unverified' ? 'Unverified' : 'Sending', o?.status === 'failed' ? 'Failed' : 'Delivered'];
+  const steps = ['Paid', o?.status === 'unverified' ? 'Reviewing' : 'Sending', o?.status === 'failed' ? 'Failed' : 'Delivered'];
   const at = !o ? 0 : o.status === 'delivered' ? 3 : o.status === 'failed' ? 3 : 2;
   return (
     <SiteLayout>

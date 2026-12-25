@@ -136,7 +136,7 @@ export async function settle(orderId: number, r: ServiceBuy | { outcome: 'succes
     }
   });
   if (res.outcome === 'failed') await refundGuestPayment(orderId).catch((e) => log.warn('guest refund failed', { orderId, err: e }));
-  if (res.outcome === 'unknown') alertAdmins('Service order needs checking', `A paid order is Unverified: ${res.message}. Open Admin → Services to check it.`).catch(() => {});
+  if (res.outcome === 'unknown') alertAdmins('Service order needs checking', `A paid order is Reviewing: ${res.message}. Open Admin → Services to check it.`).catch(() => {});
   if (res.outcome === 'failed' && res.lowBalance) alertAdmins('Supplier wallet is empty', 'A checker or AFA order failed because the supplier wallet is empty. Top it up.').catch(() => {});
 }
 
@@ -208,7 +208,7 @@ export async function buyMashup(userId: number, b: { comboCost: number; phone: s
   return viewFor(userId, o.reference);
 }
 
-const LABEL: Record<string, string> = { awaiting_payment: 'Waiting for payment', payment_failed: 'Not paid', sending: 'Sending', delivered: 'Delivered', failed: 'Failed', unverified: 'Unverified' };
+const LABEL: Record<string, string> = { awaiting_payment: 'Waiting for payment', payment_failed: 'Not paid', sending: 'Sending', delivered: 'Delivered', failed: 'Failed', unverified: 'Reviewing' };
 export function present(o: any) {
   return { guest: !o.user_id, reference: o.reference, kind: o.kind, title: o.title, quantity: o.quantity, priceMinor: Number(o.price_minor), status: o.status, statusLabel: LABEL[o.status], refunded: !!o.refunded, createdAt: o.created_at, updatedAt: o.updated_at,
     items: o.status === 'delivered' ? o.result?.items ?? null : null,
@@ -244,7 +244,7 @@ export async function pollServiceOrders() {
       else await q('UPDATE service_orders SET updated_at = now() WHERE id = $1', [o.id]);
     } catch (e) { log.warn('token poll failed', { ref: o.reference, err: e }); }
   }
-  // A checker/AFA order that never got an answer at all and is older than 10 minutes becomes Unverified.
+  // A checker/AFA order that never got an answer at all and is older than 10 minutes becomes Reviewing.
   await q(`UPDATE service_orders SET status = 'unverified', note = COALESCE(note, 'No supplier answer recorded'), updated_at = now() WHERE status = 'sending' AND supplier_reference IS NULL AND updated_at < now() - interval '10 minutes'`);
   // Visitors whose refund could not be sent the first time: try again (at most every 10 minutes).
   const owed = await q<any>(`SELECT id FROM service_orders WHERE refund_pending AND NOT refunded AND user_id IS NULL AND updated_at < now() - interval '10 minutes' ORDER BY id LIMIT 10`);

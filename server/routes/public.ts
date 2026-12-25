@@ -60,7 +60,7 @@ export async function publicOrder(o: any) {
     paymentChannel: o.payment_source === 'wallet' ? 'wallet' : payment?.channel ?? null, paymentSource: o.payment_source ?? 'paystack', contactEmail: o.contact_email,
     timeline: customerTimeline(events),
     investigating: !!o.investigating_at,
-    refundOffer: o.status === 'failed' ? offer : null,
+    refundOffer: o.status === 'failed' || offer.canRequest || offer.hoursLeft > 0 ? offer : null,
     refund: refund ? { status: refund.status, amountMinor: refund.amount_minor, requestedAt: refund.created_at, toWallet: o.payment_source === 'wallet' } : null,
     eta: eta ? { minutes: eta.minutes, text: eta.text, source: eta.source } : null,
     store: store ? { name: store.store_name, slug: store.slug, whatsappGroup: store.whatsapp_group || null } : null,

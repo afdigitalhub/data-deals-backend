@@ -30,7 +30,7 @@ export function NumberStatusNote({ status, phone, short = false, blocked = false
   if (short) {
     return status === 'verified'
       ? <div className="num-check is-verified short" role="status"><span className="num-check-badge"><IcBadgeCheck aria-hidden="true" />Verified</span><span className="num-check-text">Has received bundles from us before</span></div>
-      : <div className="num-check is-new short" role="status"><span className="num-check-badge"><IcAlert aria-hidden="true" />Not verified</span><span className="num-check-text">First delivery to a new number can take longer</span></div>;
+      : <div className="num-check is-new short" role="status"><span className="num-check-badge"><IcAlert aria-hidden="true" />Reviewing</span><span className="num-check-text">New number: the first delivery can take longer</span></div>;
   }
   if (status === 'verified') {
     return (
@@ -42,7 +42,7 @@ export function NumberStatusNote({ status, phone, short = false, blocked = false
   }
   return (
     <div className="num-check is-new" role="status">
-      <span className="num-check-badge"><IcAlert aria-hidden="true" />Not verified</span>
+      <span className="num-check-badge"><IcAlert aria-hidden="true" />Reviewing</span>
       <span className="num-check-text">{NOT_VERIFIED_NOTE}{children}</span>
     </div>
   );
@@ -151,7 +151,7 @@ export function DelayExplainer({ onClose }: { onClose: () => void }) {
   return (
     <Modal title="Why data sometimes takes longer" onClose={onClose}>
       <div className="explain">
-        <div><b>A new number</b><p>The first bundle to a number the network has not served this way before can wait while the network registers it. You will see "Unverified". Later bundles to that number are usually fast.</p></div>
+        <div><b>A new number</b><p>The first bundle to a number the network has not served this way before can wait while the network registers it. You will see "Reviewing". Later bundles to that number are usually fast.</p></div>
         <div><b>Network delays</b><p><NetText>MTN, AirtelTigo and Telecel</NetText> sometimes slow down at busy times or during maintenance. Your order keeps its place and is sent as soon as the network accepts it.</p></div>
         <div><b>If it fails, you get your money back</b><p>If a bundle is held up, the order shows "Pending" while we send it another way. If it cannot be delivered, we refund you in full: to your wallet straight away, or back to your Mobile Money or card.</p></div>
         <p className="small muted" style={{ margin: 0 }}>You can follow every order live on its page, or check if your number has anything on hold.</p>

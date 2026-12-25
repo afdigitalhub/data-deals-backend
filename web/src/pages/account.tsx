@@ -357,7 +357,7 @@ export function AccountOrders() {
           <form style={{ display: 'contents' }} onSubmit={(e) => { e.preventDefault(); setTerm(qText.trim()); setPg(1); }}>
             <input className="input" placeholder="Search phone number or order number" value={qText} onChange={(e) => setQText(e.target.value)} aria-label="Search orders" />
           </form>
-          <select className="select" value={status} onChange={(e) => { setStatus(e.target.value); setPg(1); }} aria-label="Status"><option value="">All statuses</option><option value="delivered">Delivered</option><option value="sending">Sending</option><option value="registering">Unverified</option><option value="failed">Failed</option></select>
+          <select className="select" value={status} onChange={(e) => { setStatus(e.target.value); setPg(1); }} aria-label="Status"><option value="">All statuses</option><option value="delivered">Delivered</option><option value="sending">Sending</option><option value="registering">Reviewing</option><option value="failed">Failed</option></select>
           <select className="select" value={network} onChange={(e) => { setNetwork(e.target.value); setPg(1); }} aria-label="Network"><option value="">All networks</option><option value="MTN">MTN</option><option value="AT">AirtelTigo</option><option value="TELECEL">Telecel</option></select>
         </div>
       )}
@@ -527,7 +527,7 @@ function deviceName(ua: string | null) {
 }
 
 
-/** Held (Unverified) orders the customer can cancel for a refund. */
+/** Held (Reviewing) orders the customer can cancel for a refund. */
 function HeldOrders({ orders, onChange }: { orders: OrderRow[]; onChange: () => void }) {
   const [open, setOpen] = useState<string | null>(null);
   const [reason, setReason] = useState('');
