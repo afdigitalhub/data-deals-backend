@@ -403,7 +403,7 @@ export function registerAdminRoutes(r: Router) {
     const s = await one('SELECT * FROM suppliers WHERE id = $1', [zId.parse(ctx.params.id)]);
     if (!s) throw notFound('Supplier not found');
     const a = adapterFor(s.adapter);
-    if (!a?.priceList) return { ok: false, message: 'This supplier has no price list to show.', items: [] };
+    if (!a?.priceList) return { ok: false, message: String(s.adapter).startsWith('datahub') ? 'Datahub does not share its prices through the connection, so none can be shown here. Look at your prices on the Datahub website and set your own selling prices under Products.' : 'This supplier has no price list to show.', items: [] };
     const res = await a.priceList().catch((e) => ({ ok: false, message: e instanceof Error ? e.message : 'failed', items: [] as any[] }));
     const ours = await q(`SELECT p.network_code, p.data_mb, (p.price_minor + p.fee_minor)::bigint AS retail FROM products p WHERE p.kind = 'data' AND p.status = 'live'`);
     const items = res.items.map((i: any) => {
