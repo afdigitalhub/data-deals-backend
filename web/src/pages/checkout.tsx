@@ -260,6 +260,10 @@ export function OrderPage({ reference }: { reference: string }) {
     return () => { cancelled = true; clearTimeout(timer); };
   }, [reference, token, justPaid]);
 
+  // "Get my money back" opens this page at the refund box.
+  const loaded = !!order;
+  useEffect(() => { if (loaded && location.hash === '#refund') window.setTimeout(() => document.getElementById('refund')?.scrollIntoView({ block: 'start' }), 150); }, [loaded]);
+
   const payAgain = async () => {
     setRetrying(true);
     try {

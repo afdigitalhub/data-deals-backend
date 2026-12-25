@@ -10,7 +10,7 @@ const XMAS_HAT = (
   <svg className="xhat" viewBox="0 0 120 96" aria-hidden="true" focusable="false"><path d="M10 78C14 42 40 12 76 10c20-1 34 11 38 32-10-9-24-9-31 0-6 9-4 22 13 36z" fill="#D7262D" /><path d="M10 78C14 42 40 12 76 10c-22 12-34 36-34 68z" fill="#B3161B" opacity=".55" /><path d="M52 24c8-5 18-8 26-9-8 10-12 22-12 38-6-3-12-4-18-4 0-10 1-19 4-25z" fill="#E8474D" opacity=".5" /><rect x="2" y="68" width="116" height="24" rx="12" fill="#F8F5EE" /><path d="M6 80c20 6 70 7 108 0" fill="none" stroke="#DAD3C3" strokeWidth="3" strokeLinecap="round" /><circle cx="106" cy="40" r="12" fill="#F8F5EE" /><circle cx="102" cy="37" r="4" fill="#fff" opacity=".7" /></svg>
 );
 
-/** Header logo: the uploaded logo (or the shield) and the short name set in Admin → Site & brand. */
+/** Header logo: the same shield as the app icon, and the short name set in Admin → Site & brand. */
 export function Logo({ to = '/', light = false }: { to?: string; light?: boolean }) {
   const { config } = useApp();
   const name = config?.brand?.shortName || 'AIG Data';
@@ -18,7 +18,7 @@ export function Logo({ to = '/', light = false }: { to?: string; light?: boolean
   const last = words.length > 1 ? words.pop() : null;
   return (
     <Link to={to} className="logo" aria-label={`${config?.business?.name || 'AIG Data Solution'} home`} style={light ? { color: '#fff' } : undefined}>
-      <span className="logo-mark-wrap"><img className="logo-mark" src="/images/logo-aig.png" alt="" width={56} height={56} />{XMAS_HAT}</span>
+      <span className="logo-mark-wrap"><img className="logo-mark" src="/images/aig-mark.png" alt="" width={56} height={56} />{XMAS_HAT}</span>
       <span className="logo-words"><span className="logo-name">{words.join(' ')}{last && <> <span className="deals">{last}</span></>}</span><small className="logo-tag">Data Bundle</small></span>
     </Link>
   );

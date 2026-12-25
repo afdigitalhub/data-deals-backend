@@ -43,7 +43,7 @@ export function ShaizyPage() {
           </section>
           <section className="panel"><h2>Share on WhatsApp</h2><p className="small muted">WhatsApp does not let a website post to Status, groups or a channel by itself. The words are ready: tap Share and choose where to post.</p>
             {data.posts.map((p: any) => <details key={p.key} className="sz-post"><summary>{p.title}</summary><pre>{p.text}</pre><div className="row"><a className="btn btn-whatsapp btn-sm" href={`https://wa.me/?text=${encodeURIComponent(p.text)}`} target="_blank" rel="noopener"><IcWhatsApp width={16} height={16} />Share</a><CopyButton text={p.text} label="Copy" /></div></details>)}
-            <details className="sz-post"><summary>Automatic reply for your WhatsApp</summary><p className="small">In WhatsApp Business open Settings, Business tools, Away message. Turn it on and paste this. People who message you get the link to Shaizy at once. It is free.</p><pre>{away}</pre><CopyButton text={away} label="Copy" /></details>
+            <details className="sz-post"><summary>Automatic reply for your WhatsApp</summary><p className="small">You need the free WhatsApp Business app. Open it, tap Tools, then Away message. Turn it on, paste this, choose Always send and tap Save. People who message you get the link to Shaizy at once. It is free.</p><pre>{away}</pre><CopyButton text={away} label="Copy" /></details>
           </section>
         </div>
       </div>

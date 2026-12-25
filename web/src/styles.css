@@ -3078,6 +3078,12 @@ html body .mq-item::after { content: ''; display: inline-block; width: 6px; heig
 .htrack-res-top b { flex: 1; min-width: 0; font-size: .95rem; }
 .htrack-res-line { font-size: .8rem; color: rgba(244,241,232,.8); line-height: 1.5; }
 .htrack-res-line.ok { color: #9BE8B9; font-weight: 700; }
+.oo-form { margin-top: 10px; display: grid; gap: 8px; }
+.oo-form label { font-size: .85rem; font-weight: 600; }
+.oo-form input { width: 100%; min-height: 46px; border-radius: 12px; border: 1px solid var(--line, #d9d2c0); padding: 0 14px; font-size: 16px; background: #fff; color: #1b1b1b; }
+.oo-err { margin: 0; font-size: .85rem; color: var(--danger, #b3261e); }
+.tl .oo-err { color: #FFC9C2; }
+button.htrack-res-more { background: none; border: 0; padding: 8px 0; min-height: 40px; cursor: pointer; text-align: left; text-decoration: underline; }
 .htrack-res-more { display: inline-block; margin-top: 6px; font-size: .8rem; font-weight: 700; color: #F5D98B; }
 .htrack-form input { text-transform: none; }
 .store-desc { margin: 0 0 10px; font-size: .95rem; line-height: 1.5; color: var(--ink); font-weight: 600; }
@@ -3117,7 +3123,7 @@ html body .mq-item::after { content: ''; display: inline-block; width: 6px; heig
 .store-logo .store-logo-img { width: 100%; height: 100%; border-radius: 0; object-fit: cover; display: block; transform: scale(1.3); filter: contrast(1.07) saturate(1.12); }
 .store-logo { gap: 10px; }
 
-.logo .logo-mark { width: 56px; height: 56px; border-radius: 50%; flex: none; display: block; box-shadow: 0 3px 12px rgba(0,0,0,.4); }
+.logo .logo-mark { width: 50px; height: 50px; border-radius: 14px; flex: none; display: block; box-shadow: 0 3px 12px rgba(0,0,0,.4); }
 
 /* Delivery card: same premium green look as the home tracker */
 .dcard { position: relative; padding: 16px 16px 14px; border-radius: 20px; border: 0; color: #F4F1E8; background: linear-gradient(150deg, #0E4630 0%, #166043 100%); box-shadow: 0 14px 30px rgba(14,70,48,.28); overflow: hidden; }

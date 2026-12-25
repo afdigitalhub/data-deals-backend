@@ -128,3 +128,15 @@ test('it answers the question that was asked: who built it, who owns it, a budge
   for (const [q, re] of [['what can i get for 25 cedis', /GHS 25 the biggest/], ['12 x 7', /= 84/], ['what network is 0241234567', /looks like MTN/], ['how are you', /doing well/], ['bye', /bye for now/], ['what is transaction id', /MoMo message/], ['an agent cheated me', /order number or the phone number/], ['i am in nigeria can i buy', /must be a Ghana number/], ['what is the withdrawal fee', /The fee is/], ['tell me everything about this website', /Track:/], ['can i buy 1.5gb', /nearest sizes/], ['where can i find my order number', /starts with AIG/], ['how do i see my old orders', /My orders/], ['i want to buy 5gb for 0241234567', /MTN 5GB/]]) assert.match((await ask(q)).reply, re, q);
   const f = await ask('what about 10gb', { history: [{ role: 'user', content: 'how much is mtn 5gb' }, { role: 'assistant', content: 'x' }] }); assert.match(f.reply, /MTN 10GB/); assert.doesNotMatch(f.reply, /Telecel/);
 });
+
+test('greetings typed any way get a greeting, and a taught good morning stays in the morning', async () => {
+  const G = ['hi', 'Hii', 'hiiii', 'heyyy', 'helloo', 'Hello there', 'good evening', 'gm', 'morning', 'Goodmorning'];
+  for (const q of G) assert.match((await ask(q)).reply, /Akwaaba/, q);
+  const [a] = await sql(`INSERT INTO shaizy_answers (question, answer) VALUES ('Hii good morning', 'Good morning Boss, how may I help you today') RETURNING id`);
+  for (const q of ['hi good morning', 'Good morning', 'Hiii good morning']) assert.match((await ask(q)).reply, /Good morning Boss/, q);
+  for (const q of ['hii', 'hi good evening', 'good afternoon', 'hello']) assert.match((await ask(q)).reply, /Akwaaba/, q);
+  assert.match((await ask('good morning how much is mtn 5gb')).reply, /5GB/);
+  assert.match((await ask('hello, who built this website')).reply, /Adonle Fameye/);
+  assert.match((await ask('hi boss i have not received my data')).reply, /Send me the phone number/);
+  await sql('DELETE FROM shaizy_answers WHERE id = $1', [a.id]);
+});

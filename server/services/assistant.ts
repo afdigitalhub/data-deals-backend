@@ -103,5 +103,5 @@ export async function priceAnswer(question: string): Promise<AssistantReply | nu
   return { reply: `Here are the current prices, including any service fee:\n${lines.join('\n')}\nPrices can change, so the checkout always shows the final amount.`, links, handoff: false };
 }
 
-export const GREETING = /^(hi|hello|hey|good (morning|afternoon|evening)|akwaaba|yo|hola)\b/i;
+export const GREETING = /^(h+i+|h+e+l+o+|h+a+l+o+|h+e+y+(a|o)?|hiya|hy|good ?(morning|afternoon|evening|day|night)|gud ?(morning|afternoon|evening|day)|gm|morning|afternoon|evening|akwaaba|agoo|yo+|hola|sup|greetings|salam|asalamu? ?alaikum|charley|chale)\b/i;
 export const THANKS = /\b(thanks|thank you|thx|ok thanks|great)\b/i;

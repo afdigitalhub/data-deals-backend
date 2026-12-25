@@ -127,3 +127,20 @@ test('an order paid from the wallet: no number is asked, and the buyer gets the 
   const l = (await new Client().post('/api/orders/lookup', { reference: o.ref })).data.orders[0]; assert.equal(l.refundState, 'wallet'); assert.ok(l.refundMinor > 0);
   const n = await sql(`SELECT body FROM notifications WHERE user_id = $1 AND type = 'order_refund'`, [u.id]); assert.equal(n.length, 1); assert.match(n[0].body, /back to your wallet/);
 });
+test('the Refund button pays a refund that is already waiting (wallet and Paystack), once', async () => {
+  const o = await failedOrder('0241230181', 1);
+  const u = (await sql(`INSERT INTO users (email, full_name, phone, password_hash, role, status) VALUES ('rw2@example.com','W','0245550081','x','customer','active') RETURNING id`))[0];
+  await sql(`UPDATE orders SET payment_source = 'wallet', user_id = $2 WHERE id = $1`, [o.id, u.id]);
+  const t = (await sql('SELECT total_minor FROM orders WHERE id = $1', [o.id]))[0].total_minor;
+  assert.equal((await owner.post(`/api/admin/orders/${o.ref}/refund-needed`, { note: 'Number not verified' })).status, 200);
+  const r = await owner.post(`/api/admin/orders/${o.ref}/refund`, { reason: 'Number not verified yet' }); assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.equal((await owner.post(`/api/admin/orders/${o.ref}/refund`, { reason: 'Number not verified yet' })).status, 409);
+  const rf = await sql('SELECT status FROM refunds WHERE order_id = $1', [o.id]); assert.deepEqual(rf.map((x) => x.status), ['processed']);
+  assert.equal((await sql('SELECT status FROM orders WHERE id = $1', [o.id]))[0].status, 'refunded');
+  const w = await sql(`SELECT count(*)::int n, sum(amount_minor)::int s FROM wallet_ledger WHERE order_id = $1 AND amount_minor > 0`, [o.id]); assert.equal(w[0].n, 1); assert.equal(w[0].s, Number(t));
+  const p = await failedOrder('0241230182', 1);
+  assert.equal((await owner.post(`/api/admin/orders/${p.ref}/refund-needed`, { note: 'Number not verified' })).status, 200);
+  assert.equal((await owner.post(`/api/admin/orders/${p.ref}/refund`, { reason: 'Number not verified yet' })).status, 200);
+  assert.equal((await owner.post(`/api/admin/orders/${p.ref}/refund`, { reason: 'Number not verified yet' })).status, 409);
+  assert.equal((await sql('SELECT count(*)::int n FROM refunds WHERE order_id = $1', [p.id]))[0].n, 1);
+});

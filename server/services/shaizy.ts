@@ -53,7 +53,9 @@ const SHORT: [RegExp, string][] = [
 /** Words that matter here. A longer word with one wrong letter is read as the right one ("acount", "regster", "withdrow"). */
 const WORDS = ['delivery', 'withdraw', 'deposit', 'password', 'refund', 'account', 'register', 'airtime', 'receipt', 'cancel', 'agents', 'reseller', 'verified', 'network', 'balance', 'wallet', 'install', 'profit', 'prices', 'expire', 'checker', 'community', 'leaderboard', 'referral', 'membership', 'mashup', 'electricity', 'notification', 'transaction', 'payment', 'supplier', 'customer', 'complain', 'location', 'discount', 'whatsapp', 'channel', 'download', 'iphone', 'android', 'telecel', 'airteltigo', 'receive', 'pending', 'reviewing', 'sending', 'mobile', 'number', 'bundle'];
 const fix = (t: string) => t.split(' ').map((w) => (w.length < 6 || /\d/.test(w) || WORDS.includes(w) || WORDS.includes(w.replace(/s$/, '')) ? w : WORDS.find((x) => x.length > 5 && close(w, x)) ?? w)).join(' ');
-export function clean(s: string) { let t = ` ${s.toLowerCase()} `; for (const [re, w] of SHORT) t = t.replace(re, w); t = fix(t.replace(/\s+/g, ' ').trim()); return t; }
+/** "hii", "heyyy", "helloooo" are just hi, hey and hello. */
+const unstretch = (s: string) => s.replace(/\bh+i{2,}\b/gi, 'hi').replace(/\bh+e+y{2,}\b/gi, 'hey').replace(/\bh+e+l{2,}o{2,}\b/gi, 'hello');
+export function clean(s: string) { let t = ` ${unstretch(s.toLowerCase())} `; for (const [re, w] of SHORT) t = t.replace(re, w); t = fix(t.replace(/\s+/g, ' ').trim()); return t; }
 /** These are answered before looking for an order, because their words sound like an order problem but ask something else. */
 const EARLY = ['ordernumber', 'txid', 'payinterrupted', 'whathappens', 'whyfail', 'whyslow', 'onhold', 'agentbad', 'profitwhen', 'oldorders', 'locked', 'noprompt', 'later', 'wrongnet', 'less', 'use', 'statuses', 'twice', 'pinask', 'samenumber', 'expired', 'cancel'];
 const REF = /\bAIG[A-Z0-9]{7}\b/i;
@@ -146,7 +148,10 @@ async function taught(question: string): Promise<{ id: number; answer: string } 
   if (!rows.length) return null;
   const word = (w: string) => w.replace(/s$/, ''); const mine = new Set(tokens(clean(question)).map(word)); if (!mine.size) return null;
   let top: { id: number; answer: string; score: number } | null = null;
+  // "Good morning" taught by the owner is not an answer for "good evening".
+  const day = (s: string) => /\b(morning|afternoon|evening|night)\b/i.exec(s)?.[1]?.toLowerCase() ?? ''; const now = day(question);
   for (const r of rows) {
+    if (day(r.question) !== now) continue;
     const t = new Set(tokens(clean(r.question)).map(word)); if (!t.size) continue;
     const both = [...t].filter((w) => mine.has(w) || [...mine].some((m) => close(m, w))).length; const score = (2 * both) / (t.size + mine.size);
     if (both >= Math.min(2, t.size) && score >= 0.6 && (!top || score > top.score)) top = { id: Number(r.id), answer: r.answer, score };
@@ -298,7 +303,9 @@ export async function shaizy(history: Turn[], v: Viewer): Promise<ShaizyReply> {
   return r;
 }
 
-async function think(history: Turn[], v: Viewer, raw: string, angry: boolean): Promise<ShaizyReply> {
+async function think(history: Turn[], v: Viewer, full: string, angry: boolean): Promise<ShaizyReply> {
+  // "Good morning, how much is 5GB": the greeting is set aside, the question is what gets answered.
+  const rest = full.trim().replace(GREETING, '').replace(/^[\s,.!?-]+/, ''); const raw = rest !== full.trim() && rest.split(/\s+/).length >= 3 ? rest : full;
   const t = clean(raw); const first = v.name?.split(' ')[0]; const prev = [...history.slice(0, -1)].reverse().find((h) => h.role === 'assistant')?.content ?? '';
   const say = (topic: string, reply: string, links: Link[] = [], handoff = false, chips?: string[]): ShaizyReply => ({ topic, reply, links, handoff, chips });
   if (!t) return say('hello', 'Tell me what you need. I can check an order, give you prices, or help you buy.');
@@ -326,7 +333,7 @@ async function think(history: Turn[], v: Viewer, raw: string, angry: boolean): P
     const rows = await ordersFor(v, null, num.phone); if (rows.length) return orderAnswer(v, rows, angry);
     return say('order', `I do not see any paid order for ${num.phone} in the last 60 days. Is it the right number? Send the number that was to get the data, or the order number that starts with AIG.\n\nIf money left your phone but there is no order, tell the team and add your transaction ID from the MoMo message.`, [L.track], angry);
   }
-  const t2 = await taught(raw); if (t2) return say('taught', t2.answer);
+  const t2 = await taught(full); if (t2) return say('taught', t2.answer);
   const quick = await quickAnswer(t, raw, num.phone, history); if (quick) return quick;
 
   if (/\b(forgot|forget|forgotten|reset|lost|change|remember)\b.*\bpassword\b|\bpassword\b.*\b(forgot|forget|forgotten|reset|wrong|not working|dont)\b|\bcant (log ?in|sign ?in|enter)\b|\bhow\b.*\bchange\b.*\bpassword\b|\bunable to log ?in\b/.test(t))

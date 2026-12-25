@@ -1013,6 +1013,11 @@ export async function adminReconcile(ctx: Ctx, reference: string) {
   return results;
 }
 
+/** A refund that was asked for ("Refund needed", or by the customer) and is still waiting. The Refund button pays that one, it does not open a second. */
+async function waitingRefund(db: Queryable, orderId: number) {
+  return one(`SELECT * FROM refunds WHERE order_id = $1 AND status IN ('requested','approved') AND reason NOT LIKE 'Duplicate payment%' ORDER BY id DESC LIMIT 1 FOR UPDATE`, [orderId], db);
+}
+
 /** Starts a refund with Paystack. Blocked whenever the top-up may have been delivered. */
 export async function adminRefund(ctx: Ctx, reference: string, input: { reason: string; refundId?: number }) {
   const src = await one<{ payment_source: string }>('SELECT payment_source FROM orders WHERE reference = $1', [reference]);
@@ -1021,7 +1026,7 @@ export async function adminRefund(ctx: Ctx, reference: string, input: { reason: 
   if (!provider) throw new HttpError(503, 'Payments are not configured', 'payments_unavailable');
   const prep = await tx(async (db) => {
     const o = await loadForUpdate(db, reference);
-    let refund = input.refundId ? await one('SELECT * FROM refunds WHERE id = $1 AND order_id = $2 FOR UPDATE', [input.refundId, o.id], db) : null;
+    let refund = input.refundId ? await one('SELECT * FROM refunds WHERE id = $1 AND order_id = $2 FOR UPDATE', [input.refundId, o.id], db) : await waitingRefund(db, o.id);
     if (input.refundId && !refund) throw notFound('Refund request not found');
     const isDuplicate = refund?.payment_id && refund.reason?.startsWith('Duplicate payment');
     if (!isDuplicate) {
@@ -1039,7 +1044,7 @@ export async function adminRefund(ctx: Ctx, reference: string, input: { reason: 
         refund = await one(`INSERT INTO refunds (order_id, payment_id, amount_minor, reason, status, requested_by_type, requested_by_user_id, reviewed_by_user_id, reviewed_at)
             VALUES ($1,$2,$3,$4,'processing','admin',$5,$5,now()) RETURNING *`, [o.id, payment.id, payment.amount_minor, input.reason, ctx.user!.id], db);
       } catch (e) {
-        if (isUniqueViolation(e)) throw conflict('There is already an open refund for this order');
+        if (isUniqueViolation(e)) throw conflict('A refund for this order is already being sent. Check the Refunds box on this order.');
         throw e;
       }
     }
@@ -1070,7 +1075,7 @@ async function adminRefundToWallet(ctx: Ctx, reference: string, input: { reason:
     const unresolved = await one(`SELECT 1 FROM delivery_attempts WHERE order_id = $1 AND status IN ('sending','pending','unknown')`, [o.id], db);
     if (unresolved) throw conflict('A supplier request has no final result — it may have been delivered. Resolve it first.');
     if (!o.user_id) throw conflict('This wallet order has no customer account to refund to');
-    let refund = input.refundId ? await one('SELECT * FROM refunds WHERE id = $1 AND order_id = $2 FOR UPDATE', [input.refundId, o.id], db) : null;
+    let refund = input.refundId ? await one('SELECT * FROM refunds WHERE id = $1 AND order_id = $2 FOR UPDATE', [input.refundId, o.id], db) : await waitingRefund(db, o.id);
     if (input.refundId && !refund) throw notFound('Refund request not found');
     if (refund) {
       if (!['requested', 'approved'].includes(refund.status)) throw conflict('This refund was already handled');
@@ -1080,7 +1085,7 @@ async function adminRefundToWallet(ctx: Ctx, reference: string, input: { reason:
         refund = await one(`INSERT INTO refunds (order_id, amount_minor, reason, status, requested_by_type, requested_by_user_id, reviewed_by_user_id, reviewed_at, processed_at, notes)
             VALUES ($1,$2,$3,'processed','admin',$4,$4,now(),now(),'Refunded to wallet') RETURNING *`, [o.id, o.total_minor, input.reason, ctx.user!.id], db);
       } catch (e) {
-        if (isUniqueViolation(e)) throw conflict('There is already an open refund for this order');
+        if (isUniqueViolation(e)) throw conflict('A refund for this order is already being sent. Check the Refunds box on this order.');
         throw e;
       }
     }
