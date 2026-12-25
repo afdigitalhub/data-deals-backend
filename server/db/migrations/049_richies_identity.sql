@@ -37,3 +37,8 @@ FROM (VALUES
 WHERE NOT EXISTS (SELECT 1 FROM products WHERE kind = 'data');
 
 UPDATE settings SET value = value || '{"kicker":"MTN · Telecel · AirtelTigo","headline":"Data bundles, sent to any number in minutes.","lead":"Pick the network, enter the number and pay with Mobile Money or card. Your bundle goes straight to that number, and you can track every order."}'::jsonb WHERE key = 'homepage';
+
+-- Agent prices: a starting point of about 5% under retail, to the nearest 5 pesewas. Richard can change any of them in Admin.
+INSERT INTO agent_cost_prices (product_id, price_minor)
+SELECT id, GREATEST(5, (floor(price_minor * 0.95 / 5) * 5)::bigint) FROM products WHERE kind = 'data'
+ON CONFLICT (product_id) DO NOTHING;
