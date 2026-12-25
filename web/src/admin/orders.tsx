@@ -19,6 +19,32 @@ const CUSTOMER_WORD: Record<string, [string, string]> = {
 
 const STATUSES = ['pending_payment', 'paid', 'queued', 'processing', 'needs_review', 'successful', 'failed', 'refund_pending', 'refunded', 'payment_failed', 'expired'];
 
+const UNPAID = ['pending_payment', 'payment_failed', 'expired'];
+/** "I paid but it does not show": asks Paystack about this order. It is only marked paid when Paystack confirms it. */
+function VerifyPayment({ reference, onDone }: { reference: string; onDone: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const check = async (e: { stopPropagation: () => void }) => {
+    e.stopPropagation(); setBusy(true); setNote(null);
+    try {
+      const r = await post<{ result: string }>(`/api/admin/orders/${reference}/verify-payment`, {});
+      const paid = ['confirmed', 'already_paid', 'already_confirmed'].includes(r.result);
+      setNote(paid ? { ok: true, text: 'Paystack confirms the payment. The order is being sent now.' }
+        : r.result === 'amount_mismatch' ? { ok: false, text: 'Paystack has a payment, but the amount is different. The order was put in review.' }
+          : r.result === 'no_payment_started' ? { ok: false, text: 'Not paid: the customer never started a payment for this order.' }
+            : r.result === 'still_pending' ? { ok: false, text: 'Not paid yet: Paystack is still waiting for the customer to approve it.' }
+              : { ok: false, text: 'Not paid: Paystack has no successful payment for this order.' });
+      if (paid || r.result === 'amount_mismatch') setTimeout(onDone, 1800);
+    } catch (x) { setNote({ ok: false, text: errMsg(x) }); } finally { setBusy(false); }
+  };
+  return (
+    <div style={{ marginTop: 8 }} onClick={(e) => e.stopPropagation()}>
+      <button type="button" className="btn btn-dark btn-sm" disabled={busy} onClick={check}>{busy ? <Spinner /> : 'Verify payment'}</button>
+      {note && <div style={{ marginTop: 8 }}><Alert kind={note.ok ? 'success' : 'info'}>{note.text}</Alert></div>}
+    </div>
+  );
+}
+
 export function OrdersPage({ queue }: { queue?: 'manual' | 'review' | 'failed' | 'cancelled' | 'trial' }) {
   const { search } = useLocation();
   const q2 = queue || (search.get('queue') as any) || '';
@@ -76,6 +102,7 @@ export function OrdersPage({ queue }: { queue?: 'manual' | 'review' | 'failed' |
         <div className="only-narrow ocard-list">{data.orders.map((o: any) => (
           <OrderCard key={o.reference} hl={term} onOpen={() => navigate(`/admin/orders/${o.reference}`)} check={canBulk ? { checked: sel.has(o.reference), onChange: (on) => tog(o.reference, on) } : undefined}
             o={{ reference: o.reference, network: o.network, product: o.product, status: o.status, totalMinor: o.totalMinor, phone: o.recipientPhone, createdAt: o.createdAt, deliveredAt: o.deliveredAt, supplierReference: o.supplierReference, payRef: o.payRef, paidAt: o.paidAt, gb: o.gb, soldBy: o.store ? `${o.store} (${o.sellerRole || 'store'})` : 'Main site', note: o.cancelledBy ? `Cancelled by ${o.cancelledBy}` : null } as OrderCardData}>
+            {UNPAID.includes(o.status) && <VerifyPayment reference={o.reference} onDone={reload} />}
             {(o.status === 'failed' || (['needs_review', 'queued'].includes(o.status) && o.paidAt)) && <button type="button" className="btn btn-light btn-sm" style={{ marginTop: 8 }} onClick={(e) => { e.stopPropagation(); navigate(`/admin/orders/${o.reference}?do=refund`); }}>Refund needed</button>}
             {canBulk && liveSups.length > 0 && ['needs_review', 'queued', 'failed', 'paid'].includes(o.status) && <QuickSend ref0={o.reference} sups={liveSups} onPick={(sp) => setQuick({ ref: o.reference, supplier: sp })} />}
           </OrderCard>
@@ -149,6 +176,7 @@ export function OrderDetailPage({ reference }: { reference: string }) {
       <div className="admin-head">
         <div><div className="row" style={{ gap: 8 }}><h1 className="mono">{o.reference}</h1><CopyButton text={o.reference} /></div><div className="row small" style={{ marginTop: 6, gap: 8 }}><StatusPill status={o.status} label={o.statusLabel} />{o.is_test && <span className="tag-test">TEST ORDER</span>}{o.escalated && <span className="pill pill-danger">Escalated</span>}<span className="muted">Created {dateTime(o.created_at)}</span></div></div>
         <div className="row">
+          {UNPAID.includes(o.status) && <VerifyPayment reference={o.reference} onDone={reload} />}
           {a.recordDelivery && <button className="btn btn-yellow btn-sm" onClick={() => setAction('deliver')}>{a.supplierCheckRequired ? 'Confirm delivered' : 'Record delivery'}</button>}
           {a.markFailed && <button className="btn btn-light btn-sm" onClick={() => setAction('fail')}>Mark failed</button>}
           <button className="btn btn-light btn-sm" onClick={() => setReport(true)}>Report to supplier</button>

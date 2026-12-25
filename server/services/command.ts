@@ -244,7 +244,7 @@ export async function feed(opts: { types?: FeedType[]; before?: Date | null; lim
   if (want.has('admin_action')) parts.push(`(SELECT 'admin_action', l.id::text, l.created_at, l.entity_type || ':' || COALESCE(l.entity_id, ''), NULL::bigint, NULL, NULL, l.action, NULL, u.full_name
       FROM audit_logs l JOIN users u ON u.id = l.actor_user_id WHERE u.role <> 'customer' AND l.action NOT IN ('admin.request','admin.login','admin.logout','promo.claim') AND l.action NOT LIKE 'command.%' AND l.action NOT LIKE 'order.%' AND ${o('l.created_at')} ORDER BY l.created_at DESC LIMIT $2)`);
   if (!parts.length) return { items: [], next: null };
-  const rows = await q(`SELECT * FROM (${parts.join(' UNION ALL ')}) x(type, id, at, ref, amount, phone, network, what, store, who) ORDER BY at DESC, type, id DESC LIMIT $2`, [before, lim, t]);
+  const rows = await q(`SELECT * FROM (${parts.join(' UNION ALL ')}) x(type, id, at, ref, amount, phone, network, what, store, who) WHERE $3::boolean IS NOT NULL ORDER BY at DESC, type, id DESC LIMIT $2`, [before, lim, t]);
   const items = rows.map((r) => feedItem(r, opts));
   return { items, next: rows.length === lim ? rows[rows.length - 1].at : null };
 }
