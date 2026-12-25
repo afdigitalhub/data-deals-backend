@@ -84,6 +84,23 @@ test('a failed paid order can be sent again to a different supplier, and an open
   assert.equal(after.status, 'successful');
 });
 
+test('an order still Delivering with an unknown request can be sent again once the owner ticks the supplier check', async () => {
+  const { checkout, payOrder, Client, mod } = await import('./helpers.mjs');
+  await sql('UPDATE suppliers SET is_enabled = true WHERE id = $1', [supplier.id]);
+  const c = await checkout(new Client(), product, { recipient_phone: '0241230077' });
+  await payOrder(c.data.reference);
+  await mod.jobs.drainJobs();
+  const ref = c.data.reference;
+  const row = (await sql(`SELECT id FROM orders WHERE reference = $1`, [ref]))[0];
+  await sql(`UPDATE orders SET status = 'processing' WHERE id = $1`, [row.id]);
+  await sql(`UPDATE delivery_attempts SET status = 'failed' WHERE order_id = $1`, [row.id]);
+  await sql(`INSERT INTO delivery_attempts (order_id, attempt_no, supplier_id, request_id, status) VALUES ($1, 8, $2, $3, 'unknown')`, [row.id, supplier.id, ref + '-A8']);
+  const no = await owner.post('/api/admin/orders/bulk', { references: [ref], action: 'send_to', supplier_id: Number(supplier.id), note: 'try again' });
+  assert.equal(no.data.failed, 1);
+  const yes = await owner.post('/api/admin/orders/bulk', { references: [ref], action: 'send_to', supplier_id: Number(supplier.id), note: 'try again', supplier_checked: true });
+  assert.equal(yes.data.ok, 1, JSON.stringify(yes.data));
+});
+
 test('an order that needs attention gets an automatic record with the Paystack reference, paid time, size and number', async () => {
   const { checkout, payOrder, Client, mod } = await import('./helpers.mjs');
   const c = await checkout(new Client(), product, { recipient_phone: '0241230002' });

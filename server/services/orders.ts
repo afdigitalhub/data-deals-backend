@@ -1104,7 +1104,9 @@ export async function adminSendAgain(ctx: Ctx, reference: string, input: { note:
   const admin: Actor = { type: 'admin', userId: ctx.user!.id };
   await tx(async (db) => {
     const o = await loadForUpdate(db, reference);
-    if (!['paid', 'queued', 'needs_review', 'failed'].includes(o.status)) throw conflict(`Only held, waiting or failed orders can be sent again (order is "${STATUS_LABEL[o.status as OrderStatus]}")`);
+    // An order still "Delivering" can be sent again only when the admin has checked with the supplier and ticked the box.
+    const okStatus = ['paid', 'queued', 'needs_review', 'failed'].includes(o.status) || (o.status === 'processing' && !!input.supplierChecked);
+    if (!okStatus) throw conflict(o.status === 'processing' ? 'This order is still being delivered. Check on the supplier site. If it was NOT delivered there, tick "I checked with the supplier: it was not delivered" and confirm again.' : `Only held, waiting or failed orders can be sent again (order is "${STATUS_LABEL[o.status as OrderStatus]}")`);
     if (!o.paid_at) throw conflict('This order is not paid yet, so it cannot be sent. Use "Check Paystack / supplier" first.');
     if (o.status === 'failed') {
       const openRefund = await one(`SELECT 1 FROM refunds WHERE order_id = $1 AND status IN ('requested','approved','processing','processed')`, [o.id], db);
