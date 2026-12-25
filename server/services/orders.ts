@@ -17,6 +17,7 @@ import { pollServiceOrders } from './serviceorders.js';
 import { TRIAL_MAX_MB, TRIAL_WARNING, trialEnabled, UNVERIFIED_BLOCK_TEXT, UNVERIFIED_PENDING_TEXT, checkNumber, numberBlocked, recordBlockedNumber, supplierUnverified } from './numbers.js';
 import { creditRefund, debitForOrder, reconcileDeposits } from './wallet.js';
 import { reconcileServicePayments } from './storeservices.js';
+import { supplierAnswered, watchActivity } from './watch.js';
 import { agentBySlug, agentByUser, creditStoreProfit, normalizeCode, promoUses, reconcileFeePayments, reverseStoreProfit, storeQuote, agentRenewalReminders } from './agents.js';
 import { availablePhoneCredits, reservePhoneCredit, voidSpinFromOrder } from './orderspin.js';
 import { availableInviteCredits, platformPromo, releaseInviteCredit, rewardDiscountBps, rewardsOnDelivered, rewardsOnRefund } from './rewards.js';
@@ -590,10 +591,11 @@ const lastBalanceRefresh = new Map<number, number>();
 export async function refreshSupplierBalance(supplierId: number, minAgeMs = 20_000) {
   if (Date.now() - (lastBalanceRefresh.get(supplierId) ?? 0) < minAgeMs) return;
   lastBalanceRefresh.set(supplierId, Date.now());
-  const s = await one('SELECT id, adapter FROM suppliers WHERE id = $1 AND is_enabled', [supplierId]);
+  const s = await one('SELECT id, name, adapter FROM suppliers WHERE id = $1 AND is_enabled', [supplierId]);
   const a = s ? adapterFor(s.adapter) : null;
   if (!s || !a?.automated) return;
   const res = await a.testConnection().catch(() => null);
+  await supplierAnswered(Number(s.id), String(s.name), !!res?.ok).catch(() => {});
   const bal = (res as any)?.balanceMinor ?? null;
   if (res?.ok && bal !== null) await q('UPDATE suppliers SET balance_minor = $2, balance_checked_at = now() WHERE id = $1', [s.id, bal]);
 }
@@ -776,6 +778,7 @@ export async function periodicTasks() {
   await scheduleDailyPush().catch((e) => log.warn('daily push schedule failed', { err: e }));
   // 7) Slow supplier: sent, accepted, but still not delivered after 15 minutes. One alert an hour per supplier.
   await checkSlowSuppliers().catch((e) => log.warn('slow supplier check failed', { err: e }));
+  await watchActivity().catch((e) => log.warn('activity watch failed', { err: e }));
   await checkFasterSupplier().catch((e) => log.warn('supplier speed check failed', { err: e }));
   await birthdayGreetings().catch((e) => log.warn('birthday greetings failed', { err: e }));
   await unpaidOrderAlerts().catch((e) => log.warn('unpaid order alerts failed', { err: e }));
