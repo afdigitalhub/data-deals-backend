@@ -105,6 +105,55 @@ export function registerAdminRoutes(r: Router) {
     return { agents: pick(false), subAgents: pick(true),
       top: top.map((t: any) => ({ store: t.store_name, slug: t.slug, isSub: Boolean(t.is_sub), orders: Number(t.orders), salesMinor: Number(t.sales) })) };
   });
+  // Supplier performance, profit breakdowns and customer numbers for one period (default last 30 days).
+  r.get('/api/admin/insights', requirePerm('analytics.view'), async (ctx) => {
+    const { from, to } = dateRange(ctx.query, 30);
+    const includeTest = ctx.query.get('test') === '1';
+    const p = [from, to, includeTest];
+    const base = `o.created_at BETWEEN $1 AND $2 AND ($3 OR NOT o.is_test)`;
+    const counted = `('paid','queued','processing','successful','needs_review')`;
+    const suppliers = await q(`SELECT s.id, s.name, s.is_enabled, s.balance_minor,
+        count(a.id)::int AS attempts,
+        count(a.id) FILTER (WHERE a.status = 'success')::int AS delivered,
+        count(a.id) FILTER (WHERE a.status = 'failed')::int AS failed,
+        count(a.id) FILTER (WHERE a.status IN ('sending','pending','unknown'))::int AS waiting,
+        COALESCE(round(avg(extract(epoch FROM a.completed_at - a.started_at)) FILTER (WHERE a.status = 'success' AND a.completed_at IS NOT NULL))::int, NULL) AS avg_seconds,
+        (SELECT COALESCE(sum(COALESCE(o.actual_cost_minor, o.expected_cost_minor)),0)::bigint FROM orders o WHERE o.supplier_id = s.id AND o.status = 'successful' AND ${base}) AS wholesale_minor
+      FROM suppliers s LEFT JOIN delivery_attempts a ON a.supplier_id = s.id AND a.started_at BETWEEN $1 AND $2
+        AND ($3 OR NOT EXISTS (SELECT 1 FROM orders t WHERE t.id = a.order_id AND t.is_test))
+      GROUP BY s.id ORDER BY s.id`, p);
+    const profitCols = `count(*)::int AS orders, COALESCE(sum(o.total_minor),0)::bigint AS sales_minor,
+        COALESCE(sum(COALESCE(o.actual_cost_minor, o.expected_cost_minor)),0)::bigint AS cost_minor,
+        COALESCE(sum(o.total_minor - COALESCE(o.actual_cost_minor, o.expected_cost_minor)),0)::bigint AS profit_minor,
+        count(*) FILTER (WHERE COALESCE(o.actual_cost_minor, o.expected_cost_minor) IS NULL)::int AS no_cost`;
+    const delivered = `${base} AND o.status = 'successful'`;
+    const profit = {
+      byNetwork: await q(`SELECT o.network_code AS label, ${profitCols} FROM orders o WHERE ${delivered} GROUP BY 1 ORDER BY profit_minor DESC`, p),
+      byProduct: await q(`SELECT COALESCE(o.product_snapshot->>'name', 'Other') AS label, o.network_code AS network, ${profitCols} FROM orders o WHERE ${delivered} GROUP BY 1, 2 ORDER BY profit_minor DESC LIMIT 15`, p),
+      bySupplier: await q(`SELECT COALESCE(s.name, 'Not set') AS label, ${profitCols} FROM orders o LEFT JOIN suppliers s ON s.id = o.supplier_id WHERE ${delivered} GROUP BY 1 ORDER BY profit_minor DESC`, p),
+      byChannel: await q(`SELECT CASE WHEN o.agent_id IS NOT NULL THEN 'Agent sales' WHEN o.payment_source = 'wallet' THEN 'Wallet purchases' ELSE 'Website' END AS label, ${profitCols} FROM orders o WHERE ${delivered} GROUP BY 1 ORDER BY profit_minor DESC`, p),
+    };
+    const span = Math.max(1, to.getTime() - from.getTime());
+    const prevFrom = new Date(from.getTime() - span);
+    const cp = [from, to, includeTest, prevFrom];
+    const customers = await one(`WITH po AS (
+        SELECT o.user_id, o.created_at, o.total_minor FROM orders o WHERE o.user_id IS NOT NULL AND o.status IN ${counted} AND ($3 OR NOT o.is_test)),
+      inr AS (SELECT user_id, count(*)::int AS n, sum(total_minor)::bigint AS spent, min(created_at) AS first_in FROM po WHERE created_at BETWEEN $1 AND $2 GROUP BY user_id),
+      ever AS (SELECT user_id, min(created_at) AS first_ever, max(created_at) AS last_ever FROM po GROUP BY user_id),
+      prev AS (SELECT DISTINCT user_id FROM po WHERE created_at >= $4 AND created_at < $1)
+      SELECT (SELECT count(*) FROM inr)::int AS active,
+        (SELECT count(*) FROM inr JOIN ever USING (user_id) WHERE ever.first_ever BETWEEN $1 AND $2)::int AS new_customers,
+        (SELECT count(*) FROM inr WHERE n >= 2)::int AS repeat_customers,
+        (SELECT count(*) FROM ever WHERE last_ever < now() - interval '30 days')::int AS inactive,
+        (SELECT count(*) FROM prev)::int AS prev_active,
+        (SELECT count(*) FROM prev WHERE user_id IN (SELECT user_id FROM inr))::int AS kept,
+        (SELECT count(*) FROM users WHERE role = 'customer')::int AS accounts`, cp);
+    const top = await q(`SELECT u.id, u.full_name, u.phone, count(*)::int AS orders, sum(o.total_minor)::bigint AS spent_minor, max(o.created_at) AS last_order
+      FROM orders o JOIN users u ON u.id = o.user_id WHERE ${base} AND o.status IN ${counted} GROUP BY u.id ORDER BY spent_minor DESC LIMIT 10`, p);
+    const retention = customers.prev_active > 0 ? Math.round((customers.kept / customers.prev_active) * 100) : null;
+    return { from, to, suppliers, profit, customers: { ...customers, retentionPct: retention }, top: top.map((t: any) => ({ name: t.full_name, phone: maskPhone(t.phone), orders: t.orders, spentMinor: t.spent_minor, lastOrder: t.last_order })) };
+  });
+
   r.get('/api/admin/overview', requirePerm('analytics.view'), async (ctx) => {
     const { from, to } = dateRange(ctx.query, 30);
     const includeTest = ctx.query.get('test') === '1';

@@ -47,22 +47,28 @@ export function AccountShell({ children, title }: { children: ReactNode; title: 
   );
 }
 
-interface OrderRow { reference: string; status: string; statusLabel: string; refundNote?: string | null; kind: string; network: string; product: any; recipientPhone: string; totalMinor: number; faceValueMinor: number | null; createdAt: string; isTest: boolean }
+interface OrderRow { reference: string; productId?: number | null; status: string; statusLabel: string; refundNote?: string | null; kind: string; network: string; product: any; recipientPhone: string; totalMinor: number; faceValueMinor: number | null; createdAt: string; isTest: boolean }
 const productText = (o: { kind: string; product: any; faceValueMinor: number | null }) => o.kind === 'data' ? `${o.product?.data_mb ? dataSize(o.product.data_mb) : o.product?.name} data` : `${ghs(o.faceValueMinor)} airtime`;
 
 function OrderList({ orders }: { orders: OrderRow[] }) {
   return (
     <div>
-      {orders.map((o) => (
-        <Link key={o.reference} to={`/order/${o.reference}`} className="list-row">
-          <NetworkBadge code={o.network} size="sm" />
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontWeight: 700 }}>{productText(o)} → {o.recipientPhone} {o.isTest && <span className="tag-test">TEST</span>}</div>
-            <div className="tiny muted">{o.reference} · {dateTime(o.createdAt)}</div>
+      {orders.map((o) => {
+        const again = o.kind === 'data' && o.productId && !o.isTest && o.status === 'delivered';
+        return (
+          <div key={o.reference}>
+            <Link to={`/order/${o.reference}`} className="list-row">
+              <NetworkBadge code={o.network} size="sm" />
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontWeight: 700 }}>{productText(o)} → {o.recipientPhone} {o.isTest && <span className="tag-test">TEST</span>}</div>
+                <div className="tiny muted">{o.reference} · {dateTime(o.createdAt)}</div>
+              </div>
+              <div style={{ textAlign: 'right' }}><div style={{ fontWeight: 800 }}>{ghs(o.totalMinor)}</div><StatusPill status={o.status} label={o.statusLabel} />{o.refundNote && <div className="tiny muted" style={{ marginTop: 2 }}>{o.refundNote}</div>}</div>
+            </Link>
+            {again && <div style={{ padding: '0 0 10px', display: 'flex', justifyContent: 'flex-end' }}><Link to={`/checkout?${new URLSearchParams({ product: String(o.productId), network: o.network, phone: o.recipientPhone })}`} className="btn btn-outline btn-sm">Buy again</Link></div>}
           </div>
-          <div style={{ textAlign: 'right' }}><div style={{ fontWeight: 800 }}>{ghs(o.totalMinor)}</div><StatusPill status={o.status} label={o.statusLabel} />{o.refundNote && <div className="tiny muted" style={{ marginTop: 2 }}>{o.refundNote}</div>}</div>
-        </Link>
-      ))}
+        );
+      })}
     </div>
   );
 }

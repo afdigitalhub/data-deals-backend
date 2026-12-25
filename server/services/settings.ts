@@ -47,6 +47,8 @@ export const settingSchemas = {
     order_expiry_minutes: z.number().int().min(10).max(1440),
     // The same number cannot get a second paid order within this many minutes (0 = off).
     same_number_minutes: z.number().int().min(0).max(1440).optional(),
+    // A flat pause between two orders for one number, even after the first is delivered (0 = off).
+    same_number_gap_minutes: z.number().int().min(0).max(1440).optional(),
     same_number_datasika_minutes: z.number().int().min(0).max(1440).optional(),
     same_number_datamart_minutes: z.number().int().min(0).max(1440).optional(),
     // Refuse payment for numbers the supplier says are not verified yet (default on).

@@ -225,8 +225,16 @@ export async function priceOrder(ctx: Ctx, input: PriceInput, db?: Queryable, lo
  * (paid, queued, processing or needs checking). It frees up the moment that order is delivered, failed or refunded, or
  * after the limit set in Settings (up to 24 hours, so one stuck order cannot block a customer for ever). 0 = switched off.
  */
-export async function openOrderForNumber(phone: string, db: Queryable = pool): Promise<{ reference: string; mins: number; gapMin: number } | null> {
+export async function openOrderForNumber(phone: string, db: Queryable = pool): Promise<{ reference: string; mins: number; gapMin: number; recent?: boolean } | null> {
   const limits = await getSetting('limits');
+  // A flat pause between two orders for the same number, even when the first is already delivered (0 = off).
+  const gap = Number((limits as any)?.same_number_gap_minutes ?? 0);
+  if (gap > 0) {
+    const r = await one<{ ref: string; mins: number }>(`SELECT o.reference AS ref, ceil(($2::int - extract(epoch FROM now() - COALESCE(o.paid_at, o.created_at)) / 60))::int AS mins
+      FROM orders o WHERE o.recipient_phone = $1 AND o.status IN ('paid','queued','processing','needs_review','successful')
+        AND COALESCE(o.paid_at, o.created_at) > now() - make_interval(mins => $2::int) ORDER BY COALESCE(o.paid_at, o.created_at) DESC LIMIT 1`, [phone, gap], db);
+    if (r) return { reference: r.ref, mins: Math.max(1, r.mins), gapMin: gap, recent: true };
+  }
   const general = Number((limits as any)?.same_number_minutes ?? 0);
   // DataSika refuses a second order for a number while the first is still open, so there the rule is strict (until delivered, 24 hours at most).
   const sika = Number((limits as any)?.same_number_datasika_minutes ?? 1440);
@@ -239,7 +247,8 @@ export async function openOrderForNumber(phone: string, db: Queryable = pool): P
     WHERE x.w > 0 AND COALESCE(x.paid_at, x.created_at) > now() - make_interval(mins => x.w) ORDER BY x.w DESC, x.id DESC LIMIT 1`, [phone, general, sika, mart], db);
   return busy ? { reference: busy.ref, mins: Math.max(1, busy.mins), gapMin: busy.w } : null;
 }
-export function numberBusyText(b: { mins: number; gapMin: number }) {
+export function numberBusyText(b: { mins: number; gapMin: number; recent?: boolean }) {
+  if (b.recent) return `This number just received an order. To avoid sending the same bundle twice, please wait about ${b.mins} minute${b.mins === 1 ? '' : 's'} before ordering again.`;
   return b.gapMin >= 1440 ? 'The last order for this number is still being delivered. You can order again as soon as it is delivered.'
     : `The last order for this number is still being delivered. You can order again as soon as it is delivered, or in about ${b.mins} minute${b.mins === 1 ? '' : 's'}.`;
 }

@@ -13,6 +13,7 @@ import { ProductsPage } from './catalog';
 import { SupplierComplaintsPage } from './complaints';
 import { ServicesAdminPage } from './services';
 import { BooksPage } from './books';
+import { InsightsPage } from './insights';
 import { CancelledRefundsPage, ContactsPage, HoldsPage, MessagesPage, SecurityPage, SendFromSupplierPage, SiteBrandPage, SuppliersRoutingPage, TwoStepSetup } from './power';
 import { LoginForm } from '../pages/auth';
 import { CustomersPage, CustomerDetailPage, TicketsPage, TicketDetailPage, TeamPage } from './people';
@@ -41,6 +42,7 @@ const NAV: { to: string; label: string; icon: ReactNode; perm: string; group?: s
   { to: '/admin/suppliers', label: 'Suppliers & routing', icon: <IcPlug />, perm: 'orders.view' },
   { to: '/admin/payments', label: 'Payments & refunds', icon: <IcRefund />, perm: 'payments.view', group: 'Money' },
   { to: '/admin/books', label: 'Daily & weekly audit', icon: <IcChart />, perm: 'analytics.view' },
+  { to: '/admin/insights', label: 'Insights', icon: <IcChart />, perm: 'analytics.view' },
   { to: '/admin/reports', label: 'Reports', icon: <IcChart />, perm: 'analytics.view' },
   { to: '/admin/agents', label: 'Agents', icon: <IcShare />, perm: 'agents.manage' },
   { to: '/admin/agents/pricing', label: 'Price list (customers & agents)', icon: <IcGauge />, perm: 'agents.manage' },
@@ -95,6 +97,7 @@ export default function AdminApp() {
   else if (path === '/admin/holds') page = <HoldsPage />;
   else if (path === '/admin/send') page = <SendFromSupplierPage />;
   else if (path === '/admin/books') page = <BooksPage />;
+  else if (path === '/admin/insights') page = <InsightsPage />;
   else if (path === '/admin/blocked') page = <BlockedNumbersPage />;
   else if (path === '/admin/messages') page = <MessagesPage />;
   else if (path === '/admin/contacts') page = <ContactsPage />;

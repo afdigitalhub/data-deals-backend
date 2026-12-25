@@ -13,7 +13,7 @@ import { paymentsMode } from '../config.js';
 
 const orderRow = (o: any) => {
   const cs = customerStatus(o.status);
-  return { reference: o.reference, status: cs.status, statusLabel: cs.label, refundNote: cs.refundNote, kind: o.kind, network: o.network_code, product: o.product_snapshot, recipientPhone: o.recipient_phone, totalMinor: o.total_minor, deliveredAt: o.delivered_at ?? null, faceValueMinor: o.face_value_minor, createdAt: o.created_at, isTest: o.is_test };
+  return { reference: o.reference, productId: o.product_id ?? null, status: cs.status, statusLabel: cs.label, refundNote: cs.refundNote, kind: o.kind, network: o.network_code, product: o.product_snapshot, recipientPhone: o.recipient_phone, totalMinor: o.total_minor, deliveredAt: o.delivered_at ?? null, faceValueMinor: o.face_value_minor, createdAt: o.created_at, isTest: o.is_test };
 };
 
 export function registerAccountRoutes(r: Router) {
@@ -66,7 +66,7 @@ export function registerAccountRoutes(r: Router) {
     const byRef = /[a-zA-Z]/.test(rawQ) ? rawQ.toUpperCase().replace(/[^A-Z0-9]/g, '') || null : null;
     const byPhone = byRef ? null : rawQ.replace(/\D/g, '') || null;
     const net = ['MTN', 'AT', 'TELECEL'].includes(ctx.query.get('network') || '') ? ctx.query.get('network') : null;
-    const rows = await q(`SELECT reference, status, kind, network_code, product_snapshot, recipient_phone, total_minor, face_value_minor, created_at, delivered_at, is_test,
+    const rows = await q(`SELECT reference, product_id, status, kind, network_code, product_snapshot, recipient_phone, total_minor, face_value_minor, created_at, delivered_at, is_test,
         count(*) OVER()::int AS total FROM orders WHERE user_id = $1 ${statusSql[f] ? `AND ${statusSql[f]}` : ''}
         AND ($4::text IS NULL OR reference LIKE '%' || $4 || '%') AND ($5::text IS NULL OR recipient_phone LIKE '%' || $5 || '%') AND ($6::text IS NULL OR network_code = $6)
         ORDER BY created_at DESC LIMIT $2 OFFSET $3`, [ctx.user!.id, limit, offset, byRef, byPhone, net]);
