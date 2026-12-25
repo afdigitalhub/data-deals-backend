@@ -4,7 +4,7 @@ export type MenuIcon = 'home' | 'spin' | 'store' | 'mtn' | 'at' | 'telecel' | 'p
   | 'app' | 'bell' | 'call' | 'bolt' | 'adduser' | 'grad' | 'users' | 'msg' | 'ticket' | 'receipt' | 'verify';
 export interface MenuItem { to: string; label: string; icon: MenuIcon; external?: boolean; soon?: boolean }
 export interface MenuGroup { title: string; items: MenuItem[] }
-export interface MenuViewer { signedIn: boolean; isAgent: boolean; isSubAgent?: boolean; whatsapp?: string | null; airtime?: boolean; moreServices?: boolean }
+export interface MenuViewer { signedIn: boolean; isAgent: boolean; isSubAgent?: boolean; whatsapp?: string | null; airtime?: boolean; moreServices?: boolean; spin?: boolean; leaderboard?: boolean }
 
 /** Services we will add once a supplier is connected: shown, clearly marked, never clickable. */
 export const COMING_SOON: MenuItem[] = [
@@ -24,7 +24,7 @@ export function buildMenu(v: MenuViewer): MenuGroup[] {
   const g: MenuGroup[] = [];
   g.push({ title: 'Main', items: [
     { to: v.signedIn ? '/account' : '/', label: v.signedIn ? 'Dashboard' : 'Home', icon: 'home' },
-    { to: '/rewards/spin', label: 'Spin & win', icon: 'spin' },
+    ...(v.spin === false ? [] : [{ to: '/rewards/spin', label: 'Spin & win', icon: 'spin' as const }]),
     { to: '/app', label: 'Get the app', icon: 'app' },
     { to: '/notifications', label: 'Phone notifications', icon: 'bell' },
     ...(v.isAgent ? [{ to: '/agent', label: 'Agent store', icon: 'store' as const }] : []),
@@ -47,7 +47,7 @@ export function buildMenu(v: MenuViewer): MenuGroup[] {
   ] });
   g.push({ title: 'Rewards', items: [
     { to: '/rewards/refer', label: 'Refer & earn', icon: 'gift' },
-    { to: '/rewards/leaderboard', label: 'Leaderboard', icon: 'trophy' },
+    ...(v.leaderboard === false ? [] : [{ to: '/rewards/leaderboard', label: 'Leaderboard', icon: 'trophy' as const }]),
     { to: '/rewards/promos', label: 'Promo codes', icon: 'ticket' },
     { to: '/rewards/claim', label: 'Claim a code', icon: 'claim' },
   ] });

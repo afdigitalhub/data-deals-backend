@@ -82,6 +82,7 @@ const NETS = [
 ];
 
 export function OrderTiles({ store }: { store?: string | null }) {
+  const { config } = useApp();
   const [more, setMore] = useState(false);
   const q = store ? `&store=${encodeURIComponent(store)}` : '';
   return (

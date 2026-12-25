@@ -9,6 +9,8 @@ export interface PublicConfig {
   notice?: { enabled: boolean; message: string };
   noCharge?: { enabled: boolean; message: string };
   hasAirtime?: boolean;
+  spinOn?: boolean;
+  leaderboardOn?: boolean;
   networks: Network[];
   payments: { enabled: boolean; testMode: boolean };
   agentsEnabled: boolean;

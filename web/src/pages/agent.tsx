@@ -90,7 +90,7 @@ function GetStoreApp() {
 
 function AgentShell({ title, children }: { title: string; children: ReactNode }) {
   usePageTitle(title);
-  const { user, userLoaded, agent } = useApp();
+  const { user, userLoaded, agent, config } = useApp();
   const { path } = useLocation();
   useEffect(() => { if (userLoaded && !user) navigate(`/login?next=${encodeURIComponent(path)}`, { replace: true }); }, [user, userLoaded, path]);
   const isSub = !!agent?.isSubAgent;
@@ -111,7 +111,7 @@ function AgentShell({ title, children }: { title: string; children: ReactNode })
             <Link to={`/store/${agent.slug}`} className="btn btn-light btn-sm">View store</Link>
           </div>
           <nav className="side-nav agent-tabs" aria-label="Agent portal">
-            {TABS.filter((t) => !(t.topOnly && agent.isSubAgent)).map((t) => <Link key={t.to} to={t.to} className={path === t.to ? 'active' : ''}>{t.label}</Link>)}
+            {TABS.filter((t) => !(t.topOnly && agent.isSubAgent) && !(t.to === '/agent/spin' && config?.spinOn === false) && !(t.to === '/agent/leaderboard' && config?.leaderboardOn === false)).map((t) => <Link key={t.to} to={t.to} className={path === t.to ? 'active' : ''}>{t.label}</Link>)}
           </nav>
         </aside>
         <section style={{ minWidth: 0 }}>

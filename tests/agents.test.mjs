@@ -356,6 +356,7 @@ test('profit can be moved to the agent wallet: exact amounts, no overdraw, concu
 });
 
 test('weekly leaderboard ranks by delivered sales and shows store names only', async () => {
+  await setAgents({ leaderboard_enabled: true }); // this shop ships with it off
   const lb = await (await activeAgent('lb-viewer', 'Viewer')).get('/api/agent/leaderboard');
   assert.equal(lb.status, 200);
   const names = lb.data.top.map((t) => t.storeName);

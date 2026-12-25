@@ -115,6 +115,8 @@ export function registerPublicRoutes(r: Router) {
       networks,
       payments: { enabled: mode !== 'not_configured', testMode: mode !== 'live' },
       hasAirtime,
+      spinOn: s.rewards?.spin?.enabled !== false,
+      leaderboardOn: s.rewards?.leaderboard?.enabled !== false && s.agents?.leaderboard_enabled !== false,
       agentsEnabled: !!s.agents?.enabled,
       wallet: { enabled: !!s.wallet?.enabled, minDepositMinor: s.wallet?.min_deposit_minor ?? 100, maxDepositMinor: s.wallet?.max_deposit_minor ?? 500000 },
       refundWindowDays: s.policies.refund_window_days,

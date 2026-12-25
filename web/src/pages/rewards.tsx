@@ -12,7 +12,7 @@ const wa = (text: string) => `https://wa.me/?text=${encodeURIComponent(text)}`;
 
 function RewardsShell({ title, icon, lead, children }: { title: string; icon: ReactNode; lead: string; children: ReactNode }) {
   usePageTitle(title);
-  const { user, userLoaded } = useApp();
+  const { user, userLoaded, config } = useApp();
   const { path } = useLocation();
   const open = path === '/rewards/leaderboard' || path === '/rewards/claim';
   useEffect(() => { if (userLoaded && !user && !open) navigate(`/login?next=${encodeURIComponent(path)}`, { replace: true }); }, [user, userLoaded, path]);
@@ -26,7 +26,7 @@ function RewardsShell({ title, icon, lead, children }: { title: string; icon: Re
       </section>
       <div className="container rw-body">
         <nav className="chip-row rw-tabs" aria-label="Rewards">
-          {[['/rewards/refer', 'Refer & earn'], ['/rewards/spin', 'Spin & win'], ['/rewards/claim', 'Claim a code'], ['/rewards/promos', 'Promo codes'], ['/rewards/leaderboard', 'Leaderboard']].map(([to, l]) => <Link key={to} to={to} className={`chip ${path === to ? 'active' : ''}`}>{l}</Link>)}
+          {[['/rewards/refer', 'Refer & earn'], ['/rewards/spin', 'Spin & win'], ['/rewards/claim', 'Claim a code'], ['/rewards/promos', 'Promo codes'], ['/rewards/leaderboard', 'Leaderboard']].filter(([to]) => !(to === '/rewards/spin' && config?.spinOn === false) && !(to === '/rewards/leaderboard' && config?.leaderboardOn === false)).map(([to, l]) => <Link key={to} to={to} className={`chip ${path === to ? 'active' : ''}`}>{l}</Link>)}
         </nav>
         {user || open ? children : <Loading />}
       </div>
@@ -490,6 +490,7 @@ export function OrderSpinCard({ reference, token }: { reference: string; token?:
 
 /** Shown after a successful payment: a few-second looping explainer of Refer & earn, with the button to start. */
 export function ReferHowCard() {
+  const { config } = useApp();
   const [i, setI] = useState(0);
   useEffect(() => { const t = window.setInterval(() => setI((x) => (x + 1) % 3), 2400); return () => clearInterval(t); }, []);
   const steps = [
@@ -505,7 +506,7 @@ export function ReferHowCard() {
       </div>
       <div className="how-dots" aria-hidden="true">{steps.map((st, k) => <i key={st.n} className={k === i ? 'on' : ''} />)}</div>
       <Link to="/rewards/refer" className="btn btn-yellow btn-block" style={{ marginTop: 10 }}>Refer &amp; earn</Link>
-      <Link to="/rewards/spin" className="btn btn-light btn-block" style={{ marginTop: 8 }}>Spin &amp; win</Link>
+      {config?.spinOn !== false && <Link to="/rewards/spin" className="btn btn-light btn-block" style={{ marginTop: 8 }}>Spin &amp; win</Link>}
     </div>
   );
 }
