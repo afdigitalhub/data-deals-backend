@@ -76,6 +76,7 @@ export function OrdersPage({ queue }: { queue?: 'manual' | 'review' | 'failed' |
         <div className="only-narrow ocard-list">{data.orders.map((o: any) => (
           <OrderCard key={o.reference} hl={term} onOpen={() => navigate(`/admin/orders/${o.reference}`)} check={canBulk ? { checked: sel.has(o.reference), onChange: (on) => tog(o.reference, on) } : undefined}
             o={{ reference: o.reference, network: o.network, product: o.product, status: o.status, totalMinor: o.totalMinor, phone: o.recipientPhone, createdAt: o.createdAt, deliveredAt: o.deliveredAt, supplierReference: o.supplierReference, payRef: o.payRef, paidAt: o.paidAt, gb: o.gb, soldBy: o.store ? `${o.store} (${o.sellerRole || 'store'})` : 'Main site', note: o.cancelledBy ? `Cancelled by ${o.cancelledBy}` : null } as OrderCardData}>
+            {(o.status === 'failed' || (['needs_review', 'queued'].includes(o.status) && o.paidAt)) && <button type="button" className="btn btn-light btn-sm" style={{ marginTop: 8 }} onClick={(e) => { e.stopPropagation(); navigate(`/admin/orders/${o.reference}?do=refund`); }}>Refund needed</button>}
             {canBulk && liveSups.length > 0 && ['needs_review', 'queued', 'failed', 'paid'].includes(o.status) && <QuickSend ref0={o.reference} sups={liveSups} onPick={(sp) => setQuick({ ref: o.reference, supplier: sp })} />}
           </OrderCard>
         ))}</div>
@@ -128,6 +129,16 @@ export function OrderDetailPage({ reference }: { reference: string }) {
   const sups = useLoad<any>('/api/admin/holds');
   const [report, setReport] = useState(false);
   const supList = useLoad<any>('/api/admin/supplier-complaints');
+  // Arriving from the orders list with the "Refund needed" shortcut: open the refund box straight away.
+  const { search } = useLocation();
+  const wantRefund = search.get('do') === 'refund';
+  const [shortcutDone, setShortcutDone] = useState(false);
+  useEffect(() => {
+    if (!wantRefund || shortcutDone || !data) return;
+    setShortcutDone(true);
+    if (data.actions?.refundNeeded) setAction('refundneeded');
+    else setFlash('A refund cannot be marked on this order right now. It may already have a refund request, or the supplier is still sending it.');
+  }, [wantRefund, shortcutDone, data]);
   if (error) return <Alert>{error}</Alert>;
   if (!data) return <Loading />;
   const o = data.order; const a = data.actions;
