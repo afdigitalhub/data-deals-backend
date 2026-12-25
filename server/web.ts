@@ -94,7 +94,7 @@ async function renderIndex(ctx: Ctx, path: string, opts: { admin?: boolean; notF
     const a = await one(`SELECT store_name, name, store_description, (logo_data IS NOT NULL) AS has_logo FROM agents WHERE slug = $1 AND status = 'active' AND removed_at IS NULL`, [sm[1]]).catch(() => null);
     if (a) {
       const nm = String(a.store_name || a.name);
-      title0 = path.startsWith('/join/') ? `Join ${nm} as a sub agent` : `${nm} | Cheap data bundles`;
+      title0 = path.startsWith('/join/') ? `Join ${nm} as a reseller` : `${nm} | Cheap data bundles`;
       desc0 = String(a.store_description || '').trim() || `Buy MTN, Telecel and AirtelTigo data from ${nm}. Pay with Mobile Money and get it in minutes.`;
       image0 = OFFICIAL_LOGO; // shared store and join links always show the official AIG logo
     }
