@@ -113,8 +113,8 @@ export function SuppliersRoutingPage() {
           <form className="sup-card sup-add" onSubmit={(e) => { e.preventDefault(); run('add', async () => { await post('/api/admin/suppliers', { name: add.name, type: add.type, env_prefix: add.env_prefix.trim() || null }); setAdd({ name: '', type: 'datamart', env_prefix: '' }); return 'Supplier added. Put its key in Render, then check the connection.'; }); }}>
             <b>Add a supplier API</b>
             <Field label="Name"><Input value={add.name} onChange={(e) => setAdd({ ...add, name: e.target.value })} placeholder="e.g. DataMart (second account)" /></Field>
-            <Field label="Supplier"><Select value={add.type} onChange={(e) => setAdd({ ...add, type: e.target.value })}>{data.adapterTypes.map((t: any) => <option key={t.type} value={t.type}>{t.name}</option>)}</Select></Field>
-            <Field label="Key prefix (for a second account)" hint="Leave empty for the first account. DATAMART2 reads DATAMART2_API_KEY from Render."><Input value={add.env_prefix} onChange={(e) => setAdd({ ...add, env_prefix: e.target.value.toUpperCase() })} placeholder="DATAMART2" /></Field>
+            <Field label="Supplier"><Select value={add.type} onChange={(e) => { const nt = e.target.value; const nm = data.adapterTypes.find((t: any) => t.type === nt)?.name || ''; const old = data.adapterTypes.find((t: any) => t.type === add.type)?.name || ''; setAdd({ ...add, type: nt, name: !add.name.trim() || add.name === old ? nm : add.name }); }}>{data.adapterTypes.map((t: any) => <option key={t.type} value={t.type}>{t.name}</option>)}</Select></Field>
+            <Field label="Key prefix (for a second account)" hint="Leave this empty for a new supplier. Only fill it for a second account of the same supplier (DATAMART2 reads DATAMART2_API_KEY from Render)."><Input value={add.env_prefix} onChange={(e) => setAdd({ ...add, env_prefix: e.target.value.toUpperCase() })} placeholder="DATAMART2" /></Field>
             <button className="btn btn-dark btn-sm" disabled={busy === 'add' || add.name.trim().length < 2}>{busy === 'add' ? <Spinner /> : 'Add supplier'}</button>
           </form>
         )}
