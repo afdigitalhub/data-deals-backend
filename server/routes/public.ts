@@ -165,8 +165,8 @@ export function registerPublicRoutes(r: Router) {
     // The registered name is for signed-in people on the website only; guests and store links get the Verified badge alone.
     const name = ctx.user ? await registeredName(b.phone, b.network ?? null) : null;
     const blocked = await numberBlocked(c);
-    if (supplierUnverified(c)) await recordBlockedNumber(c.phone, b.network ?? null, 'check', null, blocked);
-    return { phone: c.phone, status: c.status, verified: c.status === 'verified', firstTime: c.status !== 'verified', blocked, pending: !!c.pending, trial: blocked && !c.pending && (await trialEnabled()), ...(name ? { name } : {}) };
+    if (supplierUnverified(c) && !c.slow) await recordBlockedNumber(c.phone, b.network ?? null, 'check', null, blocked);
+    return { phone: c.phone, status: c.status, verified: c.status === 'verified', firstTime: c.status !== 'verified', blocked, pending: !!c.pending, ...(c.slow ? { slow: true } : {}), trial: blocked && !c.pending && (await trialEnabled()), ...(name ? { name } : {}) };
   });
 
   // Estimated delivery time per network (empty when the owner has switched it off).
@@ -219,11 +219,11 @@ export function registerPublicRoutes(r: Router) {
     if (!ref && !phone) throw new HttpError(400, 'Enter your order number or your phone number', 'need_one');
     if (ref && ref.length < 6) throw new HttpError(400, 'That order number looks too short. It starts with AIG.', 'bad_ref');
     if (b.phone && !phone) throw new HttpError(400, 'Enter a valid Ghana mobile number, e.g. 0241234567', 'bad_phone');
-    const rows = await q(`SELECT reference, status, network_code, recipient_phone, product_snapshot->>'name' AS product, created_at, paid_at, delivered_at FROM orders
+    const rows = await q(`SELECT reference, status, network_code, recipient_phone, total_minor, product_snapshot->>'name' AS product, created_at, paid_at, delivered_at FROM orders
       WHERE status NOT IN ('pending_payment','expired','payment_failed') AND (($1::text IS NOT NULL AND reference = $1) OR ($1::text IS NULL AND (recipient_phone = $2 OR contact_phone = $2) AND created_at > now() - interval '60 days'))
       ORDER BY created_at DESC LIMIT 10`, [ref || null, phone]);
     if (!rows.length) throw notFound(ref ? 'We could not find an order with that number.' : 'We could not find recent orders for that phone number.');
-    return { orders: (await withRefundState(rows as any[])).map((o: any) => { const s = customerStatus(o.status, o.refund_state); return { refundState: o.status === 'failed' ? o.refund_state ?? null : null, reference: o.reference, status: s.status, statusLabel: s.label, network: o.network_code, product: o.product, placedAt: o.paid_at ?? o.created_at, deliveredAt: o.delivered_at ?? null, recipient: o.recipient_phone ? String(o.recipient_phone).replace(/^(\d{3})\d+(\d{3})$/, '$1****$2') : null }; }) };
+    return { orders: (await withRefundState(rows as any[])).map((o: any) => { const s = customerStatus(o.status, o.refund_state); return { refundState: o.status === 'failed' ? o.refund_state ?? null : null, refundMinor: o.status === 'failed' && o.refund_state ? Number(o.total_minor) : null, reference: o.reference, status: s.status, statusLabel: s.label, network: o.network_code, product: o.product, placedAt: o.paid_at ?? o.created_at, deliveredAt: o.delivered_at ?? null, recipient: o.recipient_phone ? String(o.recipient_phone).replace(/^(\d{3})\d+(\d{3})$/, '$1****$2') : null }; }) };
   });
 
   // A customer whose order stayed failed for 24 hours asks for their money back. It goes to the admin; nothing is paid automatically.

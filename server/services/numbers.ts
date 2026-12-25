@@ -4,7 +4,7 @@ import { getSetting } from './settings.js';
 import { activeSupplierId } from './eta.js';
 
 export type NumberStatus = 'verified' | 'not_verified';
-export interface NumberCheck { phone: string; status: NumberStatus; source: 'history' | 'supplier'; /** DataSika is still checking this number: try again in a minute or two. */ pending?: boolean }
+export interface NumberCheck { phone: string; status: NumberStatus; source: 'history' | 'supplier'; /** DataSika is still checking this number: try again in a minute or two. */ pending?: boolean; /** DataSika did not answer in time. Its answer is still being fetched and is used on the next check. */ slow?: boolean }
 
 /**
  * Optional supplier number check (e.g. a supplier API that says whether a number is registered for data).
@@ -21,6 +21,18 @@ export function setSupplierNumberCheck(fn: SupplierNumberCheck | null) { supplie
  * delivery can take longer because the network may register it first. Payment is allowed either way.
  */
 const sikaCache = new Map<string, { at: number; status: NumberStatus; pending?: boolean }>();
+/** One question per number at a time. The answer is remembered even when the customer did not wait for it. */
+const asking = new Map<string, Promise<{ status: NumberStatus; pending: boolean } | null>>();
+function askSika(phone: string) {
+  let p = asking.get(phone);
+  if (!p) {
+    p = datasikaNumberCheckDetail(phone).catch(() => null).then((d) => { if (d) sikaCache.set(phone, { at: Date.now(), status: d.status, pending: d.pending }); return d; }).finally(() => asking.delete(phone));
+    asking.set(phone, p);
+  }
+  return p;
+}
+/** Customers wait at most this long for the number check. */
+const CHECK_WAIT_MS = 3_500;
 /** When DataSika first said "still checking" for a number. */
 const stillChecking = new Map<string, number>();
 let sikaOn: { at: number; on: boolean; avail: boolean } | null = null;
@@ -52,8 +64,8 @@ export async function checkNumber(phone: string, network: string | null = null):
   if (mode) {
     const hit = sikaCache.get(phone);
     const fresh = !!hit && Date.now() - hit.at < (hit.status === 'verified' ? 30 * 60_000 : hit.pending ? 20_000 : 60_000);
-    const d = fresh ? { status: hit!.status, pending: !!hit!.pending } : await datasikaNumberCheckDetail(phone).catch(() => null);
-    if (d && !fresh) sikaCache.set(phone, { at: Date.now(), status: d.status, pending: d.pending });
+    const d = fresh ? { status: hit!.status, pending: !!hit!.pending } : await Promise.race([askSika(phone), new Promise<'slow'>((r) => setTimeout(() => r('slow'), CHECK_WAIT_MS).unref())]);
+    if (d === 'slow') return { phone, status: 'not_verified', source: 'supplier', pending: true, slow: true };
     // Mohammed's rule: if DataSika is STILL checking a number on the second try (at least 2 minutes after the first "still checking"), let the customer in.
     if (d && !fresh) {
       if (d.pending) {

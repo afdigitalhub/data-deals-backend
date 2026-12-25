@@ -18,8 +18,8 @@ const MAP: Record<string, CustomerStatus> = {
 };
 
 /** An undelivered order whose money is going back: either we still need the customer's Mobile Money number, or the refund is being sent. */
-export type RefundState = 'number' | 'waiting' | null;
-export const REFUND_LABEL = { number: 'Refund: send your number', waiting: 'Refund coming' } as const;
+export type RefundState = 'number' | 'waiting' | 'wallet' | null;
+export const REFUND_LABEL = { number: 'Refund: send your number', waiting: 'Refund coming', wallet: 'Refund to wallet' } as const;
 
 /** Maps an internal order status to the word a customer sees. Unknown statuses fall back to "sending" (never leak internals). */
 export function customerStatus(internal: string, refund: RefundState = null): { status: CustomerStatus; label: string; refundNote: string | null } {

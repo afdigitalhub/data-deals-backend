@@ -221,7 +221,7 @@ interface Order {
   reference: string; status: string; statusLabel: string; kind: string; network: string; product: any; recipientPhone: string; faceValueMinor: number | null;
   priceMinor: number; feeMinor: number; totalMinor: number; currency: string; isTest: boolean; createdAt: string; paidAt: string | null; deliveredAt: string | null;
   paymentChannel: string | null; contactEmail: string; timeline: { status: string; label: string; at: string }[]; refund: { status: string; amountMinor: number; toWallet?: boolean } | null;
-  refundNote: string | null; investigating?: boolean; refundState?: 'number' | 'waiting' | null; refundOffer?: { canRequest: boolean; hoursLeft: number; needsMomo: boolean; numberNeeded?: boolean } | null; eta: { minutes: number; text: string } | null; paymentSource?: string; store?: { name: string; slug: string; whatsappGroup?: string | null } | null; discountMinor?: number; discounts?: { label: string; minor: number }[];
+  refundNote: string | null; investigating?: boolean; refundState?: 'number' | 'waiting' | 'wallet' | null; refundOffer?: { canRequest: boolean; hoursLeft: number; needsMomo: boolean; numberNeeded?: boolean } | null; eta: { minutes: number; text: string } | null; paymentSource?: string; store?: { name: string; slug: string; whatsappGroup?: string | null } | null; discountMinor?: number; discounts?: { label: string; minor: number }[];
 }
 // Customer statuses: pending_payment, payment_failed, expired, then only sending, registering, delivered, failed.
 const LIVE = ['pending_payment', 'sending', 'registering'];
@@ -394,7 +394,7 @@ function statusView(o: Order, justPaid: boolean) {
       if (o.refundNote === 'Refunded') return { ...bad, title: 'Delivery failed', body: `We could not deliver this order, so we refunded ${ghs(o.refund?.amountMinor ?? o.totalMinor)}${o.refund?.toWallet ? ' to your wallet' : ''}.` };
       if (o.refundNote) return { ...bad, title: 'Delivery failed', body: 'We could not deliver this order. Your refund is on the way. It can take a few working days to reach your Mobile Money or card.' };
       if (o.refundState === 'number') return { ...bad, title: 'Not delivered. You get your money back', body: `We could not deliver this order, so we are refunding ${ghs(o.refund?.amountMinor ?? o.totalMinor)}. Send us the Mobile Money number below and we will pay you.` };
-      if (o.refundState) return { ...wait, title: 'Your refund is coming', body: `We could not deliver this order, so we are refunding ${ghs(o.refund?.amountMinor ?? o.totalMinor)}${o.refund?.toWallet ? ' to your wallet' : ''}. This page changes to Refunded when it is sent.` };
+      if (o.refundState) return { ...wait, title: 'Your refund is coming', body: `We could not deliver this order, so we are refunding ${ghs(o.refund?.amountMinor ?? o.totalMinor)}${o.refund?.toWallet ? ' to your wallet, because this order was paid from your wallet. No Mobile Money number is needed' : ''}. This page changes to Refunded when it is sent.` };
       return { ...wait, title: 'Delivery pending', body: 'We are sending your data another way. Your payment is safe. If we cannot deliver it, we refund you in full. You can also request a refund below.' };
     default: return { ...wait, title: 'Order status', body: '' };
   }
@@ -415,7 +415,7 @@ function RefundRequestCard({ order, token, onChange }: { order: Order; token: st
   if (!offer.canRequest) {
     return offer.hoursLeft > 0 ? <div className="card-soft" style={{ marginTop: 16 }}><b>Want your money back?</b><p className="small muted" style={{ margin: '4px 0 0' }}>If this order is still not delivered after 24 hours, a refund button will appear here. About {offer.hoursLeft} hour{offer.hoursLeft === 1 ? '' : 's'} to go.</p></div> : null;
   }
-  const momoOk = !offer.needsMomo || (!!normalizePhone(momo) && name.trim().length >= 3 && (paidTime.trim().length >= 3 || txnId.trim().length >= 4));
+  const momoOk = !offer.needsMomo || (!!normalizePhone(momo) && name.trim().length >= 3 && txnId.trim().length >= 4);
   const send = async () => {
     setBusy(true); setErr(null);
     try {
@@ -431,9 +431,9 @@ function RefundRequestCard({ order, token, onChange }: { order: Order; token: st
         <>
           <Field label="Mobile Money number"><Input inputMode="tel" placeholder="0551234567" value={momo} onChange={(e) => setMomo(e.target.value)} /></Field>
           <Field label="Name on that Mobile Money number"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Full name" autoComplete="name" /></Field>
-          <p className="small muted" style={{ margin: '4px 0 8px' }}>To make sure the money goes to the person who paid, fill in at least one of these:</p>
-          <Field label="Time you paid"><Input value={paidTime} onChange={(e) => setPaidTime(e.target.value)} placeholder="e.g. 25 Dec, about 11:03 am" /></Field>
-          <Field label="Transaction ID from your Mobile Money message"><Input value={txnId} onChange={(e) => setTxnId(e.target.value)} placeholder="Optional if you filled in the time" /></Field>
+          <p className="small muted" style={{ margin: '4px 0 8px' }}>To make sure the money goes to the person who paid:</p>
+          <Field label="Transaction ID from your Mobile Money message"><Input value={txnId} onChange={(e) => setTxnId(e.target.value)} placeholder="The number in your MoMo payment message" /></Field>
+          <Field label="Time you paid (optional)"><Input value={paidTime} onChange={(e) => setPaidTime(e.target.value)} placeholder="e.g. 25 Dec, about 11:03 am" /></Field>
         </>
       )}
       {err && <div style={{ marginBottom: 10 }}><Alert>{err}</Alert></div>}

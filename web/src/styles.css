@@ -3584,3 +3584,18 @@ h1, h2, h3 { font-variant-numeric: normal; }
 @media (max-width: 420px) { .rec-held b { font-size: .95rem; } .rec-held small { display: block; line-height: 1.1; } .rec-when { width: 100%; justify-content: space-between; } .rec-tabs { width: 100%; } .rec-tabs button { flex: 1; } }
 @media (min-width: 760px) { .rec-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .rec-wide { grid-column: 1 / -1; } }
 @media (max-width: 380px) { .rec-top .daybox-row > * { padding: 10px; } .rec-top .daybox-row b { font-size: 1.08rem; } .rec-held { padding: 10px 8px; } .rec-held span { font-size: .76rem; gap: 5px; } }
+/* Shown when a page could not open (slow internet, or the site was just updated) */
+.page-guard { min-height: 70vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 32px 20px; text-align: center; } .page-guard h1 { font-size: 1.5rem; margin: 0; } .page-guard p { max-width: 40ch; margin: 0 0 8px; } .page-guard .btn { min-width: 240px; }
+/* Small phones (360 wide and below): the top bar fits, so the page never slides sideways. */
+@media (max-width: 389px) {
+  html body .site-header .inner { gap: 6px; padding-inline: 10px; } html body .site-header .logo { min-width: 0; flex: 0 1 auto; gap: 6px; }
+  html body .site-header .logo-name { font-size: 1.12rem; } html body .site-header .logo-tag { font-size: .5rem; letter-spacing: .1em; }
+  html body .site-header .logo-tile { transform: scale(.86); transform-origin: left center; margin-right: -8px; }
+  html body .site-header .btn { padding-inline: 11px; font-size: .88rem; }
+}
+/* The home picture can never push the page wider than the phone, even when a photo does not load. */
+html body .home-hero-inner > *, html body .home-hero-copy > *, html body .home-photo > * { min-width: 0; max-width: 100%; }
+@media (max-width: 759px) { html body .home-hero-inner { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 345px) { html body .site-header .logo-tag { display: none; } html body .site-header .logo-name { font-size: .98rem; } html body .theme-toggle.theme-switch { transform: scale(.82); margin-inline: -8px; } }
+/* Nothing decorative may ever make the page slide sideways. */
+html body { overflow-x: clip; } html body main { overflow-x: clip; } @media (max-width: 979px) { html body .slip-stack { max-width: calc(100% - 24px); } }

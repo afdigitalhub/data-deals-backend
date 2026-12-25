@@ -1307,7 +1307,7 @@ async function numberRefused(o: any, db: Queryable = pool): Promise<boolean> {
   const last = await one<{ event_type: string }>(`SELECT event_type FROM order_events WHERE order_id = $1 AND to_status = 'needs_review' ORDER BY id DESC LIMIT 1`, [o.id], db);
   return last?.event_type === 'number_refused';
 }
-const REFUND_STATE = `CASE WHEN r.status = 'requested' AND o.payment_source IS DISTINCT FROM 'wallet' AND r.payout_momo IS NULL THEN 'number' ELSE 'waiting' END`;
+const REFUND_STATE = `CASE WHEN o.payment_source = 'wallet' THEN 'wallet' WHEN r.status = 'requested' AND r.payout_momo IS NULL THEN 'number' ELSE 'waiting' END`;
 /** For lists: marks each failed order that has an open refund (o.refund_state), so its status says Refund and not Pending. */
 export async function withRefundState<T extends { reference: string; status: string }>(rows: T[]): Promise<(T & { refund_state?: RefundState })[]> {
   const refs = rows.filter((o) => o.status === 'failed').map((o) => o.reference);
@@ -1337,7 +1337,7 @@ export async function customerRequestRefund(ctx: Ctx, reference: string, input: 
     const unresolved = await one(`SELECT 1 FROM delivery_attempts WHERE order_id = $1 AND status IN ('sending','pending','unknown')`, [o.id], db);
     if (unresolved) throw conflict('We are still checking this order with the supplier. Please try again later.');
     if (offer.needsMomo && (!input.momo || !input.name)) throw new HttpError(400, 'Enter the Mobile Money number and the name on it', 'momo_required');
-    if (offer.needsMomo && !input.paidTime && !input.txnId) throw new HttpError(400, 'Enter the time you paid, or the transaction ID from your Mobile Money message', 'proof_required');
+    if (offer.needsMomo && !input.txnId) throw new HttpError(400, 'Enter the transaction ID from your Mobile Money message, so we know you are the one who paid', 'proof_required');
     if (o.status === 'needs_review') {
       await transition(db, o, 'failed', { type: 'customer', userId: ctx.user?.id ?? null }, 'marked_failed', 'The number was not accepted and the customer asked for the money back');
       o = await loadForUpdate(db, reference);

@@ -37,17 +37,19 @@ const mashCache = new Map<string, { at: number; v: any }>();
 async function mashupCatalogFor(adapter: string) {
   const hit = mashCache.get(adapter);
   if (hit && Date.now() - hit.at < 120_000) return hit.v;
-  const v = await datamartMashupCatalog(adapter);
-  mashCache.set(adapter, { at: Date.now(), v });
-  return v;
+  const load = datamartMashupCatalog(adapter).then((v) => { mashCache.set(adapter, { at: Date.now(), v }); return v; });
+  // A good list that is a few minutes old is shown at once while the new one loads, so the page never waits for the supplier.
+  if (hit?.v?.ok && Date.now() - hit.at < 5 * 60_000) { load.catch(() => {}); return hit.v; }
+  return load;
 }
 const cache = new Map<string, { at: number; v: any }>();
 async function catalogFor(adapter: string) {
   const hit = cache.get(adapter);
   if (hit && Date.now() - hit.at < 60_000) return hit.v;
-  const v = await datasikaServices(adapter);
-  cache.set(adapter, { at: Date.now(), v });
-  return v;
+  const load = datasikaServices(adapter).then((v) => { cache.set(adapter, { at: Date.now(), v }); return v; });
+  // A good list that is a few minutes old is shown at once while the new one loads, so the page never waits for the supplier.
+  if (hit?.v?.ok && Date.now() - hit.at < 5 * 60_000) { load.catch(() => {}); return hit.v; }
+  return load;
 }
 
 /** What customers see: what is on sale and the price. Prices are cost + the admin's markup. */

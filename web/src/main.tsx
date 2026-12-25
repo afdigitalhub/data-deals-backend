@@ -1,5 +1,6 @@
+import { PageGuard, lazy } from './lib/fresh';
 import './styles.css';
-import { Suspense, lazy, useEffect, useState, type ReactNode, type ComponentType } from 'react';
+import { Suspense, useEffect, useState, type ReactNode, type ComponentType } from 'react';
 import { createRoot } from 'react-dom/client';
 import { usePresence } from './lib/presence';
 import { AppProvider, useApp } from './lib/app-state';
@@ -12,6 +13,7 @@ import { resyncPush } from './lib/push';
 import { AirtimePage, DataBundlesPage, HomePage, RatesPage } from './pages/shop';
 import { adminBase, navigate } from './lib/router';
 
+// lazy() comes from lib/fresh: a page file that is gone after an update reloads the site by itself instead of hanging.
 const CheckoutPage = lazy(() => import('./pages/checkout').then((m) => ({ default: m.CheckoutPage as ComponentType<any> })));
 const OrderPage = lazy(() => import('./pages/checkout').then((m) => ({ default: m.OrderPage as ComponentType<any> })));
 const ForgotPage = lazy(() => import('./pages/auth').then((m) => ({ default: m.ForgotPage as ComponentType<any> })));
@@ -176,7 +178,7 @@ function App() {
 }
 
 createRoot(document.getElementById('root')!).render(
-  <RouterProvider><AppProvider><App /><UpdateBar /></AppProvider></RouterProvider>,
+  <RouterProvider><AppProvider><PageGuard><App /></PageGuard><UpdateBar /></AppProvider></RouterProvider>,
 );
 
 // Opening screen (the brand in index.html): stays long enough to read, then fades away. It also shows again when the app

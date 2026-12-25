@@ -2,7 +2,7 @@ import { NotifyCard } from '../components/NotifyCard';
 import { useState, type FormEvent } from 'react';
 import { get, post } from '../lib/api';
 import { rememberOrder, rememberedOrders, useApp } from '../lib/app-state';
-import { dateOnly, dateTime, normalizePhone } from '../lib/format';
+import { dateOnly, dateTime, ghs, normalizePhone } from '../lib/format';
 import { Link, navigate, useLocation, usePageTitle } from '../lib/router';
 import { SiteLayout } from '../components/layout';
 import { Alert, Field, Input, NetworkBadge, Spinner, StatusPill, errMsg } from '../components/ui';
@@ -30,6 +30,7 @@ export function TrackForm({ compact = false }: { compact?: boolean }) {
       if (ref && hasPhone) {
         const r = await post<{ reference: string; accessToken: string }>('/api/orders/track', { reference: ref, phone });
         rememberOrder(r.reference, r.accessToken);
+        setBusy(false);
         navigate(`/order/${r.reference}?t=${r.accessToken}`);
       } else {
         const r = await post<{ orders: any[] }>('/api/orders/lookup', { reference: ref || null, phone: ref ? null : phone });
@@ -60,7 +61,8 @@ export function TrackForm({ compact = false }: { compact?: boolean }) {
               </div>
               <StatusPill status={o.status} label={o.statusLabel} />
                 {o.refundState === 'number' && <div className="small" style={{ flexBasis: '100%', marginTop: 4 }}><b>Not delivered. You get your money back.</b> Fill in both the order number and the phone number above, tap Track order, then send us your Mobile Money number.{!reference && <button type="button" className="btn btn-light btn-sm" style={{ marginTop: 6 }} onClick={() => setReference(o.reference)}>Use this order number</button>}</div>}
-                {o.refundState === 'waiting' && <div className="small" style={{ flexBasis: '100%', marginTop: 4 }}>Not delivered. Your refund is coming.</div>}
+                {o.refundState === 'waiting' && <div className="small" style={{ flexBasis: '100%', marginTop: 4 }}><b>Not delivered.</b> We have your Mobile Money number and will send your money.</div>}
+                {o.refundState === 'wallet' && <div className="small" style={{ flexBasis: '100%', marginTop: 4 }}><b>Not delivered. {ghs(o.refundMinor)} goes back to your wallet.</b> This order was paid from the wallet on this site, so we do not need a Mobile Money number. Log in and open Wallet to see it.</div>}
             </div>
           ))}
         </div>

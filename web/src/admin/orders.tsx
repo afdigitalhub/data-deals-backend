@@ -199,7 +199,7 @@ export function OrderDetailPage({ reference }: { reference: string }) {
       </div>
       {flash && <div style={{ marginBottom: 12 }}><Alert kind="success">{flash}</Alert></div>}
       {ctl && <OrderActionModal refs={[o.reference]} action={ctl} suppliers={sups.data?.suppliers} onClose={() => setCtl(null)} onDone={(r) => { setCtl(null); done('Done. The customer sees the change now.'); }} />}
-      <div className="cust-sees small"><span className="muted">Customer sees:</span> <StatusPill status={CUSTOMER_WORD[o.status]?.[0] || 'neutral'} label={o.status === 'failed' && openRefund ? (o.payment_source !== 'wallet' && !openRefund.payout_momo ? 'Refund: send your number' : 'Refund coming') : CUSTOMER_WORD[o.status]?.[1] || o.statusLabel} /></div>
+      <div className="cust-sees small"><span className="muted">Customer sees:</span> <StatusPill status={CUSTOMER_WORD[o.status]?.[0] || 'neutral'} label={o.status === 'failed' && openRefund ? (o.payment_source !== 'wallet' && !openRefund.payout_momo ? 'Refund: send your number' : o.payment_source === 'wallet' ? 'Refund to wallet' : 'Refund coming') : CUSTOMER_WORD[o.status]?.[1] || o.statusLabel} /></div>
       {o.status === 'needs_review' && <div style={{ marginBottom: 12 }}><Alert kind="warn">This order needs investigation. {a.supplierCheckRequired ? 'The last supplier request has an unknown result — it may have been delivered. Check the supplier portal for the request ID below before choosing “Confirm delivered” or “Mark failed”.' : 'Read the history below to see why.'}</Alert></div>}
 
       <div className="grid-2" style={{ gap: 16, alignItems: 'start' }}>

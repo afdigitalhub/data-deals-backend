@@ -65,7 +65,7 @@ async function facts(): Promise<Fact[]> {
     { id: 'airtime', title: 'Airtime', words: ['airtime', 'credit', 'topup', 'recharge', 'units'],
       text: 'You can buy airtime for any network on the Airtime page: enter the number and the amount, then pay.', links: [{ label: 'Airtime', to: '/airtime' }] },
     { id: 'services', title: 'Other services', words: ['afa', 'checker', 'result', 'express', 'bill', 'bills', 'tv', 'electricity', 'ecg', 'dstv'],
-      text: 'MTN Express, AFA registration and result checkers are coming soon. They are not available to order yet.' },
+      text: 'You can register for AFA, buy result checkers (WASSCE and BECE) and buy MTN MashUp here. Open the menu and look under More services. MTN Express is not sold here for now.' },
     { id: 'site', title: 'Website', words: ['website', 'site', 'link', 'url', 'domain', 'app', 'install'],
       text: `Our website is ${site}. You can add it to your phone's home screen from your browser menu to use it like an app.` },
   ];
