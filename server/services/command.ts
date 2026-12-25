@@ -244,7 +244,8 @@ export async function feed(opts: { types?: FeedType[]; before?: Date | null; lim
   if (want.has('admin_action')) parts.push(`(SELECT 'admin_action', l.id::text, l.created_at, l.entity_type || ':' || COALESCE(l.entity_id, ''), NULL::bigint, NULL, NULL, l.action, NULL, u.full_name
       FROM audit_logs l JOIN users u ON u.id = l.actor_user_id WHERE u.role <> 'customer' AND l.action NOT IN ('admin.request','admin.login','admin.logout','promo.claim') AND l.action NOT LIKE 'command.%' AND l.action NOT LIKE 'order.%' AND ${o('l.created_at')} ORDER BY l.created_at DESC LIMIT $2)`);
   if (!parts.length) return { items: [], next: null };
-  const rows = await q(`SELECT * FROM (${parts.join(' UNION ALL ')}) x(type, id, at, ref, amount, phone, network, what, store, who) ORDER BY at DESC, type, id DESC LIMIT $2`, [before, lim, t]);
+  // $3 is named in the outer query too: some parts (withdrawals, claims, staff actions) do not use it on their own.
+  const rows = await q(`SELECT * FROM (${parts.join(' UNION ALL ')}) x(type, id, at, ref, amount, phone, network, what, store, who) WHERE $3::boolean IS NOT NULL ORDER BY at DESC, type, id DESC LIMIT $2`, [before, lim, t]);
   const items = rows.map((r) => feedItem(r, opts));
   return { items, next: rows.length === lim ? rows[rows.length - 1].at : null };
 }
@@ -253,7 +254,7 @@ export async function feed(opts: { types?: FeedType[]; before?: Date | null; lim
 const ACTION_WORDS: Record<string, string> = {
   'withdrawal.paid': 'paid a withdrawal', 'withdrawal.rejected': 'rejected a withdrawal', 'settings.update': 'changed settings', 'routing.update': 'changed supplier routing',
   'promo.create': 'created a promo code', 'agent.approve': 'approved an agent', 'agent.reject': 'rejected an agent application', 'agent.pause': 'paused an agent store', 'agent.restore': 'restored an agent store',
-  'wallet.adjust': 'adjusted a wallet', 'product.update': 'updated a product', 'product.create': 'added a product', 'message.send': 'sent a message', 'team.invite_accepted': 'joined the team',
+  'agent.level': 'changed an agent level', 'wallet.adjust': 'adjusted a wallet', 'product.update': 'updated a product', 'product.create': 'added a product', 'message.send': 'sent a message', 'team.invite_accepted': 'joined the team',
   'referral.flag': 'flagged a referral', 'agent.recruitment': 'changed sub agent recruiting', 'agent.block_withdrawals': 'held withdrawals', 'agent.unblock_withdrawals': 'allowed withdrawals', 'agent.reinstate': 'brought back a reseller',
   'subagent.pause': 'suspended a reseller', 'subagent.restore': 'restored a reseller', 'subagent.remove': 'removed a reseller', 'subagent.approve': 'approved a reseller',
   'subagent.block_withdrawals': 'held a sub agent\'s withdrawals', 'subagent.unblock_withdrawals': 'allowed a sub agent\'s withdrawals', 'subagent.reset_password': 'sent a sub agent a password reset',

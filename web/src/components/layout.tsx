@@ -200,7 +200,7 @@ export function Footer() {
         <div className="footer-cols">
           <div>
             <Logo light />
-            <p className="small" style={{ marginTop: 12, maxWidth: '34ch', color: '#B9BBC0' }}><NetText tone="dark">Data bundles and airtime for MTN, AirtelTigo and Telecel.</NetText> Pay with Mobile Money or card.</p>
+            <p className="small" style={{ marginTop: 12, maxWidth: '34ch', color: '#B9BBC0' }}><NetText tone="dark">Data bundles for MTN, AirtelTigo and Telecel.</NetText> Pay with Mobile Money or card.</p>
             {(b?.supportEmail || b?.supportPhone || b?.whatsappNumber || b?.whatsappChannel) && (
               <ul className="small" style={{ listStyle: 'none', padding: 0, display: 'grid', gap: 6 }}>
                 {b?.supportPhone && <li>Call: <a href={`tel:${b.supportPhone.replace(/\s/g, '')}`}>{b.supportPhone}</a></li>}

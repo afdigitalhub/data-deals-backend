@@ -49,3 +49,10 @@ test('the order list gives the product so a delivered order can be bought again'
   assert.ok(r.data.orders.length >= 2);
   assert.ok(r.data.orders.every((o) => Number(o.productId) === Number(product.id)));
 });
+
+test('every tab of the live activity feed opens on its own', async () => {
+  for (const t of ['order_paid', 'delivered', 'failed', 'refund', 'topup', 'withdrawal', 'agent_signup', 'sub_fee', 'promo_claim', 'spin_win', 'admin_action']) {
+    const r = await owner.get(`/api/admin/command/feed?types=${t}&limit=40`);
+    assert.equal(r.status, 200, `${t}: ${JSON.stringify(r.data)}`);
+  }
+});

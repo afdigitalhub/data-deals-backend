@@ -18,7 +18,7 @@ export function HowItWorksPage() {
       <div className="container prose" style={{ paddingBottom: 40 }}>
         <div className="steps" style={{ marginTop: 12 }}>
           <div className="s"><div><b>Choose the network and number.</b><br /><span className="muted">Select MTN, Telecel or AT and type the number. We suggest the network from the number. Numbers can move between networks, so please confirm it.</span></div></div>
-          <div className="s"><div><b>Pick a bundle or airtime amount.</b><br /><span className="muted">You see the full price, fees included, before you pay.</span></div></div>
+          <div className="s"><div><b>Pick a bundle.</b><br /><span className="muted">You see the full price, fees included, before you pay.</span></div></div>
           <div className="s"><div><b>Pay on Paystack's secure page.</b><br /><span className="muted">Use Mobile Money (MTN MoMo, Telecel Cash, AT Money) or a card. We never see your PIN or card number.</span></div></div>
           <div className="s"><div><b>We confirm your payment with Paystack.</b><br /><span className="muted">We mark an order paid only after Paystack confirms it to our server.</span></div></div>
           <div className="s"><div><b>We deliver. You track it live.</b><br /><span className="muted">Your order page shows each step: paid, queued, delivering, delivered. You also get a receipt.</span></div></div>
@@ -187,7 +187,7 @@ export function AboutPage() {
   const { config } = useApp();
   return (
     <Legal title="About us" pageKey="about" hideDate>
-      <p className="lead">Richie’s Data Center sells data bundles and airtime for <NetText>MTN, AirtelTigo and Telecel</NetText> to people and businesses across Ghana.</p>
+      <p className="lead">Richie’s Data Center sells data bundles for <NetText>MTN, AirtelTigo and Telecel</NetText> to people and businesses across Ghana.</p>
       <p>We started with a simple idea: buying data should be quick, priced fairly and never leave you guessing. Every order shows its real status, from Sending to Delivered, and a person answers when something needs fixing.</p>
       {config?.business.showFounders && !!config.business.founders?.length && (
         <>
@@ -244,7 +244,7 @@ export function TermsPage() {
     <Legal title="Terms of service" pageKey="terms">
       <p>These terms apply when you use the Richie’s Data Center website and services ("Richie’s Data Center", "we", "us"). By placing an order you agree to them.</p>
       <h2>1. What we provide</h2>
-      <p>We sell mobile airtime and data bundles for networks in Ghana. Products, prices and availability are shown on the website and may change. The price shown at checkout is the price you pay for that order.</p>
+      <p>We sell data bundles for networks in Ghana. Products, prices and availability are shown on the website and may change. The price shown at checkout is the price you pay for that order.</p>
       <h2>2. Your responsibilities</h2>
       <ul>
         <li>Enter the correct recipient number and network. Top-ups delivered to a valid number you entered cannot be reversed.</li>
@@ -283,7 +283,7 @@ export function PrivacyPage() {
       <h2>How we use it</h2>
       <ul><li>To process, deliver and support your orders.</li><li>To verify payments and prevent fraud.</li><li>To keep records required for accounting and legal obligations.</li><li>To contact you about your orders and support requests.</li></ul>
       <h2>Sharing</h2>
-      <p>We share only what is needed with service providers that help us operate: Paystack (payments), our airtime/data suppliers (recipient number and product, to deliver your order), and our hosting and database providers. We do not sell your personal data.</p>
+      <p>We share only what is needed with service providers that help us operate: Paystack (payments), our data suppliers (recipient number and product, to deliver your order), and our hosting and database providers. We do not sell your personal data.</p>
       <h2>Retention and security</h2>
       <p>We keep order and payment records for as long as needed for legal, tax and dispute purposes. Passwords are hashed, connections are encrypted, and access to admin tools is restricted and logged.</p>
       <h2>Your rights</h2>

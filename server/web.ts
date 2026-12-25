@@ -19,20 +19,20 @@ const TYPES: Record<string, string> = {
 };
 
 interface PageMeta { title: string; description: string; index: boolean }
-const DEFAULT_DESC = 'Buy MTN, Telecel and AT airtime and data bundles in Ghana. Pay with Mobile Money or card and track every order.';
+const DEFAULT_DESC = 'Buy MTN, Telecel and AirtelTigo data bundles in Ghana. Pay with Mobile Money or card and track every order.';
 const PAGES: Record<string, PageMeta> = {
-  '/': { title: 'Richie’s Data Center | Cheap data bundles', description: 'Buy MTN, Telecel and AirtelTigo data and airtime in Ghana. Pay with Mobile Money and get it in minutes.', index: true },
+  '/': { title: 'Richie’s Data Center | Cheap data bundles', description: 'Buy MTN, Telecel and AirtelTigo data in Ghana. Pay with Mobile Money and get it in minutes.', index: true },
   '/airtime': { title: 'Buy Airtime Online — MTN, Telecel, AT | Richie’s Data Center', description: 'Top up airtime for any MTN, Telecel or AT number in Ghana. Pay with Mobile Money or card.', index: true },
   '/data-bundles': { title: 'Data Bundles — MTN, Telecel, AT | Richie’s Data Center', description: 'Browse daily, weekly and monthly data bundles for MTN, Telecel and AT. Clear prices, no surprises.', index: true },
-  '/rates': { title: 'Rates & Prices | Richie’s Data Center', description: 'Current Richie’s Data Center prices for data bundles and airtime on MTN, Telecel and AT.', index: true },
+  '/rates': { title: 'Rates & Prices | Richie’s Data Center', description: 'Current Richie’s Data Center prices for data bundles on MTN, Telecel and AT.', index: true },
   '/how-it-works': { title: 'How It Works | Richie’s Data Center', description: 'Choose a network, enter the number, pick a bundle and pay. Here is exactly what happens after you pay.', index: true },
   '/notifications': { title: 'Notification settings | Richie’s Data Center', description: 'Manage Richie’s Data Center notifications on this device.', index: false },
-  '/track': { title: 'Track Your Order | Richie’s Data Center', description: 'Enter your order number and phone number to see if your airtime or data bundle has been delivered.', index: true },
+  '/track': { title: 'Track Your Order | Richie’s Data Center', description: 'Enter your order number and phone number to see if your data bundle has been delivered.', index: true },
   '/hold-list': { title: 'Hold list: is my number on hold? | Richie’s Data Center', description: 'Check if a data bundle to your number is waiting or registering with the network.', index: true },
   '/number-check': { title: 'Check a number before you buy | Richie’s Data Center', description: 'See which network a Ghana number is on, whether it has received bundles before, and if anything is on hold.', index: true },
   '/bulk': { title: 'Bulk data orders | Richie’s Data Center', description: 'Send data bundles to many numbers at once and pay once.', index: false },
   '/support': { title: 'Support & FAQs | Richie’s Data Center', description: 'Answers to common questions and a direct way to reach the Richie’s Data Center team about any order.', index: true },
-  '/about': { title: 'About Richie’s Data Center', description: 'Richie’s Data Center is a Ghanaian platform for buying airtime and data bundles online.', index: true },
+  '/about': { title: 'About Richie’s Data Center', description: 'Richie’s Data Center is a Ghanaian platform for buying data bundles online.', index: true },
   '/contact': { title: 'Contact Richie’s Data Center', description: 'Get in touch with the Richie’s Data Center support team.', index: true },
   '/terms': { title: 'Terms of Service | Richie’s Data Center', description: 'The terms that apply when you use Richie’s Data Center.', index: true },
   '/privacy': { title: 'Privacy Policy | Richie’s Data Center', description: 'How Richie’s Data Center collects, uses and protects your information.', index: true },
