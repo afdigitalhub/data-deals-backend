@@ -8,6 +8,7 @@ import { agentByUser, agentLapsed } from '../services/agents.js';
 import { audit } from '../services/audit.js';
 import { notify } from '../services/notify.js';
 import { queueUserPush } from '../services/push.js';
+import { getSetting, putSetting } from '../services/settings.js';
 
 const PAGE = 20;
 const zKind = z.enum(['question', 'suggestion', 'discussion', 'announcement']);
@@ -29,13 +30,14 @@ async function member(ctx: Ctx, writing = false): Promise<Member> {
   requireUser(ctx);
   const id = Number(ctx.user!.id);
   if (can(ctx.user, 'agents.manage')) return { id, staff: true };
+  if ((await getSetting('community'))?.enabled === false) throw forbidden('The community is closed for now. Please check again later.');
   const a = await agentByUser(id);
   if (!a || !['active', 'paused'].includes(a.status) || agentLapsed(a)) throw forbidden('The community is for our agents.');
   if (writing && await one('SELECT 1 FROM community_blocks WHERE user_id = $1', [id])) throw forbidden('You can read the community, but you cannot post right now. Please contact support.');
   return { id, staff: false };
 }
 
-const AUTHOR = `u.role AS author_role, a.store_name, a.level, (a.parent_agent_id IS NOT NULL) AS is_sub, split_part(u.full_name, ' ', 1) AS first_name`;
+const AUTHOR = `u.role AS author_role, a.store_name, to_jsonb(a)->>'level' AS level, (a.parent_agent_id IS NOT NULL) AS is_sub, split_part(u.full_name, ' ', 1) AS first_name`;
 const JOIN = (t: string) => `JOIN users u ON u.id = ${t}.user_id LEFT JOIN agents a ON a.user_id = u.id`;
 const author = (x: any) => x.author_role !== 'customer'
   ? { name: x.first_name as string, team: true, tag: 'Team' }
@@ -82,9 +84,14 @@ export function registerCommunityRoutes(r: Router) {
       WHERE p.kind = 'suggestion' AND p.hidden_at IS NULL AND COALESCE(p.idea_status, 'new') NOT IN ('done','declined') ORDER BY votes DESC, p.id DESC LIMIT 5`);
     const reports = m.staff ? (await one<{ n: number }>('SELECT count(*)::int AS n FROM community_reports WHERE resolved_at IS NULL'))!.n : 0;
     const blocked = !m.staff && !!(await one('SELECT 1 FROM community_blocks WHERE user_id = $1', [m.id]));
-    return { posts: rows.slice(0, PAGE).map((p) => postOut(p, m)), more: rows.length > PAGE, staff: m.staff, blocked, reports, topIdeas: ideas.map((x) => ({ id: Number(x.id), title: x.title, votes: x.votes })) };
+    return { posts: rows.slice(0, PAGE).map((p) => postOut(p, m)), more: rows.length > PAGE, staff: m.staff, enabled: (await getSetting('community'))?.enabled !== false, blocked, reports, topIdeas: ideas.map((x) => ({ id: Number(x.id), title: x.title, votes: x.votes })) };
   });
 
+  /** The owner opens or closes the whole community. Posts are kept while it is closed, and the team can still read them. */
+  r.put('/api/community/switch', requirePerm('agents.manage'), async (ctx) => {
+    const b = z.object({ enabled: z.boolean() }).parse(ctx.body); const before = await putSetting('community', b, Number(ctx.user!.id));
+    await audit(ctx, 'community.switch', 'setting', 'community', before, b); return { enabled: b.enabled };
+  });
   r.get('/api/community/unread', async (ctx) => {
     const m = await member(ctx);
     const x = await one<{ n: number }>(`SELECT count(*)::int AS n FROM community_posts p WHERE p.hidden_at IS NULL AND p.user_id <> $1 AND p.created_at > COALESCE((SELECT seen_at FROM community_reads WHERE user_id = $1), 'epoch')`, [m.id]);

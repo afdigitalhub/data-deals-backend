@@ -1,8 +1,10 @@
 // Agent community. The same screens serve agents (inside the agent dashboard) and the team (inside admin, with moderation).
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { del, get, post } from '../lib/api';
+import { del, get, post, put } from '../lib/api';
+import { useApp } from '../lib/app-state';
+import { SiteLayout } from '../components/layout';
 import { timeAgo } from '../lib/format';
-import { Link, navigate, useLocation } from '../lib/router';
+import { Link, navigate, useLocation, usePageTitle } from '../lib/router';
 import { Alert, Empty, Field, Input, Loading, Modal, Select, Textarea, errMsg, fieldErr } from '../components/ui';
 import { IcAlert, IcArrowUp, IcBack, IcBell, IcChat, IcCheckCircle, IcLife, IcLock, IcPlus, IcSearch, IcTag, IcTrash } from '../components/icons';
 
@@ -113,6 +115,50 @@ function ReportsList({ base, onDone }: { base: string; onDone: () => void }) {
   );
 }
 
+/** The owner's switch. Closed means agents cannot open it; nothing is deleted. */
+function OnOff({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
+  const { user } = useApp(); const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null);
+  if (!user?.permissions.includes('agents.manage')) return null;
+  return (
+    <div className="cm-switch">
+      <label className="switch-row"><span className="switch-label"><b>{on ? 'Community is on' : 'Community is off'}</b><small>{on ? 'Agents and sub agents can read and post.' : 'Agents and sub agents cannot open it. Your posts are kept.'}</small></span>
+        <span className={`switch ${on ? 'on' : ''}`}><input type="checkbox" role="switch" checked={on} disabled={busy} aria-label="Community on or off" onChange={async (e) => { const x = e.target.checked; setBusy(true); setErr(null); try { await put('/api/community/switch', { enabled: x }); onChange(x); } catch (e2) { setErr(errMsg(e2)); } finally { setBusy(false); } }} /><span className="switch-track" aria-hidden="true"><span className="switch-knob" /></span></span></label>
+      {err && <Alert>{err}</Alert>}
+    </div>
+  );
+}
+
+/** The public door to the community: agents and the team go straight in, everyone else sees what it is and how to join. */
+export function CommunityDoor() {
+  usePageTitle('Agent community');
+  const { user, userLoaded, agent, config } = useApp(); const { path } = useLocation();
+  const staff = !!user && user.role !== 'customer'; const isAgent = !!agent && ['active', 'paused'].includes(agent.status);
+  useEffect(() => { if (userLoaded && path === '/community' && (staff || isAgent)) navigate(staff ? '/admin/community' : '/agent/community', { replace: true }); }, [userLoaded, staff, isAgent, path]);
+  if (!userLoaded || staff || isAgent) return <SiteLayout><Loading /></SiteLayout>;
+  return (
+    <SiteLayout>
+      <div className="container cm-door">
+        <h1>Agent community</h1>
+        <p className="cm-door-lead">Where our agents and sub agents talk to each other and to our team.</p>
+        <ul className="cm-door-list">
+          <li><IcLife aria-hidden="true" /><div><b>Ask questions</b><p>Get answers from agents who already sell every day.</p></div></li>
+          <li><IcTag aria-hidden="true" /><div><b>Suggest ideas</b><p>Tell us what to add. The ideas with the most votes come first.</p></div></li>
+          <li><IcBell aria-hidden="true" /><div><b>Hear news first</b><p>Price changes and network updates from the team.</p></div></li>
+        </ul>
+        {config?.communityOn === false ? <Alert kind="info">The community is closed for now. Please check again later.</Alert> : <p className="cm-door-note">It is only for our agents, so customers’ details stay safe.</p>}
+        <div className="row"><Link to="/agent" className="btn btn-dark">Become an agent</Link>{!user && <Link to="/login?next=%2Fcommunity" className="btn btn-outline">I am an agent, log in</Link>}</div>
+      </div>
+    </SiteLayout>
+  );
+}
+
+/** Shown on the agent dashboard: the way in, with how many new posts there are. */
+export function CommunityCard() {
+  const { config } = useApp(); const { path } = useLocation(); const n = useCommunityUnread(config?.communityOn !== false, path);
+  if (config?.communityOn === false) return null;
+  return <Link to="/agent/community" className="cm-card"><span className="cm-card-ic"><IcChat aria-hidden="true" /></span><span className="cm-card-t"><b>Community</b><small>{n > 0 ? `${n} new post${n === 1 ? '' : 's'} from other agents and the team` : 'Talk to other agents and the team'}</small></span>{n > 0 && <span className="badge-count">{n}</span>}</Link>;
+}
+
 export function CommunityFeed({ base }: { base: string }) {
   const { search } = useLocation();
   const [tab, setTab] = useState(TABS.some((t) => t[0] === search.get('tab')) ? search.get('tab')! : 'all');
@@ -137,6 +183,7 @@ export function CommunityFeed({ base }: { base: string }) {
         {canPost && <button type="button" className="btn btn-dark" onClick={() => setCompose(d.staff ? 'announcement' : 'question')}><IcPlus width={18} height={18} />New post</button>}
       </header>
       {d?.blocked && <Alert kind="info">You can read the community, but you cannot post right now. Please contact support.</Alert>}
+      {d?.staff && <OnOff on={d.enabled} onChange={(x) => setD({ ...d, enabled: x })} />}
       {d?.staff && <ReportsList base={base} onDone={() => setAgain((n) => n + 1)} />}
       <div className="cm-grid">
         <div className="cm-main">

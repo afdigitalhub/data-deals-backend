@@ -25,7 +25,7 @@ import { DeliveryCard, NumberCheckLink, SizeText, validityChip } from '../compon
 import { useDelivery } from '../lib/delivery';
 import { RewardsRow } from './account';
 import { BundleCard } from './shop';
-import { CommunityFeed, CommunityPost } from './community';
+import { CommunityCard, CommunityFeed, CommunityPost } from './community';
 import { IcChat, IcGift, IcBox, IcCard, IcChart, IcCheckCircle, IcClock, IcList, IcPhone, IcSearch, IcShare, IcStore, IcTag, IcTeam, IcTrophy, IcUsers, IcWallet, IcWhatsApp, IcWifi } from '../components/icons';
 
 const NET_NAME = (c: string) => (c === 'AT' ? 'AirtelTigo' : NETWORK_META[c]?.name || c);
@@ -424,6 +424,7 @@ export function AgentDashboard() {
       <AgentBand agent={agent} d={d} />
       <DashHero onAgentPortal />
       <AgentAnnouncements />
+      <CommunityCard />
       {agent?.slug && (
         <section className="card my-store-link" aria-label="Your links">
           <b>Your two links</b>

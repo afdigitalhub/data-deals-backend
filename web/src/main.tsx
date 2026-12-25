@@ -57,6 +57,7 @@ const RefundPolicyPage = lazy(() => import('./pages/content').then((m) => ({ def
 const SupportPage = lazy(() => import('./pages/content').then((m) => ({ default: m.SupportPage as ComponentType<any> })));
 const TermsPage = lazy(() => import('./pages/content').then((m) => ({ default: m.TermsPage as ComponentType<any> })));
 const TicketPage = lazy(() => import('./pages/content').then((m) => ({ default: m.TicketPage as ComponentType<any> })));
+const CommunityDoor = lazy(() => import('./pages/community').then((m) => ({ default: m.CommunityDoor as ComponentType<any> })));
 const AdminApp = lazy(() => import('./admin/AdminApp'));
 
 type R = [string, (p: Record<string, string>) => ReactNode];
@@ -80,6 +81,7 @@ const routes: R[] = [
   ['/account/inbox', () => <AccountInbox />],
   ['/notifications', () => <NotificationsPage />],
   ['/support', () => <SupportPage />],
+  ['/community', () => <CommunityDoor />],
   ['/about', () => <AboutPage />],
   ['/contact', () => <ContactPage />],
   ['/terms', () => <TermsPage />],

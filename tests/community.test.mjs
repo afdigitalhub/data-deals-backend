@@ -58,3 +58,9 @@ test('announcements are for the team; reports, removal, closing and blocking wor
   assert.equal((await owner.post(`/api/community/${id}/moderate`, { block_author: false })).status, 200); assert.equal((await ask(yaw, { title: 'Another post here' })).status, 200);
   assert.equal((await ama.get('/api/community/abc')).status, 404); assert.equal((await ama.get('/api/community/999999')).status, 404);
 });
+
+test('the owner can close and open the community; everyone can find the door', async () => {
+  const c = new Client(); assert.equal((await c.get('/api/public/config')).data.communityOn, true);
+  assert.equal((await owner.put('/api/community/switch', { enabled: false })).status, 200); assert.equal((await c.get('/api/public/config')).data.communityOn, false); assert.equal((await owner.get('/api/community')).data.enabled, false);
+  assert.ok([401, 403].includes((await c.put('/api/community/switch', { enabled: true })).status)); await owner.put('/api/community/switch', { enabled: true });
+});

@@ -198,6 +198,7 @@ export function HomePage() {
             <div className="agent-cta-actions">
               <Link to="/agent" className="btn btn-yellow">Open my store</Link>
               <Link to="/agent#how" className="btn btn-on-dark">How it works</Link>
+              {config?.communityOn !== false && <Link to="/community" className="btn btn-on-dark">Agent community</Link>}
             </div>
           </div>
         </div>

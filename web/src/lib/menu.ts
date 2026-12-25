@@ -4,7 +4,7 @@ export type MenuIcon = 'home' | 'spin' | 'store' | 'mtn' | 'at' | 'telecel' | 'p
   | 'app' | 'bell' | 'call' | 'bolt' | 'adduser' | 'grad' | 'users' | 'msg' | 'ticket' | 'receipt' | 'verify';
 export interface MenuItem { to: string; label: string; icon: MenuIcon; external?: boolean; soon?: boolean }
 export interface MenuGroup { title: string; items: MenuItem[] }
-export interface MenuViewer { signedIn: boolean; isAgent: boolean; isSubAgent?: boolean; whatsapp?: string | null; airtime?: boolean; moreServices?: boolean; points?: boolean; spin?: boolean; leaderboard?: boolean }
+export interface MenuViewer { signedIn: boolean; isAgent: boolean; isSubAgent?: boolean; whatsapp?: string | null; airtime?: boolean; moreServices?: boolean; points?: boolean; spin?: boolean; leaderboard?: boolean; community?: boolean }
 
 /** Nothing unfinished is shown to customers: a service joins MORE_SERVICES when it is on sale. */
 export const COMING_SOON: MenuItem[] = [];
@@ -23,6 +23,7 @@ export function buildMenu(v: MenuViewer): MenuGroup[] {
     ...(v.spin === false ? [] : [{ to: '/rewards/spin', label: 'Spin & win', icon: 'spin' as const }]),
     { to: '/app', label: 'Get the app', icon: 'app' },
     { to: '/notifications', label: 'Phone notifications', icon: 'bell' },
+    ...(v.community === false ? [] : [{ to: '/community', label: 'Agent community', icon: 'users' as const }]),
     ...(v.isAgent ? [{ to: '/agent', label: 'Agent store', icon: 'store' as const }] : []),
   ] });
   g.push({ title: 'Buy', items: [
@@ -37,7 +38,6 @@ export function buildMenu(v: MenuViewer): MenuGroup[] {
     ...(v.isSubAgent ? [] : [{ to: '/agent/subagents', label: 'Sub agents', icon: 'users' as const }]),
     { to: '/agent/customers', label: 'Customers', icon: 'users' },
     { to: '/agent/messages', label: 'Messages', icon: 'msg' },
-    { to: '/agent/community', label: 'Community', icon: 'users' },
     { to: '/agent/free', label: 'Free data codes', icon: 'gift' },
     { to: '/agent/profit', label: 'Profit & withdrawals', icon: 'wallet' },
     { to: '/support', label: 'Support center', icon: 'help' },

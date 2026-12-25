@@ -116,6 +116,7 @@ export function registerPublicRoutes(r: Router) {
       payments: { enabled: mode !== 'not_configured', testMode: mode !== 'live' },
       hasAirtime,
       pointsOn: !!s.rewards?.points?.enabled || !!s.rewards?.milestone?.enabled,
+      communityOn: s.community?.enabled !== false,
       referralOn: s.rewards?.referral?.enabled !== false,
       referralFreeMb: s.rewards?.referral?.enabled !== false && s.rewards?.referral?.join_bonus?.enabled && s.rewards.referral.join_bonus.kind === 'free_bundle' ? s.rewards.referral.join_bonus.data_mb : null,
       spinOn: s.rewards?.spin?.enabled !== false,

@@ -11,6 +11,7 @@ export interface PublicConfig {
   hasAirtime?: boolean;
   pointsOn?: boolean;
   referralOn?: boolean;
+  communityOn?: boolean;
   referralFreeMb?: number | null;
   spinOn?: boolean;
   leaderboardOn?: boolean;
