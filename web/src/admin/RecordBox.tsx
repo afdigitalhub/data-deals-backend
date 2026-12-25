@@ -56,6 +56,7 @@ export function RecordBox() {
         <div className="daybox-foot">
           {d && <span className="ok"><i />{d.delivered} delivered</span>}
           {d?.onWay > 0 && <span className="go"><i />{d.onWay} on the way</span>}
+          {latest && d?.comingOrders > 0 && d.comingMinor > 0 && <span className="go rec-coming"><i />About GHS {cedis(d.comingMinor)} more profit when they are delivered</span>}
           {d?.refunded > 0 && <span className="bad"><i />{d.refunded} refunded</span>}
           <Link to="/admin/suppliers">Supplier balance {d ? d.supplierBalanceMinor === null ? 'not reported' : `GHS ${cedis(d.supplierBalanceMinor)}` : ''}</Link>
         </div>
@@ -91,10 +92,11 @@ export function RecordBox() {
           <ul className="rec-list">
             <Line name="Delivered sales" v={d?.doneSalesMinor ?? 0} />
             {d?.joinFeesMinor > 0 && <Line name="Agent joining fees" v={d.joinFeesMinor} />}
-            <Line minus name="Supplier cost" v={d?.costMinor ?? 0} /><Line minus name="Agents and sub agents" v={(d?.agentsMinor ?? 0) + (d?.subAgentsMinor ?? 0)} /><Line minus name="Paystack fee" v={d?.paystackFeeMinor ?? 0} />
+            <Line minus name="Supplier cost" v={d?.costMinor ?? 0} /><Line minus name="Agents and sub agents" v={(d?.agentsMinor ?? 0) + (d?.subAgentsMinor ?? 0)} /><Line minus name="Paystack fee on these orders" v={d?.feesMinor ?? 0} />
             {d?.rewardsMinor > 0 && <Line minus name="Rewards given to customers" v={d.rewardsMinor} />}
             <Line sum name="My profit" v={d?.profitMinor ?? 0} />
           </ul>
+          <p className="rec-note">An order adds its profit here when the data is delivered, not when the customer pays.{latest && d?.comingOrders > 0 && d.comingMinor > 0 ? ` ${d.comingOrders} order${d.comingOrders === 1 ? '' : 's'} on the way will add about GHS ${cedis(d.comingMinor)}.` : ''}</p>
           {d?.noCost > 0 && <p className="rec-note">{d.noCost} delivered order{d.noCost === 1 ? ' has' : 's have'} no supplier cost yet, so this may be a little high.</p>}
           <Link to="/admin/books" className="rec-all">See all my records <IcArrow width={16} height={16} /></Link>
         </div>

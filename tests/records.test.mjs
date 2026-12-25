@@ -38,18 +38,26 @@ test('daily: orders, GB, agents, sub agents, held money, my profit and the Payst
   assert.equal(r.orders, r.delivered + r.onWay + r.failed + r.review + r.hold); assert.equal(r.salesMinor, 7100); assert.equal(r.noCost, 0);
   assert.deepEqual([r.agentsMinor, r.subAgentsMinor], [200, 100]);
   assert.deepEqual([r.paystackInMinor, r.paystackFeeMinor, r.payoutMinor], [7400, 148, 7252]);
-  assert.equal(r.profitMinor, 4600 - 3200 - 300 - 148);
-  const txt = recordText({ ...r }); assert.match(txt, /Sub agents' profit: GHS 1\.00/); assert.match(txt, /On hold: 1 order, GHS 9\.00/); assert.match(txt, /My profit: GHS 9\.52/); assert.match(txt, /Paystack will pay you: GHS 72\.52/);
-  assert.match(recordTitle(r), /^Daily record, .*: profit GHS 9\.52$/);
+  assert.equal(r.feesMinor, 20 + 24 + 26 + 22 + 6); assert.equal(r.profitMinor, 4600 - 3200 - 300 - 98); assert.equal(r.comingOrders, 0);
+  const txt = recordText({ ...r }); assert.match(txt, /Sub agents' profit: GHS 1\.00/); assert.match(txt, /On hold: 1 order, GHS 9\.00/); assert.match(txt, /My profit: GHS 10\.02/); assert.match(txt, /Paystack will pay you: GHS 72\.52/);
+  assert.match(recordTitle(r), /^Daily record, .*: profit GHS 10\.02$/);
+});
+test('a new order never lowers the profit: it shows as coming, and is added when delivered', async () => {
+  const at = async () => (await owner.get('/api/admin/records?range=day')).data.record; const before = await at();
+  const id = await add({ total: 1000, fee: 20, gb: 2, status: 'processing', agent, ap: 50 });
+  let r = await at(); assert.equal(r.profitMinor, before.profitMinor); assert.deepEqual([r.comingOrders, r.comingMinor], [1, 1000 - 800 - 50 - 20]); assert.equal(r.paystackFeeMinor, before.paystackFeeMinor + 20);
+  await sql(`UPDATE orders SET status = 'successful', actual_cost_minor = 800, delivered_at = now() WHERE id = $1`, [id]);
+  r = await at(); assert.equal(r.profitMinor, before.profitMinor + 130); assert.equal(r.comingOrders, 0);
+  await sql('DELETE FROM payments WHERE order_id = $1', [id]); await sql('DELETE FROM orders WHERE id = $1', [id]);
 });
 test('weekly: Monday to Sunday, adds up its days; an order paid Sunday and delivered Monday counts its profit once', async () => {
   await add({ total: 1000, cost: 800, fee: 20, paid: '2026-11-08T23:50:00Z', done: '2026-11-09T00:10:00Z' }); await add({ total: 1000, cost: 800, fee: 20, paid: '2026-11-15T10:00:00Z' }); await add({ total: 1000, cost: 800, fee: 20, paid: '2026-11-16T10:00:00Z' });
   const w = await businessRecord('week', '2026-11-11');
-  assert.deepEqual([w.from, w.to, w.days.length, w.orders, w.doneSalesMinor, w.costMinor, w.profitMinor], ['2026-11-09', '2026-11-15', 7, 1, 2000, 1600, 380]);
-  const before = await businessRecord('week', '2026-11-08'); assert.deepEqual([before.orders, before.doneSalesMinor, before.profitMinor], [1, 0, -20]);
+  assert.deepEqual([w.from, w.to, w.days.length, w.orders, w.doneSalesMinor, w.costMinor, w.profitMinor], ['2026-11-09', '2026-11-15', 7, 1, 2000, 1600, 360]);
+  const before = await businessRecord('week', '2026-11-08'); assert.deepEqual([before.orders, before.doneSalesMinor, before.profitMinor], [1, 0, 0]);
 });
 test('the list and its file; only people who may see money; bad and future dates are safe', async () => {
-  const l = (await owner.get('/api/admin/records/list')).data.days; assert.equal(l[0].day, today); assert.equal(l[0].profitMinor, 952);
+  const l = (await owner.get('/api/admin/records/list')).data.days; assert.equal(l[0].day, today); assert.equal(l[0].profitMinor, 1002);
   const c = await owner.get('/api/admin/records/list?format=csv'); assert.equal(c.status, 200);
   assert.equal((await owner.get('/api/admin/records?day=2099-01-01')).data.record.day, today); assert.equal((await owner.get('/api/admin/records?day=2026-13-45')).data.record.day, today); assert.equal((await owner.get('/api/admin/records?day=nonsense&range=week')).status, 200);
   assert.equal((await new Client().get('/api/admin/records')).status, 401);

@@ -7,7 +7,7 @@ import { can, requirePerm } from '../auth/sessions.js';
 import { audit } from '../services/audit.js';
 import { FEED_TYPES, exportRows, feed, health, people, presenceCounts, resolvePeriod, summary, visitorPing, type FeedType, type PeopleKind } from '../services/command.js';
 import { adminOpenOrders, todayTotals } from '../services/today.js';
-import { businessRecord, recordDays, supplierBalanceMinor } from '../services/records.js';
+import { businessRecord, comingProfit, recordDays, supplierBalanceMinor } from '../services/records.js';
 import { toCsv } from './control.js';
 import { buildChannelPost } from '../services/channelpost.js';
 import { channelOf, getSetting } from '../services/settings.js';
@@ -40,8 +40,8 @@ export function registerCommandRoutes(r: Router) {
 
   // The owner's record: one day or one week, and the day-by-day list with a file to keep.
   r.get('/api/admin/records', requirePerm('analytics.view'), async (ctx) => {
-    const [rec, bal] = await Promise.all([businessRecord(ctx.query.get('range') === 'week' ? 'week' : 'day', ctx.query.get('day')), supplierBalanceMinor()]);
-    return { record: { ...rec, supplierBalanceMinor: bal } };
+    const [rec, bal, coming] = await Promise.all([businessRecord(ctx.query.get('range') === 'week' ? 'week' : 'day', ctx.query.get('day')), supplierBalanceMinor(), comingProfit()]);
+    return { record: { ...rec, ...coming, supplierBalanceMinor: bal } };
   });
   r.get('/api/admin/records/list', requirePerm('analytics.view'), async (ctx) => {
     const now = new Date();
@@ -50,8 +50,8 @@ export function registerCommandRoutes(r: Router) {
     const days = first < 0 ? [] : all.slice(first).reverse();
     if (ctx.query.get('format') !== 'csv') return { days };
     const m = (v: number) => (v / 100).toFixed(2);
-    const csv = toCsv(['Day', 'Orders', 'GB', 'Sales', 'Delivered', 'Failed orders', 'Failed money', 'Reviewing orders', 'Reviewing money', 'Hold orders', 'Hold money', 'Refunded money', 'Delivered sales', 'Supplier cost', 'Agents profit', 'Sub agents profit', 'Joining fees', 'Rewards', 'Paid through Paystack', 'Paystack fee', 'Paystack pays you', 'My profit'],
-      days.map((d) => [d.day, d.orders, +(d.dataMb / 1024).toFixed(2), m(d.salesMinor), d.delivered, d.failed, m(d.failedMinor), d.review, m(d.reviewMinor), d.hold, m(d.holdMinor), m(d.refundedMinor), m(d.doneSalesMinor), m(d.costMinor), m(d.agentsMinor), m(d.subAgentsMinor), m(d.joinFeesMinor), m(d.rewardsMinor), m(d.paystackInMinor), m(d.paystackFeeMinor), m(d.payoutMinor), Number(m(d.profitMinor))]));
+    const csv = toCsv(['Day', 'Orders', 'GB', 'Sales', 'Delivered', 'Failed orders', 'Failed money', 'Reviewing orders', 'Reviewing money', 'Hold orders', 'Hold money', 'Refunded money', 'Delivered sales', 'Supplier cost', 'Agents profit', 'Sub agents profit', 'Joining fees', 'Rewards', 'Paid through Paystack', 'Paystack fee', 'Paystack pays you', 'Paystack fee on delivered orders', 'My profit'],
+      days.map((d) => [d.day, d.orders, +(d.dataMb / 1024).toFixed(2), m(d.salesMinor), d.delivered, d.failed, m(d.failedMinor), d.review, m(d.reviewMinor), d.hold, m(d.holdMinor), m(d.refundedMinor), m(d.doneSalesMinor), m(d.costMinor), m(d.agentsMinor), m(d.subAgentsMinor), m(d.joinFeesMinor), m(d.rewardsMinor), m(d.paystackInMinor), m(d.paystackFeeMinor), m(d.payoutMinor), m(d.feesMinor), Number(m(d.profitMinor))]));
     ctx.sent = true;
     ctx.res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="aig-daily-records.csv"', 'Cache-Control': 'no-store' });
     ctx.res.end('\uFEFF' + csv);
