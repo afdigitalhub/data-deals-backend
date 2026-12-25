@@ -18,7 +18,9 @@ export interface DeliveryResult { outcome: DeliveryOutcome; supplierReference?: 
   /** The supplier refused ONLY because our wallet there is empty. Nothing was sent, so it is safe to try again after a top-up. */
   lowBalance?: boolean;
   /** The supplier refused ONLY because it already has an identical order for this number in progress. Nothing was sent or charged, so the order waits and is tried again later. */
-  retryLater?: boolean }
+  retryLater?: boolean;
+  /** The supplier refused ONLY because it is still checking a new number (minutes, not weeks). Nothing was sent or charged, so the order waits and is tried again. */
+  numberChecking?: boolean }
 export interface DeliveryRequest { requestId: string; kind: 'data' | 'airtime'; network: string; recipient: string; productCode: string | null; faceValueMinor: number | null; dataMb?: number | null }
 
 export interface SupplierPrice { network: string; gb: number | null; priceMinor: number; label: string }
@@ -299,7 +301,9 @@ export function interpretDatasikaBuy(http: number, json: any): DeliveryResult {
   if (http === 502 || code === 'dispatch_failed') return { outcome: 'failed', message: `Data Sika could not dispatch it and refunded our wallet: ${msg}` };
   if (http >= 400) {
     const lowBalance = http === 402 || code === 'insufficient_balance' || code === 'spend_cap_exceeded';
-    return { outcome: 'failed', lowBalance, message: `Data Sika refused the order (nothing was charged): ${msg}${code ? ` [${code}]` : ''}` };
+    // "Still being checked" clears in minutes; "submitted for verification" takes weeks and stays a plain failure.
+    const numberChecking = code === 'number_check_unavailable' || (code === 'number_not_verified' && /still being checked|few minutes/i.test(msg) && !/week|month/i.test(msg));
+    return { outcome: 'failed', lowBalance, numberChecking, message: `Data Sika refused the order (nothing was charged): ${msg}${code ? ` [${code}]` : ''}` };
   }
   return { outcome: 'unknown', message: `Data Sika gave an unexpected reply (${msg})` };
 }

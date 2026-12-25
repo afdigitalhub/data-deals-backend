@@ -497,6 +497,9 @@ export async function confirmPayment(providerRef: string, source: 'webhook' | 'v
 /** How many times an order waits for a supplier wallet top-up before it is marked failed (first 3 a minute apart, then every 5 minutes: about 8 hours). */
 const LOW_BALANCE_MAX_TRIES = 100;
 const RETRY_LATER_MAX_TRIES = 12;
+/** A new number the supplier is still checking: tried again every 5 minutes, about an hour in all. Then it is marked failed so it can be refunded or sent another way. */
+const NUMBER_CHECK_MAX_TRIES = 12;
+const NUMBER_CHECK_WAIT_MS = 5 * 60_000;
 function deliveryRequest(order: any, product: any, requestId: string): DeliveryRequest {
   return { requestId, kind: order.kind, network: order.network_code, recipient: order.recipient_phone, productCode: product.supplier_product_code, faceValueMinor: order.face_value_minor, dataMb: product.data_mb ?? null };
 }
@@ -628,6 +631,10 @@ export async function applyDeliveryResult(attemptId: number, result: DeliveryRes
         await transition(db, order, 'queued', { type: 'system' }, 'delivery_delayed', `${attempt.supplier_name} wallet is empty. The order is waiting and will be sent automatically after a top-up (try ${attempt.attempt_no}).`);
         return { lowBalance: true, orderId: Number(order.id), tryNo: Number(attempt.attempt_no), reference: order.reference as string, supplier: attempt.supplier_name as string };
       }
+      if (result.numberChecking && order.status === 'processing' && Number(attempt.attempt_no) < NUMBER_CHECK_MAX_TRIES) {
+        await transition(db, order, 'queued', { type: 'system' }, 'delivery_delayed', `${attempt.supplier_name} is still checking this number, so nothing was sent or charged. It will be sent automatically when the check finishes (try ${attempt.attempt_no} of ${NUMBER_CHECK_MAX_TRIES}, every 5 minutes).`);
+        return { retryLater: true, orderId: Number(order.id), tryNo: Number(attempt.attempt_no), waitMs: NUMBER_CHECK_WAIT_MS };
+      }
       // The supplier already has an identical order for this number in progress, so it took nothing. Wait and try again (customer keeps seeing "Sending").
       if (result.retryLater && order.status === 'processing' && Number(attempt.attempt_no) < RETRY_LATER_MAX_TRIES) {
         await transition(db, order, 'queued', { type: 'system' }, 'delivery_delayed', `${attempt.supplier_name} already has an order for this number in progress, so nothing was sent or charged. This one will be sent automatically after it finishes (try ${attempt.attempt_no}).`);
@@ -655,9 +662,9 @@ export async function applyDeliveryResult(attemptId: number, result: DeliveryRes
     alertAdmins('Delivery needs review', `Order ${order.reference}: supplier outcome unknown.`);
     return { check: true, adapter: attempt.adapter };
   });
-  const later = followUp as { retryLater?: boolean; orderId: number; tryNo: number } | null;
+  const later = followUp as { retryLater?: boolean; orderId: number; tryNo: number; waitMs?: number } | null;
   if (later?.retryLater) {
-    await enqueue('fulfil', { orderId: later.orderId, retry: true }, { uniqueKey: `retrylater:${later.orderId}:${later.tryNo}`, delayMs: 3 * 60_000 });
+    await enqueue('fulfil', { orderId: later.orderId, retry: true }, { uniqueKey: `retrylater:${later.orderId}:${later.tryNo}`, delayMs: later.waitMs ?? 3 * 60_000 });
     return;
   }
   const held = followUp as { lowBalance?: boolean; orderId: number; tryNo: number; reference: string; supplier: string } | null;

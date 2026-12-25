@@ -28,3 +28,11 @@ test('data sika: airtime settles in the call, or goes to polling, or is refunded
   assert.equal(interpretDatasikaBuy(502, { error: 'airtime_failed', refunded: true }).outcome, 'failed');
   assert.equal(interpretDatasikaBuy(400, { error: 'network_mismatch' }).outcome, 'failed');
 });
+
+test('data sika: a number still being checked waits and is tried again; "weeks" is a real failure', () => {
+  const busy = interpretDatasikaBuy(503, { error: 'number_check_unavailable', detail: "We couldn't verify this number right now. Please try again shortly." });
+  assert.equal(busy.outcome, 'failed'); assert.equal(busy.numberChecking, true);
+  assert.equal(interpretDatasikaBuy(403, { error: 'number_not_verified', detail: 'This number is still being checked with our providers. This usually takes a few minutes.' }).numberChecking, true);
+  assert.equal(interpretDatasikaBuy(403, { error: 'number_not_verified', detail: "We've captured 024 and submitted it for verification. Verification can take a few weeks, sometimes a month or more." }).numberChecking, false);
+  assert.equal(interpretDatasikaBuy(402, { error: 'insufficient_balance' }).numberChecking, false);
+});
