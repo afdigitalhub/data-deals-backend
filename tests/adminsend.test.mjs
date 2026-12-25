@@ -191,3 +191,21 @@ test('a supplier that accepted an order but is no longer tracked can be confirme
   assert.equal(f.status, 200, JSON.stringify(f.data));
   assert.equal((await sql(`SELECT status FROM orders WHERE reference = $1`, [c]))[0].status, 'failed');
 });
+
+test('an unused supplier connection can be removed; a switched-on, built-in or used one cannot', async () => {
+  const before = (await sql(`SELECT count(*)::int AS n FROM suppliers`))[0].n;
+  const add = await owner.post('/api/admin/suppliers', { name: 'Datahub Test', type: 'datahub', env_prefix: 'DHRM' });
+  assert.equal(add.status, 200, JSON.stringify(add.data));
+  const id = add.data.supplier.id;
+  // Switched on: refused
+  await sql(`UPDATE suppliers SET is_enabled = true WHERE id = $1`, [id]);
+  assert.equal((await owner.del(`/api/admin/suppliers/${id}`)).status, 409);
+  // Built-in manual connection: refused
+  const manual = (await sql(`SELECT id FROM suppliers WHERE adapter = 'manual'`))[0];
+  if (manual) assert.equal((await owner.del(`/api/admin/suppliers/${manual.id}`)).status, 409);
+  // Switched off and never used: removed
+  await sql(`UPDATE suppliers SET is_enabled = false WHERE id = $1`, [id]);
+  assert.equal((await owner.del(`/api/admin/suppliers/${id}`)).status, 200);
+  assert.equal((await sql(`SELECT count(*)::int AS n FROM suppliers`))[0].n, before);
+  assert.equal((await owner.del(`/api/admin/suppliers/${id}`)).status, 404);
+});

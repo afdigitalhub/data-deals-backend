@@ -4,7 +4,7 @@ import { copyToClipboard } from '../components/OrderCard';
 import { welcomeStyle } from '../components/layout';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import qrcode from 'qrcode-generator';
-import { patch, post, put } from '../lib/api';
+import { del, patch, post, put } from '../lib/api';
 import { useApp } from '../lib/app-state';
 import { dateOnly, dateTime, ghs, timeAgo } from '../lib/format';
 import { Link, navigate, usePageTitle } from '../lib/router';
@@ -104,6 +104,7 @@ export function SuppliersRoutingPage() {
                 {manage && s.api && (s.isEnabled || s.ready) && <button className="btn btn-light btn-sm" onClick={() => run(`e${s.id}`, async () => { await patch(`/api/admin/suppliers/${s.id}`, { is_enabled: !s.isEnabled, notes: s.notes }); return `${s.name} switched ${s.isEnabled ? 'off' : 'on'}.`; })}>{s.isEnabled ? 'Switch off' : 'Switch on'}</button>}
                 {manage && s.api && s.status !== 'waiting' && <button className="btn btn-light btn-sm" onClick={() => setPrices({ s, data: null })}>Price list</button>}
                 <button className="btn btn-ghost btn-sm" onClick={() => setHist(s)}>History</button>
+                {manage && s.api && !s.isEnabled && s.ordersHandled === 0 && <button className="btn btn-ghost btn-sm" disabled={busy === `x${s.id}`} onClick={() => { if (!window.confirm(`Remove ${s.name}? This cannot be undone.`)) return; run(`x${s.id}`, async () => { await del(`/api/admin/suppliers/${s.id}`); return `${s.name} removed.`; }); }}>Remove</button>}
               </div>
             </div>
           );

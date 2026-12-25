@@ -150,6 +150,24 @@ export function registerControlRoutes(r: Router) {
     return { supplier: supplierView(row) };
   });
 
+  // Remove a supplier connection that was never used: switched off, no orders or history, not in routing, no product tied to it.
+  r.delete('/api/admin/suppliers/:id', requirePerm('suppliers.manage'), async (ctx) => {
+    const id = zId.parse(ctx.params.id);
+    const sup = await one('SELECT * FROM suppliers WHERE id = $1', [id]);
+    if (!sup) throw notFound('Supplier not found');
+    if (!isApiAdapter(sup.adapter)) throw conflict('This built-in connection cannot be removed.');
+    if (sup.is_enabled) throw conflict('Switch it off first, then remove it.');
+    const routing: any = await getSetting('routing');
+    const inRouting = [routing?.default_supplier_id, ...Object.values(routing?.networks ?? {}), ...Object.values(routing?.services ?? {})].some((x) => Number(x) === id);
+    if (inRouting) throw conflict('It is still chosen in Supplier routing. Change the routing first.');
+    const used = await one(`SELECT (SELECT count(*) FROM products WHERE supplier_id = $1)::int AS p`, [id]);
+    if (used && used.p > 0) throw conflict(`${used.p} bundle(s) are still set to send through it. Change them first.`);
+    try { await q('DELETE FROM suppliers WHERE id = $1', [id]); }
+    catch (e: any) { if (e?.code === '23503') throw conflict('It has orders or history, so it cannot be removed. Leave it switched off instead.'); throw e; }
+    await audit(ctx, 'supplier.remove', 'supplier', id, { name: sup.name, adapter: sup.adapter }, null);
+    return { ok: true };
+  });
+
   // ---------- Hold list ----------
   r.get('/api/admin/holds', requirePerm('orders.view'), async (ctx) => {
     const includeTest = ctx.query.get('test') === '1';
