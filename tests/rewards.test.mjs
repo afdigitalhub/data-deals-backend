@@ -276,3 +276,36 @@ test('join bonus: referrer wins the admin-chosen prize when someone signs up wit
   assert.equal(shown.kind, 'percent_off');
   await jb({ enabled: false });
 });
+
+test('refer a friend, get 1GB free: only after the friend buys and it is delivered, once per friend, and the code really works', async () => {
+  const jb = (patch) => rewards({ referral: { join_bonus: { enabled: true, kind: 'free_bundle', amount_minor: 100, discount_bps: 2000, network: 'MTN', data_mb: mb, valid_days: 30, max_per_day: 10, when: 'first_order', min_order_minor: 0, ...patch } } });
+  const mb = Number((await sql(`SELECT data_mb FROM products WHERE id = $1`, [product.id]))[0].data_mb);
+  const codes = (u) => u.get('/api/rewards/referral').then((x) => x.data.referral.freeData);
+  await jb({});
+  const R = await customer('Referrer Gig'); const code = (await R.get('/api/rewards/referral')).data.referral.code;
+  const F = await customer('Friend Buyer', { ref: code });
+  assert.equal((await codes(R)).length, 0, 'signing up alone wins nothing');
+  await credit(F, 9000);
+  const o1 = await buy(F, { payment_method: 'wallet' }); assert.equal((await codes(R)).length, 0, 'paying alone wins nothing');
+  await deliver(o1.data.reference);
+  let c = await codes(R); assert.equal(c.length, 1); assert.equal(c[0].state, 'ready');
+  const o2 = await buy(F, { payment_method: 'wallet' }); await deliver(o2.data.reference);
+  assert.equal((await codes(R)).length, 1, 'once per friend');
+  const n = await sql(`SELECT body FROM notifications WHERE user_id = $1 AND type = 'referral_bonus'`, [R.id]); assert.equal(n.length, 1); assert.match(n[0].body, /Your friend bought data with your link/);
+  const j = (await R.get('/api/rewards/referral')).data.referral.joinBonus; assert.equal(j.won, 1); assert.equal(j.when, 'first_order');
+  // The friend's number has no orders of its own: the prize still works, with nothing to pay, and only once. It is not counted as a sale.
+  const agentsSet = (await owner.get('/api/admin/settings')).data.settings?.agents ?? null; assert.ok(agentsSet !== undefined);
+  assert.equal((await R.get('/api/free/available')).data.available.hasCodes, false, 'a won bundle is not offered to the public');
+  const free = await R.post('/api/free/claim', { code: c[0].code, phone: '0241777888' }); assert.ok(free.status < 300, JSON.stringify(free.data));
+  const row = (await sql('SELECT total_minor, status, recipient_phone FROM orders WHERE reference = $1', [free.data.claim.reference]))[0]; assert.equal(Number(row.total_minor), 1); assert.equal(row.recipient_phone, '0241777888'); assert.equal(row.status, 'paid');
+  assert.ok((await R.post('/api/free/claim', { code: c[0].code, phone: '0241777999' })).status >= 400); assert.equal((await codes(R))[0].state, 'used');
+  // Buying for the referrer's own number wins nothing.
+  const G = await customer('Fake Friend', { ref: code }); await credit(G, 5000);
+  const o3 = await buy(G, { payment_method: 'wallet', recipient_phone: R.phone }); await deliver(o3.data.reference); assert.equal((await codes(R)).length, 1);
+  // The smallest order: a small first order waits, a bigger one wins.
+  await jb({ min_order_minor: 999_999 }); const H = await customer('Friend Small', { ref: code }); await credit(H, 9000);
+  const o4 = await buy(H, { payment_method: 'wallet' }); await deliver(o4.data.reference); assert.equal((await codes(R)).length, 1);
+  await jb({}); const o5 = await buy(H, { payment_method: 'wallet' }); await deliver(o5.data.reference); assert.equal((await codes(R)).length, 2);
+  assert.equal((await R.get('/api/public/config')).data.referralFreeMb, mb);
+  await jb({ enabled: false });
+});

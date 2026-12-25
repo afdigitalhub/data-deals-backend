@@ -149,7 +149,10 @@ export const settingSchemas = {
         data_mb: z.number().int().min(0).max(1_000_000),
         valid_days: z.number().int().min(1).max(365),
         max_per_day: z.number().int().min(1).max(1000),
-      }).default({ enabled: false, kind: 'wallet', amount_minor: 100, discount_bps: 2000, network: 'MTN', data_mb: 1024, valid_days: 30, max_per_day: 10 }),
+        // When the prize is given: at sign-up, or only once the friend's first order has been delivered.
+        when: z.enum(['join', 'first_order']).default('join'),
+        min_order_minor: z.number().int().min(0).max(1_000_000).default(0),
+      }).default({ enabled: false, kind: 'wallet', amount_minor: 100, discount_bps: 2000, network: 'MTN', data_mb: 1024, valid_days: 30, max_per_day: 10, when: 'join', min_order_minor: 0 }),
     }),
     invite: z.object({ enabled: z.boolean(), amount_minor: z.number().int().min(1).max(10_000), min_order_minor: z.number().int().min(0).max(1_000_000).default(0) }),
     promos: z.object({ allow_stacking: z.boolean() }),

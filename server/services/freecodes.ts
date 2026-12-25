@@ -22,6 +22,16 @@ export async function deliveredOrders(phone: string, _agentId: number | null = n
   return r?.n ?? 0;
 }
 
+/** One free bundle won by bringing a new customer. The business pays for it; the winner claims it for any number, with nothing to pay. */
+export async function referralFreeCode(db: Queryable, userId: number, product: any, validDays: number): Promise<{ id: number; code: string }> {
+  const b = await one<any>(`INSERT INTO free_batches (owner_agent_id, created_by, product_id, network_code, data_mb, qty, cost_each_minor, pay_from, expires_at, source)
+      VALUES (NULL,$1,$2,$3,$4,1,$5,'platform', now() + make_interval(days => $6), 'referral') RETURNING id`, [userId, product.id, product.network_code, product.data_mb, Number(product.price_minor) + Number(product.fee_minor), validDays], db);
+  for (;;) {
+    const c = await one<any>('INSERT INTO free_codes (batch_id, code) VALUES ($1,$2) ON CONFLICT DO NOTHING RETURNING id, code', [b.id, humanCode(8)], db);
+    if (c) return { id: Number(c.id), code: c.code };
+  }
+}
+
 type Gen = { ctx: any; owner: AgentRow | null; productId: number; qty: number; expiresMinutes: number; payFrom: 'wallet' | 'profit'; skipMin?: boolean };
 
 export async function generateCodes(g: Gen) {
@@ -77,7 +87,7 @@ const batchSql = (where: string) => `SELECT b.id, b.network_code, b.data_mb, b.q
     count(c.id) FILTER (WHERE c.claimed_at IS NULL AND b.expires_at <= now())::int AS expired
   FROM free_batches b LEFT JOIN free_codes c ON c.batch_id = b.id WHERE ${where} GROUP BY b.id ORDER BY b.id DESC LIMIT 100`;
 export const listBatches = async (ownerAgentId: number | null) =>
-  (await q(batchSql(ownerAgentId === null ? 'b.owner_agent_id IS NULL' : 'b.owner_agent_id = $1'), ownerAgentId === null ? [] : [ownerAgentId]))
+  (await q(batchSql(ownerAgentId === null ? `b.owner_agent_id IS NULL AND b.source = 'manual'` : 'b.owner_agent_id = $1'), ownerAgentId === null ? [] : [ownerAgentId]))
     .map((b) => ({ id: Number(b.id), network: b.network_code, gb: b.data_mb / 1024, qty: b.qty, costEachMinor: Number(b.cost_each_minor), payFrom: b.pay_from, expiresAt: b.expires_at, createdAt: b.created_at, claimed: b.claimed, active: b.active, expired: b.expired }));
 export async function batchCodes(batchId: number, ownerAgentId: number | null) {
   const b = await one(`SELECT id FROM free_batches WHERE id = $1 AND owner_agent_id IS NOT DISTINCT FROM $2`, [batchId, ownerAgentId]);
@@ -94,24 +104,26 @@ export async function freeAvailable(storeSlug?: string) {
     if (!a || a.status !== 'active' || a.free_claim_enabled === false) return { enabled: false };
     owner = Number(a.id);
   } else if (s?.free_claim_enabled === false) return { enabled: false };
-  const r = await one<{ n: number }>(`SELECT count(*)::int AS n FROM free_codes c JOIN free_batches b ON b.id = c.batch_id WHERE c.claimed_at IS NULL AND b.expires_at > now() AND b.owner_agent_id IS NOT DISTINCT FROM $1`, [owner]);
+  const r = await one<{ n: number }>(`SELECT count(*)::int AS n FROM free_codes c JOIN free_batches b ON b.id = c.batch_id WHERE c.claimed_at IS NULL AND b.expires_at > now() AND b.source = 'manual' AND b.owner_agent_id IS NOT DISTINCT FROM $1`, [owner]);
   return { enabled: true, hasCodes: (r?.n ?? 0) > 0, minOrders: s?.free_min_orders_customer ?? 0, windowDays: Number(s?.free_window_days ?? 0) };
 }
 
 export async function claimFree(ctx: any, input: { code: string; phone: string; storeSlug?: string }) {
   const code = input.code.trim().toUpperCase();
-  const avail = await freeAvailable(input.storeSlug);
+  // A bundle won by bringing a customer is already earned: no minimum orders, and it works even when the public claim button is off.
+  const won = !input.storeSlug && !!(await one(`SELECT 1 FROM free_codes c JOIN free_batches b ON b.id = c.batch_id WHERE c.code = $1 AND b.source = 'referral'`, [code]));
+  const avail = won ? { enabled: true } : await freeAvailable(input.storeSlug);
   const s = await getSetting('agents');
   const owner = input.storeSlug ? await agentBySlug(input.storeSlug) : null;
   if (input.storeSlug && !owner) throw notFound('This store does not exist');
   if (!avail.enabled && !(await one(`SELECT 1 FROM free_codes c JOIN free_batches b ON b.id = c.batch_id WHERE c.code = $1`, [code]))) throw new HttpError(400, 'That code is not valid', 'bad_code');
   if (avail.enabled === false && (input.storeSlug ? owner?.free_claim_enabled === false : s?.free_claim_enabled === false)) throw new HttpError(403, 'Free data claims are switched off right now', 'claim_off');
-  const windowDays = Number(s?.free_window_days ?? 0);
+  const windowDays = won ? 0 : Number(s?.free_window_days ?? 0);
   // Time window set by the admin (7, 14 or 30 days): only numbers that ordered in that time can claim. The code stays unused, so nothing is lost.
   if (windowDays > 0 && (await deliveredOrders(input.phone, owner ? Number(owner.id) : null, undefined, windowDays)) < 1) {
     throw new HttpError(403, `Sorry, this number did not qualify. This free data is for customers who ordered in the last ${windowDays} days. Your code was not used.`, 'not_qualified');
   }
-  const need = s?.free_min_orders_customer ?? 0;
+  const need = won ? 0 : s?.free_min_orders_customer ?? 0;
   const have = await deliveredOrders(input.phone, owner ? Number(owner.id) : null, undefined, windowDays);
   if (need > 0 && have < need) throw new HttpError(403, `Buy ${need - have} more bundle${need - have === 1 ? '' : 's'} with this number first. You need ${need} delivered order${need === 1 ? '' : 's'} to claim free data.`, 'min_orders');
   return tx(async (db) => {
@@ -124,10 +136,11 @@ export async function claimFree(ctx: any, input: { code: string; phone: string; 
     if (dup) throw conflict('This number already claimed a code from this batch', 'dup');
     const product = await one<any>(`SELECT * FROM products WHERE id = $1`, [c.product_id], db);
     const snapshot = { name: product.name, kind: product.kind, network: product.network_code, data_mb: product.data_mb, validity_label: product.validity_label, category: product.category, free: true };
+    // Data the business gives away brought no money in, so it is not a sale (the smallest amount an order can carry is 1 pesewa). An agent's batch was paid for.
     const reference = `RDC${humanCode(7)}`;
     const o = await one<any>(`INSERT INTO orders (reference, idempotency_key, access_token_hash, user_id, contact_email, contact_phone, recipient_phone, network_code, product_id, kind, product_snapshot, face_value_minor, price_minor, fee_minor, total_minor, expected_cost_minor, currency, is_test, client_ip, free_code_id)
-        VALUES ($1,$2,$3,NULL,$4,$5,$5,$6,$7,'data',$8,NULL,$9,0,$9,$10,'GHS',$11,$12,$13) RETURNING *`,
-      [reference, `free:${c.id}`, sha256(accessToken('order', reference)), 'free-code@richiesdatacenter.com', input.phone, c.network_code, c.product_id, snapshot, c.cost_each_minor, product.cost_minor ?? null, paymentsMode() !== 'live', ctx.ip, c.id], db);
+        VALUES ($1,$2,$3,NULL,$4,$5,$5,$6,$7,'data',$8,NULL,$9,0,$10,$11,'GHS',$12,$13,$14) RETURNING *`,
+      [reference, `free:${c.id}`, sha256(accessToken('order', reference)), 'free-code@richiesdatacenter.com', input.phone, c.network_code, c.product_id, snapshot, Number(c.cost_each_minor), c.owner_agent_id ? Number(c.cost_each_minor) : 1, product.cost_minor ?? null, paymentsMode() !== 'live', ctx.ip, c.id], db);
     await addEvent(db, o.id, 'created', `Free data code claimed for ${input.phone}`, { type: 'system' }, { code_id: Number(c.id) });
     await transition(db, o, 'paid', { type: 'system' }, 'payment_confirmed', 'Prepaid by the code owner', { source: 'free_code' }, "paid_at = now(), payment_source = 'wallet'");
     await db.query(`UPDATE free_codes SET claimed_phone = $2, claimed_order_id = $3, claimed_at = now() WHERE id = $1`, [c.id, input.phone, o.id]);

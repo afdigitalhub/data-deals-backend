@@ -117,6 +117,7 @@ export function registerPublicRoutes(r: Router) {
       hasAirtime,
       pointsOn: !!s.rewards?.points?.enabled || !!s.rewards?.milestone?.enabled,
       referralOn: s.rewards?.referral?.enabled !== false,
+      referralFreeMb: s.rewards?.referral?.enabled !== false && s.rewards?.referral?.join_bonus?.enabled && s.rewards.referral.join_bonus.kind === 'free_bundle' ? s.rewards.referral.join_bonus.data_mb : null,
       spinOn: s.rewards?.spin?.enabled !== false,
       leaderboardOn: s.rewards?.leaderboard?.enabled !== false && s.agents?.leaderboard_enabled !== false,
       agentsEnabled: !!s.agents?.enabled,

@@ -10,6 +10,7 @@ test('public config says spin and leaderboard are off; referrals and promos are 
   const c = (await new Client().get('/api/public/config')).data;
   assert.equal(c.spinOn, false);
   assert.equal(c.leaderboardOn, false);
+  assert.equal(c.referralFreeMb, 1024); assert.ok(c.marquee.items.includes('Refer a friend and get 1GB free')); assert.ok(!c.marquee.items.some((x) => /spin/i.test(x)));
   const sp = await new Client().get('/api/rewards/leaderboard?mode=gb');
   assert.ok(sp.status === 200 || sp.status === 401);
   if (sp.status === 200) assert.equal(sp.data.enabled, false);

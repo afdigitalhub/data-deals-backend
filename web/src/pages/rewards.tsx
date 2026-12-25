@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { get, post, safeStorage } from '../lib/api';
 import { useApp } from '../lib/app-state';
-import { dataSize, dateOnly, ghs } from '../lib/format';
+import { dataSize, dateOnly, ghs, guessNetwork, normalizePhone } from '../lib/format';
 import { Link, navigate, useLocation, usePageTitle } from '../lib/router';
 import { SiteLayout } from '../components/layout';
 import { Alert, CopyButton, Empty, Loading, Spinner, StatusPill, errMsg } from '../components/ui';
@@ -62,11 +62,47 @@ export function SpinProgress({ p, minOrderMinor }: { p: { every: number; have: n
 }
 
 // ---------- Refer & earn ----------
+/** The free data a person has won by bringing new customers: choose a number and it is sent. */
+function FreeWon({ list, phone, onDone }: { list: { code: string; gb: number; network: string; expiresAt: string; state: 'ready' | 'used' | 'expired'; reference: string | null }[]; phone: string; onDone: () => void }) {
+  const [open, setOpen] = useState<string | null>(null);
+  const [num, setNum] = useState(phone);
+  const { config } = useApp();
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const claim = async (code: string) => {
+    const n = normalizePhone(num);
+    if (!n) { setErr('Enter a valid Ghana mobile number, e.g. 0241234567'); return; }
+    setBusy(true); setErr(null);
+    try { const x = await post('/api/free/claim', { code, phone: n }); navigate(`/order/${x.claim.reference}?t=${x.claim.accessToken}&paid=1`); } catch (e) { setErr(errMsg(e)); onDone(); } finally { setBusy(false); }
+  };
+  return (
+    <div className="card fw">
+      <h2 className="rw-h2" style={{ marginTop: 0 }}>Your free data</h2>
+      {list.map((f) => (
+        <div key={f.code} className="fw-row">
+          <div className="fw-top"><div><b>{f.gb}GB {f.network} free</b><span>{f.state === 'ready' ? `Use it before ${dateOnly(f.expiresAt)}` : f.state === 'used' ? 'Used' : 'Expired'}</span></div>
+            {f.state === 'ready' && open !== f.code && <button type="button" className="btn btn-yellow btn-sm" onClick={() => { setOpen(f.code); setErr(null); }}>Get it now</button>}</div>
+          {open === f.code && f.state === 'ready' && (
+            <form noValidate onSubmit={(e) => { e.preventDefault(); void claim(f.code); }}>
+              <label className="small" htmlFor={`fw-${f.code}`}>{f.network} number that gets the data</label>
+              <div className="fw-go"><input id={`fw-${f.code}`} className="input" inputMode="tel" autoComplete="tel" value={num} onChange={(e) => setNum(e.target.value)} placeholder="0241234567" /><button className="btn btn-yellow" disabled={busy}>{busy ? <Spinner /> : 'Send it'}</button></div>
+              {(() => { const g = normalizePhone(num) ? guessNetwork(normalizePhone(num)!, config?.networks ?? []) : null; return g && g !== (config?.networks ?? []).find((x) => x.name === f.network || x.code === f.network)?.code ? <p className="small" role="status" style={{ margin: '0 0 8px' }}>This does not look like an {f.network} number. The free data is for {f.network} only.</p> : null; })()}
+              {err && <Alert>{err}</Alert>}
+            </form>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function ReferPage() {
   const [d, setD] = useState<any>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  useEffect(() => { get('/api/rewards/referral').then(setD).catch((e) => setErr(errMsg(e))); }, []);
+  const { user } = useApp();
+  const load = () => { get('/api/rewards/referral').then(setD).catch((e) => setErr(errMsg(e))); };
+  useEffect(load, []);
   const r = d?.referral;
   const link = r ? `${location.origin}/register?ref=${r.code}` : '';
   const choose = async (choice: 'commission' | 'discount') => {
@@ -86,10 +122,15 @@ export function ReferPage() {
           </div>
           {r.joinBonus && (
             <div className="card-soft" style={{ margin: '12px 0' }}>
-              <b>Win when someone joins with your code</b>
-              <div className="small muted">Every new person who signs up with your code or link wins you {r.joinBonus.kind === 'wallet' ? `GHS ${(r.joinBonus.amountMinor / 100).toFixed(2)} in your wallet` : r.joinBonus.kind === 'free_bundle' ? `a free ${r.joinBonus.dataMb / 1024}GB ${r.joinBonus.network} bundle` : `${r.joinBonus.discountPercent}% off your next order`}.</div>
+              <b>{r.joinBonus.kind === 'free_bundle' ? `Get ${r.joinBonus.dataMb / 1024}GB free for every new customer` : r.joinBonus.when === 'first_order' ? 'Win for every new customer you bring' : 'Win when someone joins with your code'}</b>
+              <div className="small muted">{r.joinBonus.when === 'first_order' ? `When a friend signs up with your link and their first order${r.joinBonus.minOrderMinor > 0 ? ` of ${ghs(r.joinBonus.minOrderMinor)} or more` : ''} is delivered, you win ` : 'Every new person who signs up with your code or link wins you '}{r.joinBonus.kind === 'wallet' ? `GHS ${(r.joinBonus.amountMinor / 100).toFixed(2)} in your wallet` : r.joinBonus.kind === 'free_bundle' ? `a free ${r.joinBonus.dataMb / 1024}GB ${r.joinBonus.network} bundle` : `${r.joinBonus.discountPercent}% off your next order`}.{r.joinBonus.kind === 'percent_off' ? ` You get a code in your notifications. Use it within ${r.joinBonus.validDays} days.` : r.joinBonus.kind === 'free_bundle' ? ` It shows here, and you choose the number that gets it within ${r.joinBonus.validDays} days.` : ''}</div>
+              {r.joinBonus.kind === 'free_bundle' && <>
+                <ul className="ref-gb" aria-label="Free data for new customers">{[1, 2, 5, 10].map((k) => <li key={k} className={r.joinBonus.won >= k ? 'on' : ''}><b>{k * r.joinBonus.dataMb / 1024}GB</b><span>{k} new customer{k === 1 ? '' : 's'}</span></li>)}</ul>
+                <div className="small"><b>You have won {r.joinBonus.won * r.joinBonus.dataMb / 1024}GB so far.</b></div>
+              </>}
             </div>
           )}
+          {r.freeData?.length > 0 && <FreeWon list={r.freeData} phone={user?.phone ?? ''} onDone={load} />}
           <div className="rw-counters">
             <div><b>{r.joined}</b><span>Joined</span></div>
             <div><b>{r.verified}</b><span>Verified</span></div>

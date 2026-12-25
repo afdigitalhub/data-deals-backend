@@ -43,6 +43,7 @@ function RewardSettings() {
   const { user } = useApp();
   const canEdit = !!user?.permissions.includes('settings.manage');
   const { data, reload } = useLoad<any>('/api/admin/settings');
+  const [minText, setMinText] = useState<string | null>(null);
   const [v, setV] = useState<any>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -67,8 +68,8 @@ function RewardSettings() {
           <Field label="Free store: from at least (people)"><Input inputMode="numeric" value={String(r.free_store_min_buyers)} onChange={(e) => set('referral', { free_store_min_buyers: int(e.target.value) })} /></Field>
         </div>
       </> })}
-      {Box({ title: 'Prize when someone joins with a referral code or link', children: (() => {
-        const jb = r.join_bonus ?? { enabled: false, kind: 'wallet', amount_minor: 100, discount_bps: 2000, network: 'MTN', data_mb: 1024, valid_days: 30, max_per_day: 10 };
+      {Box({ title: 'Prize for bringing a new customer', children: (() => {
+        const jb = r.join_bonus ?? { enabled: false, kind: 'wallet', amount_minor: 100, discount_bps: 2000, network: 'MTN', data_mb: 1024, valid_days: 30, max_per_day: 10, when: 'join', min_order_minor: 0 };
         const upd = (patch: any) => set('referral', { join_bonus: { ...jb, ...patch } });
         const preset = jb.kind === 'wallet' ? (jb.amount_minor === 50 ? 'w50' : 'w100') : jb.kind === 'free_bundle' ? 'b1' : `p${Math.round(jb.discount_bps / 100)}`;
         const pick = (k: string) => {
@@ -78,7 +79,7 @@ function RewardSettings() {
           else upd({ kind: 'percent_off', discount_bps: Number(k.slice(1)) * 100 });
         };
         return <>
-          <Toggle on={jb.enabled} set={(x) => upd({ enabled: x })} label="Give a prize when a new person signs up with someone's code or link" />
+          <Toggle on={jb.enabled} set={(x) => upd({ enabled: x })} label="Give a prize to the person who shared the link" />
           <div className="grid-3">
             <Field label="Prize"><Select value={preset} onChange={(e) => pick(e.target.value)}>
               <option value="w100">GHS 1.00 in their wallet</option><option value="w50">GHS 0.50 in their wallet</option><option value="b1">1GB free data</option>
@@ -86,6 +87,8 @@ function RewardSettings() {
             </Select></Field>
             {jb.kind === 'free_bundle' && <Field label="Network for the free data"><Select value={jb.network} onChange={(e) => upd({ network: e.target.value })}><option value="MTN">MTN</option><option value="AT">AirtelTigo</option><option value="TELECEL">Telecel</option></Select></Field>}
             {jb.kind !== 'wallet' && <Field label="Code valid for (days)"><Input inputMode="numeric" value={String(jb.valid_days)} onChange={(e) => upd({ valid_days: int(e.target.value) || 1 })} /></Field>}
+            <Field label="Give the prize" hint="After the first order is safer: nobody wins with fake sign-ups"><Select value={jb.when ?? 'join'} onChange={(e) => upd({ when: e.target.value })}><option value="first_order">When the friend's first order is delivered</option><option value="join">As soon as the friend signs up</option></Select></Field>
+            {jb.when === 'first_order' && <Field label="The friend's order must be at least (GHS)" hint="0 means any order"><Input inputMode="decimal" value={minText ?? String((jb.min_order_minor ?? 0) / 100)} onChange={(e) => { setMinText(e.target.value); const m = Math.round(Number(e.target.value) * 100); if (Number.isFinite(m) && m >= 0) upd({ min_order_minor: m }); }} /></Field>}
             <Field label="Most prizes per person per day" hint="Stops fake sign-ups"><Input inputMode="numeric" value={String(jb.max_per_day)} onChange={(e) => upd({ max_per_day: int(e.target.value) || 1 })} /></Field>
           </div>
           <p className="muted small" style={{ marginBottom: 0 }}>Cash goes straight to the wallet. Free data and discounts come as a one-time code that the person gets in their notifications.</p>

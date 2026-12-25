@@ -6,6 +6,7 @@ import { bpsOf, formatGhs } from '../lib/util.js';
 import { HttpError, conflict, notFound, type Ctx } from '../http/core.js';
 import { audit } from './audit.js';
 import { alertAdmins, notify } from './notify.js';
+import { referralFreeCode } from './freecodes.js';
 import { getSetting } from './settings.js';
 import { lockWallet, walletBalance } from './wallet.js';
 import { phoneCreditDelivered, releasePhoneCredit, spinAllowance, voidSpinFromOrder } from './orderspin.js';
@@ -83,39 +84,39 @@ export async function attachReferral(db: Queryable, newUser: { id: number; phone
   if (!ref || ref.id === newUser.id) return null;
   if (ref.phone && newUser.phone && ref.phone === newUser.phone) return null;
   const ins = await one<{ id: number }>('INSERT INTO referrals (referrer_user_id, referred_user_id) VALUES ($1,$2) ON CONFLICT (referred_user_id) DO NOTHING RETURNING id', [ref.id, newUser.id], db);
-  if (ins) await joinBonus(db, ref.id, Number(ins.id), newUser.id, s.referral.join_bonus);
+  if (ins && s.referral.join_bonus?.when !== 'first_order') await joinBonus(db, ref.id, Number(ins.id), newUser.id, s.referral.join_bonus);
   return ref.id;
 }
 
-/** The prize the admin chose, given to the referrer when someone signs up with their code or link. Capped per day. */
+/** The prize the admin chose, given to the referrer once per friend: at sign-up, or when the friend's first order is delivered. Capped per day. */
 async function joinBonus(db: Queryable, referrerId: number, referralId: number, newUserId: number, b: any) {
   if (!b?.enabled) return;
-  const doneToday = (await one<{ n: number }>(`SELECT count(*)::int AS n FROM referrals WHERE referrer_user_id = $1 AND join_bonus_label IS NOT NULL AND created_at >= ${today}`, [referrerId], db))!.n;
+  const bought = b.when === 'first_order'; const did = bought ? 'Your friend bought data with your link.' : 'Someone joined with your code.';
+  const doneToday = (await one<{ n: number }>(`SELECT count(*)::int AS n FROM referrals WHERE referrer_user_id = $1 AND join_bonus_label IS NOT NULL AND ${bought ? 'join_bonus_at' : 'created_at'} >= ${today}`, [referrerId], db))!.n;
   if (doneToday >= b.max_per_day) return;
-  let label = ''; let body = '';
+  let label = ''; let body = ''; let freeId: number | null = null;
   if (b.kind === 'wallet') {
     if (b.amount_minor <= 0) return;
     if (await customersOnly() && await isAgentUser(referrerId, db)) return; // customers-only mode: agents earn another way, never cash from here
-    const ok = await creditReward(db, referrerId, b.amount_minor, `refjoin:${newUserId}`, 'Referral bonus: a friend joined with your code');
+    const ok = await creditReward(db, referrerId, b.amount_minor, `refjoin:${newUserId}`, bought ? 'Referral bonus: a friend bought data' : 'Referral bonus: a friend joined with your code');
     if (!ok) return;
-    label = `${formatGhs(b.amount_minor)} in your wallet`; body = `Someone joined with your code. ${formatGhs(b.amount_minor)} has been added to your wallet.`;
+    label = `${formatGhs(b.amount_minor)} in your wallet`; body = `${did} ${formatGhs(b.amount_minor)} has been added to your wallet.`;
+  } else if (b.kind === 'free_bundle') {
+    const p = await one(`SELECT id, network_code, data_mb, price_minor, fee_minor FROM products WHERE status = 'live' AND NOT sold_out AND kind = 'data' AND network_code = $1 AND data_mb = $2 ORDER BY price_minor LIMIT 1`, [b.network, b.data_mb], db);
+    if (!p) return;
+    label = `a free ${b.data_mb >= 1024 ? `${b.data_mb / 1024}GB` : `${b.data_mb}MB`} ${b.network} bundle`;
+    freeId = (await referralFreeCode(db, referrerId, p, b.valid_days)).id;
+    body = `${did} You won ${label}. Open Refer & earn and tap Get it now within ${b.valid_days} days.`;
   } else {
-    let productIds: number[] | null = null; let value = Math.min(b.discount_bps, 10000);
-    if (b.kind === 'free_bundle') {
-      const p = await one(`SELECT id, name FROM products WHERE status = 'live' AND NOT sold_out AND kind = 'data' AND network_code = $1 AND data_mb = $2 ORDER BY price_minor LIMIT 1`, [b.network, b.data_mb], db);
-      if (!p) return;
-      productIds = [Number(p.id)]; value = 10000;
-      label = `a free ${b.data_mb >= 1024 ? `${b.data_mb / 1024}GB` : `${b.data_mb}MB`} ${b.network} bundle`;
-    } else {
-      if (value <= 0) return;
-      label = `${value / 100}% off your next order`;
-    }
+    const value = Math.min(b.discount_bps, 10000);
+    if (value <= 0) return;
+    label = `${value / 100}% off your next order`;
     const code = `REF${newCode(6)}`;
     await db.query(`INSERT INTO promo_codes (code, kind, value, max_uses, max_per_customer, expires_at, personal_user_id, source, product_ids, note)
-        VALUES ($1,'percent',$2,1,1, now() + make_interval(days => $3), $4, 'referral', $5, $6)`, [code, value, b.valid_days, referrerId, productIds, `Referral bonus: ${label}`]);
-    body = `Someone joined with your code. You won ${label}. Use code ${code} at checkout within ${b.valid_days} days.`;
+        VALUES ($1,'percent',$2,1,1, now() + make_interval(days => $3), $4, 'referral', $5, $6)`, [code, value, b.valid_days, referrerId, null, `Referral bonus: ${label}`]);
+    body = `${did} You won ${label}. Use code ${code} at checkout within ${b.valid_days} days.`;
   }
-  await db.query('UPDATE referrals SET join_bonus_label = $2 WHERE id = $1', [referralId, label]);
+  await db.query('UPDATE referrals SET join_bonus_label = $2, join_bonus_at = now(), join_free_code_id = $3 WHERE id = $1', [referralId, label, freeId]);
   await notify({ userId: referrerId, type: 'referral_bonus', title: 'You won a referral bonus 🎉', body }, db);
 }
 
@@ -140,6 +141,10 @@ async function referralOnDelivered(db: Queryable, order: any) {
     }
     await db.query(`UPDATE referrals SET status = 'verified', verified_at = now() WHERE id = $1`, [r.id]);
   }
+  // The prize for bringing a real buyer. If it could not be given (daily limit, bundle sold out), the friend's next delivered order tries again.
+  const jb = s.referral.join_bonus;
+  if (jb?.enabled && jb.when === 'first_order' && !r.join_bonus_label && !r.flagged && !(paymentsMode() === 'live' && order.is_test)
+      && Number(order.total_minor) > 0 && Number(order.total_minor) >= (jb.min_order_minor ?? 0)) await joinBonus(db, Number(r.referrer_user_id), Number(r.id), Number(order.user_id), jb);
   const referrer = await one('SELECT id, reward_choice FROM users WHERE id = $1', [r.referrer_user_id], db);
   if (referrer?.reward_choice !== 'commission' || s.referral.commission_bps <= 0) return;
   if (paymentsMode() === 'live' && order.is_test) return;
@@ -166,6 +171,9 @@ export async function referralSummary(userId: number) {
   const u = await one('SELECT reward_choice, free_store_used_at FROM users WHERE id = $1', [userId]);
   const counts = await one(`SELECT count(*)::int AS joined, count(*) FILTER (WHERE status = 'verified')::int AS verified FROM referrals WHERE referrer_user_id = $1`, [userId]);
   const money = await one(`SELECT COALESCE(sum(amount_minor) FILTER (WHERE status = 'paid'), 0)::bigint AS paid, COALESCE(sum(amount_minor) FILTER (WHERE status = 'held'), 0)::bigint AS held FROM referral_commissions WHERE referrer_user_id = $1`, [userId]);
+  const won = await one<{ n: number }>('SELECT count(*)::int AS n FROM referrals WHERE referrer_user_id = $1 AND join_bonus_label IS NOT NULL', [userId]);
+  const free = await q(`SELECT c.code, c.claimed_at, b.expires_at, b.data_mb, b.network_code, o.reference FROM referrals r JOIN free_codes c ON c.id = r.join_free_code_id JOIN free_batches b ON b.id = c.batch_id LEFT JOIN orders o ON o.id = c.claimed_order_id
+      WHERE r.referrer_user_id = $1 ORDER BY (c.claimed_at IS NOT NULL), b.expires_at LIMIT 50`, [userId]);
   const pending = await one(`SELECT COALESCE(sum(o.total_minor), 0)::bigint AS t FROM orders o JOIN referrals r ON r.referred_user_id = o.user_id
       WHERE r.referrer_user_id = $1 AND r.status <> 'blocked' AND o.status IN ('paid','queued','processing','needs_review')`, [userId]);
   const store = await freeStoreProgress(userId);
@@ -174,9 +182,10 @@ export async function referralSummary(userId: number) {
     FROM referrals r JOIN users u ON u.id = r.referred_user_id WHERE r.referrer_user_id = $1 ORDER BY r.id DESC LIMIT 50`, [userId]);
   return {
     enabled: s.referral.enabled, code, choice: u.reward_choice as 'commission' | 'discount',
+    freeData: free.map((f) => ({ code: f.code, gb: f.data_mb / 1024, network: f.network_code, expiresAt: f.expires_at, state: f.claimed_at ? 'used' : new Date(f.expires_at) <= new Date() ? 'expired' : 'ready', reference: f.reference ?? null })),
     joined: counts.joined, verified: counts.verified, earnedMinor: Number(money.paid), heldMinor: Number(money.held),
     pendingMinor: s.referral.commission_bps ? bpsOf(Number(pending.t), s.referral.commission_bps) : 0,
-    joinBonus: s.referral.join_bonus?.enabled ? { kind: s.referral.join_bonus.kind, amountMinor: s.referral.join_bonus.amount_minor, discountPercent: s.referral.join_bonus.discount_bps / 100, network: s.referral.join_bonus.network, dataMb: s.referral.join_bonus.data_mb } : null,
+    joinBonus: s.referral.join_bonus?.enabled ? { kind: s.referral.join_bonus.kind, amountMinor: s.referral.join_bonus.amount_minor, discountPercent: s.referral.join_bonus.discount_bps / 100, network: s.referral.join_bonus.network, dataMb: s.referral.join_bonus.data_mb, when: s.referral.join_bonus.when ?? 'join', minOrderMinor: s.referral.join_bonus.min_order_minor ?? 0, won: won!.n, validDays: s.referral.join_bonus.valid_days } : null,
     rules: { commissionPercent: s.referral.commission_bps / 100, commissionDays: s.referral.commission_days, discountMinReferrals: s.referral.discount_min_referrals, discountPercent: s.referral.discount_bps / 100 },
     discountActive: u.reward_choice === 'discount' && counts.verified >= s.referral.discount_min_referrals,
     freeStore: store,

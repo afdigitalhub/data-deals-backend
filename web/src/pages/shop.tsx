@@ -180,7 +180,7 @@ export function HomePage() {
             <div className="home-sec-head"><div><h2>Buy often, get more back</h2><p className="home-sec-sub">Create a free account to start.</p></div></div>
             <div className="perks">
               {config?.pointsOn && <Link to="/rewards/points" className="perk"><b>Points on every bundle</b><p>Collect points when your data is delivered and change them into wallet money.</p><span>See my points <IcArrow width={14} height={14} /></span></Link>}
-              {config?.referralOn && <Link to="/rewards/refer" className="perk"><b>Invite your friends</b><p>Share your own link and earn when the people you invite buy data.</p><span>Get my link <IcArrow width={14} height={14} /></span></Link>}
+              {config?.referralOn && <Link to="/rewards/refer" className="perk"><b>{config.referralFreeMb ? `Refer a friend, get ${config.referralFreeMb / 1024}GB free` : 'Invite your friends'}</b><p>{config.referralFreeMb ? `Share your link. Every new customer who buys with it gives you ${config.referralFreeMb / 1024}GB free. Bring 5, get ${5 * config.referralFreeMb / 1024}GB.` : 'Share your own link and earn when the people you invite buy data.'}</p><span>Get my link <IcArrow width={14} height={14} /></span></Link>}
               <Link to="/rewards/promos" className="perk"><b>Promo codes</b><p>Have a code? Type it at checkout and the discount comes off straight away.</p><span>My codes <IcArrow width={14} height={14} /></span></Link>
             </div>
           </div>
