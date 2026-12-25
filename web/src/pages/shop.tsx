@@ -56,12 +56,13 @@ function PriceTiles({ products }: { products: Product[] | null | undefined }) {
 function HeroPerson({ onNone }: { onNone: () => void }) {
   const { config } = useApp();
   const own = config?.homepage?.heroPhotos;
-  const list = useMemo(() => own?.length ? own : todaysFaces(), [own]);
+  // The owner's own pictures take turns, one each day. Without any, the standard ones do.
+  const list = useMemo(() => { if (!own?.length) return todaysFaces(); const at = Math.floor(Date.now() / 86_400_000) % own.length; return [...own.slice(at), ...own.slice(0, at)]; }, [own]);
   const [i, setI] = useState(0);
   if (!list[i]) return null;
   // The picture is cut around the face for each shape: tall beside the form on a laptop, wide above it on a phone.
   const cut = (w: number, h: number) => (own?.length ? list[i]! : `https://images.unsplash.com/${list[i]}?auto=format&fit=crop&crop=faces&fm=jpg&q=80&w=${w}&h=${h}`);
-  return <div className="hero-person"><picture key={list[i]}><source media="(max-width: 999px)" srcSet={cut(1100, 760)} /><img src={cut(1100, 1120)} alt="A customer" width={1100} height={1120} decoding="async" fetchPriority="high" onError={() => { if (i + 1 >= list.length) onNone(); setI(i + 1); }} /></picture></div>;
+  return <div className={`hero-person${own?.length ? ' own' : ''}`}><picture key={list[i]}><source media="(max-width: 999px)" srcSet={cut(1100, 760)} /><img src={cut(1100, 1120)} alt="A customer" width={1100} height={1120} decoding="async" fetchPriority="high" onError={() => { if (i + 1 >= list.length) onNone(); setI(i + 1); }} /></picture></div>;
 }
 
 /** Today's real pictures: a new set every day. Pictures that fail to load are hidden. */
@@ -131,7 +132,8 @@ export function HomePage() {
               <p>{hp?.lead ?? 'Pay with Mobile Money or card. Your bundle goes straight to the number, and you can track every order.'}</p>
               <div className="rh-links"><Link to="/data-bundles" className="btn rh-main">See all bundles</Link><Link to="/track" className="rh-link">Track an order <IcArrow width={16} height={16} /></Link></div>
             </div>
-            {!noPerson && <HeroPerson onNone={() => setNoPerson(true)} />}
+            {/* Wait for the owner's settings, so the right picture shows first time. */}
+            {config && !noPerson && !hp?.heroPhotosOff && <HeroPerson key={(hp?.heroPhotos ?? []).join()} onNone={() => setNoPerson(true)} />}
           </div>
         </div>
         <div className="container rh-buy"><BuyWidget bar /></div>

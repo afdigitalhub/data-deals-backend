@@ -63,7 +63,7 @@ export function HowToBuyDemo() {
       <div className="demo-phone" aria-hidden="true">
         <div className="demo-notch" />
         <div className="demo-screen">
-          <div className="demo-top"><span className="demo-logo">RICHIE’S <b>Data</b></span><span className="demo-step">Step {step + 1}/4</span></div>
+          <div className="demo-top"><span className="demo-logo">RICHIE’S <b>DATA CENTER</b></span><span className="demo-step">Step {step + 1}/4</span></div>
 
           <div className={`demo-pane ${step === 0 ? 'on' : ''}`}>
             <div className="demo-label">1. Select network</div>

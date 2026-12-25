@@ -3827,3 +3827,6 @@ html body { overflow-x: clip; }
 @media (max-width: 389px) { html body .buy-bar .nets { display: flex; gap: 3px; padding: 4px; } html body .buy-bar .net { flex: 1 1 auto; min-width: 0; gap: 5px; padding: 0 5px; font-size: .8rem; } .buy-bar .net .net-badge { width: 20px; height: 20px; font-size: .42rem; } }
 @media (max-width: 345px) { html body .buy-bar .net { gap: 4px; padding: 0 2px; font-size: .74rem; } .buy-bar .net .net-badge { width: 16px; height: 16px; font-size: .34rem; } }
 @media (max-width: 345px) { .pt-tabs { gap: 0; padding: 4px; } .pt-tabs button { padding: 0 6px 0 4px; gap: 4px; font-size: .8rem; } .pt-tabs .net-badge { width: 20px; height: 20px; font-size: .42rem; } .n3-flat { overflow: clip; overflow-clip-margin: 8px; } }
+/* The owner's own home picture: keep the face in view when a tall photo is cut wide */
+.rh .hero-person.own img { object-position: 50% 25%; }
+@media (max-width: 480px) { .logo .adm-dc { display: block; font-size: .56rem; letter-spacing: .12em; line-height: 1.2; } .logo:has(.adm-dc) > span { line-height: 1; } }

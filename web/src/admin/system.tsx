@@ -194,7 +194,7 @@ export function SettingsPage() {
           <dt>Suppliers</dt><dd>{i.suppliers.map((x: any) => <div key={x.code}>{x.name}: {x.connected === null ? 'manual' : x.connected ? 'connected' : 'not connected'}</div>)}</dd>
           <dt>Site address</dt><dd className="mono tiny">{i.publicBaseUrl}</dd>
         </dl>
-        <p className="tiny muted" style={{ marginTop: 10 }}>Secret keys are stored only as server environment variables on Render. They are never shown here or sent to the browser.</p>
+        <p className="tiny muted" style={{ marginTop: 10 }}>Your secret keys are kept safe. They are never shown here.</p>
       </Panel>
       <SettingForm k="business" title="Business details" value={s.business} canEdit={canEdit} onSaved={reload} render={(v, set) => (
         <>

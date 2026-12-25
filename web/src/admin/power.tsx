@@ -61,7 +61,7 @@ export function SuppliersRoutingPage() {
   return (
     <>
       <div className="admin-head"><h1>Suppliers & routing</h1></div>
-      <p className="muted small" style={{ marginTop: -6 }}>Choose which supplier API delivers each order. Changes apply to the next order straight away. API keys are kept in Render, never here.</p>
+      <p className="muted small" style={{ marginTop: -6 }}>Choose which supplier API delivers each order. Changes apply to the next order straight away. Your supplier keys are kept safe and never shown here.</p>
       <Msg m={msg} />
       <Panel title="Who delivers an order">
         <ol className="route-steps">
@@ -114,7 +114,7 @@ export function SuppliersRoutingPage() {
             <b>Add a supplier API</b>
             <Field label="Name"><Input value={add.name} onChange={(e) => setAdd({ ...add, name: e.target.value })} placeholder="e.g. DataMart (second account)" /></Field>
             <Field label="Supplier"><Select value={add.type} onChange={(e) => { const nt = e.target.value; const nm = data.adapterTypes.find((t: any) => t.type === nt)?.name || ''; const old = data.adapterTypes.find((t: any) => t.type === add.type)?.name || ''; setAdd({ ...add, type: nt, name: !add.name.trim() || add.name === old ? nm : add.name }); }}>{data.adapterTypes.map((t: any) => <option key={t.type} value={t.type}>{t.name}</option>)}</Select></Field>
-            <Field label="Key prefix (for a second account)" hint="Leave this empty for a new supplier. Only fill it for a second account of the same supplier (DATAMART2 reads DATAMART2_API_KEY from Render)."><Input value={add.env_prefix} onChange={(e) => setAdd({ ...add, env_prefix: e.target.value.toUpperCase() })} placeholder="DATAMART2" /></Field>
+            <Field label="Key prefix (for a second account)" hint="Leave this empty for a new supplier. Only fill it for a second account of the same supplier."><Input value={add.env_prefix} onChange={(e) => setAdd({ ...add, env_prefix: e.target.value.toUpperCase() })} placeholder="DATAMART2" /></Field>
             <button className="btn btn-dark btn-sm" disabled={busy === 'add' || add.name.trim().length < 2}>{busy === 'add' ? <Spinner /> : 'Add supplier'}</button>
           </form>
         )}
@@ -587,7 +587,7 @@ export function SiteBrandPage() {
   return (
     <>
       <div className="admin-head"><h1>Site & brand</h1><Link to="/" className="btn btn-light btn-sm">View website</Link></div>
-      <p className="muted small" style={{ marginTop: -6 }}>Change the logo, colours, home page, pages and contact numbers. Changes show on the website within a minute, with no redeploy.</p>
+      <p className="muted small" style={{ marginTop: -6 }}>Change the logo, colours, home page, pages and contact numbers. Changes show on the website within a minute.</p>
       <div style={{ marginBottom: 14 }}><Seg value={tab} set={setTab} options={[['brand', 'Logo & colours'], ['home', 'Home page'], ['pages', 'Pages'], ['contact', 'Contacts & payment numbers']]} /></div>
       {!edit && <div style={{ marginBottom: 12 }}><Alert kind="info">You can look, but only admins can change these.</Alert></div>}
       {tab === 'brand' && <BrandEditor initial={s.brand} edit={edit} onSaved={reload} />}
@@ -620,10 +620,10 @@ function BrandEditor({ initial, edit, onSaved }: { initial: any; edit: boolean; 
       <div className="panel">
         <h2>Logo and name</h2>
         <div className="logo-row">
-          <div className="logo-box">{logo ? <img src={logo} alt="Current logo" /> : <span className="tiny muted">Shield logo</span>}</div>
+          <div className="logo-box">{logo ? <img src={logo} alt="Current logo" /> : <span className="tiny muted">Standard logo</span>}</div>
           <div>
             <label className={`btn btn-light btn-sm ${!edit ? 'disabled' : ''}`}><input type="file" accept="image/png,image/jpeg,image/webp" hidden disabled={!edit} onChange={async (e) => { const f = e.target.files?.[0]; if (!f) return; setUp('Uploading…'); try { const r = await upload(f, 'logo'); const nv = { ...v, logo_asset_id: r.id }; setV(nv); setUp(null); await sv.save(nv); } catch (x) { setUp(errMsg(x)); } }} />Upload logo</label>
-            {v.logo_asset_id && edit && <button className="btn btn-ghost btn-sm" onClick={() => { const nv = { ...v, logo_asset_id: null }; setV(nv); sv.save(nv); }}>Use the shield</button>}
+            {v.logo_asset_id && edit && <button className="btn btn-ghost btn-sm" onClick={() => { const nv = { ...v, logo_asset_id: null }; setV(nv); sv.save(nv); }}>Use the standard logo</button>}
             <div className="tiny muted" style={{ marginTop: 6 }}>{up || 'Square PNG, JPG or WebP, under 800 KB. Shown next to the name.'}</div>
           </div>
         </div>
@@ -702,21 +702,21 @@ function HomeEditor({ initial, edit, onSaved }: { initial: any; edit: boolean; o
             <div className="welcome-strip" style={{ ...welcomeStyle(w), borderRadius: 10, marginBottom: 10 }}>{w.text || 'Your words show here'}</div>
           </>)}
         </>); })()}
-        <h2 style={{ marginTop: 18 }}>Welcome photos</h2>
-        <p className="small muted" style={{ marginTop: -6 }}>The photos that change on the welcome card of the dashboard and on every store. Add your own (up to 12). Remove them all to go back to the standard photos. Then press Save home page.</p>
-        <Switch label="Show the welcome photos" on={!v.hero_photos_off} set={(x) => setV({ ...v, hero_photos_off: !x })} disabled={!edit} />
+        <h2 style={{ marginTop: 18 }}>Home page picture</h2>
+        <p className="small muted" style={{ marginTop: -6 }}>The big picture at the top of your home page. Add your own, then press Save home page. If you add more than one, a different one shows each day. Delete them all to go back to the standard pictures.</p>
+        <Switch label="Show the home page picture" on={!v.hero_photos_off} set={(x) => setV({ ...v, hero_photos_off: !x })} disabled={!edit} />
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginBottom: 10 }}>
           {(v.hero_photos ?? []).map((f: any, i: number) => (
             <div key={i} style={{ width: 110 }}>
-              <img src={`/api/public/media/${f.image_asset_id}`} alt={`Welcome photo ${i + 1}`} style={{ width: 110, height: 110, objectFit: 'cover', borderRadius: 12, display: 'block' }} />
+              <img src={`/api/public/media/${f.image_asset_id}`} alt={`Home page picture ${i + 1}`} style={{ width: 110, height: 110, objectFit: 'cover', borderRadius: 12, display: 'block' }} />
               {edit && <button className="btn btn-ghost btn-sm" style={{ width: '100%', marginTop: 4 }} onClick={() => setV({ ...v, hero_photos: v.hero_photos.filter((_: any, j: number) => j !== i) })}>Delete</button>}
             </div>
           ))}
         </div>
         {edit && (v.hero_photos ?? []).length < 12 && (
-          <label className="btn btn-light btn-sm"><input type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; setUp('Uploading…'); try { const r = await upload(f, 'banner'); setV((cur: any) => ({ ...cur, hero_photos: [...(cur.hero_photos ?? []), { image_asset_id: r.id }] })); setUp(null); } catch (x) { setUp(errMsg(x)); } }} />Add a photo</label>
+          <label className="btn btn-light btn-sm"><input type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; setUp('Uploading…'); try { const r = await upload(f, 'banner'); setV((cur: any) => ({ ...cur, hero_photos: [...(cur.hero_photos ?? []), { image_asset_id: r.id }] })); setUp(null); } catch (x) { setUp(errMsg(x)); } }} />Add your picture</label>
         )}
-        <div className="tiny muted" style={{ margin: '6px 0 12px' }}>Photos with a person on the left or in the middle look best.</div>
+        <div className="tiny muted" style={{ margin: '6px 0 12px' }}>{up || 'A clear picture with the face in the middle looks best.'}</div>
         <h2 style={{ marginTop: 18 }}>Pictures and flyers</h2>
         <p className="small muted" style={{ marginTop: -6 }}>Add as many pictures as you like (up to 12). They slide on the home page and on every dashboard. Remove any time, then press Save home page.</p>
         {(v.flyers ?? []).map((f: any, i: number) => (

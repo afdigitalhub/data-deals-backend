@@ -141,7 +141,7 @@ export default function AdminApp() {
     <div className="admin">
       <header className="admin-top">
         <button className="icon-btn admin-menu-btn" aria-label="Menu" onClick={() => setOpen(!open)}><IcMenu /></button>
-        <Link to="/admin" className="logo"><Shield style={{ width: 28, height: 28 }} /><span>RICHIE’S <span className="deals">Data</span></span></Link>
+        <Link to="/admin" className="logo"><Shield style={{ width: 28, height: 28 }} /><span>RICHIE’S <span className="deals adm-dc">DATA CENTER</span></span></Link>
         <div className="admin-user">
           <div className="desktop-only" style={{ flexDirection: 'column', alignItems: 'flex-end', lineHeight: 1.2 }}><b>{user.fullName}</b><span style={{ color: '#9FA2A8', textTransform: 'capitalize' }}>{user.role}</span></div>
           <div className="avatar">{user.fullName.split(' ').map((s) => s[0]).slice(0, 2).join('').toUpperCase()}</div>
