@@ -262,7 +262,7 @@ export function TermsPage() {
       <h2>7. Liability</h2>
       <p>To the extent allowed by law, our liability for any order is limited to the amount you paid for it. Nothing in these terms limits rights you have under Ghanaian consumer law.</p>
       <h2>8. Changes and contact</h2>
-      <p>We may update these terms; the date above shows the latest version. Questions? <ContactLine />.</p>
+      <p>We may update these terms; the date above shows the latest version. Questions? You can <ContactLine />.</p>
       <p>These terms are governed by the laws of the Republic of Ghana.</p>
     </Legal>
   );
@@ -287,7 +287,7 @@ export function PrivacyPage() {
       <h2>Retention and security</h2>
       <p>We keep order and payment records for as long as needed for legal, tax and dispute purposes. Passwords are hashed, connections are encrypted, and access to admin tools is restricted and logged.</p>
       <h2>Your rights</h2>
-      <p>You can ask to access or correct your personal data, or to delete your account where the law allows. <ContactLine />.</p>
+      <p>You can ask to access or correct your personal data, or to delete your account where the law allows. To do so, <ContactLine />.</p>
       <p>We handle personal data in line with Ghana's Data Protection Act, 2012 (Act 843).</p>
     </Legal>
   );
