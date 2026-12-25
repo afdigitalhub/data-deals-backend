@@ -2,13 +2,9 @@ import { useEffect, useState } from 'react';
 import { IcMoon, IcSun } from './icons';
 
 const KEY = 'aig-theme';
-const systemDark = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-color-scheme: dark)').matches;
-const current = (): 'light' | 'dark' => {
-  const a = document.documentElement.getAttribute('data-theme');
-  return a === 'dark' || a === 'light' ? a : systemDark() ? 'dark' : 'light';
-};
+const current = (): 'light' | 'dark' => (document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light');
 
-/** Light / dark switch. The choice is remembered on this device; until a choice is made the phone's own setting is followed. */
+/** Light / dark switch. The choice is remembered on this device; until a choice is made the site is blue and white. */
 export function ThemeToggle({ className = '' }: { className?: string }) {
   const [mode, setMode] = useState<'light' | 'dark'>('light');
   useEffect(() => setMode(current()), []);

@@ -6,8 +6,33 @@ export type JobHandler = (payload: any) => Promise<void>;
 const handlers = new Map<string, JobHandler>();
 export function registerJob(type: string, fn: JobHandler) { handlers.set(type, fn); }
 
+// ---------- Resting while the shop is quiet ----------
+// The database sleeps when nobody asks it anything (that is what keeps its cost down), so the worker must not wake it for nothing.
+// It asks every 2 seconds while people use the site or a job is due, and looks once an hour otherwise.
+const ACTIVE_MS = 2 * 60_000;
+const QUIET_CHECK_MS = 60 * 60_000;
+let lastUse = Date.now();
+let nextDue = 0;
+let hotUntil = Date.now() + 60_000;
+let lastLook = 0;
+/** Someone (or Paystack, or a supplier) is using the site. */
+export function noteActivity() { lastUse = Date.now(); }
+export const usedWithin = (ms: number) => Date.now() - lastUse < ms;
+/** True when the worker should ask the database for work now. */
+export function shouldLook(now = Date.now()) { return usedWithin(ACTIVE_MS) || now < hotUntil || now >= nextDue || now - lastLook > QUIET_CHECK_MS; }
+/** Remembers when the next waiting job is due, so a quiet site still runs it on time. */
+export async function rememberNextDue() {
+  const at = Date.now();
+  const r = await q<{ due: string | null }>(`SELECT (extract(epoch FROM min(run_at)) * 1000)::bigint AS due FROM jobs WHERE status = 'pending'`);
+  lastLook = at;
+  nextDue = r[0]?.due ? Number(r[0].due) : Infinity;
+}
+
 /** Durable job queue in Postgres. unique_key makes enqueueing idempotent (e.g. one fulfilment job per order). */
 export async function enqueue(type: string, payload: Record<string, unknown>, opts: { uniqueKey?: string; delayMs?: number; maxAttempts?: number } = {}, db: Queryable = pool) {
+  // The caller's transaction may still be open: keep looking for a little while so the new job is always seen.
+  hotUntil = Math.max(hotUntil, Date.now() + 30_000);
+  nextDue = Math.min(nextDue, Date.now() + (opts.delayMs ?? 0));
   await q(`INSERT INTO jobs (type, payload, unique_key, run_at, max_attempts) VALUES ($1, $2, $3, now() + make_interval(secs => $4), $5)
            ON CONFLICT (unique_key) DO NOTHING`, [type, payload, opts.uniqueKey ?? null, (opts.delayMs ?? 0) / 1000, opts.maxAttempts ?? 5], db);
 }
@@ -48,24 +73,30 @@ let busy = false;
 
 export function startWorker(periodic: () => Promise<void>, fast?: () => Promise<void>) {
   const tick = async () => {
-    if (busy) return;
+    if (busy || !shouldLook()) return;
     busy = true;
-    try { await drainJobs(50); } catch (e) { log.error('worker tick failed', { err: e }); } finally { busy = false; }
+    try { await drainJobs(50); await rememberNextDue(); } catch (e) { log.error('worker tick failed', { err: e }); } finally { busy = false; }
   };
   timer = setInterval(tick, 2000);
   // Jobs left "running" by a crashed process are released after 10 minutes. Fulfilment is safe to re-run
   // because it detects an in-flight supplier request and routes it to review instead of sending again.
+  let lastEvery = 0; let openWork = true;
   const every = async () => {
+    // Housekeeping every 5 minutes while the site is used or an order or payment is open; once an hour when it is quiet.
+    if (!usedWithin(20 * 60_000) && !openWork && Date.now() - lastEvery < QUIET_CHECK_MS) return;
+    lastEvery = Date.now();
     try {
       await q(`UPDATE jobs SET status = 'pending', locked_at = NULL WHERE status = 'running' AND locked_at < now() - interval '10 minutes'`);
       await periodic();
+      openWork = !!(await q(`SELECT 1 FROM orders WHERE status IN ('paid','processing') OR (status IN ('pending_payment','payment_failed') AND created_at > now() - interval '4 hours') LIMIT 1`)).length
+        || !!(await q(`SELECT 1 FROM wallet_deposits WHERE status NOT IN ('success','failed','abandoned') AND created_at > now() - interval '4 hours' LIMIT 1`)).length;
     } catch (e) { log.error('periodic tasks failed', { err: e }); }
   };
   periodicTimer = setInterval(every, 5 * 60_000);
   if (fast) {
     let fastBusy = false;
     fastTimer = setInterval(async () => {
-      if (fastBusy) return;
+      if (fastBusy || (!usedWithin(20 * 60_000) && !openWork)) return;
       fastBusy = true;
       try { await fast(); } catch (e) { log.error('fast payment check failed', { err: e }); } finally { fastBusy = false; }
     }, 60_000);

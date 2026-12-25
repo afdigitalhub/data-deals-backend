@@ -2,7 +2,7 @@
   "name": "data-deals",
   "version": "2.0.0",
   "private": true,
-  "description": "AIG Data Solution — airtime and data bundle platform for Ghana (API, website and admin dashboard)",
+  "description": "Richie's Data Center: data bundles for Ghana (API, website and admin)",
   "type": "module",
   "engines": {
     "node": ">=20.11"
@@ -28,6 +28,7 @@
     "qrcode-generator": "^1.4.4",
     "react": "^19.2.6",
     "react-dom": "^19.2.6",
+    "three": "^0.180.0",
     "zod": "^3.25.76"
   },
   "devDependencies": {

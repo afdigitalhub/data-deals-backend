@@ -3681,3 +3681,20 @@ html body .dw-h { font-size: clamp(1.6rem, 7vw, 2.1rem); letter-spacing: -0.02em
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .cm-mark.is-ok, :root:not([data-theme="light"]) .cm-mark.i-done { color: #5fd38d; } }
 .cm-search input:focus, .cm-search input:focus-visible { outline: 0; box-shadow: none; }
 @media (max-width: 560px) { .cm-tools { grid-template-columns: 1fr; } .cm-head .btn { width: 100%; } }
+
+/* ---------- Networks in 3D ---------- */
+.n3 { background: #0B1540; color: #fff; overflow: hidden; padding-block: 0; margin-block: 0; }
+.n3-in { display: grid; gap: 0; align-items: center; } .n3-copy { padding: 44px 0 0; }
+.n3 h2 { color: #fff; font-size: clamp(1.8rem, 3.6vw, 3.2rem); line-height: 1.06; letter-spacing: -0.03em; margin: 0 0 12px; max-width: 15ch; text-wrap: balance; } .n3-copy > p { color: #C4CDF2; max-width: 44ch; margin: 0 0 20px; font-size: 1.05rem; }
+.n3-pick { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; } .n3-pick button { display: inline-flex; align-items: center; gap: 9px; min-height: 46px; padding: 0 16px; border-radius: 12px; border: 1px solid rgba(255,255,255,.24); background: transparent; color: #fff; font: inherit; font-weight: 600; cursor: pointer; } .n3-pick i { width: 12px; height: 16px; border-radius: 3px; } .n3-pick button[aria-pressed="true"] { background: #fff; color: #0B1540; border-color: #fff; } .n3-pick button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+.n3-go { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; } .n3-go p { margin: 0; font-size: 1.1rem; } .n3-go p b:last-child { font-size: 1.3rem; } html body .n3-go .btn { background: #fff; color: #0B1540; border-color: #fff; }
+.n3-stage { position: relative; height: 360px; min-width: 0; touch-action: pan-y; cursor: grab; user-select: none; -webkit-user-select: none; margin: 0 -16px; } .n3-stage:active { cursor: grabbing; } .n3-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.n3-flat { position: absolute; inset: 0; display: grid; place-items: center; perspective: 900px; transition: opacity .35s; } .n3-stage.is-3d .n3-flat { opacity: 0; } .n3-stage:not(.is-3d) canvas { opacity: 0; }
+.n3-sim { grid-area: 1 / 1; width: 150px; height: 222px; border-radius: 13px; clip-path: polygon(0 0, 72% 0, 100% 19%, 100% 100%, 0 100%); padding: 16px; display: flex; flex-direction: column; justify-content: space-between; transition: transform .5s; } .n3-sim em { width: 56px; height: 45px; border-radius: 8px; background: #e2b24a; margin-top: 26px; } .n3-sim b { font-family: var(--font-display); font-size: 1.35rem; } .n3-sim.s0 { transform: translateZ(60px) rotateY(-10deg); z-index: 3; } .n3-sim.s1 { transform: translateX(96px) translateZ(-60px) rotateY(-28deg) rotate(7deg); } .n3-sim.s2 { transform: translateX(-96px) translateZ(-60px) rotateY(24deg) rotate(-8deg); }
+@media (min-width: 900px) { .n3-in { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 32px; } .n3-copy { padding: 56px 0; } .n3-stage { height: clamp(440px, 36vw, 620px); margin: 0; } }
+/* The phone in "How to buy" stands in real perspective and turns to face you when you point at it. */
+@media (min-width: 860px) {
+  .demo { perspective: 1500px; } html body .demo-phone { transform: rotateY(20deg) rotateX(4deg); transform-style: preserve-3d; transition: transform .6s cubic-bezier(.2,.7,.2,1); box-shadow: -1px 1px 0 #333b55, -2px 2px 0 #2b324a, -3px 3px 0 #252b40, -4px 4px 0 #1f2437, -5px 5px 0 #1a1f30, -6px 6px 0 #161a29, -7px 7px 0 #121624, -34px 44px 70px rgba(14,18,32,.3), 0 0 0 1px rgba(255,255,255,.14) inset; } html body .demo:hover .demo-phone { transform: rotateY(7deg) rotateX(1deg); }
+}
+@media (prefers-reduced-motion: reduce) { html body .demo-phone, .n3-sim, .n3-flat { transition: none; } }
+@media (min-width: 860px) { .demo-section .demo { padding: 14px 0 34px 20px; } .demo-section, .demo-section .container { overflow: visible; } }

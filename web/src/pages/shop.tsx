@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useApp, type Product } from '../lib/app-state';
 import { validityText, CATEGORY_LABEL, NETWORK_META, dataSize, ghs, normalizePhone } from '../lib/format';
+import { Networks3D } from '../components/Networks3D';
 import { Link, navigate, useLocation, usePageTitle } from '../lib/router';
 import { SiteLayout } from '../components/layout';
 import { BuyWidget, PhoneInput, checkoutUrl, productLabel } from '../components/BuyWidget';
@@ -171,6 +172,8 @@ export function HomePage() {
           </div>
         </div>
       </section>
+
+      <Networks3D products={products} />
 
       <TodayPhotos />
 

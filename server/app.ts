@@ -19,6 +19,7 @@ import { registerMembershipRoutes } from './routes/membership.js';
 import { registerShopRoutes } from './routes/shop2.js';
 import { registerCommunityRoutes } from './routes/community.js';
 import './services/autocare.js';
+import { noteActivity } from './services/jobs.js';
 import { enforceAdminIp } from './services/security.js';
 import { isAdminPath, serveWeb } from './web.js';
 import { fakeLedger } from './payments/provider.js';
@@ -72,6 +73,7 @@ export function createApp() {
         }
         const m = router.match(ctx.method, ctx.path);
         if (m === null) { missedPage(ctx.ip); ctx.json(404, { error: { message: 'Not found', code: 'not_found' } }); return; }
+        noteActivity();
         if (m === 'method') { ctx.json(405, { error: { message: 'Method not allowed', code: 'method' } }); return; }
         ctx.params = m.params;
         // Safety net: every successful admin change is recorded (method and path only, never the body),
