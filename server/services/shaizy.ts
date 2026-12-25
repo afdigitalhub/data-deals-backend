@@ -91,6 +91,11 @@ async function speedLine(net: string) {
   const d = await liveDelivery(net).catch(() => null); if (!d) return '';
   return d.state === 'slow' ? `${netName(net)} is slow right now, ${near(d.minutes)} for an order.` : `${netName(net)} orders are arriving in under ${span(d.minutes)} right now.`;
 }
+/** Why the supplier did not take the order, in plain words. Only said when the record really shows it. */
+async function whyFailed(orderId: number) {
+  const a = await q<{ error_message: string | null }>('SELECT error_message FROM delivery_attempts WHERE order_id = $1 ORDER BY attempt_no DESC LIMIT 1', [orderId]).catch(() => []);
+  return /still being checked|for verification|not verified|unverified/i.test(a[0]?.error_message ?? '') ? 'Reason: the network was still checking this number, so the order did not go. ' : '';
+}
 interface OrderView { text: string; links: Link[]; open: boolean; urgent: boolean; done: boolean; report: string }
 async function orderView(o: any): Promise<OrderView> {
   const what = `${o.product ?? 'Your order'} ${netName(o.network_code)} for ${hide(o.recipient_phone)}`; const link = { label: `See ${o.reference}`, to: `/track?ref=${o.reference}` };
@@ -109,7 +114,7 @@ async function orderView(o: any): Promise<OrderView> {
       if (st === 'wallet') return { done: false, open: true, urgent: false, links: [link], report: rep('Failed. Wallet refund waiting for approval.'), text: `${base}Your money is going back to your wallet on this website. You do not need to send any number.` };
       if (st === 'waiting') return { done: false, open: true, urgent: false, links: [link], report: rep('Failed. Refund waiting to be sent.'), text: `${base}Your refund is being processed. You do not need to do anything.` };
       if (offer?.canRequest) return { done: false, open: true, urgent: true, links: [{ label: 'Ask for my refund', to: link.to }], report: rep('Failed. The customer can ask for a refund now.'), text: `${base}You can ask for your money back now. Open the order and tap the refund button.` };
-      return { done: false, open: true, urgent: true, links: [link], report: rep(`Failed. Resend or refund. Paid ${ago(waited)}.`), text: `${base}We are trying to send it again. If it still does not work, you can ask for a full refund${offer?.hoursLeft ? ` in about ${plural(offer.hoursLeft, 'hour')}` : ''}. Your money is safe.` };
+      return { done: false, open: true, urgent: true, links: [link], report: rep(`Failed. Resend or refund. Paid ${ago(waited)}.`), text: `${base}${await whyFailed(Number(o.id))}Our team has to send it again or give your money back, and I have told them now. Your money is safe.${offer?.hoursLeft ? ` If it is still not delivered in about ${plural(offer.hoursLeft, 'hour')}, you can ask for a full refund on the order page.` : ''}` };
     }
     case 'refund_pending': return { done: false, open: true, urgent: false, links: [link], report: rep('Refund on the way.'), text: `Your refund of ${ghs(Number(o.total_minor))} for ${o.reference} is on the way. Refunds to Mobile Money or card can take a few working days.` };
     case 'refunded': return { done: true, open: false, urgent: false, links: [link], report: '', text: `Order ${o.reference} was refunded. ${ghs(Number(o.total_minor))} went back to ${o.payment_source === 'wallet' ? 'your wallet on this website' : 'the way you paid'}.` };
@@ -126,15 +131,32 @@ async function reportToOwner(ref: string, body: string) {
 async function ordersFor(v: Viewer, ref: string | null, phone: string | null): Promise<any[]> {
   if (ref) return q(`SELECT ${ORDER_COLS} FROM orders WHERE reference = $1`, [ref]);
   // Same rule as the Track page: a number shows its orders of the last 60 days, never who bought them.
-  if (phone) return q(`SELECT ${ORDER_COLS} FROM orders WHERE (recipient_phone = $1 OR contact_phone = $1) AND paid_at IS NOT NULL AND created_at > now() - interval '60 days' ORDER BY created_at DESC LIMIT 6`, [phone]);
-  if (v.userId) return q(`SELECT ${ORDER_COLS} FROM orders WHERE user_id = $1 AND paid_at IS NOT NULL AND created_at > now() - interval '30 days' ORDER BY created_at DESC LIMIT 6`, [v.userId]);
+  if (phone) return q(`SELECT ${ORDER_COLS} FROM orders WHERE (recipient_phone = $1 OR contact_phone = $1) AND paid_at IS NOT NULL AND created_at > now() - interval '60 days' ORDER BY created_at DESC LIMIT 200`, [phone]);
+  if (v.userId) return q(`SELECT ${ORDER_COLS} FROM orders WHERE user_id = $1 AND paid_at IS NOT NULL AND created_at > now() - interval '60 days' ORDER BY created_at DESC LIMIT 200`, [v.userId]);
   return [];
 }
-async function orderAnswer(v: Viewer, rows: any[], angry: boolean): Promise<ShaizyReply> {
+/** One line about one order, for a list. */
+const orderLine = (o: any, asked: string | null) => `• ${o.reference}: ${o.product} ${netName(o.network_code)} to ${asked && o.recipient_phone === asked ? asked : hide(o.recipient_phone)}, ${clock(o.paid_at ?? o.created_at)}: ${LIST_WORD[o.status] ?? o.status}`;
+const LIST_WORD: Record<string, string> = { paid: 'on the way', queued: 'on the way', processing: 'on the way', needs_review: 'being checked', successful: 'delivered ✅', failed: 'not delivered', refund_pending: 'refund on the way', refunded: 'refunded' };
+
+/**
+ * `asked` is the phone number the person typed. One number can have many orders (somebody who buys for others uses the same number
+ * each time), so when it is not certain which order is meant, every open one is listed and the person picks. It never guesses.
+ */
+async function orderAnswer(v: Viewer, rows: any[], angry: boolean, asked: string | null = null): Promise<ShaizyReply> {
   const waiting = rows.filter((o) => WAITING.includes(o.status)); const main = waiting[0] ?? rows[0];
+  const sure = rows.length === 1 || (new Set(rows.map((o) => o.recipient_phone)).size === 1 && waiting.length <= 1) || (waiting.length === 1 && waiting[0] === rows[0] && (!asked || main.recipient_phone === asked));
+  if (!sure) {
+    const open = waiting.slice(0, 6); const rest = rows.filter((o) => !waiting.includes(o)).slice(0, open.length > 3 ? 1 : 3); const shown = [...open, ...rest]; let urgent = false;
+    for (const o of open.slice(0, 3)) { const w = await orderView(o); if (w.urgent) { urgent = true; await reportToOwner(o.reference, w.report); } }
+    const parts = [`I found ${plural(rows.length, 'order')} ${asked ? `for ${asked} (sent to it, or bought with it)` : 'on your account'} in the last 60 days.`];
+    if (open.length) parts.push(`Not finished yet${waiting.length > open.length ? ` (${waiting.length}, newest first)` : ''}:\n${open.map((o) => orderLine(o, asked)).join('\n')}`);
+    if (rest.length) parts.push(`${open.length ? 'Newest finished' : 'Newest'}:\n${rest.map((o) => orderLine(o, asked)).join('\n')}`);
+    parts.push('Which one do you want to know about? Tap its order number below, or type it.');
+    return { reply: parts.join('\n\n'), links: [], handoff: urgent || (angry && !!open.length), topic: 'order', chips: shown.slice(0, 5).map((o) => o.reference) };
+  }
   const view = await orderView(main); let text = view.text;
-  const others = waiting.filter((o) => o !== main);
-  if (others.length) text += `\n\nYou also have ${plural(others.length, 'other order')} we are working on:\n${others.slice(0, 4).map((o) => `${o.reference}: ${o.product} for ${hide(o.recipient_phone)}, ${STATUS_WORD[o.status] ?? o.status}`).join('\n')}`;
+  if (asked && main.recipient_phone !== asked) text += `\n\nThis order was bought with ${asked}, and the data was for ${hide(main.recipient_phone)}.`;
   if (view.urgent) await reportToOwner(main.reference, view.report);
   if (view.done && main.status === 'successful' && !angry) text += '\n\nHappy with us? Share your link with friends and family, and you earn when they buy.';
   return { reply: text, links: view.done && main.status === 'successful' && !angry ? [...view.links, L.refer] : view.links, handoff: view.urgent || (angry && view.open), topic: 'order', chips: view.open ? ['Is it slow today?', 'I want a refund', 'Talk to a person'] : ['Buy data', 'Talk to a person'] };
@@ -330,7 +352,7 @@ async function think(history: Turn[], v: Viewer, full: string, angry: boolean): 
   const said = [...history.slice(0, -1)].reverse().filter((h) => h.role === 'user').map((h) => h.content); const knownRef = said.map(refIn).find(Boolean) ?? null; const knownPhone = said.map((s) => phoneIn(s).phone).find(Boolean) ?? null;
   if (num.phone && /\b(what|which) (network|line|sim)\b|\bis (it|this) (mtn|telecel|airtel|at)\b/.test(t)) return networkOf(num.phone);
   if (num.phone && (askedForNumber || wantsOrder || /^\D*[\d\s+-]+\D{0,12}$/.test(raw))) {
-    const rows = await ordersFor(v, null, num.phone); if (rows.length) return orderAnswer(v, rows, angry);
+    const rows = await ordersFor(v, null, num.phone); if (rows.length) return orderAnswer(v, rows, angry, num.phone);
     return say('order', `I do not see any paid order for ${num.phone} in the last 60 days. Is it the right number? Send the number that was to get the data, or the order number that starts with AIG.\n\nIf money left your phone but there is no order, tell the team and add your transaction ID from the MoMo message.`, [L.track], angry);
   }
   const t2 = await taught(full); if (t2) return say('taught', t2.answer);
@@ -347,7 +369,7 @@ async function think(history: Turn[], v: Viewer, full: string, angry: boolean): 
   if (/^(and |so |but |ok(ay)? |pls |please )?(who|whos|who's|whose)\b/.test(t) && !wantsOrder || /\b(website|app|web|site) (developer|designer|builder|creator)\b/.test(t)) { const x = pick((y) => !!y.person); if (x) return tell(x); }
   const early = pick((x) => !x.who && EARLY.includes(x.id)); if (early && !(early.id === 'cancel' && !/\b(can|how|want|please|cancel my|cancel the|cancel it)\b/.test(t))) return tell(early);
   if (wantsOrder) {
-    if (!num.phone && (knownRef || knownPhone)) { const rows = await ordersFor(v, knownRef, knownRef ? null : knownPhone); if (rows.length) return orderAnswer(v, rows, angry); }
+    if (!num.phone && (knownRef || knownPhone)) { const rows = await ordersFor(v, knownRef, knownRef ? null : knownPhone); if (rows.length) return orderAnswer(v, rows, angry, knownRef ? null : knownPhone); }
     if (v.orderRef) { const rows = await ordersFor(v, v.orderRef, null); if (rows.length) return orderAnswer(v, rows, angry); }
     const own = await ordersFor(v, null, null); if (own.length) return orderAnswer(v, own, angry);
     if (v.inChat && v.phone) { const rows = await ordersFor(v, null, normalizeGhPhone(v.phone)); if (rows.length) return orderAnswer(v, rows, angry); }

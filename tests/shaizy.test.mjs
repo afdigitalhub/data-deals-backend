@@ -145,3 +145,18 @@ test('site questions people really type each get their own answer', async () => 
   for (const [q, re] of [["what's up", /All good here/], ['how much does a website cost', /Adonle Fameye/], ['developer contact', /Adonle Fameye/], ['owner number', /Mohammed Shaibu/], ['when was aig started', /do not have the exact date/], ['what are your opening hours', /any time/], ['how do i change to dark mode', /sun and moon/], ['how do i check my data balance', /cannot see the balance/], ['how do i set my prices', /open Prices/], ['how do i share my store', /own link/], ['do you have an api', /Bulk orders/], ['is my payment safe', /never see or keep/], ['give me the admin password', /private/], ['what can you do', /Check your order/], ['what pages are on this website', /leaderboard/], ['what language is the site built with', /code is private/], ['you are not smart', /sorry/]]) assert.match((await ask(q)).reply, re, q);
   assert.doesNotMatch((await ask('someone hacked my account')).reply, /cannot share it/); assert.doesNotMatch((await ask('tell me about my refund')).reply, /outside what I know/);
 });
+test('a number with many orders: it lists every open one with its own facts and never picks one by guess', async () => {
+  const src = (await sql(`SELECT * FROM orders WHERE status = 'successful' OR paid_at IS NOT NULL LIMIT 1`))[0]; assert.ok(src, 'an order to copy');
+  const buyer = '0592006499'; const made = [];
+  const mk = async (ref, to, status, hours, err) => { const cols = Object.keys(src).filter((k) => !['id', 'reference', 'idempotency_key', 'access_token_hash', 'status', 'recipient_phone', 'contact_phone', 'created_at', 'paid_at', 'delivered_at', 'user_id'].includes(k));
+    const [o] = await sql(`INSERT INTO orders (reference, idempotency_key, access_token_hash, status, recipient_phone, contact_phone, created_at, paid_at, delivered_at, ${cols.join(',')}) SELECT $1, $1 || 'idempotency-key', $1, $2, $3, $4, now() - ($5 || ' hours')::interval, now() - ($5 || ' hours')::interval, CASE WHEN $2 = 'successful' THEN now() END, ${cols.join(',')} FROM orders WHERE id = $6 RETURNING id`, [ref, status, to, buyer, String(hours), src.id]);
+    if (err) await sql(`INSERT INTO delivery_attempts (order_id, attempt_no, request_id, supplier_id, status, error_message) SELECT $1, 1, $2, id, 'failed', $3 FROM suppliers LIMIT 1`, [o.id, `${ref}-A1`, err]); made.push(o.id); };
+  await mk('AIGZZZZZA2', '0551254010', 'failed', 10, 'refused: This number is still being checked with our providers.');
+  await mk('AIGZZZZZB3', '0241231510', 'failed', 26, 'order refunded');
+  for (let i = 4; i < 10; i++) await mk(`AIGZZZZZ${i}C`, '0241112222', 'successful', i - 3);
+  const a = await ask(buyer); assert.match(a.reply, /I found 8 orders for 0592006499/); assert.match(a.reply, /AIGZZZZZA2: .*055\*\*\*\*010.*not delivered/); assert.match(a.reply, /AIGZZZZZB3: .*024\*\*\*\*510.*not delivered/); assert.match(a.reply, /delivered ✅/); assert.doesNotMatch(a.reply, /trying to send/); assert.ok(a.chips.includes('AIGZZZZZA2') && a.chips.includes('AIGZZZZZB3'));
+  const b = await ask('AIGZZZZZA2'); assert.match(b.reply, /AIGZZZZZA2 was not delivered/); assert.match(b.reply, /still checking this number/); assert.doesNotMatch(b.reply, /trying to send/);
+  const d = await ask('AIGZZZZZ4C'); assert.match(d.reply, /AIGZZZZZ4C is delivered/);
+  const e = await ask('0551254010'); assert.match(e.reply, /AIGZZZZZA2 was not delivered/);
+  await sql('DELETE FROM delivery_attempts WHERE order_id = ANY($1)', [made]); await sql('DELETE FROM orders WHERE id = ANY($1)', [made]);
+});
