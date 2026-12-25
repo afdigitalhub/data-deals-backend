@@ -158,9 +158,10 @@ export function AgentDetailPage({ id }: { id: string }) {
             <dt>Phone / WhatsApp</dt><dd>{a.user_phone || a.phone} · {a.whatsapp || '—'}</dd>
             <dt>Birthday</dt><dd>{a.birth_date ? new Date(a.birth_date + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }) : "Not given yet"}</dd>
             <dt>Plan</dt><dd>{PLAN_LABEL[a.plan]}{a.plan !== 'free' && a.plan !== 'sub' ? ` · ${ghs(a.fee_minor)}` : ''}{a.plan === 'monthly' ? ` · paid until ${a.paid_until ? dateTime(a.paid_until) : 'not paid'}` : ''}</dd>
+            {!a.parent_agent_id && <><dt>Level</dt><dd><select className="select" aria-label="Agent level" value={a.level || 'standard'} onChange={async (e) => { const level = e.target.value; try { await post(`/api/admin/agents/${a.id}/level`, { level }); setMsg('Level changed. The agent has been told and the new prices apply now.'); reload(); } catch (x) { setMsg(errMsg(x)); } }}><option value="standard">Standard Agent</option><option value="vip">VIP Agent</option><option value="super">Super Agent</option></select></dd></>}
             <dt>Store</dt><dd>{a.store_open ? 'Open' : 'Closed by the agent'}</dd>
             <dt>Earnings balance</dt><dd><b>{ghs(data.balanceMinor)}</b></dd>
-            {!a.parent_agent_id && <><dt>Recruiting</dt><dd>Fee {ghs(a.recruit_fee_minor)} {a.recruit_plan === 'monthly' ? 'a month' : 'once'} · up to {a.max_subagents} · {a.auto_approve_subagents ? 'auto-approve' : 'approves each one'}</dd></>}
+            {!a.parent_agent_id && <><dt>Recruiting</dt><dd>Fee {ghs(a.recruit_fee_minor)} {a.recruit_plan === 'monthly' ? 'a month' : 'once'} · up to {a.level === 'super' ? Math.max(200, a.max_subagents) : a.max_subagents} · {a.auto_approve_subagents ? 'auto-approve' : 'approves each one'}</dd></>}
             <dt>Withdrawals</dt><dd>{a.withdrawals_blocked ? 'On hold' : 'Allowed'}</dd>
             <dt>Joined</dt><dd>{dateTime(a.created_at)}</dd>
           </dl>

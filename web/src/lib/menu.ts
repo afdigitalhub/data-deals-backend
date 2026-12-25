@@ -1,10 +1,10 @@
 // The app menu as plain data (no React), so it can be tested: what customers, agents and visitors see, in order.
-export type MenuIcon = 'home' | 'spin' | 'store' | 'mtn' | 'at' | 'telecel' | 'phone' | 'more' | 'gift' | 'trophy' | 'tag' | 'claim'
+export type MenuIcon = 'home' | 'spin' | 'store' | 'mtn' | 'at' | 'telecel' | 'phone' | 'more' | 'gift' | 'trophy' | 'tag' | 'claim' | 'star'
   | 'wallet' | 'list' | 'truck' | 'clock' | 'shield' | 'user' | 'help' | 'whatsapp' | 'team'
   | 'app' | 'bell' | 'call' | 'bolt' | 'adduser' | 'grad' | 'users' | 'msg' | 'ticket' | 'receipt' | 'verify';
 export interface MenuItem { to: string; label: string; icon: MenuIcon; external?: boolean; soon?: boolean }
 export interface MenuGroup { title: string; items: MenuItem[] }
-export interface MenuViewer { signedIn: boolean; isAgent: boolean; isSubAgent?: boolean; whatsapp?: string | null; airtime?: boolean; moreServices?: boolean; spin?: boolean; leaderboard?: boolean }
+export interface MenuViewer { signedIn: boolean; isAgent: boolean; isSubAgent?: boolean; whatsapp?: string | null; airtime?: boolean; moreServices?: boolean; points?: boolean; spin?: boolean; leaderboard?: boolean }
 
 /** Services we will add once a supplier is connected: shown, clearly marked, never clickable. */
 export const COMING_SOON: MenuItem[] = [
@@ -47,6 +47,7 @@ export function buildMenu(v: MenuViewer): MenuGroup[] {
   ] });
   g.push({ title: 'Rewards', items: [
     { to: '/rewards/refer', label: 'Refer & earn', icon: 'gift' },
+    ...(v.points && !v.isAgent ? [{ to: '/rewards/points', label: 'My points', icon: 'star' as const }] : []),
     ...(v.leaderboard === false ? [] : [{ to: '/rewards/leaderboard', label: 'Leaderboard', icon: 'trophy' as const }]),
     { to: '/rewards/promos', label: 'Promo codes', icon: 'ticket' },
     { to: '/rewards/claim', label: 'Claim a code', icon: 'claim' },

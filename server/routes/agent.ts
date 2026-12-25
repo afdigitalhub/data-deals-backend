@@ -19,7 +19,7 @@ import { estimateAll } from '../services/eta.js';
 import { agentCancelOrder, agentVerifyPayment } from '../services/orders.js';
 import {
   agentBalance, agentBySlug, agentByUser, applyAgent, normalizeCode, promoUses, storeQuote, confirmFeePayment, leaderboard, payAgentFee, requestWithdrawal, transferProfitToWallet, slugOk, storeClosedReason, storePrices, type AgentRow,
-  redeemAgentVoucher, subFeeFor, splitSubFee, sendSubagentReset, withdrawLimits, withdrawFeeBps, agentLapsed,
+  redeemAgentVoucher, subFeeFor, splitSubFee, sendSubagentReset, withdrawLimits, withdrawFeeBps, agentLapsed, teamLimit,
 } from '../services/agents.js';
 
 const zSlug = z.string().trim().toLowerCase().min(3, 'Use at least 3 characters').max(30, 'Use at most 30 characters').refine(slugOk, 'Use letters, numbers and single dashes only');
@@ -36,7 +36,7 @@ function agentView(a: AgentRow, extra: Record<string, unknown> = {}) {
   return {
     id: Number(a.id), status: a.status, storeName: a.store_name, slug: a.slug, whatsapp: a.whatsapp, whatsappGroup: a.whatsapp_group || null, appColor: a.app_color || null, description: a.store_description || null, freeClaimEnabled: a.free_claim_enabled !== false, logo: a.logo_data, storeOpen: a.store_open, spinEnabled: a.spin_enabled !== false, inviteEnabled: a.invite_enabled !== false, isSubAgent: !!a.parent_agent_id,
     plan: a.plan, feeMinor: Number(a.fee_minor), paidUntil: a.paid_until, closedReason: storeClosedReason(a), lapsed: agentLapsed(a), recruitFeeMinor: Number(a.recruit_fee_minor),
-    maxSubagents: a.max_subagents, autoApproveSubagents: a.auto_approve_subagents, referralCode: a.referral_code, birthDate: a.birth_date ?? null, createdAt: a.created_at, ...extra,
+    maxSubagents: teamLimit(a), level: a.parent_agent_id ? null : a.level ?? 'standard', autoApproveSubagents: a.auto_approve_subagents, referralCode: a.referral_code, birthDate: a.birth_date ?? null, createdAt: a.created_at, ...extra,
   };
 }
 

@@ -103,6 +103,9 @@ export const settingSchemas = {
     free_code_enabled: z.boolean().default(true),
     // Agent cost price when no per-bundle agent price is set: retail minus this % (basis points).
     default_discount_bps: z.number().int().min(0).max(9000).default(500),
+    // Extra discount on the agent price for VIP and Super agents (basis points). Never takes a bundle below its supplier cost.
+    level_vip_bps: z.number().int().min(0).max(3000).default(0),
+    level_super_bps: z.number().int().min(0).max(3000).default(0),
     leaderboard_enabled: z.boolean().default(true),
     // Reseller fee that agents may charge, and the platform's share of every such fee (basis points; rest to the agent).
     sub_fee_min_minor: z.number().int().min(0).max(1_000_000).default(1000),
@@ -187,6 +190,12 @@ export const settingSchemas = {
       platinum_minor: z.number().int().min(0).max(100_000_000).default(300000),
     }).refine((t) => t.silver_minor <= t.gold_minor && t.gold_minor <= t.platinum_minor, { message: 'Silver must be below Gold, and Gold below Platinum', path: ['gold_minor'] })
       .default({ window_days: 90, silver_minor: 20000, gold_minor: 100000, platinum_minor: 300000 }),
+    // Loyalty points: per_cedi points for every GHS 1 on a delivered order; block_points points are worth block_minor in the wallet.
+    points: z.object({ enabled: z.boolean(), per_cedi: z.number().int().min(1).max(100), block_points: z.number().int().min(1, 'At least 1').max(100_000), block_minor: z.number().int().min(1, 'At least GHS 0.01').max(100_000) })
+      .refine((p) => (p.per_cedi * p.block_minor) / p.block_points <= 10, { message: 'That gives back more than 10% of what customers spend. Use more points or a smaller amount.', path: ['block_minor'] })
+      .default({ enabled: false, per_cedi: 1, block_points: 100, block_minor: 50 }),
+    // A wallet reward after every N delivered orders.
+    milestone: z.object({ enabled: z.boolean(), every: z.number().int().min(2, 'At least 2 orders').max(10_000), amount_minor: z.number().int().min(0).max(100_000) }).default({ enabled: false, every: 50, amount_minor: 500 }),
     claim_button: z.object({ enabled: z.boolean() }).default({ enabled: true }),
   }),
   routing: z.object({

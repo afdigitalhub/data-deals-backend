@@ -12,7 +12,7 @@ const wa = (text: string) => `https://wa.me/?text=${encodeURIComponent(text)}`;
 
 function RewardsShell({ title, icon, lead, children }: { title: string; icon: ReactNode; lead: string; children: ReactNode }) {
   usePageTitle(title);
-  const { user, userLoaded, config } = useApp();
+  const { user, userLoaded, agent, config } = useApp();
   const { path } = useLocation();
   const open = path === '/rewards/leaderboard' || path === '/rewards/claim';
   useEffect(() => { if (userLoaded && !user && !open) navigate(`/login?next=${encodeURIComponent(path)}`, { replace: true }); }, [user, userLoaded, path]);
@@ -26,7 +26,7 @@ function RewardsShell({ title, icon, lead, children }: { title: string; icon: Re
       </section>
       <div className="container rw-body">
         <nav className="chip-row rw-tabs" aria-label="Rewards">
-          {[['/rewards/refer', 'Refer & earn'], ['/rewards/spin', 'Spin & win'], ['/rewards/claim', 'Claim a code'], ['/rewards/promos', 'Promo codes'], ['/rewards/leaderboard', 'Leaderboard']].filter(([to]) => !(to === '/rewards/spin' && config?.spinOn === false) && !(to === '/rewards/leaderboard' && config?.leaderboardOn === false)).map(([to, l]) => <Link key={to} to={to} className={`chip ${path === to ? 'active' : ''}`}>{l}</Link>)}
+          {[['/rewards/refer', 'Refer & earn'], ['/rewards/points', 'My points'], ['/rewards/spin', 'Spin & win'], ['/rewards/claim', 'Claim a code'], ['/rewards/promos', 'Promo codes'], ['/rewards/leaderboard', 'Leaderboard']].filter(([to]) => !(to === '/rewards/points' && (!config?.pointsOn || !!agent)) && !(to === '/rewards/spin' && config?.spinOn === false) && !(to === '/rewards/leaderboard' && config?.leaderboardOn === false)).map(([to, l]) => <Link key={to} to={to} className={`chip ${path === to ? 'active' : ''}`}>{l}</Link>)}
         </nav>
         {user || open ? children : <Loading />}
       </div>
@@ -138,6 +138,60 @@ export function ReferPage() {
             ))}
           </div>
           <p className="tiny muted" style={{ marginTop: 12 }}>Referring yourself, or sending a friend's first bundle to your own number, does not count. Some referrals are checked by our team before commission is paid.</p>
+        </>
+      )}
+    </RewardsShell>
+  );
+}
+
+// ---------- Points and the reward for regular buyers ----------
+const POINT_LABEL: Record<string, string> = { earn: 'Earned', convert: 'Changed into wallet money', reversal: 'Taken back (order refunded)' };
+export function PointsPage() {
+  const [d, setD] = useState<any>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [ok, setOk] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { get('/api/rewards/points').then(setD).catch((e) => setErr(errMsg(e))); }, []);
+  const convert = async () => {
+    setBusy(true); setErr(null); setOk(null);
+    try { const r = await post('/api/rewards/points/convert'); setD(r.summary); setOk(`${ghs(r.amountMinor)} is now in your wallet.`); } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); }
+  };
+  const p = d?.points; const m = d?.milestone;
+  const next = p ? p.blockPoints - (((p.balance % p.blockPoints) + p.blockPoints) % p.blockPoints) : 0;
+  return (
+    <RewardsShell title="My points" icon={<IcGift />} lead="Every bundle you buy here earns something back.">
+      {!d ? (err ? <Alert>{err}</Alert> : <Loading />) : !d.forCustomers ? <div className="card-soft">Points are for customers. As an agent you already buy at agent prices.</div> : !p.enabled && !m.enabled ? <div className="card-soft">Points are switched off at the moment.</div> : (
+        <>
+          {ok && <div style={{ marginBottom: 12 }}><Alert kind="success">{ok}</Alert></div>}
+          {err && <div style={{ marginBottom: 12 }}><Alert>{err}</Alert></div>}
+          {p.enabled && (
+            <div className="card">
+              <div className="small muted">Your points</div>
+              <div style={{ fontSize: '2.2rem', fontWeight: 800, lineHeight: 1.15 }}>{p.balance}</div>
+              <p className="small muted" style={{ margin: '6px 0 14px' }}>You get {p.perCedi} point{p.perCedi === 1 ? '' : 's'} for every GHS 1 you spend, once the bundle is delivered. {p.blockPoints} points = {ghs(p.blockMinor)}.</p>
+              {p.convertPoints > 0
+                ? <button className="btn btn-dark btn-block" disabled={busy} onClick={convert}>{busy ? <Spinner /> : `Change ${p.convertPoints} points into ${ghs(p.convertMinor)}`}</button>
+                : <div className="card-soft small">{next} more point{next === 1 ? '' : 's'} and you can change them into wallet money.</div>}
+            </div>
+          )}
+          {m.enabled && (
+            <div className="card" style={{ marginTop: 14 }}>
+              <h3 style={{ marginTop: 0 }}>{ghs(m.amountMinor)} for every {m.every} orders</h3>
+              <Progress label="Delivered orders" value={m.have} max={m.every} text={`${m.have} of ${m.every}`} />
+              <p className="small muted" style={{ margin: '10px 0 0' }}>We add it to your wallet by ourselves when you reach {m.every}. Then the count starts again.</p>
+            </div>
+          )}
+          {d.history.length > 0 && (
+            <div className="card" style={{ marginTop: 14 }}>
+              <h3 style={{ marginTop: 0 }}>History</h3>
+              {d.history.map((h: any, i: number) => (
+                <div key={i} className="list-row">
+                  <div style={{ flex: 1, minWidth: 0 }}><b>{POINT_LABEL[h.type]}</b><div className="tiny muted">{dateOnly(h.created_at)}{h.reference ? ` · ${h.reference}` : ''}</div></div>
+                  <b style={{ color: h.points > 0 ? 'var(--success)' : undefined }}>{h.points > 0 ? `+${h.points}` : h.points}</b>
+                </div>
+              ))}
+            </div>
+          )}
         </>
       )}
     </RewardsShell>

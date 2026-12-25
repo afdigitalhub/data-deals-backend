@@ -115,6 +115,7 @@ export function registerPublicRoutes(r: Router) {
       networks,
       payments: { enabled: mode !== 'not_configured', testMode: mode !== 'live' },
       hasAirtime,
+      pointsOn: !!s.rewards?.points?.enabled || !!s.rewards?.milestone?.enabled,
       spinOn: s.rewards?.spin?.enabled !== false,
       leaderboardOn: s.rewards?.leaderboard?.enabled !== false && s.agents?.leaderboard_enabled !== false,
       agentsEnabled: !!s.agents?.enabled,

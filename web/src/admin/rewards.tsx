@@ -91,6 +91,26 @@ function RewardSettings() {
           <p className="muted small" style={{ marginBottom: 0 }}>Cash goes straight to the wallet. Free data and discounts come as a one-time code that the person gets in their notifications.</p>
         </>;
       })() })}
+      {(() => {
+        const pt = v.points ?? { enabled: false, per_cedi: 1, block_points: 100, block_minor: 50 };
+        const ms = v.milestone ?? { enabled: false, every: 50, amount_minor: 500 };
+        const back = pt.block_points > 0 ? (pt.per_cedi * pt.block_minor) / pt.block_points : 0;
+        return Box({ title: 'Points and regular buyers', children: <>
+          <Toggle on={pt.enabled} set={(x) => set('points', { ...pt, enabled: x })} label="Points are on" />
+          <div className="grid-3">
+            <Field label="Points for every GHS 1 spent"><Input inputMode="numeric" value={String(pt.per_cedi)} onChange={(e) => set('points', { ...pt, per_cedi: int(e.target.value) })} /></Field>
+            <Field label="Points needed to change into money"><Input inputMode="numeric" value={String(pt.block_points)} onChange={(e) => set('points', { ...pt, block_points: int(e.target.value) })} /></Field>
+            <Field label="Money they get (GHS)"><MoneyInput inputMode="decimal" minor={pt.block_minor} onMinor={(m) => set('points', { ...pt, block_minor: m })} /></Field>
+          </div>
+          <p className="small muted" style={{ margin: '-4px 0 14px' }}>This gives back GHS {back.toFixed(2)} for every GHS 100 a customer spends. Keep it below your profit.</p>
+          <Toggle on={ms.enabled} set={(x) => set('milestone', { ...ms, enabled: x })} label="Reward after a number of orders is on" />
+          <div className="grid-2">
+            <Field label="Delivered orders needed"><Input inputMode="numeric" value={String(ms.every)} onChange={(e) => set('milestone', { ...ms, every: int(e.target.value) })} /></Field>
+            <Field label="Reward to the wallet (GHS)"><MoneyInput inputMode="decimal" minor={ms.amount_minor} onMinor={(m) => set('milestone', { ...ms, amount_minor: m })} /></Field>
+          </div>
+          <p className="small muted" style={{ margin: 0 }}>Both are for customers with an account who buy on your main site. Agents and store sales do not count. A refunded order loses its points.</p>
+        </> });
+      })()}
       {Box({ title: 'Invite a friend', children: <>
         <Toggle on={v.invite.enabled} set={(x) => set('invite', { enabled: x })} label="Invite a friend is on" />
         <Field label="Credit for each first-time buyer (GHS)" hint="On an agent store the agent pays it from his profit on that sale. On the main site you pay it. Keep it small."><MoneyInput inputMode="decimal" minor={v.invite.amount_minor} onMinor={(m) => set('invite', { amount_minor: m })} /></Field>

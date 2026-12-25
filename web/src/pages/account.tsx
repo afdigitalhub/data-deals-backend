@@ -292,7 +292,7 @@ export function AccountTransactions() {
 
 /** Rewards shortcuts on the dashboard: refer & earn, spin & win, promo codes, top buyers. */
 export function RewardsRow() {
-  const { config } = useApp();
+  const { config, agent } = useApp();
   const [r, setR] = useState<any>(null);
   useEffect(() => { get('/api/rewards/summary').then(setR).catch(() => {}); }, []);
   return (
@@ -300,6 +300,7 @@ export function RewardsRow() {
       <div className="dash-sec-head"><h2>Rewards</h2></div>
       <div className="rw-tiles">
         <Link to="/rewards/refer" className="rw-tile"><span className="rw-tile-ic"><IcGift /></span><span>Refer</span></Link>
+        {config?.pointsOn && !agent && <Link to="/rewards/points" className="rw-tile"><span className="rw-tile-ic"><IcWallet /></span><span>My points</span></Link>}
         {config?.spinOn !== false && <Link to="/rewards/spin" className="rw-tile"><span className="rw-tile-ic"><IcSpin /></span><span>Spin & win</span>{r?.spinsAvailable > 0 && <em>{r.spinsAvailable}</em>}</Link>}
         <Link to="/rewards/promos" className="rw-tile"><span className="rw-tile-ic"><IcTag /></span><span>Promos</span>{r?.claim?.unlocked && !r.claim.claimed && <em>1</em>}</Link>
         {config?.leaderboardOn !== false && <Link to="/rewards/leaderboard" className="rw-tile"><span className="rw-tile-ic"><IcTrophy /></span><span>Top buyers</span></Link>}

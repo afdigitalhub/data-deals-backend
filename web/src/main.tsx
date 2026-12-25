@@ -43,6 +43,7 @@ const InstallPage = lazy(() => import('./pages/app').then((m) => ({ default: m.I
 const AgentRoute = lazy(() => import('./pages/agent').then((m) => ({ default: m.AgentRoute as ComponentType<any> })));
 const JoinPage = lazy(() => import('./pages/agent').then((m) => ({ default: m.JoinPage as ComponentType<any> })));
 const StorePage = lazy(() => import('./pages/agent').then((m) => ({ default: m.StorePage as ComponentType<any> })));
+const PointsPage = lazy(() => import('./pages/rewards').then((m) => ({ default: m.PointsPage as ComponentType<any> })));
 const CustomerLeaderboardPage = lazy(() => import('./pages/rewards').then((m) => ({ default: m.CustomerLeaderboardPage as ComponentType<any> })));
 const InviteLanding = lazy(() => import('./pages/rewards').then((m) => ({ default: m.InviteLanding as ComponentType<any> })));
 const ClaimPage = lazy(() => import('./pages/rewards').then((m) => ({ default: m.ClaimPage as ComponentType<any> })));
@@ -106,6 +107,7 @@ const routes: R[] = [
   ['/agent/:page', (p) => <AgentRoute path={`/agent/${p.page}`} />],
   ['/store/:slug', (p) => <StorePage key={p.slug} slug={p.slug.toLowerCase()} />],
   ['/rewards/refer', () => <ReferPage />],
+  ['/rewards/points', () => <PointsPage />],
   ['/rewards/spin', () => <SpinPage />],
   ['/rewards/claim', () => <ClaimPage />],
   ['/rewards/promos', () => <PromosPage />],

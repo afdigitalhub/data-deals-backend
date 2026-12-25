@@ -9,6 +9,7 @@ export interface PublicConfig {
   notice?: { enabled: boolean; message: string };
   noCharge?: { enabled: boolean; message: string };
   hasAirtime?: boolean;
+  pointsOn?: boolean;
   spinOn?: boolean;
   leaderboardOn?: boolean;
   networks: Network[];
@@ -27,7 +28,7 @@ export interface Product {
   priceMinor: number | null; feeMinor: number; currency: string; airtimeMinMinor: number | null; airtimeMaxMinor: number | null; airtimeFeeBps: number; soldOut?: boolean;
 }
 
-export interface MyAgent { id: number; status: string; storeName: string | null; slug: string | null; isSubAgent: boolean; parentName?: string | null; parentWhatsapp?: string | null; closedReason: string | null; lapsed?: boolean; plan: string; feeMinor: number; paidUntil: string | null; storeOpen: boolean; spinEnabled?: boolean; inviteEnabled?: boolean; whatsapp: string | null; whatsappGroup?: string | null; appColor?: string | null; description?: string | null; logo: string | null; recruitFeeMinor: number; maxSubagents: number; autoApproveSubagents: boolean; birthDate?: string | null }
+export interface MyAgent { id: number; status: string; storeName: string | null; slug: string | null; isSubAgent: boolean; level?: 'standard' | 'vip' | 'super' | null; parentName?: string | null; parentWhatsapp?: string | null; closedReason: string | null; lapsed?: boolean; plan: string; feeMinor: number; paidUntil: string | null; storeOpen: boolean; spinEnabled?: boolean; inviteEnabled?: boolean; whatsapp: string | null; whatsappGroup?: string | null; appColor?: string | null; description?: string | null; logo: string | null; recruitFeeMinor: number; maxSubagents: number; autoApproveSubagents: boolean; birthDate?: string | null }
 
 interface State {
   user: User | null; userLoaded: boolean; config: PublicConfig | null;

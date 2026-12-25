@@ -32,7 +32,7 @@ export const slugOk = (s: string) => /^[a-z0-9](?:[a-z0-9-]{1,28}[a-z0-9])$/.tes
 export type AgentRow = {
   id: number; user_id: number; name: string; phone: string; referral_code: string; status: string; store_name: string | null; slug: string | null;
   whatsapp: string | null; whatsapp_group?: string | null; app_color?: string | null; store_description?: string | null; free_claim_enabled?: boolean; logo_data: string | null; store_open: boolean; spin_enabled?: boolean; invite_enabled?: boolean; withdrawals_blocked?: boolean; removed_at?: Date | null; recruit_plan?: string; parent_agent_id: number | null; plan: string; fee_minor: number; paid_until: Date | null;
-  recruit_fee_minor: number; birth_date?: string | null; birthday_greeted_year?: number | null; max_subagents: number; auto_approve_subagents: boolean; created_at: Date;
+  recruit_fee_minor: number; birth_date?: string | null; birthday_greeted_year?: number | null; max_subagents: number; level?: AgentLevel; auto_approve_subagents: boolean; created_at: Date;
 };
 
 /** A monthly agent or reseller whose paid month has ended: the store link keeps selling, the dashboard stays locked until they renew. */
@@ -56,6 +56,18 @@ export async function agentBySlug(slug: string, db?: Queryable): Promise<AgentRo
   return one<AgentRow>('SELECT * FROM agents WHERE lower(slug) = lower($1)', [slug], db);
 }
 
+// ---------- Levels ----------
+export type AgentLevel = 'standard' | 'vip' | 'super';
+export const AGENT_LEVEL_LABEL: Record<AgentLevel, string> = { standard: 'Standard Agent', vip: 'VIP Agent', super: 'Super Agent' };
+/** A Super Agent can run a bigger team. */
+export const SUPER_TEAM_LIMIT = 200;
+export const teamLimit = (a: { level?: AgentLevel; max_subagents: number }) => (a.level === 'super' ? Math.max(SUPER_TEAM_LIMIT, a.max_subagents) : a.max_subagents);
+/** The agent price after the level discount. A level never pushes a bundle below what the supplier charges us. */
+export function levelCost(baseMinor: number, bps: number, supplierCostMinor: number | null) {
+  const off = baseMinor - bpsOf(baseMinor, bps);
+  return supplierCostMinor === null ? off : Math.max(off, Math.min(baseMinor, supplierCostMinor));
+}
+
 // ---------- Prices ----------
 export interface StorePrice {
   productId: number; network: string; name: string; dataMb: number | null; validity: string | null; category: string;
@@ -72,7 +84,10 @@ export async function storePrices(agent: AgentRow, db?: Queryable): Promise<Stor
   const s = await getSetting('agents');
   const bps = s?.default_discount_bps ?? 500;
   const topId = agent.parent_agent_id ?? agent.id;
-  const rows = await q(`SELECT p.id, p.network_code, p.name, p.sold_out, p.data_mb, p.validity_label, p.category, (p.price_minor + p.fee_minor)::bigint AS retail, n.sort_order,
+  // A reseller's prices start from their agent's level.
+  const level = agent.parent_agent_id ? (await one<{ level: AgentLevel }>('SELECT level FROM agents WHERE id = $1', [topId], db))?.level : agent.level;
+  const levelBps = level === 'vip' ? Number(s?.level_vip_bps ?? 0) : level === 'super' ? Number(s?.level_super_bps ?? 0) : 0;
+  const rows = await q(`SELECT p.id, p.network_code, p.name, p.sold_out, p.data_mb, p.validity_label, p.category, p.cost_minor, (p.price_minor + p.fee_minor)::bigint AS retail, n.sort_order,
         tc.price_minor AS admin_cost, par_sell.price_minor AS parent_sell, sp_parent.price_minor AS parent_sub_price, mine.price_minor AS my_sell, my_sub.price_minor AS my_sub_price
       FROM products p JOIN networks n ON n.code = p.network_code AND n.is_active
       LEFT JOIN agent_cost_prices tc ON tc.product_id = p.id
@@ -84,7 +99,7 @@ export async function storePrices(agent: AgentRow, db?: Queryable): Promise<Stor
       ORDER BY n.sort_order, p.sort_order, p.price_minor, p.id`, [topId, agent.id, !!agent.parent_agent_id], db);
   return rows.map((r) => {
     const retail = Number(r.retail);
-    const topCost = r.admin_cost !== null ? Number(r.admin_cost) : retail - bpsOf(retail, bps);
+    const topCost = levelCost(r.admin_cost !== null ? Number(r.admin_cost) : retail - bpsOf(retail, bps), levelBps, r.cost_minor === null ? null : Number(r.cost_minor));
     const isSub = !!agent.parent_agent_id;
     // A reseller's cost is the agent's own store price (admin price plus what the agent added), never below it.
     const parentFloor = Math.max(topCost, r.parent_sell !== null ? Number(r.parent_sell) : topCost);
@@ -243,7 +258,7 @@ export async function applyAgent(ctx: Ctx, input: ApplyInput) {
       if (Number(parent.user_id) === user.id) throw conflict('You cannot join your own team');
       await lockAgent(db, parent.id);
       const n = await one<{ n: number }>(`SELECT count(*)::int AS n FROM agents WHERE parent_agent_id = $1 AND status NOT IN ('rejected')`, [parent.id], db);
-      if (n!.n >= parent.max_subagents) throw conflict('This team is full right now. Ask the agent to make room.', 'team_full');
+      if (n!.n >= teamLimit(parent)) throw conflict('This team is full right now. Ask the agent to make room.', 'team_full');
     }
     // Resellers pay the fee their agent set, kept inside the range the admin allows.
     let fee = parent ? subFeeFor(parent, s) : s.plan === 'free' ? 0 : s.fee_minor;

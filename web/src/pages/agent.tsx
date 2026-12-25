@@ -106,7 +106,7 @@ function AgentShell({ title, children }: { title: string; children: ReactNode })
           <div className="agent-top">
             <div className="agent-top-id">
               {agent.isSubAgent ? <img src="/images/logo-aig.png" alt="Richie’s Data Center" className="store-av" style={{ width: 44, height: 44 }} /> : <StoreAvatar name={agent.storeName || ''} logo={agent.logo} />}
-              <div style={{ minWidth: 0 }}><div className="agent-top-name">{agent.storeName}</div><div className="tiny muted"><span className={`role-pill ${agent.isSubAgent ? 'is-sub' : 'is-agent'}`}>{agent.isSubAgent ? 'Reseller' : 'Agent'}</span> /store/{agent.slug}</div>{agent.isSubAgent && agent.parentName && <div className="tiny muted">Under <b className="ink">{agent.parentName}</b></div>}</div>
+              <div style={{ minWidth: 0 }}><div className="agent-top-name">{agent.storeName}</div><div className="tiny muted"><span className={`role-pill ${agent.isSubAgent ? 'is-sub' : 'is-agent'}`}>{agent.isSubAgent ? 'Reseller' : agent.level === 'super' ? 'Super Agent' : agent.level === 'vip' ? 'VIP Agent' : 'Agent'}</span> /store/{agent.slug}</div>{agent.isSubAgent && agent.parentName && <div className="tiny muted">Under <b className="ink">{agent.parentName}</b></div>}</div>
             </div>
             <Link to={`/store/${agent.slug}`} className="btn btn-light btn-sm">View store</Link>
           </div>

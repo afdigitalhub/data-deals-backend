@@ -8,6 +8,7 @@ import { conflict, notFound, type Router } from '../http/core.js';
 import { rateLimit } from '../http/security.js';
 import { requirePerm, requireUser } from '../auth/sessions.js';
 import { audit } from '../services/audit.js';
+import { convertPoints, pointsSummary } from '../services/points.js';
 import { getSetting } from '../services/settings.js';
 import { loadOrderForViewer } from './public.js';
 import { safeEqual, sha256 } from '../lib/crypto.js';
@@ -27,6 +28,11 @@ export function registerRewardRoutes(r: Router) {
   });
   r.get('/api/rewards/promos', requireUser, async (ctx) => ({ claim: await claimStatus(ctx.user!.id), codes: await myPromoCodes(ctx.user!.id) }));
   r.post('/api/rewards/claim', requireUser, rateLimit('claim', 10, 60 * 60_000), async (ctx) => ({ claim: await claimPromo(ctx.user!.id) }));
+  r.get('/api/rewards/points', requireUser, async (ctx) => pointsSummary(ctx.user!.id));
+  r.post('/api/rewards/points/convert', requireUser, rateLimit('points-convert', 20, 60 * 60_000), async (ctx) => {
+    const done = await convertPoints(ctx.user!.id);
+    return { ...done, summary: await pointsSummary(ctx.user!.id) };
+  });
   r.get('/api/rewards/spin', requireUser, async (ctx) => {
     const st = await spinStatus(ctx.user!.id);
     const recent = await q(`SELECT s.prize_label, s.prize_kind, s.created_at, p.code FROM spins s LEFT JOIN promo_codes p ON p.id = s.promo_code_id WHERE s.user_id = $1 ORDER BY s.id DESC LIMIT 10`, [ctx.user!.id]);

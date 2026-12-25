@@ -20,6 +20,7 @@ import { reconcileServicePayments } from './storeservices.js';
 import { agentBySlug, agentByUser, creditStoreProfit, normalizeCode, promoUses, reconcileFeePayments, reverseStoreProfit, storeQuote, agentRenewalReminders } from './agents.js';
 import { availablePhoneCredits, reservePhoneCredit, voidSpinFromOrder } from './orderspin.js';
 import { availableInviteCredits, platformPromo, releaseInviteCredit, rewardDiscountBps, rewardsOnDelivered, rewardsOnRefund } from './rewards.js';
+import { pointsOnDelivered, pointsOnRefund } from './points.js';
 export { customerStatus, customerTimeline } from './status.js';
 export { clearEtaCache } from './eta.js';
 
@@ -676,6 +677,7 @@ export async function applyDeliveryResult(attemptId: number, result: DeliveryRes
 async function onDelivered(db: Queryable, order: any) {
   // Rewards first: an invite reward earned on a store sale is paid out of that sale's agent profit.
   await rewardsOnDelivered(db, order);
+  await pointsOnDelivered(db, order);
   await creditStoreProfit(db, order);
   if (order.agent_id && order.agent_commission_minor > 0 && !order.via_store) {
     await db.query(`INSERT INTO agent_ledger (agent_id, order_id, type, amount_minor, note) VALUES ($1,$2,'commission',$3,$4) ON CONFLICT (order_id) WHERE type = 'commission' DO NOTHING`,
@@ -832,6 +834,7 @@ export async function finishRefund(refundId: number, outcome: 'processed' | 'fai
         await transition(db, order, 'refunded', { type: 'payment_provider' }, 'refunded', `Refund of ${formatGhs(r.amount_minor)} completed by Paystack`, { source });
         await reverseStoreProfit(db, order);
         await rewardsOnRefund(db, order);
+        await pointsOnRefund(db, order);
         alertAdmins(`Order ${order.reference} failed and refunded`, `${orderLine(order)} failed and ${formatGhs(r.amount_minor)} was refunded to the customer. Placed ${accraTime(order.created_at)}, paid ${accraTime(order.paid_at)}, refunded ${accraTime(new Date())}.`);
         await notify({ userId: order.user_id, email: order.contact_email, orderId: order.id, type: 'order_refunded', title: `Refunded: order ${order.reference}`, body: `This order failed and we refunded ${formatGhs(r.amount_minor)} to your Mobile Money or card. Reference: ${order.reference}` }, db);
       } else {
@@ -1036,6 +1039,7 @@ async function adminRefundToWallet(ctx: Ctx, reference: string, input: { reason:
     await transition(db, o, 'refunded', admin, 'refunded', `${formatGhs(o.total_minor)} returned to the customer's wallet`, { source: 'wallet' });
     await reverseStoreProfit(db, o);
     await rewardsOnRefund(db, o);
+    await pointsOnRefund(db, o);
     await audit(ctx, 'order.refund', 'order', o.reference, { status: 'failed' }, { refund_id: refund!.id, reason: input.reason, to: 'wallet' }, db);
     await notify({ userId: o.user_id, email: o.contact_email, orderId: o.id, type: 'order_refunded', title: `Refunded: order ${o.reference}`, body: `This order failed and we returned ${formatGhs(o.total_minor)} to your Richie’s Data Center wallet. You can use it for your next purchase.` }, db);
   });
@@ -1234,6 +1238,7 @@ export async function adminMarkRefunded(ctx: Ctx, reference: string, input: { no
     await transition(db, o, 'refunded', { type: 'admin', userId: ctx.user!.id }, 'refunded', `Marked as refunded by the admin (${formatGhs(amount)}). ${input.note}`);
     await reverseStoreProfit(db, o);
     await rewardsOnRefund(db, o);
+    await pointsOnRefund(db, o);
     await audit(ctx, 'order.mark_refunded', 'order', o.reference, null, input, db);
     await notify({ userId: o.user_id, email: o.contact_email, orderId: o.id, type: 'order_refunded', title: `Refunded: order ${o.reference}`, body: `This order could not be delivered and your ${formatGhs(amount)} has been refunded.` });
   });

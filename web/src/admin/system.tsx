@@ -334,6 +334,14 @@ export function SettingsPage() {
               <Field label="Richie’s Data Center share (%)" hint={`The agent gets ${100 - (v.sub_fee_platform_bps ?? 3000) / 100}%`}><Input inputMode="decimal" value={String((v.sub_fee_platform_bps ?? 3000) / 100)} onChange={(e) => set({ ...v, sub_fee_platform_bps: Math.min(10000, Math.round(Number(e.target.value) * 100) || 0) })} /></Field>
             </div>
           </div>
+          <div className="sub-fee-admin">
+            <b>Agent levels</b>
+            <p className="tiny muted" style={{ margin: '2px 0 10px' }}>Extra percent off the agent price. A price never goes below the supplier cost you saved for that bundle. Set each agent's level on their page in Agents.</p>
+            <div className="grid-2">
+              <Field label="VIP Agent: extra off (%)"><Input inputMode="decimal" type="number" min={0} max={30} step={0.1} value={String((v.level_vip_bps ?? 0) / 100)} onChange={(e) => set({ ...v, level_vip_bps: Math.min(3000, Math.max(0, Math.round(Number(e.target.value) * 100) || 0)) })} /></Field>
+              <Field label="Super Agent: extra off (%)"><Input inputMode="decimal" type="number" min={0} max={30} step={0.1} value={String((v.level_super_bps ?? 0) / 100)} onChange={(e) => set({ ...v, level_super_bps: Math.min(3000, Math.max(0, Math.round(Number(e.target.value) * 100) || 0)) })} /></Field>
+            </div>
+          </div>
           <label className="check" style={{ marginBottom: 10 }}><input type="checkbox" checked={v.leaderboard_enabled !== false} onChange={(e) => set({ ...v, leaderboard_enabled: e.target.checked })} /><span><b>Show the weekly leaderboard</b> to agents (ranked by delivered sales, store names only)</span></label>
           <label className="check" style={{ marginBottom: 12 }}><input type="checkbox" checked={!!v.auto_approve} onChange={(e) => set({ ...v, auto_approve: e.target.checked })} /><span><b>Approve new agents automatically</b> (after any fee is paid). Untick to approve each one yourself in Agents.</span></label>
           <label className="check" style={{ marginBottom: 12 }}><input type="checkbox" checked={v.free_code_enabled !== false} onChange={(e) => set({ ...v, free_code_enabled: e.target.checked })} /><span><b>Show "I have a free registration code"</b> on the agent sign-up form. Untick to turn it off.</span></label>

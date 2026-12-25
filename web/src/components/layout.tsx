@@ -8,7 +8,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Link, navigate, useLocation } from '../lib/router';
 import { useApp } from '../lib/app-state';
 import { Logo, NetText } from './ui';
-import { House, Dices, Store, Smartphone, Clock, Gift, Trophy, Tag, BadgeCheck, Wallet, PackageSearch, Truck, ShieldCheck, UserRound, Headphones, MessageCircle, Users, BellRing, PhoneCall, Zap, UserPlus, GraduationCap, MessageSquare, Ticket, ReceiptText, ScanSearch } from 'lucide-react';
+import { House, Star, Dices, Store, Smartphone, Clock, Gift, Trophy, Tag, BadgeCheck, Wallet, PackageSearch, Truck, ShieldCheck, UserRound, Headphones, MessageCircle, Users, BellRing, PhoneCall, Zap, UserPlus, GraduationCap, MessageSquare, Ticket, ReceiptText, ScanSearch } from 'lucide-react';
 import { buildMenu, type MenuIcon } from '../lib/menu';
 import { IcChat, IcGift, IcHeadset, IcHome, IcList, IcLogout, IcMenu, IcPhone, IcReceipt, IcSpin, IcTag, IcTrophy, IcSettings, IcStore, IcTruck, IcUser, IcWallet, IcWhatsApp, IcWifi, IcX, IcClock, IcShield } from './icons';
 
@@ -28,14 +28,14 @@ const MENU_ICON: Record<MenuIcon, ReactNode> = {
   home: <House {...L} />, spin: <Dices {...L} />, store: <Store {...L} />, mtn: <NetDot code="MTN" />, at: <NetDot code="AT" />, telecel: <NetDot code="TELECEL" />,
   phone: <Smartphone {...L} />, more: <Clock {...L} />, gift: <Gift {...L} />, trophy: <Trophy {...L} />, tag: <Tag {...L} />, claim: <BadgeCheck {...L} />, wallet: <Wallet {...L} />, list: <PackageSearch {...L} />,
   truck: <Truck {...L} />, clock: <Clock {...L} />, shield: <ShieldCheck {...L} />, user: <UserRound {...L} />, help: <Headphones {...L} />, whatsapp: <MessageCircle {...L} />, team: <Users {...L} />,
-  app: <Smartphone {...L} />, bell: <BellRing {...L} />, call: <PhoneCall {...L} />, bolt: <Zap {...L} />, adduser: <UserPlus {...L} />, grad: <GraduationCap {...L} />, users: <Users {...L} />, msg: <MessageSquare {...L} />, ticket: <Ticket {...L} />, receipt: <ReceiptText {...L} />, verify: <ScanSearch {...L} />,
+  star: <Star {...L} />, app: <Smartphone {...L} />, bell: <BellRing {...L} />, call: <PhoneCall {...L} />, bolt: <Zap {...L} />, adduser: <UserPlus {...L} />, grad: <GraduationCap {...L} />, users: <Users {...L} />, msg: <MessageSquare {...L} />, ticket: <Ticket {...L} />, receipt: <ReceiptText {...L} />, verify: <ScanSearch {...L} />,
 };
 
 /** The app menu (phone drawer), built from lib/menu so customers, agents and visitors see the right items. */
 function useMenu(): { title: string; items: DrawerItem[] }[] {
   const { user, agent, config } = useApp();
   const isAgent = !!agent && !['rejected', 'pending', 'pending_payment'].includes(agent.status);
-  return buildMenu({ signedIn: !!user, isAgent, isSubAgent: !!agent?.isSubAgent, whatsapp: config?.business.whatsappNumber, airtime: !!config?.hasAirtime, moreServices: false, spin: config?.spinOn !== false, leaderboard: config?.leaderboardOn !== false }).map((g) => ({
+  return buildMenu({ signedIn: !!user, isAgent, isSubAgent: !!agent?.isSubAgent, whatsapp: config?.business.whatsappNumber, airtime: !!config?.hasAirtime, moreServices: false, points: !!config?.pointsOn, spin: config?.spinOn !== false, leaderboard: config?.leaderboardOn !== false }).map((g) => ({
     title: g.title, items: g.items.map((i) => ({ ...i, icon: MENU_ICON[i.icon] })),
   }));
 }
@@ -45,7 +45,7 @@ const TONES = ['green', 'gold', 'blue', 'violet', 'rose', 'teal', 'orange'] as c
 const TONE_BY_LABEL: Record<string, (typeof TONES)[number]> = {
   Dashboard: 'green', Home: 'green', 'Spin & win': 'rose', 'Get the app': 'blue', 'Phone notifications': 'orange', 'Buy airtime': 'teal',
   'MTN MashUp': 'gold', 'AFA registration': 'violet', 'Result checkers': 'blue', 'Agent store': 'violet', Prices: 'gold', 'Sub agents': 'teal', Customers: 'blue', Messages: 'green',
-  'Free data codes': 'rose', 'Profit & withdrawals': 'green', 'Refer & earn': 'rose', Leaderboard: 'gold', 'Promo codes': 'orange', 'Claim a code': 'violet',
+  'Free data codes': 'rose', 'Profit & withdrawals': 'green', 'Refer & earn': 'rose', 'My points': 'blue', Leaderboard: 'gold', 'Promo codes': 'orange', 'Claim a code': 'violet',
   Transactions: 'orange', Orders: 'gold', 'Track an order': 'teal', 'Verify a number': 'blue', 'Become a reseller': 'violet', 'Security & two-step': 'green', Profile: 'blue', Support: 'teal', 'WhatsApp us': 'green',
 };
 const toneOf = (to: string, label: string) => TONE_BY_LABEL[label] ?? TONES[[...(to + label)].reduce((a, c) => a + c.charCodeAt(0), 0) % TONES.length];

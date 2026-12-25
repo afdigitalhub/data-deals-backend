@@ -20,7 +20,7 @@ import {
 } from '../services/orders.js';
 import { adminAdjustWallet, confirmDeposit, walletBalance } from '../services/wallet.js';
 import { clearEtaCache } from '../services/eta.js';
-import { createAgentVouchers, adminAgentPlan, adminAgentStatus, agentBalance, leaderboard, storePrices, type AgentRow } from '../services/agents.js';
+import { AGENT_LEVEL_LABEL, createAgentVouchers, adminAgentPlan, adminAgentStatus, agentBalance, leaderboard, storePrices, type AgentRow } from '../services/agents.js';
 import { getSetting, getSettings, putSetting, settingSchemas, type SettingKey } from '../services/settings.js';
 import { smsStatus } from '../services/messaging.js';
 import { smsProvider } from '../services/sms.js';
@@ -782,7 +782,7 @@ export function registerAdminRoutes(r: Router) {
     const status = ctx.query.get('status') || null;
     const includeTest = paymentsMode() !== 'live';
     return {
-      agents: await q(`SELECT a.id, a.user_id, a.birth_date, a.name, a.phone, a.referral_code, a.status, a.store_name, a.slug, a.plan, a.fee_minor, a.paid_until, a.parent_agent_id, a.commission_bps, a.created_at,
+      agents: await q(`SELECT a.id, a.user_id, a.birth_date, a.name, a.phone, a.referral_code, a.status, a.store_name, a.slug, a.plan, a.fee_minor, a.paid_until, a.parent_agent_id, a.level, a.commission_bps, a.created_at,
           u.email, p.store_name AS parent_store,
           COALESCE((SELECT sum(amount_minor) FROM agent_ledger l WHERE l.agent_id = a.id),0)::bigint AS balance_minor,
           (SELECT count(*)::int FROM orders o WHERE o.agent_id = a.id AND o.via_store AND o.status = 'successful' AND ($2 OR NOT o.is_test)) AS sales,
@@ -1005,6 +1005,23 @@ export function registerAdminRoutes(r: Router) {
   r.post('/api/admin/agents/:id/plan', requirePerm('agents.manage'), async (ctx) => {
     const b = z.object({ plan: z.enum(['free', 'one_time', 'monthly']), fee_minor: z.number().int().min(0).max(10_000_000), paid_until: z.string().datetime().nullable().optional() }).parse(ctx.body);
     await adminAgentPlan(ctx, zId.parse(ctx.params.id), { plan: b.plan, feeMinor: b.fee_minor, paidUntil: b.paid_until });
+    return { ok: true };
+  });
+
+  // Standard, VIP or Super. Only the shop's own team can change it, never the agent.
+  r.post('/api/admin/agents/:id/level', requirePerm('agents.manage'), async (ctx) => {
+    const id = zId.parse(ctx.params.id);
+    const b = z.object({ level: z.enum(['standard', 'vip', 'super']) }).parse(ctx.body);
+    const a = await tx(async (db) => {
+      const cur = await one('SELECT id, user_id, level, parent_agent_id FROM agents WHERE id = $1 FOR NO KEY UPDATE', [id], db);
+      if (!cur) throw notFound('Agent not found');
+      if (cur.parent_agent_id) throw conflict('A sub agent gets prices from their own agent, so they have no level.');
+      if (cur.level === b.level) return null;
+      await db.query('UPDATE agents SET level = $2, updated_at = now() WHERE id = $1', [id, b.level]);
+      await audit(ctx, 'agent.level', 'agent', id, { level: cur.level }, { level: b.level }, db);
+      return cur;
+    });
+    if (a) await notify({ userId: Number(a.user_id), type: 'agent_level', title: `You are now a ${AGENT_LEVEL_LABEL[b.level]}`, body: 'Your agent prices have been updated. Open Products & prices to see them.' }).catch(() => {});
     return { ok: true };
   });
 
