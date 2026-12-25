@@ -27,7 +27,7 @@ test('explains buying, delivery, refunds and agents', async () => {
 test('an order problem asks for the number, nonsense is admitted, then goes to the team', async () => {
   assert.match((await ask('my data has not arrived')).reply, /phone number that was to get the data/);
   const r = await ask('what is the weather on mars');
-  assert.match(r.reply, /did not understand/); assert.ok(r.chips.includes('Talk to a person'));
+  assert.match(r.reply, /did not understand|outside what I know/); assert.ok(r.chips.includes('Talk to a person'));
   assert.equal((await ask('what is the weather on mars', [{ role: 'assistant', content: r.reply }])).handoff, true);
 });
 test('rejects bad input', async () => {

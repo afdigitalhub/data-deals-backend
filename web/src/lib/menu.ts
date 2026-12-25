@@ -4,7 +4,7 @@ export type MenuIcon = 'home' | 'spin' | 'store' | 'mtn' | 'at' | 'telecel' | 'p
   | 'app' | 'bell' | 'call' | 'bolt' | 'adduser' | 'grad' | 'users' | 'msg' | 'ticket' | 'receipt' | 'verify';
 export interface MenuItem { to: string; label: string; icon: MenuIcon; external?: boolean; soon?: boolean }
 export interface MenuGroup { title: string; items: MenuItem[] }
-export interface MenuViewer { signedIn: boolean; isAgent: boolean; isSubAgent?: boolean; whatsapp?: string | null; community?: boolean }
+export interface MenuViewer { signedIn: boolean; isAgent: boolean; isSubAgent?: boolean; whatsapp?: string | null; community?: boolean; shaizy?: boolean }
 
 /** Only what a customer can really use is in the menu. ECG, Ghana Water and MTN Express go into MORE_SERVICES on the day they open. */
 export const COMING_SOON: MenuItem[] = [];
@@ -20,6 +20,7 @@ export function buildMenu(v: MenuViewer): MenuGroup[] {
   const g: MenuGroup[] = [];
   g.push({ title: 'Main', items: [
     { to: v.signedIn ? '/account' : '/', label: v.signedIn ? 'Dashboard' : 'Home', icon: 'home' },
+    ...(v.shaizy === false ? [] : [{ to: '/shaizy', label: 'Ask Shaizy', icon: 'msg' as const }]),
     { to: '/rewards/spin', label: 'Spin & win', icon: 'spin' },
     { to: '/app', label: 'Get the app', icon: 'app' },
     { to: '/notifications', label: 'Phone notifications', icon: 'bell' },

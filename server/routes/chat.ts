@@ -249,7 +249,7 @@ export function registerChatRoutes(r: Router) {
     settings: await getSetting('shaizy'),
     posts: await speedPosts(),
     days: (await q(`SELECT to_char(day, 'YYYY-MM-DD') AS day, answered, passed FROM shaizy_days WHERE day > now()::date - 7 ORDER BY day DESC`)),
-    chatLink: `${config.publicBaseUrl.replace(/\/$/, '')}/?chat=open`,
+    chatLink: `${config.publicBaseUrl.replace(/\/$/, '')}/shaizy`,
     questions: (await q('SELECT id, question, times, last_at FROM shaizy_questions WHERE closed_at IS NULL ORDER BY times DESC, last_at DESC LIMIT 30')).map((x) => ({ id: Number(x.id), question: x.question, times: x.times, at: x.last_at })),
     answers: (await q('SELECT id, question, answer, uses FROM shaizy_answers ORDER BY id DESC LIMIT 300')).map((x) => ({ id: Number(x.id), question: x.question, answer: x.answer, uses: x.uses })),
   }));

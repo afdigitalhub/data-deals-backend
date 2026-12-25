@@ -35,7 +35,7 @@ const MENU_ICON: Record<MenuIcon, ReactNode> = {
 function useMenu(): { title: string; items: DrawerItem[] }[] {
   const { user, agent, config } = useApp();
   const isAgent = !!agent && !['rejected', 'pending', 'pending_payment'].includes(agent.status);
-  return buildMenu({ signedIn: !!user, isAgent, isSubAgent: !!agent?.isSubAgent, whatsapp: config?.business.whatsappNumber, community: config?.communityOn !== false }).map((g) => ({
+  return buildMenu({ signedIn: !!user, isAgent, isSubAgent: !!agent?.isSubAgent, whatsapp: config?.business.whatsappNumber, community: config?.communityOn !== false, shaizy: config?.shaizyOn !== false }).map((g) => ({
     title: g.title, items: g.items.map((i) => ({ ...i, icon: MENU_ICON[i.icon] })),
   }));
 }
@@ -43,7 +43,7 @@ function useMenu(): { title: string; items: DrawerItem[] }[] {
 /** A soft colour for each menu icon, so the list is easy to scan. Same item = same colour every time. */
 const TONES = ['green', 'gold', 'blue', 'violet', 'rose', 'teal', 'orange'] as const;
 const TONE_BY_LABEL: Record<string, (typeof TONES)[number]> = {
-  Dashboard: 'green', Home: 'green', 'Spin & win': 'rose', 'Get the app': 'blue', 'Phone notifications': 'orange', 'Buy airtime': 'teal',
+  Dashboard: 'green', Home: 'green', 'Ask Shaizy': 'gold', 'Spin & win': 'rose', 'Get the app': 'blue', 'Phone notifications': 'orange', 'Buy airtime': 'teal',
   'MTN MashUp': 'gold', 'AFA registration': 'violet', 'Result checkers': 'blue', 'Agent store': 'violet', Prices: 'gold', 'Sub agents': 'teal', Customers: 'blue', Messages: 'green',
   'Free data codes': 'rose', 'Profit & withdrawals': 'green', 'Refer & earn': 'rose', Leaderboard: 'gold', 'Promo codes': 'orange', 'Claim a code': 'violet',
   Transactions: 'orange', Orders: 'gold', 'Track an order': 'teal', 'Verify a number': 'blue', 'Become a reseller': 'violet', 'Security & two-step': 'green', Profile: 'blue', Support: 'teal', 'WhatsApp us': 'green',
@@ -216,7 +216,7 @@ export function Footer() {
           </div>
           <div>
             <h4>Help</h4>
-            <ul><li><Link to="/support">Support & FAQs</Link></li><li><Link to="/support#contact">Report a problem</Link></li><li><Link to="/contact">Contact</Link></li><li><Link to="/app">Get the app (iPhone and Android)</Link></li><li><Link to="/track">Track an order</Link></li><li><Link to="/hold-list">Hold list</Link></li></ul>
+            <ul>{config?.shaizyOn !== false && <li><Link to="/shaizy">Ask Shaizy</Link></li>}<li><Link to="/support">Support & FAQs</Link></li><li><Link to="/support#contact">Report a problem</Link></li><li><Link to="/contact">Contact</Link></li><li><Link to="/app">Get the app (iPhone and Android)</Link></li><li><Link to="/track">Track an order</Link></li><li><Link to="/hold-list">Hold list</Link></li></ul>
           </div>
           <div>
             <h4>Company</h4>

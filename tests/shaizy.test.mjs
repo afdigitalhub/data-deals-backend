@@ -53,7 +53,7 @@ test('everyday questions: password, withdraw, deposit, speed, prices, buying, th
   assert.match((await ask('thank you')).reply, /friends and family/); assert.equal((await ask('I want to talk to a person')).handoff, true); assert.match((await ask('the momo prompt is not showing')).reply, /\*170#/);
 });
 test('it says so when it does not know, then learns the answer from the owner', async () => {
-  const q = 'do you people fix broken phones'; const a = await ask(q); assert.match(a.reply, /did not understand/); assert.equal(a.handoff, false);
+  const q = 'do you people fix broken phones'; const a = await ask(q); assert.match(a.reply, /did not understand|outside what I know/); assert.equal(a.handoff, false);
   assert.equal((await ask(q, { history: [{ role: 'user', content: q }, { role: 'assistant', content: a.reply }] })).handoff, true, 'never loops');
   const d = (await owner.get('/api/admin/shaizy')).data; const x = d.questions.find((y) => y.question === q); assert.ok(x && x.times === 2);
   assert.equal((await owner.post('/api/admin/shaizy/answers', { question: q, answer: 'No, we only sell data.', question_id: x.id })).status, 200);
@@ -120,4 +120,11 @@ test('the hard ones: wrong person, credit, wrong network, Twi, a repeated answer
   for (const [q, re] of [['i sent the data to the wrong person', /tell the team at once/], ['can i pay later', /do not sell on credit/], ['i bought telecel but my number is mtn', /same network/], ['i did not get any prompt', /\*170#/], ['the site is not opening', /Close the page/], ['are you there', /I am Shaizy/], ['your prices are too high', /Bigger bundles/], ['free 1gb please', /free data/i], ['i won a prize where is it', /My codes/], ['is joining free', /account for buying data is free/], ['medaase', /welcome/], ['me data no aba', /phone number/], ['i will call police', /marked this for the team/], ['is this a scam?', /^Yes\./], ['can i transfer money from my wallet to momo', /for buying data/]]) assert.match((await ask(q)).reply, re, q);
   const o = await order({ status: 'successful', phone: '0241110077' }); const a = await ask(o.ref); assert.equal(a.handoff, false);
   const b = await ask('it says delivered but i have not received it', { history: [{ role: 'user', content: o.ref }, { role: 'assistant', content: a.reply }] }); assert.equal(b.handoff, true); assert.match(b.reply, /want a person to look/);
+});
+
+test('it answers the question that was asked: who built it, who owns it, a budget, a sum, a follow-up, small talk', async () => {
+  for (const q of ['Who built the app', 'who made this website?', 'who is the developer', 'who created you', 'i want a website like this']) assert.match((await ask(q)).reply, /built by Adonle Fameye/, q);
+  for (const q of ['who owns this business', 'who is the CEO', 'who is mohammed']) assert.match((await ask(q)).reply, /Mohammed Shaibu/, q);
+  for (const [q, re] of [['what can i get for 25 cedis', /GHS 25 the biggest/], ['12 x 7', /= 84/], ['what network is 0241234567', /looks like MTN/], ['how are you', /doing well/], ['bye', /bye for now/], ['what is transaction id', /MoMo message/], ['an agent cheated me', /order number or the phone number/], ['i am in nigeria can i buy', /must be a Ghana number/], ['what is the withdrawal fee', /The fee is/], ['tell me everything about this website', /Track:/], ['can i buy 1.5gb', /nearest sizes/], ['where can i find my order number', /starts with AIG/], ['how do i see my old orders', /My orders/], ['i want to buy 5gb for 0241234567', /MTN 5GB/]]) assert.match((await ask(q)).reply, re, q);
+  const f = await ask('what about 10gb', { history: [{ role: 'user', content: 'how much is mtn 5gb' }, { role: 'assistant', content: 'x' }] }); assert.match(f.reply, /MTN 10GB/); assert.doesNotMatch(f.reply, /Telecel/);
 });

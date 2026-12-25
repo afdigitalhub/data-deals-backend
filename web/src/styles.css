@@ -3646,3 +3646,7 @@ html body { overflow-x: clip; } html body main { overflow-x: clip; } @media (max
 .sz-list { list-style: none; margin: 0; padding: 0; } .sz-list li { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); flex-wrap: wrap; } .sz-list li > div { flex: 1 1 220px; min-width: 0; } .sz-list b { display: block; } .sz-list p { margin: 4px 0; } .sz-list small { color: var(--muted); } .sz-list .row { gap: 8px; }
 .ast-links + .ast-team, .chat-msg .ast-team { align-self: flex-start; width: auto; }
 .sz-count { margin: 0 0 14px; } .sz-count b { font-size: 1.15rem; }
+/* Shaizy must be easy to see: the button always carries the name, also on a phone. */
+html body .chat-fab { width: auto; min-width: 0; height: 50px; padding: 0 18px 0 14px; justify-content: center; gap: 8px; } html body .chat-fab .chat-fab-label { display: inline; white-space: nowrap; }
+.szp { max-width: 820px; padding-top: 20px; padding-bottom: 24px; } .szp-head h1 { margin: 0 0 4px; } .szp-head p { margin: 0 0 12px; color: var(--muted); } .szp-chat { display: flex; flex-direction: column; height: calc(100dvh - 300px); min-height: 420px; border: 1px solid var(--line); border-radius: 18px; overflow: hidden; background: var(--surface); }
+body:has(.szp) .chan-fab, body:has(.szp) .free-fab, body:has(.chat-panel) .chan-fab { display: none !important; }

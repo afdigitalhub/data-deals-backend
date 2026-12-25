@@ -52,7 +52,7 @@ export function ChatWidget() {
   const autoOpened = useRef(false);
 
   useEffect(() => { if (search.get('chat') === 'open') setOpen(true); }, [search]);
-  useEffect(() => { const on = () => setOpen(true); window.addEventListener('dd-open-chat', on); return () => window.removeEventListener('dd-open-chat', on); }, []);
+  useEffect(() => { const on = (e: Event) => { const d = (e as CustomEvent).detail as { team?: boolean; said?: string } | null; if (d?.team) { setMode('team'); if (d.said) setDraft((x) => x || d.said!); } setOpen(true); }; window.addEventListener('dd-open-chat', on); return () => window.removeEventListener('dd-open-chat', on); }, []);
   useEffect(() => { lastId.current = 0; setMsgs([]); setData(null); }, [user?.id]);
 
   const refresh = useCallback(async (markRead: boolean) => {
@@ -117,10 +117,10 @@ export function ChatWidget() {
 
   return (
     <>
-      {!open && (
-        <button className="chat-fab" onClick={() => setOpen(true)} aria-label={unread ? `Chat with us, ${unread} new messages` : 'Chat with us'}>
+      {!open && (path !== '/shaizy' || unread > 0) && (
+        <button className="chat-fab" onClick={() => setOpen(true)} aria-label={unread ? `Ask Shaizy or chat with our team, ${unread} new messages` : 'Ask Shaizy or chat with our team'}>
           <IcChat width={24} height={24} />
-          <span className="chat-fab-label">Chat</span>
+          <span className="chat-fab-label">{shaizy ? 'Ask Shaizy' : 'Chat'}</span>
           {unread > 0 && <span className="chat-badge">{unread}</span>}
         </button>
       )}

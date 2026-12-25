@@ -18,7 +18,11 @@ export function AssistantView({ onTeam, onNavigate, orderRef, orderToken, owner 
   const [busy, setBusy] = useState(false);
   const body = useRef<HTMLDivElement>(null);
   const all = [hello, ...lines];
-  useEffect(() => { if (lines.length) body.current?.scrollTo({ top: body.current.scrollHeight, behavior: 'smooth' }); }, [lines, busy]);
+  // While waiting, show the end. When the answer comes, start at the question, so a long answer is read from its first line.
+  useEffect(() => {
+    const el = body.current; if (!el || !lines.length) return; const mine = [...el.querySelectorAll<HTMLElement>('.chat-msg.me')].pop();
+    const top = busy || !mine ? el.scrollHeight : el.scrollTop + mine.getBoundingClientRect().top - el.getBoundingClientRect().top - 12; el.scrollTo({ top, behavior: 'smooth' });
+  }, [lines, busy]);
 
   const ask = async (text: string) => {
     const t = text.trim(); if (!t || busy) return;

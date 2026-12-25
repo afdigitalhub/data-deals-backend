@@ -55,7 +55,7 @@ const WORDS = ['delivery', 'withdraw', 'deposit', 'password', 'refund', 'account
 const fix = (t: string) => t.split(' ').map((w) => (w.length < 6 || /\d/.test(w) || WORDS.includes(w) || WORDS.includes(w.replace(/s$/, '')) ? w : WORDS.find((x) => x.length > 5 && close(w, x)) ?? w)).join(' ');
 export function clean(s: string) { let t = ` ${s.toLowerCase()} `; for (const [re, w] of SHORT) t = t.replace(re, w); t = fix(t.replace(/\s+/g, ' ').trim()); return t; }
 /** These are answered before looking for an order, because their words sound like an order problem but ask something else. */
-const EARLY = ['noprompt', 'later', 'wrongnet', 'less', 'use', 'statuses', 'twice', 'pinask', 'samenumber', 'expired', 'cancel'];
+const EARLY = ['ordernumber', 'txid', 'payinterrupted', 'whathappens', 'whyfail', 'whyslow', 'onhold', 'agentbad', 'profitwhen', 'oldorders', 'locked', 'noprompt', 'later', 'wrongnet', 'less', 'use', 'statuses', 'twice', 'pinask', 'samenumber', 'expired', 'cancel'];
 const REF = /\bAIG[A-Z0-9]{7}\b/i;
 export const refIn = (s: string) => REF.exec(s.replace(/(AIG)[\s-]+/i, '$1'))?.[0].toUpperCase() ?? null;
 /** The first Ghana number in the text, and a number that was typed wrongly (so the person can be helped to fix it). */
@@ -231,6 +231,39 @@ async function myAnswer(t: string, v: Viewer): Promise<ShaizyReply | null> {
   return null;
 }
 
+async function networkOf(phone: string): Promise<ShaizyReply> {
+  const n = await one<{ name: string; code: string }>('SELECT name, code FROM networks WHERE $1 = ANY(prefixes)', [phone.slice(0, 3)]);
+  return { topic: 'network', handoff: false, links: n ? [{ label: `Buy ${netName(n.code)} data`, to: `/data-bundles?network=${n.code}` }] : [L.check], reply: n ? `${phone} looks like ${netName(n.code)}, because ${phone.slice(0, 3)} is a ${netName(n.code)} number. If the person moved the number to another network, choose the network they use now.` : `I do not know the network of numbers that start with ${phone.slice(0, 3)}. Ask the person before you buy.` };
+}
+/** Sums, the time, what a budget can buy, the best value, and short follow-ups like "and telecel?". */
+async function quickAnswer(t: string, raw: string, phone: string | null, history: Turn[]): Promise<ShaizyReply | null> {
+  const say = (topic: string, reply: string, links: Link[] = [], chips?: string[]): ShaizyReply => ({ topic, reply, links, handoff: false, chips }); const nets = NETWORKS.filter(([, , re]) => re.test(t)); const now = new Date();
+  if (/\b(what|whats|tell me) (is )?(the )?(time|date|day)\b|\bwhat day\b|\btodays date\b/.test(t)) return say('time', `It is ${now.toLocaleString('en-GB', { timeZone: 'Africa/Accra', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true })} in Ghana.`);
+  const m = /^(what(s| is)? )?(\d{1,7}(?:\.\d+)?)\s*([+\-x*\/÷×]|plus|minus|times|divided by)\s*(\d{1,7}(?:\.\d+)?)\s*[=?]*$/.exec(raw.toLowerCase().trim());
+  if (m) { const a = Number(m[3]), b = Number(m[5]), o = m[4]!; const v = o === '+' || o === 'plus' ? a + b : o === '-' || o === 'minus' ? a - b : /[x*×]|times/.test(o) ? a * b : b === 0 ? NaN : a / b; return say('sum', Number.isFinite(v) ? `${m[3]} ${o} ${m[5]} = ${Math.round(v * 100) / 100}` : 'A number cannot be divided by zero.'); }
+  if (/\bprefix\b|\bwhich numbers? (is|are) (mtn|telecel|airteltigo|at)\b|\b(mtn|telecel|airteltigo) numbers? start/.test(t)) { const rows = await q<{ code: string; prefixes: string[] }>('SELECT code, prefixes FROM networks ORDER BY sort_order'); return say('prefix', `${rows.map((x) => `${netName(x.code)}: ${x.prefixes.join(', ')}`).join('\n')}\n\nA number can move to another network, so ask the person if you are not sure.`, [L.check]); }
+  if (phone) return null;
+  const rows = async () => (await liveProducts()).filter((r) => !nets.length || nets.some(([c]) => c === r.network_code));
+  // "What can I get for 20 cedis?"
+  const bud = /(?:gh[sc¢₵]?\s?|₵\s?|cedis?\s?)(\d{1,4}(?:\.\d{1,2})?)\b|\b(\d{1,4}(?:\.\d{1,2})?)\s?(?:gh[sc¢₵]?|cedis?|cidis?|cds|₵)(?:\b|$)/.exec(raw.toLowerCase()); const money = bud ? Math.round(Number(bud[1] ?? bud[2]) * 100) : 0;
+  if (money && !/\b(paid|pay|sent|deducted|debited|charged|refund|deposit|withdraw|wallet|profit|lost)\b/.test(t) && !/\d ?(gb|mb)\b/.test(raw.toLowerCase())) {
+    const all = await rows(); const fit = NETWORKS.filter(([c]) => !nets.length || nets.some(([n]) => n === c)).map(([c]) => all.filter((r) => r.network_code === c && r.total <= money).sort((a, b) => b.data_mb - a.data_mb)[0]).filter(Boolean) as typeof all;
+    if (!fit.length) { const low = all.sort((a, b) => a.total - b.total)[0]; return say('budget', `${ghs(money)} is a little small. ${low ? `Our lowest is ${netName(low.network_code)} ${gb(low.data_mb)} for ${ghs(low.total)}.` : ''}`, [L.rates]); }
+    return say('budget', `With ${ghs(money)} the biggest you can get is:\n${fit.map((r) => `${netName(r.network_code)} ${gb(r.data_mb)} for ${ghs(r.total)}`).join('\n')}`, fit.map((r) => ({ label: `Buy ${netName(r.network_code)} ${gb(r.data_mb)}`, to: `/data-bundles?network=${r.network_code}` })));
+  }
+  if (/\b(best|better) (value|deal|offer|price|bundle|data)\b|\bcheapest (per|gb|data|bundle|network)\b|\bwhich (one|network|bundle) is (the )?(cheap|cheaper|cheapest|better|best)\b|\brecommend\b|\bwhich (one |bundle |data |network )?should i (buy|choose|take|get)\b/.test(t)) {
+    const all = await rows(); if (!all.length) return null; const per = (r: (typeof all)[number]) => r.total / (r.data_mb / 1024); const small = all.filter((r) => r.data_mb <= 5120).sort((a, b) => per(a) - per(b))[0], big = [...all].sort((a, b) => per(a) - per(b))[0]!;
+    return say('best', `${small ? `For a small budget: ${netName(small.network_code)} ${gb(small.data_mb)} for ${ghs(small.total)}, about ${ghs(Math.round(per(small)))} for each GB.\n` : ''}Best value: ${netName(big.network_code)} ${gb(big.data_mb)} for ${ghs(big.total)}, about ${ghs(Math.round(per(big)))} for each GB.\n\nBuy for the network of your SIM. A cheap bundle on another network will not work on your number.`, [L.rates, L.buy]);
+  }
+  // "And telecel?", "what about 10gb": the question before it is still open.
+  if (raw.length <= 34 && /^(and|what about|how about|ok|okay|then|or|for)?\s*(for )?(mtn|telecel|vodafone|airtel\s?tigo|airtel|tigo|at|\d+ ?(gb|mb))( data)?\W*$/i.test(raw.trim())) {
+    const past = [...history.slice(0, -1)].reverse().find((h) => h.role === 'user' && !/^(and|what about|how about|ok)/i.test(h.content))?.content ?? ''; const pt = clean(past); const size = /\d+(?:\.\d+)? ?(gb|mb)/i.exec(raw)?.[0] ?? /\d+(?:\.\d+)? ?(gb|mb)/i.exec(past)?.[0] ?? ''; const net = nets[0]?.[1] ?? NETWORKS.find(([, , re]) => re.test(pt))?.[1] ?? '';
+    if (/\b(slow|fast|quick|speed|long)\b/.test(pt) && nets.length) return speedAnswer(t);
+    const n = size ? await buyAnswer(clean(`${net} ${size}`)) : null; if (n) return { ...n, chips: ['How do I buy?', 'Is it fast now?'] }; const p = await priceAnswer(`price ${net} ${size}`); if (p) return { ...p, topic: 'price', chips: ['How do I buy?', 'Is it fast now?'] };
+  }
+  return null;
+}
+
 /** How fast each network is right now, honestly, with a reason to still buy. */
 async function speedAnswer(t: string): Promise<ShaizyReply> {
   const only = NETWORKS.filter(([, , re]) => re.test(t)); const nets = only.length ? only : NETWORKS; const lines: string[] = []; let slow = false;
@@ -238,11 +271,17 @@ async function speedAnswer(t: string): Promise<ShaizyReply> {
   if (!lines.length) return { reply: 'Most bundles arrive within minutes of payment. The order page shows the progress live.', links: [L.buy], handoff: false, topic: 'speed' };
   return { reply: `${lines.join('\n')}\n\n${slow ? 'Slow does not mean lost. Every paid order is delivered or refunded, so you can order now and keep your place in the line. If you need data this minute, start with a network that is normal.' : 'It is a good time to buy.'}`, links: [L.buy], handoff: false, topic: 'speed', chips: ['MTN prices', 'Track my order'] };
 }
-async function buyAnswer(t: string): Promise<ShaizyReply | null> {
-  const size = /(\d+(?:\.\d+)?)\s?(gb|mb|data)/.exec(t); const nets = NETWORKS.filter(([, , re]) => re.test(t)); if (!size) return null;
-  const mb = Math.round(Number(size[1]) * (size[2] === 'mb' ? 1 : 1024)); const rows = (await liveProducts()).filter((r) => r.data_mb === mb && (!nets.length || nets.some(([c]) => c === r.network_code)));
-  if (!rows.length) return { reply: `We do not have ${gb(mb)}${nets[0] ? ` for ${nets[0][1]}` : ''} right now. These are the sizes we have.`, links: [L.rates], handoff: false, topic: 'buy' };
-  return { reply: `${rows.map((r) => `${netName(r.network_code)} ${gb(r.data_mb)}: ${ghs(r.total)}`).join('\n')}\n\nTap to buy: choose the bundle, type the number that gets the data, and approve the prompt on your phone. Check the number well before you pay, because data that is already delivered cannot be taken back.`, links: rows.map((r) => ({ label: `Buy ${netName(r.network_code)} ${gb(r.data_mb)}`, to: `/data-bundles?network=${r.network_code}` })), handoff: false, topic: 'buy' };
+async function buyAnswer(t: string, phone: string | null = null): Promise<ShaizyReply | null> {
+  const size = /(\d+(?:\.\d+)?)\s?(gb|mb|data)/.exec(t); if (!size) return null; let nets = NETWORKS.filter(([, , re]) => re.test(t)).map(([c]) => c as string);
+  const own = phone ? (await one<{ code: string }>('SELECT code FROM networks WHERE $1 = ANY(prefixes)', [phone.slice(0, 3)]))?.code : undefined; if (!nets.length && own) nets = [own];
+  const all = (await liveProducts()).filter((r) => !nets.length || nets.includes(r.network_code)); const mb = Math.round(Number(size[1]) * (size[2] === 'mb' ? 1 : 1024)); const label = `${size[1]}${size[2] === 'mb' ? 'MB' : 'GB'}`; const name = nets.length === 1 ? ` for ${netName(nets[0]!)}` : '';
+  const pickOne = (rows: typeof all) => [...new Map([...rows].sort((a, b) => b.total - a.total).map((r) => [`${r.network_code}:${r.data_mb}`, r])).values()].reverse(); const rows = pickOne(all.filter((r) => r.data_mb === mb));
+  const link = (r: (typeof all)[number]) => ({ label: `Buy ${netName(r.network_code)} ${gb(r.data_mb)}`, to: `/data-bundles?network=${r.network_code}` });
+  if (!rows.length) {
+    const near = NETWORKS.map(([c]) => c as string).filter((c) => !nets.length || nets.includes(c)).flatMap((c) => { const m = pickOne(all.filter((r) => r.network_code === c)).sort((a, b) => a.data_mb - b.data_mb); return [[...m].reverse().find((r) => r.data_mb < mb), m.find((r) => r.data_mb > mb)].filter(Boolean) as typeof all; });
+    return { reply: `We do not have ${label}${name} right now.${near.length ? ` The nearest sizes are:\n${near.map((r) => `${netName(r.network_code)} ${gb(r.data_mb)}: ${ghs(r.total)}`).join('\n')}` : ''}`, links: near.length ? near.slice(0, 3).map(link) : [L.rates], handoff: false, topic: 'buy' };
+  }
+  return { reply: `${rows.map((r) => `${netName(r.network_code)} ${gb(r.data_mb)}: ${ghs(r.total)}`).join('\n')}${own && phone ? `\n\n${phone} looks like ${netName(own)}.` : ''}\n\nTap to buy, type the number that gets the data, and approve the prompt on your phone. Check the number well before you pay, because delivered data cannot be taken back.`, links: rows.map(link), handoff: false, topic: 'buy' };
 }
 
 const CALM = ['I am sorry about this. I understand how it feels when you have paid and you are waiting. Let me help you now.', 'You are right to be upset, and I am sorry. Let me look at it with you.', 'I hear you, and I am sorry for the stress. Let us sort it out.'];
@@ -279,22 +318,25 @@ async function think(history: Turn[], v: Viewer, raw: string, angry: boolean): P
   }
   const askedForNumber = /phone number|order number/i.test(prev);
   if (num.wrong && !num.phone) return say('number', `${num.wrong} has ${plural(num.wrong.length, 'digit')}, so something is missing or extra. A Ghana number has 10 digits, like 0241234567. Please check it and send it again.`, [], false);
-  const wantsOrder = asksAboutOrder(t) || paidNoData(t);
+  const wantsOrder = asksAboutOrder(t) || paidNoData(t) || /\bwho\b.*\b(took|has|have|eat|ate|chop(ped)?)\b.*\bmoney\b|\b(bought|paid)\b.*\bno data\b/.test(t);
   // What the person already gave earlier in this chat is remembered, so nobody has to type it twice.
   const said = [...history.slice(0, -1)].reverse().filter((h) => h.role === 'user').map((h) => h.content); const knownRef = said.map(refIn).find(Boolean) ?? null; const knownPhone = said.map((s) => phoneIn(s).phone).find(Boolean) ?? null;
+  if (num.phone && /\b(what|which) (network|line|sim)\b|\bis (it|this) (mtn|telecel|airtel|at)\b/.test(t)) return networkOf(num.phone);
   if (num.phone && (askedForNumber || wantsOrder || /^\D*[\d\s+-]+\D{0,12}$/.test(raw))) {
     const rows = await ordersFor(v, null, num.phone); if (rows.length) return orderAnswer(v, rows, angry);
     return say('order', `I do not see any paid order for ${num.phone} in the last 60 days. Is it the right number? Send the number that was to get the data, or the order number that starts with AIG.\n\nIf money left your phone but there is no order, tell the team and add your transaction ID from the MoMo message.`, [L.track], angry);
   }
   const t2 = await taught(raw); if (t2) return say('taught', t2.answer);
+  const quick = await quickAnswer(t, raw, num.phone, history); if (quick) return quick;
 
-  if (/\b(forgot|forget|forgotten|reset|lost|change|remember)\b.*\bpassword\b|\bpassword\b.*\b(forgot|forget|forgotten|reset|wrong|not working|dont)\b|\bcant (log ?in|sign ?in|enter)\b|\bunable to log ?in\b/.test(t))
-    return say('password', 'No problem. Tap Reset my password, type the email you registered with, and we send you a link to choose a new one. Check your spam folder if you do not see it.\n\nIf you cannot remember the email, tell our team your name and phone number.', [L.forgot], /\b(email|no link|didnt|havent)\b/.test(t));
+  if (/\b(forgot|forget|forgotten|reset|lost|change|remember)\b.*\bpassword\b|\bpassword\b.*\b(forgot|forget|forgotten|reset|wrong|not working|dont)\b|\bcant (log ?in|sign ?in|enter)\b|\bhow\b.*\bchange\b.*\bpassword\b|\bunable to log ?in\b/.test(t))
+    return say('password', 'No problem. If you are signed in, change it in Security. If not, tap Reset my password, type the email you registered with, and we send you a link to choose a new one. Check your spam folder if you do not see it.\n\nIf you cannot remember the email, tell our team your name and phone number.', [L.forgot, { label: 'Security', to: '/account/security' }], /\b(email|no link|didnt|havent)\b/.test(t));
   if (/\bwrong (phone )?(number|person)\b|\b(can|could) (you|i) (reverse|take (it )?back)\b|\breverse (it|the|my)\b|\bmistake\b.*\bnumber\b|\bnumber\b.*\b(mistake|wrong)\b|\bdifferent number\b|\bchange the number\b/.test(t)) {
     const open = v.userId ? (await ordersFor(v, null, null)).filter((o) => ['paid', 'queued', 'needs_review'].includes(o.status)) : [];
     if (open.length) await reportToOwner(open[0].reference, `The customer says the number is wrong: ${open[0].recipient_phone}. Stop it before it is sent, if you can.`);
     return say('wrong', `${open.length ? `Your order ${open[0].reference} may not have gone out yet, so tell the team at once. ` : 'If the order is not delivered yet, tell the team at once with the order number. '}If the data already reached the number you typed, it cannot be taken back, because the network has already given it to that person.\n\nNext time, check all 10 digits before you pay. You can also save your numbers in your account so you do not type them.`, open.length ? [{ label: `See ${open[0].reference}`, to: `/track?ref=${open[0].reference}` }] : [L.track], true);
   }
+  if (/^(and |so |but |ok(ay)? |pls |please )?(who|whos|who's|whose)\b/.test(t) && !wantsOrder || /\b(website|app|web|site) (developer|designer|builder|creator)\b/.test(t)) { const x = pick((y) => !!y.person); if (x) return tell(x); }
   const early = pick((x) => !x.who && EARLY.includes(x.id)); if (early && !(early.id === 'cancel' && !/\b(can|how|want|please|cancel my|cancel the|cancel it)\b/.test(t))) return tell(early);
   if (wantsOrder) {
     if (!num.phone && (knownRef || knownPhone)) { const rows = await ordersFor(v, knownRef, knownRef ? null : knownPhone); if (rows.length) return orderAnswer(v, rows, angry); }
@@ -309,17 +351,19 @@ async function think(history: Turn[], v: Viewer, raw: string, angry: boolean): P
     const own = (await ordersFor(v, knownRef ?? v.orderRef ?? null, knownRef || v.orderRef ? null : knownPhone)).filter((o) => ['failed', 'needs_review', 'refund_pending', 'refunded'].includes(o.status)); if (own.length) return orderAnswer(v, own, angry);
     return say('refund', 'If we cannot deliver an order, you get your full money back. Send me the order number that starts with AIG, or the phone number, and I will tell you where your refund is. A wallet refund shows at once after it is approved. A Mobile Money or card refund can take a few working days.\n\nData that has already reached the number cannot be refunded.', [L.track, { label: 'Refund policy', to: '/refund-policy' }], angry);
   }
+  const wf = pick((x) => ['wfee', 'mindeposit', 'walletbal'].includes(x.id)); if (wf) return tell(wf);
   if (/\bwithdraw\b|\b(transfer|send|move)\b.*\bwallet\b.*\b(momo|bank|phone)\b/.test(t)) return say('withdraw', `Money you deposit is for buying data here. ${v.userId ? `You have ${ghs(await walletBalance(v.userId))} in your wallet. ` : ''}It stays there until you use it and does not expire.\n\nIf you deposited by mistake and want it back, tell our team and they will look at it. Agents withdraw their profit from the Profit page.`, v.userId ? [L.wallet, L.buy] : [L.buy], true);
   const wal = pick((x) => x.id === 'walletuse'); if (wal) return tell(wal);
   if (/\b(deposit|top ?up|add money|fund|load)\b/.test(t) || (/\bwallet\b/.test(t) && !/\bprice\b/.test(t))) return say('deposit', `${v.userId ? `You have ${ghs(await walletBalance(v.userId))} in your wallet.\n\n` : ''}To deposit: open Deposit, type the amount, choose Mobile Money or card, and approve the prompt on your phone. It shows in your wallet at once, and then you can buy data with one tap.\n\nIf you paid and it does not show after 10 minutes, tell our team.`, v.userId ? [L.deposit, L.wallet] : [{ label: 'Log in', to: '/login' }]);
   if (/\b(prompt|approve|payment failed|cant pay|unable to pay|not paying|payment (is )?not|declined|insufficient)\b/.test(t)) return say('pay', 'If the payment prompt does not show:\n1. Make sure the number paying has enough money and network.\n2. MTN: dial *170#, choose My Wallet, then My Approvals.\n3. Try again, or pay with another number or a card.\n\nYou are only charged when the payment goes through. If money left your phone but the order says not paid, wait 5 minutes: we check with Paystack by ourselves.', [L.buy]);
   if (NETWORKS.some(([, , re]) => re.test(t)) && /\b(working|okay|ok|good|fine|back)\b/.test(t)) return speedAnswer(t);
-  const known = pick((x) => !x.who); if (known && (!/\b\d+ ?(gb|mb)\b/.test(t) || known.id === 'freedata')) return tell(known);
+  if ((GREETING.test(raw) || /\bare you (there|online|available)\b|\banybody\b|\banyone (there|here)\b|^maa(kye|ha|dwo)/i.test(raw)) && raw.length < 40 && !/\bhow\b|\?.*\w/i.test(raw)) return say('hello', `Akwaaba${first ? `, ${first}` : ''}! I am Shaizy. ${v.owner ? 'Ask me about your profit, your suppliers or what needs you now.' : v.agent ? 'Ask me about your sales, your profit, a customer’s order or prices.' : 'I can check your order, give you prices and help you buy. What do you need?'}`, [], false, v.owner ? ['How is today?', 'What needs me now?', 'Which supplier is fast?'] : v.agent ? ['My sales today', 'How do I withdraw?', 'Check an order'] : ['Where is my order?', 'MTN prices', 'How do I buy?']);
+  const known = pick((x) => !x.who); if (known && (!/\b\d+ ?(gb|mb)\b/.test(t) || ['freedata', 'usage', 'mbgb', 'transferdata', 'add'].includes(known.id))) return tell(known);
   if (/\b(slow|fast|quick|how long|speed|delays?|delivery time|network (is )?(bad|good|down|slow)|today)\b/.test(t) && !/\bprice\b/.test(t)) return speedAnswer(t);
-  if (/\b(buy|want|need|get|purchase|send me)\b/.test(t)) { const b = await buyAnswer(t); if (b) return b; }
+  if (/\b(buy|want|need|get|purchase|send)\b/.test(t) || num.phone) { const b = await buyAnswer(t, num.phone); if (b) return b; }
   if (/\b(high|expensive|costly|reduce|too much|cheaper|lower)\b/.test(t) && /\bprice|expensive|costly|cheaper\b/.test(t)) return say('dear', 'I understand. Our prices already include everything, so nothing is added when you pay. To pay less:\n• Bigger bundles cost less per GB.\n• Share your link in Refer & earn and get money off.\n• If you buy often or for others, open your own store and buy at the agent price.', [L.rates, L.refer, { label: 'Become a reseller', to: '/agent' }]);
+  if (/\d(\.\d+)? ?(gb|mb)\b/.test(t)) { const b = await buyAnswer(t); if (b?.reply.startsWith('We do not have')) return b; }
   const priced = await priceAnswer(raw); if (priced) return { ...priced, topic: 'price', chips: ['How do I buy?', 'Is it fast now?'] };
-  if ((GREETING.test(raw) || /\bare you (there|online|available)\b|\banybody\b|\banyone (there|here)\b|^maa(kye|ha|dwo)/i.test(raw)) && raw.length < 40) return say('hello', `Akwaaba${first ? `, ${first}` : ''}! I am Shaizy. ${v.owner ? 'Ask me about your profit, your suppliers or what needs you now.' : v.agent ? 'Ask me about your sales, your profit, a customer’s order or prices.' : 'I can check your order, give you prices and help you buy. What do you need?'}`, [], false, v.owner ? ['How is today?', 'What needs me now?', 'Which supplier is fast?'] : v.agent ? ['My sales today', 'How do I withdraw?', 'Check an order'] : ['Where is my order?', 'MTN prices', 'How do I buy?']);
   if ((THANKS.test(raw) || THANKS.test(t)) && raw.length < 60) return say('thanks', `You are welcome${first ? `, ${first}` : ''} 🙏 If we did well, tell your friends and family about us. Share your link and you earn when they buy.`, [L.refer]);
   if (/^(ok(ay)?|alright|noted|cool|yes|no|sure|fine|k|great|nice)\W*$/i.test(raw)) return say('ok', 'Okay 👍 I am here if you need anything else.');
   if (/\border\b/.test(t) || ABOUT_ORDER.test(t) && PROBLEM.test(t)) return say('order', 'I can check that. Send me the phone number that was to get the data, or the order number that starts with AIG.', [L.track], angry);
@@ -327,7 +371,8 @@ async function think(history: Turn[], v: Viewer, raw: string, angry: boolean): P
   if (angry) return say('angry', 'Please tell me what happened. Send the order number or the phone number, and I will check it. I have also marked this for the team.', [L.track], true);
   const match = best(t, await facts()) ?? null; if (match && match.score >= 2) return say(`fact:${match.fact.id}`, match.fact.text, match.fact.links ?? []);
   await remember(raw);
-  const asked = /did not understand/i.test(prev);
+  if (/^(who|what|when|where|why|how|which|is|are|do|does|did|can|will|should)\b/.test(t) && t.split(' ').length >= 3 && !/(did not understand|outside what I know)/i.test(prev) && !/\b(data|order|pay|account|wallet|agent|refund|number|network|price|buy|website|site)\b/.test(t)) return say('outside', 'That one is outside what I know. I know everything about this website: data, prices, orders, refunds, your wallet, rewards and selling as an agent. Ask me any of those, or tap Our team to ask a person.', [], v.inChat ? true : false, ['Where is my order?', 'Prices', 'How do I become an agent?', 'Talk to a person']);
+  const asked = /did not understand|outside what I know/i.test(prev);
   return say('unknown', asked || v.inChat ? `I am not sure about that one, so I do not want to guess. ${v.inChat ? 'I have passed it to the team and they will reply here.' : 'Our team can answer it.'}` : 'I did not understand that well. Can you say it another way? You can also choose one of these.', [], asked || !!v.inChat, ['Where is my order?', 'Prices', 'I want a refund', 'Talk to a person']);
 }
 

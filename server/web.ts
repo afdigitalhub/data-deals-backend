@@ -31,6 +31,7 @@ const PAGES: Record<string, PageMeta> = {
   '/hold-list': { title: 'Hold list: is my number on hold? | AIG Data Solution', description: 'Check if a data bundle to your number is waiting or registering with the network.', index: true },
   '/number-check': { title: 'Check a number before you buy | AIG Data Solution', description: 'See which network a Ghana number is on, whether it has received bundles before, and if anything is on hold.', index: true },
   '/bulk': { title: 'Bulk data orders | AIG Data Solution', description: 'Send data bundles to many numbers at once and pay once.', index: false },
+  '/shaizy': { title: 'Ask Shaizy | AIG Data Solution', description: 'Check your order, see data prices and get help at once from Shaizy, the assistant of AIG Data Solution.', index: true },
   '/support': { title: 'Support & FAQs | AIG Data Solution', description: 'Answers to common questions and a direct way to reach the AIG Data Solution team about any order.', index: true },
   '/about': { title: 'About AIG Data Solution', description: 'AIG Data Solution is a Ghanaian platform for buying airtime and data bundles online.', index: true },
   '/contact': { title: 'Contact AIG Data Solution', description: 'Get in touch with the AIG Data Solution support team.', index: true },
