@@ -54,12 +54,12 @@ const SHORT: [RegExp, string][] = [
 const WORDS = ['delivery', 'withdraw', 'deposit', 'password', 'refund', 'account', 'register', 'airtime', 'receipt', 'cancel', 'agents', 'reseller', 'verified', 'network', 'balance', 'wallet', 'install', 'profit', 'prices', 'expire', 'checker', 'community', 'leaderboard', 'referral', 'membership', 'mashup', 'electricity', 'notification', 'transaction', 'payment', 'supplier', 'customer', 'complain', 'location', 'discount', 'whatsapp', 'channel', 'download', 'iphone', 'android', 'telecel', 'airteltigo', 'receive', 'pending', 'reviewing', 'sending', 'mobile', 'number', 'bundle'];
 const fix = (t: string) => t.split(' ').map((w) => (w.length < 6 || /\d/.test(w) || WORDS.includes(w) || WORDS.includes(w.replace(/s$/, '')) ? w : WORDS.find((x) => x.length > 5 && close(w, x)) ?? w)).join(' ');
 /** "hii", "heyyy", "helloooo" are just hi, hey and hello. */
-const unstretch = (s: string) => s.replace(/\bh+i{2,}\b/gi, 'hi').replace(/\bh+e+y{2,}\b/gi, 'hey').replace(/\bh+e+l{2,}o{2,}\b/gi, 'hello');
+const unstretch = (s: string) => s.replace(/\b(what|how|when|who|where)['’`]s\b/gi, '$1 is').replace(/\bh+i{2,}\b/gi, 'hi').replace(/\bh+e+y{2,}\b/gi, 'hey').replace(/\bh+e+l{2,}o{2,}\b/gi, 'hello');
 export function clean(s: string) { let t = ` ${unstretch(s.toLowerCase())} `; for (const [re, w] of SHORT) t = t.replace(re, w); t = fix(t.replace(/\s+/g, ' ').trim()); return t; }
 /** These are answered before looking for an order, because their words sound like an order problem but ask something else. */
 const EARLY = ['ordernumber', 'txid', 'payinterrupted', 'whathappens', 'whyfail', 'whyslow', 'onhold', 'agentbad', 'profitwhen', 'oldorders', 'locked', 'noprompt', 'later', 'wrongnet', 'less', 'use', 'statuses', 'twice', 'pinask', 'samenumber', 'expired', 'cancel'];
 const REF = /\bAIG[A-Z0-9]{7}\b/i;
-export const refIn = (s: string) => REF.exec(s.replace(/(AIG)[\s-]+/i, '$1'))?.[0].toUpperCase() ?? null;
+export const refIn = (s: string) => REF.exec(s.replace(/(AIG)[\s-]+(?=[A-Z0-9]*\d)/i, '$1'))?.[0].toUpperCase() ?? null;
 /** The first Ghana number in the text, and a number that was typed wrongly (so the person can be helped to fix it). */
 export function phoneIn(s: string): { phone: string | null; wrong: string | null } {
   const found = s.replace(REF, ' ').match(/\+?\d[\d\s-]{6,16}\d/g) ?? []; let wrong: string | null = null;
@@ -334,6 +334,7 @@ async function think(history: Turn[], v: Viewer, full: string, angry: boolean): 
     return say('order', `I do not see any paid order for ${num.phone} in the last 60 days. Is it the right number? Send the number that was to get the data, or the order number that starts with AIG.\n\nIf money left your phone but there is no order, tell the team and add your transaction ID from the MoMo message.`, [L.track], angry);
   }
   const t2 = await taught(full); if (t2) return say('taught', t2.answer);
+  const f = pick((x) => !!x.first && !(v.owner && x.id === 'private')); if (f && !(num.phone && wantsOrder)) return tell(f);
   const quick = await quickAnswer(t, raw, num.phone, history); if (quick) return quick;
 
   if (/\b(forgot|forget|forgotten|reset|lost|change|remember)\b.*\bpassword\b|\bpassword\b.*\b(forgot|forget|forgotten|reset|wrong|not working|dont)\b|\bcant (log ?in|sign ?in|enter)\b|\bhow\b.*\bchange\b.*\bpassword\b|\bunable to log ?in\b/.test(t))

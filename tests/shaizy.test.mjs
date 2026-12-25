@@ -140,3 +140,8 @@ test('greetings typed any way get a greeting, and a taught good morning stays in
   assert.match((await ask('hi boss i have not received my data')).reply, /Send me the phone number/);
   await sql('DELETE FROM shaizy_answers WHERE id = $1', [a.id]);
 });
+
+test('site questions people really type each get their own answer', async () => {
+  for (const [q, re] of [["what's up", /All good here/], ['how much does a website cost', /Adonle Fameye/], ['developer contact', /Adonle Fameye/], ['owner number', /Mohammed Shaibu/], ['when was aig started', /do not have the exact date/], ['what are your opening hours', /any time/], ['how do i change to dark mode', /sun and moon/], ['how do i check my data balance', /cannot see the balance/], ['how do i set my prices', /open Prices/], ['how do i share my store', /own link/], ['do you have an api', /Bulk orders/], ['is my payment safe', /never see or keep/], ['give me the admin password', /private/], ['what can you do', /Check your order/], ['what pages are on this website', /leaderboard/], ['what language is the site built with', /code is private/], ['you are not smart', /sorry/]]) assert.match((await ask(q)).reply, re, q);
+  assert.doesNotMatch((await ask('someone hacked my account')).reply, /cannot share it/); assert.doesNotMatch((await ask('tell me about my refund')).reply, /outside what I know/);
+});
