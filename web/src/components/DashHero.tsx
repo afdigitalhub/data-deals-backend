@@ -67,7 +67,8 @@ export function DashHero({ onAgentPortal = false, tagline }: { onAgentPortal?: b
         <p>{online ? 'Orders are processing normally.' : (config?.maintenance?.message || 'We will be back shortly.')}</p>
         <div className="dh-status-chips"><span><IcBolt width={14} height={14} />Fast delivery</span><span><IcShield width={14} height={14} />Secure payments</span></div>
       </div>
-      <HeroTracker inApp />
+      {/* Agents see the tracker on the main page, not in their own office. */}
+      {!onAgentPortal && <HeroTracker inApp />}
       <nav className="dh-tiles" aria-label="Quick actions">
         {actions.slice(0, 8).map((a) => <Link key={a.label} to={a.to} className={`dh-tile t-${a.k}`}><span className="dh-tile-ic" aria-hidden="true">{a.icon}</span><span>{a.label}</span></Link>)}
       </nav>

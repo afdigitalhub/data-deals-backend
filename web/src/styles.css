@@ -3556,3 +3556,31 @@ h1, h2, h3 { font-variant-numeric: normal; }
   .daybox-row > * { padding: 14px; }
 }
 @media (min-width: 760px) and (max-width: 1179px) { .daybox:not(.no-money) { display: block; } .daybox-bal { padding-bottom: 14px; } }
+/* ---------- The owner's record (admin only) ---------- */
+.rec { margin-bottom: 16px; }
+.daybox.rec-top, .daybox.rec-top:not(.no-money) { display: block; margin-bottom: 10px; }
+.rec-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.rec-tabs { display: inline-flex; background: rgba(17,56,38,.14); border-radius: 12px; padding: 4px; }
+.rec-tabs button { border: 0; background: transparent; color: #0B2B20; font: inherit; font-weight: 700; min-height: 40px; padding: 0 18px; border-radius: 9px; cursor: pointer; }
+.rec-tabs button.on { background: #113826; color: #fff; }
+.rec-when { display: flex; align-items: center; gap: 4px; font-weight: 700; font-size: .92rem; } .rec-when span { min-width: 126px; text-align: center; }
+.rec-when button { width: 40px; height: 40px; border-radius: 10px; border: 0; background: rgba(255,252,243,.62); color: #0B2B20; display: grid; place-items: center; cursor: pointer; } .rec-when button:disabled { opacity: .35; cursor: default; }
+.rec-tabs button:focus-visible, .rec-when button:focus-visible { outline: 3px solid #113826; outline-offset: 2px; }
+.rec-top .daybox-row > .rec-main { background: #113826; color: #fff; } .rec-main .daybox-l { color: #EBD9B0; }
+.rec-cash { white-space: nowrap; font-variant-numeric: lining-nums; } .rec-cash small { font-size: .68em; font-weight: 600; margin-right: 4px; }
+.rec-grid { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
+.rec-card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 16px; min-width: 0; }
+.rec-card h2 { font-size: 1.02rem; margin: 0 0 8px; }
+.rec-list { list-style: none; margin: 0; padding: 0; } .rec-list li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 8px 0; font-size: .95rem; } .rec-list b { font-weight: 650; }
+.rec-list .is-sum { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 11px; font-weight: 700; } .rec-list .is-sum b { font-size: 1.2rem; font-weight: 750; font-family: var(--font-display); }
+.rec-helds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.rec-held { border-radius: 12px; padding: 11px 10px; text-decoration: none; color: inherit; background: var(--surface-2); border: 1px solid var(--line); min-width: 0; } .rec-held:hover { border-color: currentColor; }
+.rec-held span { display: flex; align-items: center; gap: 6px; font-size: .82rem; font-weight: 650; } .rec-held i { width: 9px; height: 9px; border-radius: 50%; flex: none; background: #C0392B; } .rec-held.is-look i { background: #8A50B5; } .rec-held.is-hold i { background: #C99646; }
+.rec-held b { display: block; font-size: 1.05rem; margin: 5px 0 1px; } .rec-held em { font-style: normal; font-size: .8rem; opacity: .75; }
+.rec-dark { background: #113826; color: #F4EEDF; border-color: #113826; } .rec-dark h2 { color: #fff; } .rec-dark .rec-list .is-sum { border-color: rgba(226,188,122,.4); color: #E9C983; }
+.rec-note { margin: 8px 0 0; font-size: .86rem; color: #F3D9A3; }
+.rec-all { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin-top: 6px; color: #E9C983; font-weight: 700; text-decoration: none; } .rec-all:hover { text-decoration: underline; }
+.rec-table { margin-bottom: 16px; } .rec-table .cc-card-head { gap: 12px; }
+@media (max-width: 420px) { .rec-held b { font-size: .95rem; } .rec-held small { display: block; line-height: 1.1; } .rec-when { width: 100%; justify-content: space-between; } .rec-tabs { width: 100%; } .rec-tabs button { flex: 1; } }
+@media (min-width: 760px) { .rec-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .rec-wide { grid-column: 1 / -1; } }
+@media (max-width: 380px) { .rec-top .daybox-row > * { padding: 10px; } .rec-top .daybox-row b { font-size: 1.08rem; } .rec-held { padding: 10px 8px; } .rec-held span { font-size: .76rem; gap: 5px; } }

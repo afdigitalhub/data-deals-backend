@@ -10,6 +10,7 @@ import { adapterFor, isAdapterReady, type DeliveryRequest, type DeliveryResult }
 import { enqueue, registerJob } from './jobs.js';
 import { alertAdmins, notify } from './notify.js';
 import { queueUserPush, scheduleDailyPush } from './push.js';
+import { fillMissingCosts } from './costs.js';
 import { scheduleEndOfDayReport, scheduleOwnerReport } from './report.js';
 import { getSetting } from './settings.js';
 import { audit } from './audit.js';
@@ -786,6 +787,7 @@ export async function periodicTasks() {
   await birthdayGreetings().catch((e) => log.warn('birthday greetings failed', { err: e }));
   await unpaidOrderAlerts().catch((e) => log.warn('unpaid order alerts failed', { err: e }));
   await pollServiceOrders().catch((e) => log.warn('service orders poll failed', { err: e }));
+  await fillMissingCosts().catch((e) => log.warn('cost fill failed', { err: e }));
   await refreshAllSupplierBalances().catch((e) => log.warn('supplier balances failed', { err: e }));
   // 6) Owners' daily report on their phones (yesterday's orders and sales), once each morning.
   await scheduleOwnerReport().catch((e) => log.warn('owner report schedule failed', { err: e }));

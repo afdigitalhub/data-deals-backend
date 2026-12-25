@@ -2,6 +2,7 @@
 // Money at a glance with comparison, charts (hand-built SVG), live activity, who is online, health and quick actions.
 // Support staff get the same page without money: health, activity (no amounts) and people.
 import { DayBox } from '../components/DayBox';
+import { RecordBox } from './RecordBox';
 import { PeopleRotor, OFFICE, XMAS } from '../components/PeopleRotor';
 import { isChristmas } from '../lib/greeting';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -500,7 +501,7 @@ export function CommandCenter() {
 
   return (
     <div className="cc">
-      <DayBox role="admin" />
+      {canMoney ? <RecordBox /> : <DayBox role="admin" />}
       <ChannelPostCard />
       {canMoney && range === 'today' && c && <Milestone delivered={Number(c.delivered || 0)} name={first} />}
       <section className="cc-banner" aria-label="Welcome">
@@ -547,7 +548,7 @@ export function CommandCenter() {
               <div className="cc-kpis">
                 <Tile tone="brand" label="Gross sales" value={money(c.grossSalesMinor)} delta={<Delta v={ch.grossSalesMinor} label={cmp} />} foot={`${int(c.orders)} paid order${c.orders === 1 ? '' : 's'}`}
                   info="Everything customers paid for orders in this period, on the main site and on every agent and sub agent store, after discounts. Refunds are shown separately." />
-                <Tile label="Platform profit" value={money(c.platformProfitMinor)} delta={<Delta v={ch.platformProfitMinor} label={cmp} />} foot={margin !== null ? `${margin}% of delivered sales` : 'No deliveries yet'}
+                <Tile label="Profit before Paystack fee" value={money(c.platformProfitMinor)} delta={<Delta v={ch.platformProfitMinor} label={cmp} />} foot={margin !== null ? `${margin}% of delivered sales` : 'No deliveries yet'}
                   info="Delivered sales, minus supplier cost, minus what agents and sub agents earn on those sales, minus reward cash credited to wallets (spin prizes, referral commission). Discounts are already out of the sale price. Fee income is shown on its own." />
                 <Tile label="Agent and sub agent fees" value={money(c.feeIncomeMinor)} delta={<Delta v={ch.feeIncomeMinor} label={cmp} />} foot={`${money(c.subFeeShareMinor)} sub agent share · ${money(c.agentFeesMinor)} agent fees`}
                   info="Agent sign-up and renewal fees, plus the platform share (30% by default) of every sub agent joining or monthly fee." />

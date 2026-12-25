@@ -1,0 +1,100 @@
+import { one, q } from '../db/pool.js';
+import { paymentsMode } from '../config.js';
+
+/**
+ * The owner's business record, by Ghana day (Ghana is on UTC all year).
+ *  - Order counts, GB and the money held in failed, reviewing and hold orders belong to orders PAID on that day.
+ *  - Profit belongs to the day the data was DELIVERED, so every order's profit is counted once and never moves.
+ *  - Paystack belongs to the day the customer paid. Its fee is the one Paystack itself reported.
+ */
+export interface RecordDay {
+  day: string; orders: number; dataMb: number; salesMinor: number;
+  delivered: number; deliveredMinor: number; onWay: number; onWayMinor: number; failed: number; failedMinor: number; review: number; reviewMinor: number; hold: number; holdMinor: number; refunded: number; refundedMinor: number;
+  doneSalesMinor: number; costMinor: number; noCost: number; agentsMinor: number; subAgentsMinor: number; joinFeesMinor: number; rewardsMinor: number;
+  paystackInMinor: number; paystackFeeMinor: number; paystackRefundMinor: number; payoutMinor: number; profitMinor: number;
+}
+/** Paystack Ghana's own rate, used only when a payment came without a reported fee (agent joining fees). */
+const RATE = 0.0195;
+const iso = (d: Date) => d.toISOString().slice(0, 10);
+const DAY = 86_400_000;
+
+export async function recordDays(from: string, to: string): Promise<RecordDay[]> {
+  const t = paymentsMode() !== 'live';
+  const range = (col: string) => `${col} >= $1::date AND ${col} < $2::date + 1`;
+  const rows = await q(`WITH days AS (SELECT d::date AS day FROM generate_series($1::date, $2::date, interval '1 day') d),
+    placed AS (SELECT paid_at::date AS day, CASE WHEN status = 'successful' THEN 'delivered' WHEN status = 'failed' THEN 'failed' WHEN status IN ('refund_pending','refunded') THEN 'refunded'
+          WHEN status = 'queued' OR (status = 'needs_review' AND NOT EXISTS (SELECT 1 FROM delivery_attempts a WHERE a.order_id = orders.id)) THEN 'hold'
+          WHEN status = 'needs_review' THEN 'review' ELSE 'way' END AS k,
+        total_minor, CASE WHEN kind = 'data' THEN COALESCE((product_snapshot->>'data_mb')::bigint, 0) ELSE 0 END AS mb
+      FROM orders WHERE ${range('paid_at')} AND ($3 OR NOT is_test) AND status NOT IN ('pending_payment','payment_failed','expired')),
+    p AS (SELECT day, count(*) FILTER (WHERE k <> 'refunded') AS orders, COALESCE(sum(mb) FILTER (WHERE k <> 'refunded'), 0) AS mb, COALESCE(sum(total_minor) FILTER (WHERE k <> 'refunded'), 0) AS sales,
+        ${['delivered', 'way', 'failed', 'review', 'hold', 'refunded'].map((k) => `count(*) FILTER (WHERE k = '${k}') AS ${k}_n, COALESCE(sum(total_minor) FILTER (WHERE k = '${k}'), 0) AS ${k}_m`).join(', ')}
+      FROM placed GROUP BY day),
+    d AS (SELECT delivered_at::date AS day, sum(total_minor) AS sales, COALESCE(sum(COALESCE(actual_cost_minor, expected_cost_minor)), 0) AS cost,
+        count(*) FILTER (WHERE actual_cost_minor IS NULL AND expected_cost_minor IS NULL) AS nocost,
+        COALESCE(sum(CASE WHEN NOT via_store THEN agent_commission_minor WHEN parent_agent_id IS NULL THEN agent_profit_minor ELSE parent_profit_minor END), 0) AS agents,
+        COALESCE(sum(agent_profit_minor) FILTER (WHERE via_store AND parent_agent_id IS NOT NULL), 0) AS subs
+      FROM orders WHERE status = 'successful' AND ${range('delivered_at')} AND ($3 OR NOT is_test) GROUP BY 1),
+    pay AS (SELECT day, sum(amt) AS amt, sum(fee) AS fee FROM (
+        SELECT paid_at::date AS day, amount_minor AS amt, COALESCE(provider_fees_minor, round(amount_minor * ${RATE})) AS fee FROM payments WHERE status = 'success' AND ${range('paid_at')} AND ($3 OR NOT is_test)
+        UNION ALL SELECT paid_at::date, amount_minor, COALESCE(provider_fees_minor, round(amount_minor * ${RATE})) FROM wallet_deposits WHERE status = 'success' AND ${range('paid_at')} AND ($3 OR NOT is_test)
+        UNION ALL SELECT paid_at::date, amount_minor, round(amount_minor * ${RATE}) FROM agent_fee_payments WHERE status = 'success' AND method = 'paystack' AND ${range('paid_at')} AND ($3 OR NOT is_test)) x GROUP BY day),
+    j AS (SELECT paid_at::date AS day, sum(CASE WHEN kind IN ('sub_registration','sub_renewal') THEN COALESCE(platform_share_minor, 0) ELSE amount_minor END) AS m FROM agent_fee_payments WHERE status = 'success' AND ${range('paid_at')} AND ($3 OR NOT is_test) GROUP BY 1),
+    w AS (SELECT created_at::date AS day, sum(amount_minor) AS m FROM wallet_ledger WHERE type = 'reward' AND ${range('created_at')} GROUP BY 1),
+    r AS (SELECT r.processed_at::date AS day, sum(r.amount_minor) AS m FROM refunds r JOIN orders o ON o.id = r.order_id WHERE r.status = 'processed' AND r.provider_refund_id IS NOT NULL AND ${range('r.processed_at')} AND ($3 OR NOT o.is_test) GROUP BY 1)
+    SELECT to_char(days.day, 'YYYY-MM-DD') AS iso, p.*, d.sales AS d_sales, d.cost, d.nocost, d.agents, d.subs, pay.amt AS pay_amt, pay.fee AS pay_fee, j.m AS join_m, w.m AS reward_m, r.m AS prefund_m
+      FROM days LEFT JOIN p ON p.day = days.day LEFT JOIN d ON d.day = days.day LEFT JOIN pay ON pay.day = days.day LEFT JOIN j ON j.day = days.day LEFT JOIN w ON w.day = days.day LEFT JOIN r ON r.day = days.day ORDER BY days.day`, [from, to, t]);
+  const n = (v: unknown) => Number(v ?? 0);
+  return rows.map((x: any) => finish({
+    day: x.iso, orders: n(x.orders), dataMb: n(x.mb), salesMinor: n(x.sales), delivered: n(x.delivered_n), deliveredMinor: n(x.delivered_m), onWay: n(x.way_n), onWayMinor: n(x.way_m),
+    failed: n(x.failed_n), failedMinor: n(x.failed_m), review: n(x.review_n), reviewMinor: n(x.review_m), hold: n(x.hold_n), holdMinor: n(x.hold_m), refunded: n(x.refunded_n), refundedMinor: n(x.refunded_m),
+    doneSalesMinor: n(x.d_sales), costMinor: n(x.cost), noCost: n(x.nocost), agentsMinor: n(x.agents), subAgentsMinor: n(x.subs), joinFeesMinor: n(x.join_m), rewardsMinor: n(x.reward_m),
+    paystackInMinor: n(x.pay_amt), paystackFeeMinor: n(x.pay_fee), paystackRefundMinor: n(x.prefund_m), payoutMinor: 0, profitMinor: 0,
+  }));
+}
+function finish(r: RecordDay): RecordDay {
+  r.payoutMinor = r.paystackInMinor - r.paystackFeeMinor - r.paystackRefundMinor;
+  r.profitMinor = r.doneSalesMinor + r.joinFeesMinor - r.costMinor - r.agentsMinor - r.subAgentsMinor - r.paystackFeeMinor - r.rewardsMinor;
+  return r;
+}
+
+export type BusinessRecord = RecordDay & { range: 'day' | 'week'; from: string; to: string; days: RecordDay[] };
+/** One day, or the week (Monday to Sunday) that holds that day. */
+export async function businessRecord(range: 'day' | 'week', dayIso?: string | null): Promise<BusinessRecord> {
+  const today = iso(new Date());
+  let day = dayIso && /^\d{4}-\d{2}-\d{2}$/.test(dayIso) && !Number.isNaN(Date.parse(dayIso + 'T00:00:00Z')) ? dayIso : today;
+  if (day > today) day = today;
+  const at = Date.parse(day + 'T00:00:00Z');
+  const monday = at - ((new Date(at).getUTCDay() + 6) % 7) * DAY;
+  const from = range === 'week' ? iso(new Date(monday)) : day;
+  const sunday = iso(new Date(monday + 6 * DAY));
+  const to = range === 'week' ? (sunday > today ? today : sunday) : day;
+  const days = await recordDays(from, to);
+  const total = { ...days[0] } as any;
+  for (const d of days.slice(1)) for (const k of Object.keys(d)) if (k !== 'day') total[k] += (d as any)[k];
+  return { ...total, range, from, to, days };
+}
+
+export async function supplierBalanceMinor(): Promise<number | null> {
+  const b = await one('SELECT sum(balance_minor)::bigint AS b FROM suppliers WHERE is_enabled');
+  return b?.b === null || b?.b === undefined ? null : Number(b.b);
+}
+
+const ghs = (m: number) => `${m < 0 ? '-' : ''}GHS ${(Math.abs(m) / 100).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const label = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+export const recordTitle = (r: BusinessRecord) => `${r.range === 'week' ? `Weekly record, ${label(r.from)} to ${label(r.to)}` : `Daily record, ${label(r.day)}`}: profit ${ghs(r.profitMinor)}`;
+/** The same record in plain words, for email. */
+export function recordText(r: BusinessRecord): string {
+  const gb = (r.dataMb / 1024).toLocaleString('en-GB', { maximumFractionDigits: 1 });
+  const held = (name: string, n: number, m: number) => `${name}: ${n} order${n === 1 ? '' : 's'}, ${ghs(m)}`;
+  return [
+    r.range === 'week' ? `YOUR WEEK, ${label(r.from)} to ${label(r.to)}` : `YOUR DAY, ${label(r.day)}`,
+    `Total orders: ${r.orders}`, `Data sold: ${gb} GB`, `Sales: ${ghs(r.salesMinor)}`, `Delivered: ${r.delivered}`, '',
+    'MONEY TO PUT ASIDE', `Agents' profit: ${ghs(r.agentsMinor)}`, `Sub agents' profit: ${ghs(r.subAgentsMinor)}`, `Total to put aside: ${ghs(r.agentsMinor + r.subAgentsMinor)}`, '',
+    'ORDERS NOT DELIVERED', held('Failed', r.failed, r.failedMinor), held('Reviewing', r.review, r.reviewMinor), held('On hold', r.hold, r.holdMinor), ...(r.onWay ? [held('Still sending', r.onWay, r.onWayMinor)] : []), '',
+    'YOUR PROFIT', `Delivered sales: ${ghs(r.doneSalesMinor)}`, ...(r.joinFeesMinor ? [`Agent joining fees: +${ghs(r.joinFeesMinor)}`] : []), `Supplier cost: -${ghs(r.costMinor)}`, `Agents and sub agents: -${ghs(r.agentsMinor + r.subAgentsMinor)}`, `Paystack fee: -${ghs(r.paystackFeeMinor)}`,
+    ...(r.rewardsMinor ? [`Rewards given to customers: -${ghs(r.rewardsMinor)}`] : []), `My profit: ${ghs(r.profitMinor)}`, ...(r.noCost ? [`Note: ${r.noCost} delivered order${r.noCost === 1 ? ' has' : 's have'} no supplier cost, so the profit may be a little high.`] : []), '',
+    'PAYSTACK', `Customers paid: ${ghs(r.paystackInMinor)}`, `Paystack fee (about 2%): -${ghs(r.paystackFeeMinor)}`, ...(r.paystackRefundMinor ? [`Refunded by Paystack: -${ghs(r.paystackRefundMinor)}`] : []), `Paystack will pay you: ${ghs(r.payoutMinor)}`,
+    ...(r.range === 'week' ? ['', 'DAY BY DAY', ...r.days.map((d) => `${label(d.day)}: ${d.orders} orders, profit ${ghs(d.profitMinor)}, Paystack pays ${ghs(d.payoutMinor)}`)] : []),
+  ].join('\n');
+}

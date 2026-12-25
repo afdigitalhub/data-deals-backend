@@ -1,10 +1,12 @@
 import { audit, auditLines } from './books.js';
 import { one, q } from '../db/pool.js';
+import { businessRecord, recordText, recordTitle } from './records.js';
 import { log } from '../lib/log.js';
 import { enqueue, registerJob } from './jobs.js';
 import { queueUserPush, type PushMessage } from './push.js';
 import { alertEmailList, emailConfigured, sendEmail } from './notify.js';
 import { getSetting } from './settings.js';
+import { config } from '../config.js';
 import { buildChannelPost } from './channelpost.js';
 
 /**
@@ -83,6 +85,13 @@ export function reportMessage(r: DailyReport): PushMessage {
   return { title, body, url: '/admin', tag: 'owner-report' };
 }
 
+/** Everybody who gets the reports by email: the owners and the alert addresses in Settings. Empty when no email service is connected. */
+async function reportEmails(owners: any[]): Promise<Set<string>> {
+  if (!emailConfigured()) return new Set();
+  const n = await getSetting('notifications');
+  return new Set<string>([...owners.map((o: any) => String(o.email || '').trim().toLowerCase()).filter(Boolean), ...alertEmailList(n?.admin_alert_email)]);
+}
+
 async function ownerIds() {
   const rows = await q(`SELECT id FROM users WHERE role IN ('owner', 'admin') AND status = 'active'`);
   return rows.map((u) => Number(u.id));
@@ -115,7 +124,14 @@ registerJob('owner_report', async (p) => {
     await queueUserPush(ids, { title: "Today's channel post is ready", body: 'Open your dashboard, tap Copy, and post it to the WhatsApp channel.', url: '/admin', tag: 'channel-post' }, `channel-post-push:${p.day}`);
   } catch (e) { log.warn('channel post failed', { err: e }); }
   for (const o of owners) await queueUserPush([Number(o.id)], { ...msg, title: `${hello(o.full_name)} ☀️ Yesterday on AIG Data` }, `owner-report-push:${p.day}:${o.id}`).catch((e) => log.warn('owner report push failed', { err: e }));
-  if (emailConfigured()) for (const o of owners) if (o.email) await sendEmail(String(o.email), msg.title, `${msg.body}\n\nOpen your dashboard: /admin`);
+  // The final record of yesterday (the night one is sent before midnight), and on Mondays the full week that just ended.
+  const to = await reportEmails(owners);
+  for (const range of new Date(String(p.day) + 'T12:00:00Z').getUTCDay() === 0 ? (['day', 'week'] as const) : (['day'] as const)) {
+    const rec = await businessRecord(range, String(p.day)).catch((e) => { log.warn('record failed', { err: e }); return null; });
+    if (!rec) continue;
+    for (const id of ids) await q(`INSERT INTO notifications (user_id, order_id, type, title, body, channel, status) VALUES ($1, NULL, 'owner_report', $2, $3, 'in_app', 'sent')`, [id, `Final ${recordTitle(rec).replace(/^./, (c) => c.toLowerCase())}`, recordText(rec)]);
+    for (const e of to) await sendEmail(e, `Final ${recordTitle(rec).replace(/^./, (c) => c.toLowerCase())}`, `${recordText(rec)}\n\nOpen your dashboard: ${config.publicBaseUrl}/admin`);
+  }
   log.info('owner report queued', { day: p.day, owners: ids.length });
 });
 
@@ -176,28 +192,26 @@ registerJob('owner_eod', async (p) => {
     failedRows.length ? `Failed or refunded orders: ${failedRows.map((f: any) => `${f.reference} (${f.recipient_phone})`).join(', ')}` : '',
     'Full figures are in Admin, Daily & weekly audit.',
   ].filter(Boolean);
-  const title = `Closing audit, ${dayLabel(t.day)}`;
+  const rec = await businessRecord('day', t.day).catch(() => null);
+  const title = rec ? recordTitle(rec) : `Closing audit, ${dayLabel(t.day)}`;
   const daily = await audit('day', t.day).catch(() => null);
-  const body = [...lines, '', ...more, ...(daily ? ['', ...auditLines(daily)] : [])].join('\n');
+  const body = [...(rec ? [recordText(rec), '', 'MORE DETAILS'] : []), ...lines, '', ...more, ...(daily ? ['', ...auditLines(daily)] : [])].join('\n');
   for (const id of ids) await q(`INSERT INTO notifications (user_id, order_id, type, title, body, channel, status) VALUES ($1, NULL, 'owner_report', $2, $3, 'in_app', 'sent')`, [id, title, body]);
   await queueUserPush(ids, { title, body: lines.slice(0, 4).join(' · '), url: '/admin', tag: 'owner-eod' }, `owner-eod-push:${t.day}`).catch((e) => log.warn('eod push failed', { err: e }));
   if (emailConfigured()) {
-    const n = await getSetting('notifications');
-    const to = new Set<string>([...owners.map((o: any) => String(o.email || '')).filter(Boolean), ...alertEmailList(n?.admin_alert_email)]);
-    for (const e of to) await sendEmail(e, title, `${body}\n\nOpen your dashboard: /admin/books`);
+    for (const e of await reportEmails(owners)) await sendEmail(e, title, `${body}\n\nOpen your dashboard: ${config.publicBaseUrl}/admin/books`);
   }
   // Every Sunday the week's figures (7 days ending today) go out as well.
   if (new Date(String(p.day) + 'T12:00:00Z').getUTCDay() === 0) {
     const wk = await audit('week', t.day).catch(() => null);
     if (wk) {
-      const wTitle = `Weekly audit, ${dayLabel(wk.from)} to ${dayLabel(wk.to)}`;
-      const wBody = [`Delivered: ${wk.sales.count} orders, sales ${ghs(wk.sales.minor)}`, '', ...auditLines(wk)].join('\n');
+      const wr = await businessRecord('week', t.day).catch(() => null);
+      const wTitle = wr ? recordTitle(wr) : `Weekly audit, ${dayLabel(wk.from)} to ${dayLabel(wk.to)}`;
+      const wBody = [...(wr ? [recordText(wr), '', 'MORE DETAILS'] : []), `Delivered: ${wk.sales.count} orders, sales ${ghs(wk.sales.minor)}`, '', ...auditLines(wk)].join('\n');
       for (const id of ids) await q(`INSERT INTO notifications (user_id, order_id, type, title, body, channel, status) VALUES ($1, NULL, 'owner_report', $2, $3, 'in_app', 'sent')`, [id, wTitle, wBody]);
-      await queueUserPush(ids, { title: wTitle, body: `Profit ${ghs(wk.sales.profitMinor)} · Received ${ghs(wk.received.totalMinor)} · Put into suppliers ${ghs(wk.supplierTotals.depositedMinor)}`, url: '/admin/books', tag: 'owner-weekly' }, `owner-weekly-push:${t.day}`).catch(() => {});
+      await queueUserPush(ids, { title: wTitle, body: `Profit ${ghs(wr?.profitMinor ?? wk.sales.profitMinor)} · Received ${ghs(wk.received.totalMinor)} · Put into suppliers ${ghs(wk.supplierTotals.depositedMinor)}`, url: '/admin/books', tag: 'owner-weekly' }, `owner-weekly-push:${t.day}`).catch(() => {});
       if (emailConfigured()) {
-        const n = await getSetting('notifications');
-        const to = new Set<string>([...owners.map((o: any) => String(o.email || '')).filter(Boolean), ...alertEmailList(n?.admin_alert_email)]);
-        for (const e of to) await sendEmail(e, wTitle, `${wBody}\n\nOpen your dashboard: /admin/books`);
+        for (const e of await reportEmails(owners)) await sendEmail(e, wTitle, `${wBody}\n\nOpen your dashboard: ${config.publicBaseUrl}/admin/books`);
       }
     }
   }

@@ -110,7 +110,7 @@ export function auditLines(a: Awaited<ReturnType<typeof audit>>): string[] {
     '',
     'PROFIT',
     ...a.suppliers.map((s) => `${s.name}: ${money(s.profitMinor)} (${s.deliveredCount} delivered, sales ${money(s.salesMinor)}, cost ${money(s.usedMinor)})`),
-    `Total profit: ${money(a.sales.profitMinor)}`,
+    `Profit before agents and Paystack: ${money(a.sales.profitMinor)}`,
     '',
     'MONEY RECEIVED IN PAYMENT',
     `Total received: ${money(a.received.totalMinor)} (${a.received.count} payments, Paystack fees ${money(a.received.feesMinor)})`,
