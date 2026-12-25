@@ -4,7 +4,7 @@ import { pool } from './db/pool.js';
 import { createApp } from './app.js';
 import { loadPersistedBans } from './http/security.js';
 import { startWorker, stopWorker } from './services/jobs.js';
-import { periodicTasks, reconcileOpenPayments } from './services/orders.js';
+import { periodicTasks, reconcileOpenPayments, recheckOpenDeliveries } from './services/orders.js';
 import { log } from './lib/log.js';
 import { chatReminders } from './services/chat.js';
 
@@ -23,6 +23,12 @@ async function main() {
   server.listen(config.port, () => log.info('AIG Data Solution running', { port: config.port, env: config.nodeEnv, payments: paymentsMode(), baseUrl: config.publicBaseUrl }));
   if (config.workerEnabled) {
     startWorker(periodicTasks, reconcileOpenPayments);
+    let checking = false;
+    setInterval(async () => {
+      if (checking) return;
+      checking = true;
+      try { await recheckOpenDeliveries(); } catch (e) { log.warn('delivery recheck failed', { err: e }); } finally { checking = false; }
+    }, 60_000).unref();
     setInterval(() => { chatReminders().catch((e) => log.warn('chat reminders failed', { err: e })); }, 60_000).unref();
   }
 

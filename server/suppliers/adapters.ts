@@ -265,6 +265,8 @@ function makeDatamart(prefix: string | null): SupplierAdapter {
  */
 const DS_DEFAULT_BASE = 'https://nrsfvhztpzwkadwciizp.supabase.co/functions/v1';
 const DS_TIMEOUT_MS = 25_000;
+/** Buying is slow at busy times. Hanging up early loses their order id, and then the order can never be followed, so wait. */
+const DS_BUY_TIMEOUT_MS = 100_000;
 const dsEnv = (prefix: string | null) => {
   const p = prefix || 'DATASIKA'; const e = process.env;
   return { apiKey: e[`${p}_API_KEY`] || '', baseUrl: (e[`${p}_API_BASE_URL`] || DS_DEFAULT_BASE).replace(/\/+$/, ''), keyName: `${p}_API_KEY` };
@@ -273,7 +275,7 @@ async function dsCall(env: { apiKey: string; baseUrl: string }, method: 'GET' | 
   const headers: Record<string, string> = { Authorization: `Bearer ${env.apiKey}`, Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (idem) { headers['Idempotency-Key'] = idem; headers['X-Correlation-Id'] = idem; }
-  const res = await fetch(env.baseUrl + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(DS_TIMEOUT_MS) });
+  const res = await fetch(env.baseUrl + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(method === 'POST' ? DS_BUY_TIMEOUT_MS : DS_TIMEOUT_MS) });
   const text = await res.text();
   let json: any = null;
   try { json = text ? JSON.parse(text) : null; } catch { json = null; }

@@ -44,13 +44,15 @@ export async function drainJobs(max = 100) {
 let timer: NodeJS.Timeout | null = null;
 let periodicTimer: NodeJS.Timeout | null = null;
 let fastTimer: NodeJS.Timeout | null = null;
-let busy = false;
+/** Orders sent side by side, so one slow supplier reply does not hold up everybody else. Each job is still claimed once. */
+const LANES = 3;
+let running = 0;
 
 export function startWorker(periodic: () => Promise<void>, fast?: () => Promise<void>) {
   const tick = async () => {
-    if (busy) return;
-    busy = true;
-    try { await drainJobs(50); } catch (e) { log.error('worker tick failed', { err: e }); } finally { busy = false; }
+    if (running >= LANES) return;
+    running++;
+    try { await drainJobs(50); } catch (e) { log.error('worker tick failed', { err: e }); } finally { running--; }
   };
   timer = setInterval(tick, 2000);
   // Jobs left "running" by a crashed process are released after 10 minutes. Fulfilment is safe to re-run

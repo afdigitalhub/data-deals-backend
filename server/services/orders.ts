@@ -595,19 +595,21 @@ export async function refreshAllSupplierBalances() {
 const accraTime = (d: Date | string | null | undefined) => (d ? new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Africa/Accra' }) : 'not yet');
 const orderLine = (o: any) => `${o.reference} (${o.product_snapshot?.name ?? 'bundle'} to ${o.recipient_phone})`;
 
-export async function applyDeliveryResult(attemptId: number, result: DeliveryResult) {
+/** `late` = the supplier first said failed and now says delivered: the order is corrected to delivered. */
+export async function applyDeliveryResult(attemptId: number, result: DeliveryResult, late = false) {
   // The supplier's wallet changes whenever it takes or finishes an order: refresh the balance shown to the admin.
   void one('SELECT supplier_id FROM delivery_attempts WHERE id = $1', [attemptId]).then((r) => r && refreshSupplierBalance(Number(r.supplier_id))).catch(() => {});
   const followUp = await tx(async (db) => {
     const attempt = await one('SELECT a.*, s.adapter, s.name AS supplier_name FROM delivery_attempts a JOIN suppliers s ON s.id = a.supplier_id WHERE a.id = $1 FOR UPDATE OF a', [attemptId], db);
-    if (!attempt || !['sending', 'pending', 'unknown'].includes(attempt.status)) return null;
+    if (!attempt || !(['sending', 'pending', 'unknown'].includes(attempt.status) || (late && attempt.status === 'failed' && result.outcome === 'success'))) return null;
     const order = (await one('SELECT * FROM orders WHERE id = $1 FOR UPDATE', [attempt.order_id], db))!;
+    if (late && order.status !== 'failed') return null; // refunded, sent again or already corrected in the meantime
     const final = result.outcome === 'success' || result.outcome === 'failed';
     await db.query(`UPDATE delivery_attempts SET status = $2, supplier_reference = COALESCE($3, supplier_reference), response_summary = $4, error_message = $5, completed_at = CASE WHEN $6 THEN now() ELSE completed_at END WHERE id = $1`,
       [attemptId, result.outcome, result.supplierReference ?? null, { outcome: result.outcome, message: result.message ?? null }, result.outcome === 'success' ? null : result.message ?? null, final]);
     const actor: Actor = { type: 'supplier' };
     if (result.outcome === 'success') {
-      if (!['processing', 'needs_review', 'queued'].includes(order.status)) return null;
+      if (!['processing', 'needs_review', 'queued', ...(late ? ['failed'] : [])].includes(order.status)) return null;
       await transition(db, order, 'successful', actor, 'delivered', `Supplier confirmed delivery${result.supplierReference ? ` (ref ${result.supplierReference})` : ''}`, null,
         'delivered_at = LEAST(now(), GREATEST(COALESCE($6::timestamptz, now()), COALESCE(paid_at, created_at))), supplier_reference = $4, actual_cost_minor = COALESCE($5, expected_cost_minor)', [result.supplierReference ?? null, result.costMinor ?? null, result.deliveredAt ?? null]);
       await onDelivered(db, order);
@@ -697,27 +699,57 @@ async function onDelivered(db: Queryable, order: any) {
 
 export async function checkDelivery(attemptId: number, n: number) {
   const a = await one('SELECT a.*, s.adapter FROM delivery_attempts a JOIN suppliers s ON s.id = a.supplier_id WHERE a.id = $1', [attemptId]);
-  if (!a || !['pending', 'unknown', 'sending'].includes(a.status)) return;
+  if (!a || !['pending', 'unknown', 'sending', 'failed'].includes(a.status)) return;
   const adapter = adapterFor(a.adapter);
   if (!adapter?.checkStatus) return;
   const order = (await one('SELECT * FROM orders WHERE id = $1', [a.order_id]))!;
+  const late = a.status === 'failed';
+  if (late && order.status !== 'failed') return;
   const product = (await one('SELECT * FROM products WHERE id = $1', [order.product_id]))!;
   let r: DeliveryResult;
   try { r = await adapter.checkStatus(deliveryRequest(order, product, a.request_id), a.supplier_reference); } catch (e) { r = { outcome: 'unknown', message: e instanceof Error ? e.message : 'status check failed' }; }
-  if (r.outcome === 'success' || r.outcome === 'failed') return applyDeliveryResult(attemptId, r);
+  if (r.outcome === 'success' || (r.outcome === 'failed' && !late)) return applyDeliveryResult(attemptId, r, late);
+  if (late) {
+    await q(`UPDATE delivery_attempts SET response_summary = COALESCE(response_summary, '{}'::jsonb) || jsonb_build_object('checkedAt', $2::text) WHERE id = $1`, [attemptId, new Date().toISOString()]);
+    return;
+  }
   // Keep the latest supplier answer visible to admins (e.g. "DataMart: waiting").
   await q(`UPDATE delivery_attempts SET response_summary = $2, supplier_reference = COALESCE(supplier_reference, $3) WHERE id = $1`,
     [attemptId, { outcome: r.outcome, message: r.message ?? null, checks: n, checkedAt: new Date().toISOString() }, r.supplierReference ?? null]);
-  // Check every 15-30s for the first half hour so the site shows "Delivered" within seconds of the supplier,
-  // then every 5 minutes, for up to about 8 hours (networks can run hours behind).
-  if (n < 160) {
-    await enqueue('check_delivery', { attemptId, n: n + 1 }, { uniqueKey: `check:${attemptId}:${n + 1}`, delayMs: n < 60 ? Math.min(30_000, 15_000 * 2 ** Math.min(n, 1)) : 5 * 60_000 });
-  } else if (order.status === 'processing') {
-    await tx(async (db) => {
-      const o = (await one('SELECT * FROM orders WHERE id = $1 FOR UPDATE', [order.id], db))!;
-      if (o.status === 'processing') await transition(db, o, 'needs_review', { type: 'system' }, 'review_required', 'Supplier has not confirmed delivery after many checks. Investigate with the supplier.');
-    });
+  // Every 15-30s for the first half hour, so the site shows "Delivered" within seconds of the supplier.
+  // After that recheckOpenDeliveries() keeps asking until the supplier gives a final answer.
+  if (n < QUICK_CHECKS) await enqueue('check_delivery', { attemptId, n: n + 1 }, { uniqueKey: `check:${attemptId}:${n + 1}`, delayMs: 30_000 });
+}
+const QUICK_CHECKS = 60;
+
+/**
+ * Runs every minute. Asks the supplier again about every order that has no final answer, for up to 14 days, wherever the
+ * order sits (sending or under review), so a late delivery always shows by itself: every 2 minutes for 6 hours, every 5
+ * minutes for the first day, then every 15 minutes. Orders the supplier called failed are asked about again for 3 days,
+ * in case the supplier delivered them after all. It only reads the supplier's status; it never sends or charges anything.
+ */
+export async function recheckOpenDeliveries(max = 20) {
+  const due = await q(`SELECT a.id, o.id AS order_id, o.status, a.status AS attempt_status, a.started_at < now() - interval '24 hours' AS day_old
+      FROM delivery_attempts a JOIN orders o ON o.id = a.order_id JOIN suppliers s ON s.id = a.supplier_id
+     WHERE a.started_at BETWEEN now() - interval '14 days' AND now() - interval '30 minutes'
+       AND (a.supplier_reference IS NOT NULL OR split_part(s.adapter, ':', 1) = 'datamart')
+       AND ((a.status IN ('pending','unknown') AND o.status IN ('processing','needs_review','queued')
+             AND COALESCE((a.response_summary->>'checkedAt')::timestamptz, a.started_at) < now() - CASE WHEN a.started_at > now() - interval '6 hours' THEN interval '2 minutes' WHEN a.started_at > now() - interval '24 hours' THEN interval '5 minutes' ELSE interval '15 minutes' END)
+         OR (a.status = 'failed' AND o.status = 'failed' AND a.supplier_reference IS NOT NULL AND a.started_at > now() - interval '3 days'
+             AND NOT EXISTS (SELECT 1 FROM delivery_attempts n WHERE n.order_id = a.order_id AND n.attempt_no > a.attempt_no)
+             AND COALESCE((a.response_summary->>'checkedAt')::timestamptz, a.completed_at, a.started_at) < now() - interval '15 minutes'))
+     ORDER BY COALESCE((a.response_summary->>'checkedAt')::timestamptz, a.started_at) LIMIT $1`, [max]);
+  for (const a of due) {
+    try {
+      await checkDelivery(Number(a.id), QUICK_CHECKS);
+      // A full day without a final answer: show it to the admin. It is still checked, and still turns Delivered by itself.
+      if (a.day_old && a.status === 'processing') await tx(async (db) => {
+        const o = (await one('SELECT * FROM orders WHERE id = $1 FOR UPDATE', [a.order_id], db))!;
+        if (o.status === 'processing') await transition(db, o, 'needs_review', { type: 'system' }, 'review_required', 'The supplier has not confirmed delivery after 24 hours. We keep checking, and it turns to Delivered by itself if they deliver it.');
+      });
+    } catch (e) { log.warn('delivery recheck failed', { attemptId: Number(a.id), err: e }); }
   }
+  return due.length;
 }
 
 // ---------- Periodic housekeeping ----------
