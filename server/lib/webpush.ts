@@ -1,4 +1,4 @@
-import { createCipheriv, createECDH, createHmac, createPrivateKey, randomBytes, sign } from 'node:crypto';
+import { createCipheriv, createECDH, createHash, createHmac, createPrivateKey, randomBytes, sign } from 'node:crypto';
 
 /**
  * Minimal Web Push sender (RFC 8030 + RFC 8291 aes128gcm payload encryption + RFC 8292 VAPID), using only node:crypto.
@@ -50,6 +50,9 @@ export function vapidAuthorization(endpoint: string, publicKeyB64: string, priva
   return `vapid t=${unsigned}.${b64u(sig)}, k=${publicKeyB64}`;
 }
 
+/** Apple refuses a topic that is not real base64url (most plain words are not), so the label is turned into one: always 32 characters. */
+export const pushTopic = (tag: string) => b64u(createHash('sha256').update(tag).digest()).slice(0, 32);
+
 export interface PushTarget { endpoint: string; p256dh: string; auth: string }
 export type PushResult = { ok: true; status: number } | { ok: false; status: number; gone: boolean; message: string };
 
@@ -62,7 +65,7 @@ export async function sendWebPush(target: PushTarget, data: unknown, vapid: { pu
     TTL: String(opts.ttl ?? 12 * 3600),
     Urgency: opts.urgency ?? 'normal',
   };
-  if (opts.topic) headers.Topic = opts.topic.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32);
+  if (opts.topic) headers.Topic = pushTopic(opts.topic);
   const res = await fetch(target.endpoint, { method: 'POST', headers, body, signal: AbortSignal.timeout(15_000) });
   if (res.status >= 200 && res.status < 300) return { ok: true, status: res.status };
   const text = await res.text().catch(() => '');

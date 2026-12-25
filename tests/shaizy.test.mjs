@@ -106,7 +106,8 @@ test('it knows the whole website, and fees and limits come from the live setting
     ['how do i install the app', /Add to Home Screen/], ['how does the referral work', /share your own link/], ['how does spin work', /spin/i], ['i have a promo code', /at checkout/], ['do you sell airtime', /airtime/i], ['how do i register afa', /Ghana Card/], ['do you have wassce checker', /WASSCE/], ['can i pay ecg here', /do not take ECG/],
     ['what is a sub agent', /joins under another agent/], ['how much is the agent registration', /agent store costs/], ['who are you', /I am Shaizy/], ['are you a human', /not a person/], ['where are you located', /all of Ghana/], ['what is your whatsapp number', /chat with our team/], ['do you work at night', /day and night/], ['how do i cancel my order', /can be cancelled/], ['why cant i buy again for the same number', /one order at a time/],
     ['how do i change my email', /Profile/], ['turn on two step', /two-step/], ['i need a receipt', /receipt is there/]];
-  for (const [q, re] of know) { const r = await ask(q); assert.match(r.reply, re, `${q} -> ${r.topic}: ${r.reply.slice(0, 90)}`); assert.doesNotMatch(r.reply, /undefined|NaN|null/, q); }
+  const miss = []; for (const [q, re] of know) { const r = await ask(q); if (!re.test(r.reply)) miss.push(`${q} -> ${r.topic}: ${r.reply.slice(0, 90)}`); if (0) assert.match(r.reply, re, `${q} -> ${r.topic}: ${r.reply.slice(0, 90)}`); assert.doesNotMatch(r.reply, /undefined|NaN|null/, q); }
+  assert.deepEqual(miss, []);
   const s = (await owner.get('/api/admin/settings')).data.settings.agents; await owner.put('/api/admin/settings/agents', { ...s, plan: 'monthly', fee_minor: 1200 }); assert.match((await ask('how do i become an agent')).reply, /GHS 12 a month/);
 });
 test('it explains how to run the shop, only to the owner', async () => {

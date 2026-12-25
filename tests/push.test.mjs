@@ -148,3 +148,8 @@ test('admin stats show real counts', async () => {
   assert.ok(s.data.stats.active >= 3);
   assert.equal(s.data.configured, true);
 });
+test('the topic sent to phones is one Apple accepts: 32 characters of real base64url, the same for the same label', async () => {
+  const { pushTopic } = await import('../dist/server/lib/webpush.js');
+  for (const t of ['broadcast', 'daily', 'order_delivered', 'community-12', 'é']) { const x = pushTopic(t); assert.match(x, /^[A-Za-z0-9_-]{32}$/); assert.equal(Buffer.from(x, 'base64url').toString('base64url'), x); assert.equal(pushTopic(t), x); }
+  assert.notEqual(pushTopic('a'), pushTopic('b'));
+});

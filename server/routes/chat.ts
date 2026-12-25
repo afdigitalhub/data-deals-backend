@@ -91,7 +91,7 @@ async function answerInChat(ctx: Ctx, conv: any, message: string) {
 
 export function registerChatRoutes(r: Router) {
   // Shaizy: answers from live orders, prices and what the owner taught it.
-  r.post('/api/assistant', rateLimit('assistant', 25, 10 * 60_000), async (ctx) => {
+  r.post('/api/assistant', rateLimit('assistant', 60, 10 * 60_000), async (ctx) => {
     const b = z.object({ messages: z.array(z.object({ role: z.enum(['user', 'assistant']), content: z.string().trim().min(1).max(2500) })).min(1).max(12), order_reference: z.string().trim().max(20).optional(), order_token: z.string().max(80).optional() }).parse(ctx.body);
     if (b.messages[b.messages.length - 1].role !== 'user') throw new HttpError(400, 'Ask a question');
     if (!(await shaizyOn())) return { reply: 'Our team will help you here. Tap the button to start a chat.', links: [], handoff: true, topic: 'off' };

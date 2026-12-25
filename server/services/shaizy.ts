@@ -269,7 +269,7 @@ async function think(history: Turn[], v: Viewer, raw: string, angry: boolean): P
   const all = await topics(); const pick = (f: (x: Topic) => boolean) => all.find((x) => f(x) && x.on.test(t));
   const tell = (x: Topic) => say(`know:${x.id}`, x.text, x.links ?? [], !!x.team);
   if (v.owner) { const how = pick((x) => x.who === 'owner'); if (how) return tell(how); const o = await ownerAnswer(t, raw); if (o) return o; }
-  if (/\b(talk|speak|chat|connect|call)\b.*\b(person|human|someone|team|agent|owner|admin|boss|manager|mohammed|support)\b|\b(real|live) (person|human|agent)\b|\bcall me\b|\bhuman\b|\bcustomer (care|service)\b/.test(t))
+  if (!/\bare you\b/.test(t) && /\b(talk|speak|chat|connect|call)\b.*\b(person|human|someone|team|agent|owner|admin|boss|manager|mohammed|support)\b|\b(real|live) (person|human|agent)\b|\bcall me\b|\bhuman\b|\bcustomer (care|service)\b/.test(t))
     return say('person', v.inChat ? 'Okay, I have called the team. Someone will reply here. While you wait, you can type the order number or the phone number and what happened, so they can help you faster.' : 'Okay. Tap the button below to chat with our team. Tell them the order number or the phone number, so they can help you faster.', [], true);
 
   // An order number or a phone number is the best help a person can give, so it always comes first.
