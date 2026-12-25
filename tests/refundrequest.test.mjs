@@ -69,3 +69,25 @@ test('admin can put an order under investigation and the customer sees it', asyn
   const v2 = await new Client().get(`/api/orders/${o.ref}?t=${o.token}`);
   assert.equal(v2.data.order.investigating, false);
 });
+
+test('admin can mark refund needed on an order that is "Being checked" (needs the supplier check)', async () => {
+  const c = await checkout(new Client(), product, { recipient_phone: '0241230105' });
+  await payOrder(c.data.reference);
+  await mod.jobs.drainJobs();
+  const ref = c.data.reference;
+  const row = (await sql(`SELECT id FROM orders WHERE reference = $1`, [ref]))[0];
+  const sup = (await sql(`SELECT id FROM suppliers ORDER BY id LIMIT 1`))[0];
+  await sql(`INSERT INTO delivery_attempts (order_id, attempt_no, supplier_id, request_id, status) VALUES ($1,1,$2,$3,'unknown')`, [row.id, sup.id, 'test-req-' + ref]);
+  await sql(`UPDATE orders SET status = 'needs_review' WHERE id = $1`, [row.id]);
+  const blocked = await owner.post(`/api/admin/orders/${ref}/refund-needed`, { note: 'Supplier said it failed' });
+  assert.equal(blocked.status, 409);
+  assert.equal((await sql(`SELECT status FROM orders WHERE id = $1`, [row.id]))[0].status, 'needs_review');
+  const ok = await owner.post(`/api/admin/orders/${ref}/refund-needed`, { note: 'Supplier said it failed', supplierChecked: true });
+  assert.equal(ok.status, 200, JSON.stringify(ok.data));
+  assert.equal((await sql(`SELECT status FROM orders WHERE id = $1`, [row.id]))[0].status, 'failed');
+  const v = await new Client().get(`/api/orders/${ref}?t=${c.data.accessToken}`);
+  assert.equal(v.data.order.refund.status, 'requested');
+  const done = await owner.post(`/api/admin/orders/${ref}/mark-refunded`, { note: 'Sent by MoMo' });
+  assert.equal(done.status, 200, JSON.stringify(done.data));
+  assert.equal((await sql(`SELECT status FROM orders WHERE id = $1`, [row.id]))[0].status, 'refunded');
+});

@@ -268,7 +268,7 @@ export function registerAdminRoutes(r: Router) {
       retry: full && o.status === 'failed' && (!last || last.status === 'failed') && !refunds.some((x: any) => ['requested', 'approved', 'processing', 'processed'].includes(x.status) && !x.reason.startsWith('Duplicate')),
       refund: can(ctx.user, 'refunds.manage') && o.status === 'failed' && !attempts.some((a: any) => ['sending', 'pending', 'unknown'].includes(a.status)) && (o.payment_source !== 'wallet' || !!o.user_id),
       refundToWallet: o.payment_source === 'wallet',
-      refundNeeded: can(ctx.user, 'refunds.manage') && o.status === 'failed' && !refunds.some((x: any) => ['requested', 'approved', 'processing', 'processed'].includes(x.status)),
+      refundNeeded: can(ctx.user, 'refunds.manage') && (o.status === 'failed' || (['needs_review', 'queued'].includes(o.status) && !!o.paid_at && !(last && last.status === 'sending'))) && !refunds.some((x: any) => ['requested', 'approved', 'processing', 'processed'].includes(x.status)),
       investigate: can(ctx.user, 'orders.fulfil'),
       reconcile: full,
       escalate: true,
@@ -312,8 +312,8 @@ export function registerAdminRoutes(r: Router) {
     return { ok: true };
   });
   r.post('/api/admin/orders/:ref/refund-needed', requirePerm('refunds.manage'), async (ctx) => {
-    const b = z.object({ note, momo: zPhone.optional().nullable(), name: z.string().trim().max(80).optional().nullable() }).parse(ctx.body);
-    await adminRefundNeeded(ctx, ctx.params.ref.toUpperCase(), { note: b.note, momo: b.momo ?? null, name: b.name ?? null });
+    const b = z.object({ note, momo: zPhone.optional().nullable(), name: z.string().trim().max(80).optional().nullable(), supplierChecked: z.boolean().optional() }).parse(ctx.body);
+    await adminRefundNeeded(ctx, ctx.params.ref.toUpperCase(), { note: b.note, momo: b.momo ?? null, name: b.name ?? null, supplierChecked: !!b.supplierChecked });
     return { ok: true };
   });
   r.post('/api/admin/orders/:ref/investigate', requirePerm('orders.fulfil'), async (ctx) => {

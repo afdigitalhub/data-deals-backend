@@ -1275,10 +1275,21 @@ export async function customerRequestRefund(ctx: Ctx, reference: string, input: 
 }
 
 /** The admin marks a failed order as needing a refund before the customer can ask (for example inside the first 24 hours). */
-export async function adminRefundNeeded(ctx: Ctx, reference: string, input: { note: string; momo?: string | null; name?: string | null }) {
+export async function adminRefundNeeded(ctx: Ctx, reference: string, input: { note: string; momo?: string | null; name?: string | null; supplierChecked?: boolean }) {
   await tx(async (db) => {
-    const o = await loadForUpdate(db, reference);
-    if (o.status !== 'failed') throw conflict('Only a failed order can be marked as needing a refund.');
+    let o = await loadForUpdate(db, reference);
+    if (o.status === 'needs_review' || o.status === 'queued') {
+      // Orders "Being checked": the admin says it was not delivered. Close the open supplier request, then mark it failed.
+      const last = await one('SELECT * FROM delivery_attempts WHERE order_id = $1 ORDER BY attempt_no DESC LIMIT 1', [o.id], db);
+      if (last && last.status === 'sending') throw conflict('A supplier request is still in progress. Wait for its result.');
+      if (last?.status === 'unknown' || last?.status === 'pending') {
+        if (!input.supplierChecked) throw conflict('Confirm you checked with the supplier that this order was NOT delivered.', 'supplier_check_required');
+        await db.query(`UPDATE delivery_attempts SET status = 'failed', completed_at = now(), error_message = $2 WHERE id = $1`, [last.id, `Admin confirmed not delivered: ${input.note}`]);
+      }
+      await transition(db, o, 'failed', { type: 'admin', userId: ctx.user!.id }, 'marked_failed', `Admin marked delivery as failed (refund needed): ${input.note}`);
+      o = await loadForUpdate(db, reference);
+    }
+    if (o.status !== 'failed') throw conflict('Only a failed order or an order being checked can be marked as needing a refund.');
     const unresolved = await one(`SELECT 1 FROM delivery_attempts WHERE order_id = $1 AND status IN ('sending','pending','unknown')`, [o.id], db);
     if (unresolved) throw conflict('A supplier request has no final result. It may have been delivered. Resolve it first.');
     const payment = await one(`SELECT id, amount_minor FROM payments WHERE order_id = $1 AND status = 'success' ORDER BY id LIMIT 1`, [o.id], db);
