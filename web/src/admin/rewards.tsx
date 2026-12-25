@@ -161,7 +161,7 @@ function RewardSettings() {
       </> })}
       {msg && <div style={{ marginBottom: 10 }}><Alert kind="success">{msg}</Alert></div>}
       {err && <div style={{ marginBottom: 10 }}><Alert>{err}</Alert></div>}
-      {canEdit && <div className="sticky-save"><button type="button" className="btn btn-dark btn-block" disabled={busy || JSON.stringify(v) === JSON.stringify(data.settings.rewards)} onClick={save}>{busy ? <Spinner /> : 'Save rewards settings'}</button></div>}
+      {canEdit && <div className="sticky-save"><button type="button" className="btn btn-dark btn-block" disabled={busy || JSON.stringify(v) === JSON.stringify(data.settings.rewards)} onClick={save}>{busy ? <Spinner /> : msg ? 'Saved ✓' : 'Save rewards settings'}</button></div>}
     </fieldset>
   );
 }
