@@ -6,7 +6,7 @@ const S = ({ children, ...p }: P) => (
 );
 
 /** Richie’s Data Center mark: green shield, gold rim and rising signal bars. */
-export const Shield = (p: P) => <svg viewBox="0 0 190 216" aria-hidden="true" {...p}><path d="M95 6 180 38v62c0 54-36 92-85 110C46 192 10 154 10 100V38z" fill="#F5B800" stroke="#F5B800" strokeWidth="10" strokeLinejoin="round" /><path d="M95 26 162 51v49c0 45-29 76-67 91-38-15-67-46-67-91V51z" fill="none" stroke="#1B3DD6" strokeWidth="6" strokeLinejoin="round" /><g stroke="#1B3DD6" strokeWidth="19" strokeLinecap="round"><path d="M60 147v-16" /><path d="M85 147v-36" /><path d="M110 147v-58" /><path d="M135 147v-80" /></g></svg>;
+export const Shield = (p: P) => <svg viewBox="0 0 64 64" aria-hidden="true" {...p}><rect width="64" height="64" rx="15" fill="#fff" /><g fill="none" stroke="#1B3DD6" strokeWidth="8.5" strokeLinejoin="round"><path d="M21 49V15.5h15a9.75 9.75 0 0 1 0 19.5H21" /><path d="M35 35l12 14" /></g><circle cx="49" cy="15" r="3.4" fill="#F5B800" /></svg>;
 export const Bolt = (p: P) => <svg viewBox="0 0 64 64" aria-hidden="true" {...p}><path d="M36.5 4 13 36h15.5L25 60l26-34H35.5L36.5 4Z" fill="currentColor" /></svg>;
 export const IcBolt = (p: P) => <S {...p}><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z" /></S>;
 export const IcShield = (p: P) => <S {...p}><path d="M12 3 4 6v6c0 5 3.4 8.3 8 9 4.6-.7 8-4 8-9V6l-8-3Z" /><path d="m9 12 2 2 4-4" /></S>;

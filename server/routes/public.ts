@@ -105,7 +105,7 @@ export function registerPublicRoutes(r: Router) {
   });
 
   r.get('/api/public/config', async (ctx) => {
-    const { s, networks } = await memo('config', config.isTest ? 0 : 8_000, async () => ({ s: await getSettings(), networks: await q('SELECT code, name, prefixes FROM networks WHERE is_active ORDER BY sort_order') }));
+    const { s, networks, hasAirtime } = await memo('config', config.isTest ? 0 : 8_000, async () => ({ s: await getSettings(), hasAirtime: !!(await one(`SELECT 1 FROM products WHERE kind = 'airtime' AND status = 'live' LIMIT 1`)), networks: await q('SELECT code, name, prefixes FROM networks WHERE is_active ORDER BY sort_order') }));
     const mode = paymentsMode();
     ctx.json(200, {
       business: { name: s.business.name, tagline: s.business.tagline, supportEmail: s.business.support_email, supportPhone: s.business.support_phone, whatsappNumber: s.business.whatsapp_number, whatsappChannel: channelOf(s.business), address: s.business.address, showFounders: s.business.show_founders, founders: s.business.show_founders ? foundersOf(s.business) : [] },
@@ -114,6 +114,7 @@ export function registerPublicRoutes(r: Router) {
       noCharge: s.nocharge?.enabled !== false && s.nocharge?.message ? { enabled: true, message: s.nocharge.message } : { enabled: false, message: '' },
       networks,
       payments: { enabled: mode !== 'not_configured', testMode: mode !== 'live' },
+      hasAirtime,
       agentsEnabled: !!s.agents?.enabled,
       wallet: { enabled: !!s.wallet?.enabled, minDepositMinor: s.wallet?.min_deposit_minor ?? 100, maxDepositMinor: s.wallet?.max_deposit_minor ?? 500000 },
       refundWindowDays: s.policies.refund_window_days,

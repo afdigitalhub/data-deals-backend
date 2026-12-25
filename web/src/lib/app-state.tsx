@@ -8,6 +8,7 @@ export interface PublicConfig {
   maintenance: { enabled: boolean; message: string };
   notice?: { enabled: boolean; message: string };
   noCharge?: { enabled: boolean; message: string };
+  hasAirtime?: boolean;
   networks: Network[];
   payments: { enabled: boolean; testMode: boolean };
   agentsEnabled: boolean;

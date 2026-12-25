@@ -35,7 +35,7 @@ const MENU_ICON: Record<MenuIcon, ReactNode> = {
 function useMenu(): { title: string; items: DrawerItem[] }[] {
   const { user, agent, config } = useApp();
   const isAgent = !!agent && !['rejected', 'pending', 'pending_payment'].includes(agent.status);
-  return buildMenu({ signedIn: !!user, isAgent, isSubAgent: !!agent?.isSubAgent, whatsapp: config?.business.whatsappNumber }).map((g) => ({
+  return buildMenu({ signedIn: !!user, isAgent, isSubAgent: !!agent?.isSubAgent, whatsapp: config?.business.whatsappNumber, airtime: !!config?.hasAirtime, moreServices: false }).map((g) => ({
     title: g.title, items: g.items.map((i) => ({ ...i, icon: MENU_ICON[i.icon] })),
   }));
 }
@@ -114,7 +114,7 @@ export function Header({ onYellow = false }: { onYellow?: boolean }) {
           <button className="icon-btn drawer-btn" aria-label="Open menu" aria-expanded={open} onClick={() => setOpen(true)}><IcMenu /></button>
           {brand ? <StoreMark brand={brand} /> : <Logo />}
           {!brand && <nav className="nav" aria-label="Main">
-            {NAV.map((n) => <Link key={n.to} to={n.to} className={path === n.to ? 'active' : ''}>{n.label}</Link>)}
+            {NAV.filter((n) => n.to !== '/airtime' || config?.hasAirtime).map((n) => <Link key={n.to} to={n.to} className={path === n.to ? 'active' : ''}>{n.label}</Link>)}
           </nav>}
           <div className="header-actions">
             <ThemeToggle />
@@ -212,7 +212,7 @@ export function Footer() {
           </div>
           <div>
             <h4>Buy</h4>
-            <ul><li><Link to="/data-bundles">Data bundles</Link></li><li><Link to="/airtime">Airtime</Link></li><li><Link to="/rates">Prices</Link></li><li><Link to={agentLink.to}>{agentLink.label}</Link></li></ul>
+            <ul><li><Link to="/data-bundles">Data bundles</Link></li>{config?.hasAirtime && <li><Link to="/airtime">Airtime</Link></li>}<li><Link to="/rates">Prices</Link></li><li><Link to={agentLink.to}>{agentLink.label}</Link></li></ul>
           </div>
           <div>
             <h4>Help</h4>

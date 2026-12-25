@@ -94,8 +94,8 @@ export function OrderTiles({ store }: { store?: string | null }) {
             <span className="ot-name">{n.name}</span><span className="ot-sub">{n.sub}</span>
           </Link>
         ))}
-        <Link to="/airtime" className="ot-tile ot-airtime"><span className="ot-mark is-icon" aria-hidden="true"><IcPhone /></span><span className="ot-name">Airtime</span><span className="ot-sub">All networks</span></Link>
-        <button type="button" className="ot-tile ot-more" onClick={() => setMore(true)}><span className="ot-mark is-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg></span><span className="ot-name">More</span><span className="ot-sub">Other services</span></button>
+        {config?.hasAirtime && (<Link to="/airtime" className="ot-tile ot-airtime"><span className="ot-mark is-icon" aria-hidden="true"><IcPhone /></span><span className="ot-name">Airtime</span><span className="ot-sub">All networks</span></Link>)}
+        {false && (<button type="button" className="ot-tile ot-more" onClick={() => setMore(true)}><span className="ot-mark is-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg></span><span className="ot-name">More</span><span className="ot-sub">Other services</span></button>)}
       </div>
       {more && (
         <Modal title="More services" onClose={() => setMore(false)}>

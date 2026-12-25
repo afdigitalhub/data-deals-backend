@@ -142,7 +142,7 @@ export function BuyWidget({ initialMode = 'data' }: { initialMode?: Mode }) {
   return (
     <div className="card-elev buy" id="buy">
       <div className="tabs" role="tablist">
-        <button role="tab" aria-selected={mode === 'airtime'} className={`tab ${mode === 'airtime' ? 'active' : ''}`} onClick={() => setMode('airtime')}><IcPhone />Airtime</button>
+        {config?.hasAirtime && <button role="tab" aria-selected={mode === 'airtime'} className={`tab ${mode === 'airtime' ? 'active' : ''}`} onClick={() => setMode('airtime')}><IcPhone />Airtime</button>}
         <button role="tab" aria-selected={mode === 'data'} className={`tab ${mode === 'data' ? 'active' : ''}`} onClick={() => setMode('data')}><IcWifi />Data bundles</button>
       </div>
       <p className="step-label">1. Select network</p>

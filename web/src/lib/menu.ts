@@ -4,7 +4,7 @@ export type MenuIcon = 'home' | 'spin' | 'store' | 'mtn' | 'at' | 'telecel' | 'p
   | 'app' | 'bell' | 'call' | 'bolt' | 'adduser' | 'grad' | 'users' | 'msg' | 'ticket' | 'receipt' | 'verify';
 export interface MenuItem { to: string; label: string; icon: MenuIcon; external?: boolean; soon?: boolean }
 export interface MenuGroup { title: string; items: MenuItem[] }
-export interface MenuViewer { signedIn: boolean; isAgent: boolean; isSubAgent?: boolean; whatsapp?: string | null }
+export interface MenuViewer { signedIn: boolean; isAgent: boolean; isSubAgent?: boolean; whatsapp?: string | null; airtime?: boolean; moreServices?: boolean }
 
 /** Services we will add once a supplier is connected: shown, clearly marked, never clickable. */
 export const COMING_SOON: MenuItem[] = [
@@ -33,9 +33,9 @@ export function buildMenu(v: MenuViewer): MenuGroup[] {
     { to: '/data-bundles?network=MTN', label: 'MTN data', icon: 'mtn' },
     { to: '/data-bundles?network=AT', label: 'AirtelTigo data', icon: 'at' },
     { to: '/data-bundles?network=TELECEL', label: 'Telecel data', icon: 'telecel' },
-    { to: '/airtime', label: 'Buy airtime', icon: 'call' },
+    ...(v.airtime === false ? [] : [{ to: '/airtime', label: 'Buy airtime', icon: 'call' as const }]),
   ] });
-  g.push({ title: 'More services', items: [...MORE_SERVICES, ...COMING_SOON] });
+  if (v.moreServices !== false) g.push({ title: 'More services', items: [...MORE_SERVICES, ...COMING_SOON] });
   if (v.isAgent) g.push({ title: 'My business', items: [
     { to: '/agent/products', label: 'Prices', icon: 'tag' },
     ...(v.isSubAgent ? [] : [{ to: '/agent/subagents', label: 'Sub agents', icon: 'users' as const }]),
