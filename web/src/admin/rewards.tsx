@@ -93,7 +93,8 @@ function RewardSettings() {
       })() })}
       {Box({ title: 'Invite a friend', children: <>
         <Toggle on={v.invite.enabled} set={(x) => set('invite', { enabled: x })} label="Invite a friend is on" />
-        <Field label="Credit for each first-time buyer (GHS)" hint="You pay this from your own side. On agent stores the agent still keeps his full profit. Keep it small so you do not lose money on small bundles."><MoneyInput inputMode="decimal" minor={v.invite.amount_minor} onMinor={(m) => set('invite', { amount_minor: m })} /></Field>
+        <Field label="Credit for each first-time buyer (GHS)" hint="On an agent store the agent pays it from his profit on that sale. On the main site you pay it. Keep it small."><MoneyInput inputMode="decimal" minor={v.invite.amount_minor} onMinor={(m) => set('invite', { amount_minor: m })} /></Field>
+        <Field label="Smallest order the credit can be used on (GHS)" hint="An order below this amount cannot use an invite credit, so small bundles like 1GB are safe. Put 0 for no limit."><MoneyInput inputMode="decimal" minor={v.invite.min_order_minor ?? 0} onMinor={(m) => set('invite', { min_order_minor: m })} /></Field>
       </> })}
       {Box({ title: 'Promo codes and the free promo', children: <>
         <label className="check" style={{ marginBottom: 12 }}><input type="checkbox" checked={v.promos.allow_stacking} onChange={(e) => set('promos', { allow_stacking: e.target.checked })} /><span>Allow an AIG Data promo code and an agent store code on the same order</span></label>

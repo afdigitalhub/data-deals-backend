@@ -137,6 +137,13 @@ test('invite a friend: first-time buyers only, credit applied at the sharer\'s n
   // The sharer (a guest) gets GHS 1.00 off automatically at the next checkout with that phone.
   const q = await new Client().post('/api/checkout/quote', { product_id: product.id, recipient_phone: '0559990001' });
   assert.deepEqual(q.data.quote.discounts, [{ label: 'Invite credit', minor: 100 }]);
+  // The owner can say the credit does not apply to small orders: the 1000 order below gets no credit when the minimum is 2000.
+  const rs = (await owner.get('/api/admin/settings')).data.settings.rewards;
+  const putMin = (m) => owner.put('/api/admin/settings/rewards', { ...rs, invite: { ...rs.invite, min_order_minor: m } });
+  assert.equal((await putMin(2000)).status, 200);
+  const blocked = await new Client().post('/api/checkout/quote', { product_id: product.id, recipient_phone: '0559990001' });
+  assert.equal(blocked.data.quote.totalMinor, 1000, 'below the minimum, no credit');
+  assert.equal((await putMin(0)).status, 200);
   const next = await buy(new Client(), { recipient_phone: '0559990001' });
   assert.equal(next.data.totalMinor, 900);
   assert.equal((await sql('SELECT status FROM invite_rewards WHERE id = $1', [ir.id]))[0].status, 'reserved');

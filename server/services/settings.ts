@@ -142,7 +142,7 @@ export const settingSchemas = {
         max_per_day: z.number().int().min(1).max(1000),
       }).default({ enabled: false, kind: 'wallet', amount_minor: 100, discount_bps: 2000, network: 'MTN', data_mb: 1024, valid_days: 30, max_per_day: 10 }),
     }),
-    invite: z.object({ enabled: z.boolean(), amount_minor: z.number().int().min(1).max(10_000) }),
+    invite: z.object({ enabled: z.boolean(), amount_minor: z.number().int().min(1).max(10_000), min_order_minor: z.number().int().min(0).max(1_000_000).default(0) }),
     promos: z.object({ allow_stacking: z.boolean() }),
     claim: z.object({ enabled: z.boolean(), min_delivered_orders: z.number().int().min(1).max(1000), kind: z.enum(['percent', 'fixed']), value: z.number().int().min(1).max(1_000_000), valid_days: z.number().int().min(1).max(365) })
       .refine((v) => v.kind === 'fixed' || v.value <= 10000, { message: 'At most 100%', path: ['value'] }),

@@ -191,7 +191,8 @@ export async function priceOrder(ctx: Ctx, input: PriceInput, db?: Queryable, lo
   const phones = [input.recipientPhone, input.contactPhone, ctx.user?.phone].filter(Boolean) as string[];
   let credit: { id: number; minor: number } | null = null;
   const credits = await availableInviteCredits(phones, db);
-  if (credits[0] && total > 1) {
+  const inviteMin = Number((await getSetting('rewards'))?.invite?.min_order_minor ?? 0);
+  if (credits[0] && total > 1 && total >= inviteMin) {
     if (lock) await one('SELECT id FROM invite_rewards WHERE id = $1 FOR UPDATE', [credits[0].id], db);
     credit = { id: Number(credits[0].id), minor: Math.min(Number(credits[0].amount_minor), total - 1) };
     total -= credit.minor;
