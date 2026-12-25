@@ -1,6 +1,7 @@
 // Founder / CEO command center: the landing page of the admin for the owner and admins.
 // Money at a glance with comparison, charts (hand-built SVG), live activity, who is online, health and quick actions.
 // Support staff get the same page without money: health, activity (no amounts) and people.
+import { DayBox } from '../components/DayBox';
 import { PeopleRotor, OFFICE, XMAS } from '../components/PeopleRotor';
 import { isChristmas } from '../lib/greeting';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -499,6 +500,7 @@ export function CommandCenter() {
 
   return (
     <div className="cc">
+      <DayBox role="admin" />
       <ChannelPostCard />
       {canMoney && range === 'today' && c && <Milestone delivered={Number(c.delivered || 0)} name={first} />}
       <section className="cc-banner" aria-label="Welcome">

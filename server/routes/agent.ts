@@ -1,3 +1,4 @@
+import { todayTotals } from '../services/today.js';
 import { z } from 'zod';
 import { EXPIRY_MINUTES, batchCodes, freeAvailable, generateCodes, listBatches } from '../services/freecodes.js';
 import { promoOverview, startPromo, stopPromo } from '../services/orderspin.js';
@@ -166,6 +167,14 @@ export function registerAgentRoutes(r: Router) {
   });
 
   // ---------- Portal: dashboard ----------
+  r.get('/api/agent/today', requireUser, async (ctx) => {
+    const a = await requireAgent(ctx);
+    const [t, balanceMinor, p] = await Promise.all([todayTotals({ userId: Number(ctx.user!.id), agentId: Number(a.id) }), walletBalance(ctx.user!.id),
+      one(`SELECT COALESCE(sum(amount_minor), 0)::bigint AS profit FROM agent_ledger WHERE agent_id = $1 AND type IN ('sale_profit','sub_profit','profit_reversal','sub_fee')
+        AND created_at >= date_trunc('day', now() AT TIME ZONE 'Africa/Accra') AT TIME ZONE 'Africa/Accra'`, [a.id])]);
+    return { today: { ...t, balanceMinor, profitMinor: Number(p!.profit) } };
+  });
+
   r.get('/api/agent/dashboard', requireUser, async (ctx) => {
     const a = await requireAgent(ctx);
     const includeTest = paymentsMode() !== 'live';

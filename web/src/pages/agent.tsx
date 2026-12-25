@@ -1,3 +1,4 @@
+import { DayBox } from '../components/DayBox';
 import { ClaimNudge } from '../components/Claim';
 import { DashHero, OrderTiles } from '../components/DashHero';
 import { Marquee } from '../components/Marquee';
@@ -405,21 +406,16 @@ const AGENT_PHOTO = 'photo-1718765989186-1142a74441a6';
 const RESELLER_PHOTO = 'photo-1645736593731-4eef033ac37a';
 
 /** Top band of the agent and sub agent dashboards: the business name, the role, today's numbers and a real photo. */
-function AgentBand({ agent, d }: { agent: MyAgent | null; d: any }) {
+function AgentBand({ agent }: { agent: MyAgent | null }) {
   const sub = !!agent?.isSubAgent;
   const [bad, setBad] = useState(false);
   const photo = sub ? RESELLER_PHOTO : AGENT_PHOTO;
-  const today = d?.stats?.today;
   return (
     <section className={`abnd ${sub ? 'is-reseller' : 'is-agent-role'}`} aria-label={sub ? 'Reseller dashboard' : 'Agent dashboard'}>
       <div className="abnd-copy">
         <span className="abnd-role">{sub ? 'Reseller' : 'Agent'}</span>
         <h1>{agent?.storeName || 'Your store'}</h1>
         <p>{sub ? `You sell under ${agent?.parentName || 'your agent'}. Set your prices and keep the profit.` : 'You earn on your own sales and on every sale your sub agents make.'}</p>
-        <div className="abnd-stats">
-          <div><span>Profit today</span><b>{today ? ghs(today.profitMinor) : '—'}</b></div>
-          <div><span>Orders today</span><b>{today ? today.orders : '—'}</b></div>
-        </div>
       </div>
       {!bad && <img className="abnd-photo" src={`https://images.unsplash.com/${photo}?auto=format&fit=crop&w=420&h=520&q=75`} alt={sub ? 'A man in a suit' : 'A man on a phone call'} width={210} height={260} loading="eager" onError={() => setBad(true)} />}
     </section>
@@ -435,7 +431,8 @@ export function AgentDashboard() {
   const link = storeUrl(agent?.slug ?? '');
   return (
     <AgentShell title={agent?.isSubAgent ? "Reseller dashboard" : "Agent dashboard"}>
-      <AgentBand agent={agent} d={d} />
+      <DayBox role="agent" />
+      <AgentBand agent={agent} />
       <DashHero onAgentPortal />
       <AgentAnnouncements />
       {agent?.slug && (

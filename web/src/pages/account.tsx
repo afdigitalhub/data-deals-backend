@@ -1,3 +1,4 @@
+import { DayBox } from '../components/DayBox';
 import { AgentAnnouncements } from '../components/Announcements';
 import { Marquee } from '../components/Marquee';
 import { AgentMoneyBody } from './agent';
@@ -96,6 +97,7 @@ export function AccountHome() {
   const walletOn = config?.wallet?.enabled !== false;
   return (
     <AccountShell title="My account">
+      <DayBox role="customer" depositOn={walletOn} />
       <DashHero />
       <AgentAnnouncements url="/api/public/announcements" />
       <NotifyCard variant="dashboard" />
@@ -105,19 +107,6 @@ export function AccountHome() {
       )}
       <OrderTiles />
 
-      <section className="dash-section">
-        <div className="dash-sec-head"><h2>Today</h2><span className="small muted">{new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</span></div>
-        <div className="stat-grid">
-          <div className="stat stat-balance wide">
-            <div className="stat-top"><span className="stat-label">Wallet balance</span>{walletOn && <Link to="/account/deposit" className="btn btn-dark btn-sm"><IcPlus width={16} height={16} />Deposit</Link>}</div>
-            <div className="stat-value stat-money">{d ? <><span className="cur">GHS</span>{cedis(d.balanceMinor)}</> : <span className="skeleton" style={{ display: 'inline-block', width: 96, height: 26 }} />}</div>
-          </div>
-          <Stat label="Orders today" value={d ? d.ordersToday : null} icon={<IcBox />} />
-          <Stat label="GB sold today" value={d ? gb(d.dataTodayMb) : null} icon={<IcWifi />} />
-          <Stat label="Spent today" value={d ? ghs(d.spentTodayMinor) : null} icon={<IcCard />} />
-          <Stat label="Total deposits" value={d ? ghs(d.totalDepositsMinor) : null} icon={<IcDeposit />} />
-        </div>
-      </section>
       <div className="dash-mq"><Marquee /></div>
 
       <ClaimNudge />

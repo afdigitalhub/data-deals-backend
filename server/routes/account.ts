@@ -10,6 +10,7 @@ import { publicOrder } from './public.js';
 import { customerStatus } from '../services/status.js';
 import { confirmDeposit, startDeposit, walletBalance, walletTransactions } from '../services/wallet.js';
 import { paymentsMode } from '../config.js';
+import { todayTotals } from '../services/today.js';
 
 const orderRow = (o: any) => {
   const cs = customerStatus(o.status);
@@ -96,6 +97,11 @@ export function registerAccountRoutes(r: Router) {
   });
 
   // Customer dashboard in one call: wallet balance, today's numbers (Ghana time = UTC) and the 5 latest orders.
+  r.get('/api/account/today', requireUser, async (ctx) => {
+    const [t, balanceMinor] = await Promise.all([todayTotals({ userId: Number(ctx.user!.id) }), walletBalance(ctx.user!.id)]);
+    return { today: { ...t, balanceMinor } };
+  });
+
   r.get('/api/account/dashboard', requireUser, async (ctx) => {
     const uid = ctx.user!.id;
     // While the shop takes test payments every order is a test order, so show them; in live mode only real orders count.

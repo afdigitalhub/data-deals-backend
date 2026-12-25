@@ -3528,3 +3528,31 @@ h1, h2, h3 { font-variant-numeric: normal; }
 @media (min-width: 720px) { .mstats .wide { grid-column: auto; } }
 .container.prose > * { max-width: 76ch; }
 @media (min-width: 1080px) { .how-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; } .how-steps > li { flex-direction: column; margin: 0; } }
+/* ---------- The simple box at the top of every dashboard ---------- */
+.daybox { background: linear-gradient(135deg, #E9C983 0%, #D9AE62 100%); color: #0B2B20; border-radius: 20px; padding: 16px; margin-bottom: 14px; }
+.daybox-bal { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 2px 14px; }
+.daybox-l { display: block; font-size: .8rem; font-weight: 600; line-height: 1.25; color: #3D3411; }
+.daybox b { display: block; font-family: var(--font-display); font-weight: 700; font-variant-numeric: lining-nums; white-space: nowrap; letter-spacing: -.01em; }
+.daybox-bal b { font-size: 1.85rem; line-height: 1.15; margin-top: 2px; }
+.daybox small { font-size: .62em; font-weight: 600; margin-right: 4px; letter-spacing: 0; } .daybox small.after { margin: 0 0 0 3px; }
+.daybox-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 46px; padding: 0 18px; border-radius: 12px; background: #113826; color: #fff; font-weight: 700; text-decoration: none; white-space: nowrap; flex-shrink: 0; }
+.daybox-btn:hover { background: #0B2B20; }
+.daybox-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.daybox-row > * { background: rgba(255,252,243,.62); border-radius: 12px; padding: 11px 12px; color: inherit; text-decoration: none; min-width: 0; }
+.daybox-row > :nth-child(3):last-child { grid-column: 1 / -1; }
+.daybox-row > a:hover { background: rgba(255,252,243,.85); }
+.daybox-row b { font-size: 1.22rem; line-height: 1.2; margin-top: 3px; }
+.daybox-foot { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 12px 2px 0; font-size: .86rem; font-weight: 600; }
+.daybox-foot > * { display: inline-flex; align-items: center; gap: 7px; color: inherit; } .daybox-foot a { text-decoration: underline; text-underline-offset: 3px; min-height: 28px; }
+.daybox-foot i { width: 9px; height: 9px; border-radius: 50%; background: #17693F; } .daybox-foot .go i { background: #2557B8; } .daybox-foot .look i { background: #7A3FA0; } .daybox-foot .bad i { background: #B3261E; }
+.daybox-wait { display: inline-block; height: 1em; border-radius: 6px; opacity: .45; vertical-align: -.12em; }
+.daybox-off { margin: 10px 2px 0; font-size: .86rem; font-weight: 600; }
+.daybox a:focus-visible { outline: 3px solid #113826; outline-offset: 2px; }
+@media (min-width: 760px) {
+  .daybox { padding: 20px; }
+  .daybox:not(.no-money) { display: grid; grid-template-columns: minmax(250px, .8fr) minmax(0, 2fr); column-gap: 22px; align-items: center; }
+  .daybox-bal { padding: 0 2px; } .daybox-foot, .daybox-off { grid-column: 1 / -1; } .daybox-bal b { font-size: 2rem; }
+  .daybox-row { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); } .daybox-row > :nth-child(3):last-child { grid-column: auto; }
+  .daybox-row > * { padding: 14px; }
+}
+@media (min-width: 760px) and (max-width: 1179px) { .daybox:not(.no-money) { display: block; } .daybox-bal { padding-bottom: 14px; } }

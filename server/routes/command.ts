@@ -6,6 +6,8 @@ import { rateLimit } from '../http/security.js';
 import { can, requirePerm } from '../auth/sessions.js';
 import { audit } from '../services/audit.js';
 import { FEED_TYPES, exportRows, feed, health, people, presenceCounts, resolvePeriod, summary, visitorPing, type FeedType, type PeopleKind } from '../services/command.js';
+import { adminOpenOrders, todayTotals } from '../services/today.js';
+import { one } from '../db/pool.js';
 import { toCsv } from './control.js';
 import { buildChannelPost } from '../services/channelpost.js';
 import { channelOf, getSetting } from '../services/settings.js';
@@ -24,6 +26,16 @@ export function registerCommandRoutes(r: Router) {
   r.get('/api/admin/command/summary', requirePerm('analytics.view'), async (ctx) => {
     const p = resolvePeriod(ctx.query.get('range') || 'today', ctx.query.get('from'), ctx.query.get('to'));
     return summary(p);
+  });
+
+  // The simple box at the top of the admin: today's orders, GB, money, and what waits for the admin.
+  r.get('/api/admin/command/today', requirePerm('orders.view'), async (ctx) => {
+    const seeMoney = can(ctx.user, 'analytics.view');
+    const [t, open] = await Promise.all([todayTotals({}), adminOpenOrders()]);
+    const base = { ...t, onTheWay: Math.max(0, t.onTheWay - open.failedToday), review: open.review, failed: open.failed };
+    if (!seeMoney) return { today: { ...base, revenueMinor: null, balanceMinor: null, profitMinor: null } };
+    const [s, b] = await Promise.all([summary(resolvePeriod('today', null, null)), one('SELECT sum(balance_minor)::bigint AS b FROM suppliers WHERE is_enabled')]);
+    return { today: { ...base, profitMinor: (s as any).current.platformProfitMinor, balanceMinor: b?.b === null || b?.b === undefined ? null : Number(b.b) } };
   });
 
   r.get('/api/admin/command/health', requirePerm('orders.view'), async (ctx) => {
