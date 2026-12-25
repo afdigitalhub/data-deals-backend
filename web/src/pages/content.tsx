@@ -264,6 +264,7 @@ export function TermsPage() {
       <h2>8. Changes and contact</h2>
       <p>We may update these terms; the date above shows the latest version. Questions? You can <ContactLine />.</p>
       <p>These terms are governed by the laws of the Republic of Ghana.</p>
+      <p className="small muted">Photographs on this website are by photographers on Unsplash.</p>
     </Legal>
   );
 }

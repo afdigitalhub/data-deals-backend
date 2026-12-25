@@ -13,7 +13,7 @@ const XMAS_HAT = (
 /** Header logo: the uploaded logo (or the shield) and the short name set in Admin → Site & brand. */
 export function Logo({ to = '/', light = false }: { to?: string; light?: boolean }) {
   const { config } = useApp();
-  const name = config?.brand?.shortName || 'Richie’s Data Center';
+  const name = config?.brand?.shortName || 'Richie’s';
   const words = name.split(' ');
   const last = words.length > 1 ? words.pop() : null;
   return (

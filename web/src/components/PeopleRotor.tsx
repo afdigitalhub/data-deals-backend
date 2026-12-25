@@ -11,8 +11,8 @@ export const XMAS = [
   { id: 'photo-1797330075293-16bc0fbb9367', alt: 'A family in matching pyjamas by the Christmas tree' },
 ];
 export const OFFICE = {
-  suit: { id: 'photo-1688120248420-3219fdb979b1', alt: 'A man sitting in an office chair' },
-  laptop: { id: 'photo-1630659508738-74252299fa4d', alt: 'A man working on a laptop in an office' },
+  suit: { id: 'photo-1653669486397-b802144ae64a', alt: 'A woman at a desk with a laptop' },
+  laptop: { id: 'photo-1655720357872-ce227e4164ba', alt: 'A team looking at a laptop' },
 };
 export type Person = { id: string; alt: string; src?: string };
 

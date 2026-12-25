@@ -32,10 +32,10 @@ function face(c: SimCard) {
   g.strokeStyle = c.ink; g.globalAlpha = 0.13; g.lineWidth = 3;
   for (let r = 90; r < 900; r += 58) { g.beginPath(); g.arc(700, 1010, r, 0, Math.PI * 2); g.stroke(); }
   g.globalAlpha = 1; g.fillStyle = c.ink; g.textBaseline = 'alphabetic';
-  let size = 118; g.font = `700 ${size}px "Bricolage Grotesque", system-ui, sans-serif`;
-  while (g.measureText(c.name).width > 560 && size > 50) { size -= 4; g.font = `700 ${size}px "Bricolage Grotesque", system-ui, sans-serif`; }
+  let size = 118; g.font = `700 ${size}px "Red Hat Display", system-ui, sans-serif`;
+  while (g.measureText(c.name).width > 560 && size > 50) { size -= 4; g.font = `700 ${size}px "Red Hat Display", system-ui, sans-serif`; }
   g.fillText(c.name, 56, 840);
-  g.font = '500 42px "Instrument Sans", system-ui, sans-serif'; g.globalAlpha = 0.86; g.fillText('Data bundles', 58, 902);
+  g.font = '500 42px "Red Hat Text", system-ui, sans-serif'; g.globalAlpha = 0.86; g.fillText('Data bundles', 58, 902);
   const t = new CanvasTexture(cv); t.colorSpace = SRGBColorSpace; t.anisotropy = 8; return t;
 }
 function chipLines() {

@@ -17,8 +17,8 @@
       @media not all and (display-mode:standalone){#splash{display:none}}
       #splash.hide{opacity:0;visibility:hidden}
       #splash .sp-stage{perspective:900px;width:150px;height:150px;position:relative;display:flex;align-items:center;justify-content:center}
-      #splash .sp-glow{position:absolute;inset:-34px;border-radius:50%;background:radial-gradient(circle,rgba(245,197,24,.34) 0%,rgba(245,197,24,0) 66%);animation:spGlow 2.8s ease-in-out infinite}
-      #splash .sp-ring{position:absolute;inset:-14px;border-radius:50%;border:1px solid rgba(245,197,24,.28);transform:rotateX(72deg);animation:spOrbit 6s linear infinite}
+      #splash .sp-glow{position:absolute;inset:-34px;border-radius:50%;background:radial-gradient(circle,rgba(191,208,255,.34) 0%,rgba(191,208,255,0) 66%);animation:spGlow 2.8s ease-in-out infinite}
+      #splash .sp-ring{position:absolute;inset:-14px;border-radius:50%;border:1px solid rgba(191,208,255,.28);transform:rotateX(72deg);animation:spOrbit 6s linear infinite}
       #splash .sp-ring.r2{inset:-30px;border-color:rgba(255,255,255,.14);animation-duration:9s;animation-direction:reverse}
       #splash .sp-3d{position:relative;width:104px;height:104px;transform-style:preserve-3d;animation:spIn .8s cubic-bezier(.2,.9,.25,1) both,spSway 4s ease-in-out .8s infinite}
       #splash .sp-3d:before{content:"";position:absolute;inset:6px;border-radius:28px;background:rgba(0,0,0,.45);filter:blur(14px);transform:translateZ(-34px) translateY(14px)}
@@ -26,14 +26,14 @@
       #splash .sp-shine{position:absolute;inset:0;border-radius:28px;overflow:hidden;pointer-events:none}
       #splash .sp-shine:after{content:"";position:absolute;top:-20%;bottom:-20%;width:38%;left:-60%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.5),transparent);transform:skewX(-18deg);animation:spShine 3s ease-in-out 1.6s infinite}
       #splash .sp-name{margin-top:30px;color:#fff;font:700 1.25rem/1.2 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;letter-spacing:.12em;text-transform:uppercase;opacity:0;animation:spRise .5s ease .25s both;text-shadow:0 2px 14px rgba(0,0,0,.35)}
-      #splash .sp-tag{margin-top:8px;color:#F5C518;font:600 .66rem/1.3 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;letter-spacing:.2em;text-transform:uppercase;text-align:center;padding:0 16px;opacity:0;animation:spRise .5s ease .45s both}
-      #splash .sp-name b{color:#F5C518;font-weight:800}
+      #splash .sp-tag{margin-top:8px;color:#BFD0FF;font:600 .66rem/1.3 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;letter-spacing:.2em;text-transform:uppercase;text-align:center;padding:0 16px;opacity:0;animation:spRise .5s ease .45s both}
+      #splash .sp-name b{color:#BFD0FF;font-weight:800}
       #splash .sp-nets{display:flex;gap:8px;margin-top:22px;opacity:0;animation:spRise .5s ease .6s both}
       #splash .sp-nets span{font:700 .68rem/1 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;letter-spacing:.06em;padding:7px 11px;border-radius:999px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.07);color:#fff}
       #splash .sp-nets .n1{box-shadow:inset 3px 0 0 #FFCC00}#splash .sp-nets .n2{box-shadow:inset 3px 0 0 #E60000}#splash .sp-nets .n3{box-shadow:inset 3px 0 0 #1FA64A}
       #splash .sp-line{margin-top:14px;color:rgba(255,255,255,.7);font:500 .74rem/1.3 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;letter-spacing:.04em;opacity:0;animation:spRise .5s ease .75s both}
       #splash .sp-bar{margin-top:26px;width:92px;height:4px;border-radius:4px;background:rgba(255,255,255,.16);overflow:hidden}
-      #splash .sp-bar i{display:block;height:100%;width:38%;border-radius:4px;background:#F5C518;animation:spBar 1.1s ease-in-out infinite}
+      #splash .sp-bar i{display:block;height:100%;width:38%;border-radius:4px;background:#BFD0FF;animation:spBar 1.1s ease-in-out infinite}
       #splash .xhat{display:none;position:absolute;width:76px;height:auto;left:-14px;top:-40px;transform:translateZ(10px) rotate(-14deg);transform-origin:70% 90%;filter:drop-shadow(0 4px 5px rgba(0,0,0,.35));pointer-events:none}
       html.xmas #splash .xhat{display:block}
       @keyframes spIn{from{opacity:0;transform:rotateY(-100deg) rotateX(18deg) scale(.6)}60%{opacity:1}to{opacity:1;transform:rotateY(0) rotateX(0) scale(1)}}

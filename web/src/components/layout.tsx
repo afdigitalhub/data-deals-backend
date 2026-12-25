@@ -105,7 +105,7 @@ export function Header({ onYellow = false }: { onYellow?: boolean }) {
       {config?.maintenance.enabled && <div className="banner">{config.maintenance.message}</div>}
       {config?.notice?.enabled && !config.maintenance.enabled && <div className="banner notice" role="status">{config.notice.message}</div>}
       {config?.payments.enabled && config.payments.testMode && <div className="banner test">Test mode: payments on this site are not real yet.</div>}
-      <header className="site-header app-header on-yellow" data-home={onYellow || undefined}>
+      <header className={`site-header app-header ${brand ? 'on-yellow' : 'r-head'}`} data-home={onYellow || undefined}>
         <div className="container inner">
           <button className="icon-btn drawer-btn" aria-label="Open menu" aria-expanded={open} onClick={() => setOpen(true)}><IcMenu /></button>
           {brand ? <StoreMark brand={brand} /> : <Logo />}
@@ -195,8 +195,8 @@ export function Footer() {
       <div className="container">
         <div className="footer-cols">
           <div>
-            <Logo light />
-            <p className="small" style={{ marginTop: 12, maxWidth: '34ch', color: '#B9BBC0' }}><NetText tone="dark">Data bundles for MTN, AirtelTigo and Telecel.</NetText> Pay with Mobile Money or card.</p>
+            <Logo />
+            <p className="small" style={{ marginTop: 12, maxWidth: '34ch' }}>Data bundles for MTN, AirtelTigo and Telecel. Pay with Mobile Money or card.</p>
             {(b?.supportEmail || b?.supportPhone || b?.whatsappNumber || b?.whatsappChannel) && (
               <ul className="small" style={{ listStyle: 'none', padding: 0, display: 'grid', gap: 6 }}>
                 {b?.supportPhone && <li>Call: <a href={`tel:${b.supportPhone.replace(/\s/g, '')}`}>{b.supportPhone}</a></li>}
@@ -219,7 +219,7 @@ export function Footer() {
             <ul><li><Link to="/about">About</Link></li><li><Link to="/terms">Terms</Link></li><li><Link to="/privacy">Privacy</Link></li><li><Link to="/refund-policy">Refund policy</Link></li></ul>
           </div>
         </div>
-        <div className="small" style={{ borderTop: '1px solid #2A2C31', marginTop: 32, paddingTop: 18, color: '#8E9197' }}>
+        <div className="small" style={{ borderTop: '1px solid var(--line)', marginTop: 32, paddingTop: 18 }}>
           © {new Date().getFullYear()} {b?.name || 'Richie’s Data Center'}. MTN, Telecel and AT are trademarks of their respective owners. Richie’s Data Center is an independent reseller and is not affiliated with any network.
         </div>
       </div>

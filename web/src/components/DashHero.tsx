@@ -3,13 +3,11 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useApp } from '../lib/app-state';
 import { Link } from '../lib/router';
 import { FlyerSlider } from './FlyerSlider';
-import { PeopleRotor, XMAS } from './PeopleRotor';
-import { todaysPeople, ownPhotos } from '../lib/people';
 import { twiGreeting, isChristmas } from '../lib/greeting';
 import { COMING_SOON, MORE_SERVICES, quickActions } from '../lib/menu';
 import { Alert, Modal } from './ui';
 import { HeroTracker } from './HeroTracker';
-import { IcArrow, IcBolt, IcBox, IcClock, IcDeposit, IcGift, IcHeadset, IcList, IcPhone, IcReceipt, IcShield, IcStore, IcTruck, IcUser } from './icons';
+import { IcArrow, IcBolt, IcBox, IcClock, IcDeposit, IcGift, IcHeadset, IcList, IcPhone, IcReceipt, IcStore, IcTruck, IcUser } from './icons';
 import { ArrowDownToLine, Boxes, Gift, Headphones, PackageSearch, ReceiptText, Store, Truck } from 'lucide-react';
 
 // Real, professional glyphs (Lucide, the icon set many banking and fintech apps use), one calm colour per action.
@@ -37,13 +35,9 @@ export function DashHero({ onAgentPortal = false, tagline }: { onAgentPortal?: b
   ];
   return (
     <section className="dh" aria-label="Welcome">
-      <div className={`dw${config?.homepage?.heroPhotosOff ? " dw-nophoto" : ""}`}>
-        {!config?.homepage?.heroPhotosOff && <div className="dw-photo">
-          <PeopleRotor people={config?.homepage?.heroPhotos?.length ? ownPhotos(config.homepage.heroPhotos) : xmas ? [...XMAS, ...todaysPeople()] : todaysPeople()} w={1000} h={760} priority />
-          <span className="dw-role"><IcShield width={14} height={14} />{role}</span>
-        </div>}
+      <div className="dw dw-nophoto">
         <div className="dw-body">
-          <p className="dw-kicker">{xmas ? `Afehyia pa · ${g.en}` : `${g.twi} · ${g.en}`}</p>
+          <p className="dw-kicker">{xmas ? `Afehyia pa · ${g.en}` : `${g.twi} · ${g.en}`}<span className="dw-rolepill">{role}</span></p>
           <h1 className="dw-h">{xmas ? 'Merry Christmas' : g.en}<span className="cm">,</span> {first}.</h1>
           <p className="dw-p">{xmas ? 'Send data home for the holidays.' : tagline || 'Buy a bundle and follow it until it lands.'}</p>
           <Link to="/data-bundles" className="dw-cta">{xmas ? 'Gift data' : 'Buy data'} <IcArrow width={18} height={18} /></Link>

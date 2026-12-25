@@ -14,7 +14,7 @@ const POOL: Photo[] = [
   { id: 'photo-1742108726056-172bfb232deb', alt: 'A person holding up the flag of Ghana', by: 'WyteShot', handle: 'wyteshot' },
 ];
 /** People with their phones, for the top of the home page: a different person every day, the next one if a picture cannot load. */
-const FACES = ['photo-1649261656779-59a7e8d4c39c', 'photo-1642165835095-528b68f00663', 'photo-1612115958726-9af4b6bd28d1', 'photo-1548002265-fb19782d00e7', 'photo-1644043350898-2f4ff1e17912', 'photo-1635856556040-81ebb25ad169', 'photo-1622556498246-755f44ca76f3'];
+const FACES = ['photo-1573496799515-eebbb63814f2', 'photo-1605896163420-830698e44fb1', 'photo-1677935708583-d044791164cf', 'photo-1522529599102-193c0d76b5b6', 'photo-1530785602389-07594beb8b73', 'photo-1540302819037-abacaf0f1e1e', 'photo-1611432579402-7037e3e2c1e4', 'photo-1587443108373-a29328846c0e'];
 export function todaysFaces(now = new Date()): string[] {
   const at = Math.floor(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86_400_000) % FACES.length;
   return [...FACES.slice(at), ...FACES.slice(0, at)];

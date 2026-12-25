@@ -93,7 +93,7 @@ export function PhoneInput({ value, onChange, id = 'phone', network }: { value: 
   );
 }
 
-export function BuyWidget({ initialMode = 'data' }: { initialMode?: Mode }) {
+export function BuyWidget({ initialMode = 'data', bar = false }: { initialMode?: Mode; bar?: boolean }) {
   const delivery = useDelivery();
   const { config, products, loadProducts } = useApp();
   const eta = useEta();
@@ -118,6 +118,7 @@ export function BuyWidget({ initialMode = 'data' }: { initialMode?: Mode }) {
   const forNetwork = useMemo(() => (products || []).filter((p) => p.network === network && p.kind === mode), [products, network, mode]);
   const airtime = mode === 'airtime' ? forNetwork[0] : undefined;
   useEffect(() => { setProductId(''); }, [network, mode]);
+  useEffect(() => { setError(null); }, [network, phone, productId, amount, mode]);
 
   const amountMinor = cedisToMinor(amount);
   const chips = airtime ? [500, 1000, 2000, 5000, 10000].filter((v) => v >= (airtime.airtimeMinMinor || 0) && v <= (airtime.airtimeMaxMinor || Infinity)) : [];
@@ -140,24 +141,29 @@ export function BuyWidget({ initialMode = 'data' }: { initialMode?: Mode }) {
   const noneOnSale = products !== null && network && forNetwork.length === 0;
 
   return (
-    <div className="card-elev buy" id="buy">
-      {!config?.hasAirtime && <h2 className="bw-title">Buy data</h2>}
+    <div className={`card-elev buy${bar ? ' buy-bar' : ''}`} id="buy">
+      {!config?.hasAirtime && !bar && <h2 className="bw-title">Buy data</h2>}
       {config?.hasAirtime && <div className="tabs" role="tablist">
         {config?.hasAirtime && <button role="tab" aria-selected={mode === 'airtime'} className={`tab ${mode === 'airtime' ? 'active' : ''}`} onClick={() => setMode('airtime')}><IcPhone />Airtime</button>}
         <button role="tab" aria-selected={mode === 'data'} className={`tab ${mode === 'data' ? 'active' : ''}`} onClick={() => setMode('data')}><IcWifi />Data bundles</button>
       </div>}
-      <p className="step-label">1. Select network</p>
+      <div className="bw-row">
+      <div className="bw-f">
+      <p className="step-label">{bar ? 'Network' : '1. Select network'}</p>
       <NetworkPicker value={network} onChange={(c) => { setNetwork(c); setManualNetwork(true); }} />
-      {mode === 'data' && <NumberCheckLink network={network} />}
-      <label className="step-label" htmlFor="buy-phone" style={{ display: 'block' }}>2. Enter phone number</label>
+      {!bar && mode === 'data' && <NumberCheckLink network={network} />}
+      </div>
+      <div className="bw-f">
+      <label className="step-label" htmlFor="buy-phone" style={{ display: 'block' }}>{bar ? 'Phone number' : '2. Enter phone number'}</label>
       <div style={{ marginBottom: 16 }}><PhoneInput id="buy-phone" value={phone} onChange={setPhone} network={network} /></div>
-
+      </div>
+      <div className="bw-f">
       {mode === 'data' ? (
         <>
-          <label className="step-label" htmlFor="buy-bundle" style={{ display: 'block' }}>3. Choose data bundle</label>
+          <label className="step-label" htmlFor="buy-bundle" style={{ display: 'block' }}>{bar ? 'Bundle' : '3. Choose data bundle'}</label>
           {products === null && !loadErr ? <div className="skeleton" style={{ height: 50, marginBottom: 16 }} /> : (
             <select id="buy-bundle" className="select" style={{ marginBottom: 16 }} value={productId} onChange={(e) => setProductId(e.target.value ? Number(e.target.value) : '')} disabled={!network || !!noneOnSale}>
-              <option value="">{!network ? 'Select a network first' : noneOnSale ? 'No bundles on sale yet' : 'Select bundle'}</option>
+              <option value="">{!network ? 'Pick a network first' : noneOnSale ? 'No bundles on sale yet' : 'Select bundle'}</option>
               {forNetwork.map((p) => <option key={p.id} value={p.id} disabled={!!p.soldOut}>{productLabel(p)} — {p.soldOut ? 'Out of stock' : ghs((p.priceMinor || 0) + p.feeMinor)}{p.category && p.category !== 'other' ? ` (${CATEGORY_LABEL[p.category]})` : ''}</option>)}
             </select>
           )}
@@ -172,14 +178,19 @@ export function BuyWidget({ initialMode = 'data' }: { initialMode?: Mode }) {
           {airtime && airtime.airtimeFeeBps > 0 && <p className="tiny muted" style={{ marginTop: -8 }}>A service fee of {(airtime.airtimeFeeBps / 100).toFixed(2)}% is added at checkout.</p>}
         </>
       )}
+      </div>
+      {bar && <div className="bw-go"><button className="btn btn-yellow btn-block btn-lg" onClick={submit} disabled={!!noneOnSale || !!check?.blocked}>
+        {products === null && !loadErr ? <Spinner /> : mode === 'data' ? 'Buy data bundle' : 'Buy airtime'}
+      </button></div>}
+      </div>
       {network && !noneOnSale && eta?.enabled && <div style={{ marginBottom: 14 }}><EtaLine eta={eta.networks[network]} live={liveEtaText(delivery, network)} /></div>}
       {noneOnSale && <Alert kind="info">{mode === 'data' ? 'Data bundles' : 'Airtime'} for {NETWORK_META[network!]?.name} will be available soon.</Alert>}
       {loadErr && <Alert kind="error">We couldn't load prices. Check your connection and refresh.</Alert>}
       {error && <div style={{ marginBottom: 12 }}><Alert>{error}</Alert></div>}
-      <button className="btn btn-yellow btn-block btn-lg" onClick={submit} disabled={!!noneOnSale || !!check?.blocked}>
+      {!bar && <button className="btn btn-yellow btn-block btn-lg" onClick={submit} disabled={!!noneOnSale || !!check?.blocked}>
         {products === null && !loadErr ? <Spinner /> : mode === 'data' ? 'Buy data bundle' : 'Buy airtime'}
-      </button>
-      <NoChargeNote />
+      </button>}
+      {bar ? <div className="bw-foot"><NoChargeNote />{mode === 'data' && <NumberCheckLink network={network} />}</div> : <NoChargeNote />}
     </div>
   );
 }

@@ -58,7 +58,7 @@ export function AreaChart({ points, height = 200 }: { points: { label: string; v
     <div className="chart" ref={ref} style={{ position: 'relative' }} onPointerMove={onMove} onPointerLeave={() => setHover(null)}>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Sales over time">
         {ticks.map((t) => <g key={t}><line x1={pad.l} x2={W - pad.r} y1={y(t)} y2={y(t)} style={{ stroke: 'var(--line)' }} /><text x={pad.l - 8} y={y(t) + 4} textAnchor="end" fontSize="11" fill="#8A8E96">{t >= 100000 ? `${(t / 100000).toFixed(t % 100000 ? 1 : 0)}k` : (t / 100).toFixed(t % 100 ? (t % 10 ? 2 : 1) : 0)}</text></g>)}
-        <path d={area} fill="#F5B800" fillOpacity=".28" />
+        <path d={area} fill="#8FA4FF" fillOpacity=".28" />
         <path d={line} fill="none" stroke="#E0B000" strokeWidth="2.5" strokeLinejoin="round" />
         {points.map((p, i) => i % every === 0 || i === points.length - 1 ? <text key={i} x={x(i)} y={H - 6} textAnchor="middle" fontSize="11" fill="#8A8E96">{p.label.slice(5).replace('-', '/')}</text> : null)}
         {hover !== null && <><line x1={x(hover)} x2={x(hover)} y1={pad.t} y2={H - pad.b} style={{ stroke: 'var(--ink)' }} strokeOpacity=".25" /><circle cx={x(hover)} cy={y(points[hover].value)} r="5" fill="#101114" stroke="#F5B800" strokeWidth="2" /></>}

@@ -19,7 +19,7 @@ export function Networks3D({ products }: { products: Product[] | null | undefine
     let gone = false;
     const load = async () => {
       try {
-        await Promise.all([document.fonts?.load('700 60px "Bricolage Grotesque"'), document.fonts?.load('500 40px "Instrument Sans"')]).catch(() => {});
+        await Promise.all([document.fonts?.load('700 60px "Red Hat Display"'), document.fonts?.load('500 40px "Red Hat Text"')]).catch(() => {});
         const m = await import('../three/sims'); if (gone) return;
         api.current = m.startSims(el, CARDS, { still: matchMedia('(prefers-reduced-motion: reduce)').matches, onFront: (c) => { frontRef.current = c; setFront(c); }, onReady: () => setReady(true) });
         if (frontRef.current !== 'MTN') api.current.show(frontRef.current);

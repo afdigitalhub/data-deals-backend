@@ -137,10 +137,10 @@ export function ForgotPage() {
   };
   const contact = config?.business.whatsappNumber || config?.business.supportPhone || config?.business.supportEmail;
   return (
-    <AuthShell title="Forgot your password?" sub="Enter your account email and we'll send you a reset link.">
+    <AuthShell title="Forgot your password?" sub="Enter your account email to set a new password.">
       {done ? (
         done.emailAvailable ? <Alert kind="success">If an account exists for that email, a reset link is on its way. It expires in 1 hour.</Alert>
-          : <Alert kind="info">Email reset links are not switched on yet. Please <Link to="/support#contact" className="link">contact support</Link>{contact ? ` (${contact})` : ''} and our team will send you a secure reset link.</Alert>
+          : <Alert kind="info">Please <Link to="/support#contact" className="link">contact support</Link>{contact ? ` (${contact})` : ''} and our team will send you a safe link to set a new password.</Alert>
       ) : (
         <form onSubmit={submit} noValidate>
           <Field label="Email" error={fieldErr(err, 'email')}><Input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></Field>

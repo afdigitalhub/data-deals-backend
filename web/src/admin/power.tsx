@@ -614,7 +614,7 @@ function BrandEditor({ initial, edit, onSaved }: { initial: any; edit: boolean; 
   const aOk = isHex(v.accent) ? contrast(v.accent, '#1B3DD6') : 0;
   const logo = v.logo_asset_id ? `/api/public/media/${v.logo_asset_id}` : null;
   const [first, ...rest] = (v.short_name || 'Richie’s Data Center').split(' ');
-  const preview = { '--pv-p': isHex(v.primary) ? v.primary : '#1B3DD6', '--pv-a': isHex(v.accent) ? v.accent : '#F5B800' } as React.CSSProperties;
+  const preview = { '--pv-p': isHex(v.primary) ? v.primary : '#1B3DD6', '--pv-a': isHex(v.accent) ? v.accent : '#BFD0FF' } as React.CSSProperties;
   return (
     <div className="brand-layout">
       <div className="panel">
@@ -643,7 +643,7 @@ function BrandEditor({ initial, edit, onSaved }: { initial: any; edit: boolean; 
             </div>
           ))}
         </div>
-        <div className="row" style={{ marginTop: 6 }}><button className="btn btn-ghost btn-sm" disabled={!edit} onClick={() => setV({ ...v, primary: '#1B3DD6', accent: '#F5B800' })}>Back to the Richie’s blue and yellow</button></div>
+        <div className="row" style={{ marginTop: 6 }}><button className="btn btn-ghost btn-sm" disabled={!edit} onClick={() => setV({ ...v, primary: '#1B3DD6', accent: '#BFD0FF' })}>Back to the Richie’s blue and yellow</button></div>
         {sv.note}
         {edit && <button className="btn btn-dark" disabled={sv.busy || pOk < 4.5 || aOk < 4.5} onClick={() => sv.save(v)}>{sv.busy ? <Spinner /> : 'Save logo and colours'}</button>}
       </div>
@@ -689,7 +689,7 @@ function HomeEditor({ initial, edit, onSaved }: { initial: any; edit: boolean; o
         )}
         <h2 style={{ marginTop: 18 }}>Welcome line</h2>
         <p className="small muted" style={{ marginTop: -6 }}>A line at the top of the site. Write anything, and pick your own colours and style.</p>
-        {(() => { const w = v.welcome ?? { enabled: false, text: '', bg: '#F5B800', color: '#101114', font: 'bold' }; const setW = (p: any) => setV({ ...v, welcome: { ...w, ...p } }); return (<>
+        {(() => { const w = v.welcome ?? { enabled: false, text: '', bg: '#BFD0FF', color: '#101114', font: 'bold' }; const setW = (p: any) => setV({ ...v, welcome: { ...w, ...p } }); return (<>
           <Switch label="Show the welcome line" on={w.enabled} set={(x) => setW({ enabled: x })} disabled={!edit} />
           {w.enabled && (<>
             <Field label="Your words" error={fieldErr(sv.err, 'welcome.text')}><Input disabled={!edit} value={w.text} maxLength={120} onChange={(e) => setW({ text: e.target.value })} placeholder="Welcome to Richie’s Data Center" /></Field>

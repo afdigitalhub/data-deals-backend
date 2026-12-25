@@ -269,7 +269,7 @@ test('brand colours, homepage text and logo apply site-wide; unreadable colours 
   // Back to AIG colours: no override is injected.
   assert.equal((await owner.put('/api/admin/settings/brand', cur)).status, 200);
   assert.doesNotMatch(await (await fetch(`${base}/`)).text(), /brand-colours/);
-  assert.equal(web.brandCss({ primary: '#1B3DD6', accent: '#F5B800' }), '');
+  assert.equal(web.brandCss({ primary: '#1B3DD6', accent: '#BFD0FF' }), '');
   // Pages editor: custom text replaces the built-in page.
   const pages = (await owner.get('/api/admin/settings')).data.settings.pages;
   await owner.put('/api/admin/settings/pages', { ...pages, about: '## Who we are\nRichie’s Data Center sells bundles.' });

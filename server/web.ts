@@ -59,7 +59,7 @@ export const isAdminPath = (p: string) => p === adminPath() || p.startsWith(admi
 const isLegacyAdmin = (p: string) => (p === '/admin' || p.startsWith('/admin/')) && !p.startsWith('/admin/invite/');
 
 /** Brand colours from Admin → Site & brand, applied to every page without a redeploy. */
-const DEFAULT_BRAND = { primary: '#1B3DD6', accent: '#F5B800' };
+const DEFAULT_BRAND = { primary: '#1B3DD6', accent: '#BFD0FF' };
 function shade(hex: string, amt: number) {
   const n = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
   const t = amt < 0 ? 0 : 255; const f = Math.abs(amt);

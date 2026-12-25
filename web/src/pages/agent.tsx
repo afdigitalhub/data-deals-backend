@@ -387,8 +387,8 @@ type Period = 'today' | 'week' | 'month' | 'all';
 const PERIOD_LABEL: Record<Period, string> = { today: 'Today', week: 'This week', month: 'This month', all: 'All time' };
 
 const TOOL_COLOR: Record<string, string> = {"/agent/community": "#0B7285", "/agent/products": "#1B3DD6", "/agent/free": "#D6336C", "/agent/spin": "#F59F00", "/agent/messages": "#1C7ED6", "/agent/customers": "#7048E8", "/agent/subagents": "#0CA678", "/agent/promos": "#E8590C", "/agent/settings": "#495057", "/agent/flyers": "#C2255C", "/agent/app": "#0B7285", "/agent/profit": "#2B8A3E"};
-const AGENT_PHOTO = 'photo-1718765989186-1142a74441a6';
-const RESELLER_PHOTO = 'photo-1645736593731-4eef033ac37a';
+const AGENT_PHOTO = 'photo-1611432579402-7037e3e2c1e4';
+const RESELLER_PHOTO = 'photo-1584713945776-55f3daca7a5b';
 
 /** Top band of the agent and sub agent dashboards: the business name, the role, today's numbers and a real photo. */
 function AgentBand({ agent, d }: { agent: MyAgent | null; d: any }) {
@@ -407,7 +407,7 @@ function AgentBand({ agent, d }: { agent: MyAgent | null; d: any }) {
           <div><span>Orders today</span><b>{today ? today.orders : '—'}</b></div>
         </div>
       </div>
-      {!bad && <img className="abnd-photo" src={`https://images.unsplash.com/${photo}?auto=format&fit=crop&w=420&h=520&q=75`} alt={sub ? 'A man in a suit' : 'A man on a phone call'} width={210} height={260} loading="eager" onError={() => setBad(true)} />}
+      {!bad && <img className="abnd-photo" src={`https://images.unsplash.com/${photo}?auto=format&fit=crop&crop=faces&w=420&h=520&q=75`} alt={sub ? 'A man in a white shirt' : 'A woman with a tablet'} width={210} height={260} loading="eager" onError={() => setBad(true)} />}
     </section>
   );
 }

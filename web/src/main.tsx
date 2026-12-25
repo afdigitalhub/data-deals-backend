@@ -34,7 +34,6 @@ const TrackPage = lazy(() => import('./pages/track').then((m) => ({ default: m.T
 const NotificationsPage = lazy(() => import('./pages/track').then((m) => ({ default: m.NotificationsPage as ComponentType<any> })));
 const BulkPage = lazy(() => import('./pages/tools').then((m) => ({ default: m.BulkPage as ComponentType<any> })));
 const NumberCheckPage = lazy(() => import('./pages/tools').then((m) => ({ default: m.NumberCheckPage as ComponentType<any> })));
-const BillsPage = lazy(() => import('./pages/services').then((m) => ({ default: m.BillsPage as ComponentType<any> })));
 const ServiceOrderPage = lazy(() => import('./pages/services').then((m) => ({ default: m.ServiceOrderPage as ComponentType<any> })));
 const InstallPage = lazy(() => import('./pages/app').then((m) => ({ default: m.InstallPage as ComponentType<any> })));
 const AgentRoute = lazy(() => import('./pages/agent').then((m) => ({ default: m.AgentRoute as ComponentType<any> })));
@@ -66,8 +65,8 @@ const routes: R[] = [
   ['/result-checkers', () => <Redirect to="/data-bundles" />],
   ['/afa', () => <Redirect to="/data-bundles" />],
   ['/mashup', () => <Redirect to="/data-bundles" />],
-  ['/electricity', () => <BillsPage kind="electricity" />],
-  ['/water', () => <BillsPage kind="water" />],
+  ['/electricity', () => <Redirect to="/data-bundles" />],
+  ['/water', () => <Redirect to="/data-bundles" />],
   ['/service/:ref', (p) => <ServiceOrderPage key={p.ref} reference={p.ref.toUpperCase()} />],
   ['/data-bundles', () => <DataBundlesPage />],
   ['/rates', () => <RatesPage />],

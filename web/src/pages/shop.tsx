@@ -25,48 +25,43 @@ function HeadlineText({ text }: { text: string }) {
   return <>{w.slice(0, -2).join(' ')} <em>{w.slice(-2).join(' ')}</em></>;
 }
 
-/** Real prices straight from the price list, near the top, so nobody has to hunt for them. */
-function PriceStrip({ products }: { products: Product[] | null | undefined }) {
+/** Real prices straight from the price list: pick a network, tap a size. */
+function PriceTiles({ products }: { products: Product[] | null | undefined }) {
   const nets = [{ code: 'MTN', name: 'MTN' }, { code: 'TELECEL', name: 'Telecel' }, { code: 'AT', name: 'AirtelTigo' }];
   const data = (products || []).filter((p) => p.kind === 'data' && !p.soldOut);
-  const cols = nets.map((n) => {
-    const all = data.filter((p) => p.network === n.code).sort((a, b) => (a.dataMb ?? 0) - (b.dataMb ?? 0));
-    const usual = all.filter((p) => [1, 2, 5, 10].includes((p.dataMb ?? 0) / 1024));
-    return { ...n, items: [...usual, ...all.filter((p) => !usual.includes(p))].slice(0, 4).sort((a, b) => (a.dataMb ?? 0) - (b.dataMb ?? 0)) };
-  }).filter((c) => c.items.length);
-  if (products && !cols.length) return null;
+  const has = nets.filter((n) => data.some((p) => p.network === n.code));
+  const [pick, setPick] = useState('MTN');
+  const cur = has.find((n) => n.code === pick) ?? has[0];
+  if (products && !cur) return null;
+  const list = data.filter((p) => p.network === cur?.code).sort((a, b) => (a.dataMb ?? 0) - (b.dataMb ?? 0) || (a.priceMinor ?? 0) - (b.priceMinor ?? 0)).slice(0, 10);
   return (
-    <section className="home-sec">
+    <section className="home-sec pt-sec">
       <div className="container">
-        <div className="home-sec-head"><div><h2>Our prices</h2><p className="home-sec-sub">The price you see is the price you pay.</p></div><Link to="/rates" className="sec-link">Full price list <IcArrow width={15} height={15} /></Link></div>
-        {!products ? <div className="price-strip">{[0, 1, 2].map((i) => <div key={i} className="skeleton" style={{ height: 268, borderRadius: 18 }} />)}</div> : (
-          <div className="price-strip">
-            {cols.map((c) => (
-              <div key={c.code} className="price-col" data-net={c.code}>
-                <div className="price-net"><NetworkBadge code={c.code} size="sm" /> {c.name}</div>
-                {c.items.map((p) => (
-                  <Link key={p.id} to={`/data-bundles?network=${c.code}&buy=${p.id}`} className="price-row" aria-label={`Buy ${dataSize(p.dataMb || 0)} ${c.name}`}>
-                    <span className="price-size">{dataSize(p.dataMb || 0)}</span><b>{ghs((p.priceMinor ?? 0) + p.feeMinor)}</b><span className="price-buy">Buy</span>
-                  </Link>
-                ))}
-                <Link to={`/data-bundles?network=${c.code}`} className="price-more">All {c.name} bundles <IcArrow width={14} height={14} /></Link>
-              </div>
-            ))}
-          </div>
+        <div className="pt-head"><h2>Choose your bundle</h2>
+          <div className="pt-tabs" role="tablist" aria-label="Network">{has.map((n) => <button key={n.code} type="button" role="tab" aria-selected={n.code === cur?.code} onClick={() => setPick(n.code)}><NetworkBadge code={n.code} size="sm" />{n.name}</button>)}</div>
+        </div>
+        {!products ? <div className="pt-grid">{[0, 1, 2, 3, 4].map((i) => <div key={i} className="skeleton" style={{ height: 150, borderRadius: 20 }} />)}</div> : (
+          <div className="pt-grid">{list.map((p) => (
+            <Link key={p.id} to={`/data-bundles?network=${p.network}&buy=${p.id}`} className="pt-tile" aria-label={`Buy ${dataSize(p.dataMb || 0)} ${cur!.name} for ${ghs((p.priceMinor ?? 0) + p.feeMinor)}`}>
+              <SizeText mb={p.dataMb} name={p.name} />{p.validity && <small>{p.validity}</small>}
+              <span className="pt-price">{ghs((p.priceMinor ?? 0) + p.feeMinor)}<i aria-hidden="true"><IcArrow width={16} height={16} /></i></span>
+            </Link>))}</div>
         )}
+        <Link to="/rates" className="sec-link">See the full price list <IcArrow width={15} height={15} /></Link>
       </div>
     </section>
   );
 }
 
-/** Today's person at the top of the page. The owner's own photo from Admin is used first. If none can load, the space closes up. */
 function HeroPerson({ onNone }: { onNone: () => void }) {
   const { config } = useApp();
   const own = config?.homepage?.heroPhotos;
-  const list = useMemo(() => own?.length ? own : todaysFaces().map((id) => `https://images.unsplash.com/${id}?auto=format&fit=crop&crop=faces&fm=jpg&q=78&w=760&h=1040`), [own]);
+  const list = useMemo(() => own?.length ? own : todaysFaces(), [own]);
   const [i, setI] = useState(0);
   if (!list[i]) return null;
-  return <div className="hero-person"><img src={list[i]} alt="A customer with a phone" width={760} height={1040} decoding="async" fetchPriority="high" onError={() => { if (i + 1 >= list.length) onNone(); setI(i + 1); }} /></div>;
+  // The picture is cut around the face for each shape: tall beside the form on a laptop, wide above it on a phone.
+  const cut = (w: number, h: number) => (own?.length ? list[i]! : `https://images.unsplash.com/${list[i]}?auto=format&fit=crop&crop=faces&fm=jpg&q=80&w=${w}&h=${h}`);
+  return <div className="hero-person"><picture key={list[i]}><source media="(max-width: 999px)" srcSet={cut(1100, 760)} /><img src={cut(1100, 1120)} alt="A customer" width={1100} height={1120} decoding="async" fetchPriority="high" onError={() => { if (i + 1 >= list.length) onNone(); setI(i + 1); }} /></picture></div>;
 }
 
 /** Today's real pictures: a new set every day. Pictures that fail to load are hidden. */
@@ -77,12 +72,11 @@ function TodayPhotos() {
   return (
     <section className="home-sec">
       <div className="container">
-        <div className="home-sec-head"><div><h2>Ghana, today</h2><p className="home-sec-sub">Real photos from around the country. A different set every day.</p></div></div>
+        <div className="home-sec-head"><div><h2>Proudly serving Ghana</h2></div></div>
         <div className="today-photos" data-count={list.length}>
           {list.map((p) => (
             <figure key={p.id} className="today-ph" data-tilt="4">
               <img src={photoUrl(p.id, 640, 800)} alt={p.alt} width={640} height={800} loading="lazy" decoding="async" onError={() => setBad((b) => ({ ...b, [p.id]: true }))} />
-              <figcaption><a href={`https://unsplash.com/@${p.handle}?utm_source=richies_data_center&utm_medium=referral`} target="_blank" rel="noopener noreferrer">{p.by}</a> / <a href="https://unsplash.com/?utm_source=richies_data_center&utm_medium=referral" target="_blank" rel="noopener noreferrer">Unsplash</a></figcaption>
             </figure>
           ))}
         </div>
@@ -129,24 +123,21 @@ export function HomePage() {
   const [noPerson, setNoPerson] = useState(false);
   return (
     <SiteLayout onYellow>
-      <section className="home-hero">
-        <div className="container home-hero-inner">
-          <div className="home-hero-copy">
-            <p className="home-kicker"><NetText tone="light">{hp?.kicker ?? 'MTN · AirtelTigo · Telecel'}</NetText></p>
-            <h1 className="hero-h1"><HeadlineText text={hp?.headline || 'Data bundles, sent to any number in minutes.'} /></h1>
-            <p className="home-lead">{hp?.lead ?? 'Pay with Mobile Money or card. Most bundles arrive in minutes, and you can follow every order live.'}</p>
-            <div className="hero-cta"><Link to="/data-bundles" className="btn btn-dark">See all bundles</Link><Link to="/track" className="btn btn-light">Track an order</Link></div>
-            <ul className="hero-facts">
-              <li><b>Pay your way</b><span>Mobile Money or card</span></li>
-              <li><b>Track every order</b><span>With your order number</span></li>
-              <li><b>Real people</b><span>Support on WhatsApp</span></li>
-            </ul>
+      <section className="rh">
+        <div className="rh-panel">
+          <div className="container rh-in">
+            <div className="rh-copy">
+              <h1><HeadlineText text={hp?.headline || 'Data bundles, sent to any number in minutes.'} /></h1>
+              <p>{hp?.lead ?? 'Pay with Mobile Money or card. Your bundle goes straight to the number, and you can track every order.'}</p>
+              <div className="rh-links"><Link to="/data-bundles" className="btn rh-main">See all bundles</Link><Link to="/track" className="rh-link">Track an order <IcArrow width={16} height={16} /></Link></div>
+            </div>
+            {!noPerson && <HeroPerson onNone={() => setNoPerson(true)} />}
           </div>
-          <div className={`hero-side${noPerson ? ' no-person' : ''}`}><HeroPerson onNone={() => setNoPerson(true)} /><BuyWidget /></div>
         </div>
+        <div className="container rh-buy"><BuyWidget bar /></div>
       </section>
 
-      <PriceStrip products={products} />
+      <PriceTiles products={products} />
       {!!hp?.flyers?.length && <section className="home-sec"><div className="container"><FlyerSlider /></div></section>}
 
       {hp?.banner && (
