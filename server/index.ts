@@ -4,7 +4,7 @@ import { pool } from './db/pool.js';
 import { createApp } from './app.js';
 import { loadPersistedBans } from './http/security.js';
 import { startWorker, stopWorker, usedWithin } from './services/jobs.js';
-import { periodicTasks, reconcileOpenPayments } from './services/orders.js';
+import { periodicTasks, checkNewSuppliers, reconcileOpenPayments } from './services/orders.js';
 import { log } from './lib/log.js';
 import { chatReminders } from './services/chat.js';
 
@@ -23,6 +23,7 @@ async function main() {
   server.listen(config.port, () => log.info('Richie’s Data Center running', { port: config.port, env: config.nodeEnv, payments: paymentsMode(), baseUrl: config.publicBaseUrl }));
   if (config.workerEnabled) {
     startWorker(periodicTasks, reconcileOpenPayments);
+    checkNewSuppliers().catch((e) => log.warn('new supplier check failed', { err: e }));
     setInterval(() => { if (usedWithin(30 * 60_000)) chatReminders().catch((e) => log.warn('chat reminders failed', { err: e })); }, 60_000).unref();
   }
 

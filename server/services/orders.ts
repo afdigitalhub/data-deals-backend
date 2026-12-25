@@ -603,6 +603,22 @@ export async function refreshAllSupplierBalances() {
   for (const s of await q('SELECT id FROM suppliers WHERE is_enabled')) await refreshSupplierBalance(Number(s.id), 60_000).catch((e) => log.warn('balance refresh failed', { err: e }));
 }
 
+/**
+ * A supplier whose key was just added is checked once at start, so the admin sees "Connected" without pressing anything.
+ * Read-only: asks for the wallet balance and the price list. It places no order, spends nothing and switches nothing on.
+ */
+export async function checkNewSuppliers() {
+  for (const s of await q('SELECT id, name, adapter FROM suppliers WHERE last_check_ok IS NOT TRUE')) {
+    const a = adapterFor(s.adapter);
+    if (!a?.automated || a.waiting || a.missingConfig().length) continue;
+    const res: any = await a.testConnection().catch((e) => ({ ok: false, message: e instanceof Error ? e.message : 'failed' }));
+    const bal = res.balanceMinor ?? null;
+    await q(`UPDATE suppliers SET last_check_at = now(), last_check_ok = $2, last_check_message = $3, balance_minor = COALESCE($4, balance_minor), balance_checked_at = CASE WHEN $4::bigint IS NULL THEN balance_checked_at ELSE now() END, updated_at = now() WHERE id = $1`, [s.id, !!res.ok, res.message, bal]);
+    const prices = res.ok && a.priceList ? await a.priceList().catch(() => null) : null;
+    log.info('new supplier checked', { supplier: s.name, ok: !!res.ok, message: res.message, prices: prices?.items.map((i) => `${i.network} ${i.gb}GB ${(i.priceMinor / 100).toFixed(2)}`).join(', ') ?? null });
+  }
+}
+
 /** Ghana time (GMT), exact to the minute: used in admin alerts so the placed, paid, delivered and failed times are always clear. */
 const accraTime = (d: Date | string | null | undefined) => (d ? new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Africa/Accra' }) : 'not yet');
 const orderLine = (o: any) => `${o.reference} (${o.product_snapshot?.name ?? 'bundle'} to ${o.recipient_phone})`;
