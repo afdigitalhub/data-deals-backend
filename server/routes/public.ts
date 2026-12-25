@@ -11,7 +11,7 @@ import { passkeyList, registrationOptions, registrationVerify, loginOptions, log
 import { createSession, destroySession, permissionsFor, requireUser, revokeAllSessions, type SessionUser } from '../auth/sessions.js';
 import { paymentProvider } from '../payments/provider.js';
 import { audit } from '../services/audit.js';
-import { emailConfigured, sendEmail } from '../services/notify.js';
+import { alertAdmins, emailConfigured, sendEmail } from '../services/notify.js';
 import { confirmPayment, createOrder, customerRequestRefund, priceOrder, refundOffer, retryPayment } from '../services/orders.js';
 import { attachReferral } from '../services/rewards.js';
 import { customerStatus, customerTimeline } from '../services/status.js';
@@ -424,6 +424,7 @@ export function registerPublicRoutes(r: Router) {
       }
       return t;
     });
+    alertAdmins(`New support message ${ticket.reference}`, `${b.name ?? ctx.user?.full_name ?? 'A customer'} wrote: ${b.subject}${order ? ` (order ${order.reference})` : ''}`).catch(() => {});
     ctx.json(201, { ticket: { reference: ticket.reference, accessToken: accessToken('ticket', ticket.reference), status: ticket.status } });
   });
 
@@ -440,6 +441,7 @@ export function registerPublicRoutes(r: Router) {
     if (t.status === 'closed') throw conflict('This ticket is closed. Please open a new one.');
     await q(`INSERT INTO support_messages (ticket_id, author_type, author_user_id, body) VALUES ($1,'customer',$2,$3)`, [t.id, ctx.user?.id ?? null, b.message]);
     await q(`UPDATE support_tickets SET status = 'open', updated_at = now() WHERE id = $1`, [t.id]);
+    alertAdmins(`Support reply ${t.reference}`, `A customer replied on ticket ${t.reference}: ${t.subject}`).catch(() => {});
     return { ok: true };
   });
 }
