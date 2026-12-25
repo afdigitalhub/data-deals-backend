@@ -102,6 +102,7 @@ const routes: R[] = [
   ['/account/security', () => <AccountSecurity />],
   ['/account/agent', () => <Redirect to="/agent" />],
   ['/agent', () => <AgentRoute path="/agent" />],
+  ['/agent/community/:id', (p) => <AgentRoute path={`/agent/community/${p.id}`} />],
   ['/agent/:page', (p) => <AgentRoute path={`/agent/${p.page}`} />],
   ['/store/:slug', (p) => <StorePage key={p.slug} slug={p.slug.toLowerCase()} />],
   ['/rewards/refer', () => <ReferPage />],

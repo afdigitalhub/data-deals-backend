@@ -26,11 +26,13 @@ export const db = mod.pool.pool;
 export const sql = (text, params = []) => db.query(text, params).then((r) => r.rows);
 
 let server; let base;
-export async function start({ keepGap = false } = {}) {
+export async function start({ keepGap = false, keepAuto = false } = {}) {
   await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   await mod.migrate.migrate();
   // This shop ships with a 5 minute pause between orders for one number; most tests reorder at once, so switch it off unless asked.
   if (!keepGap) await db.query(`UPDATE settings SET value = value || '{"same_number_gap_minutes":0}'::jsonb WHERE key = 'limits'`);
+  // It also sends failed orders again and refunds unverified numbers by itself; tests of the manual steps switch that off.
+  if (!keepAuto) await db.query(`UPDATE settings SET value = value || '{"auto_retry_failed":0,"auto_refund_number":false}'::jsonb WHERE key = 'limits'`);
   mod.settings.clearSettingsCache();
   server = mod.app.createApp();
   await new Promise((r) => server.listen(0, '127.0.0.1', r));

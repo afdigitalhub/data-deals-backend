@@ -17,6 +17,8 @@ import { registerServiceRoutes } from './routes/services.js';
 import { registerCommandRoutes } from './routes/command.js';
 import { registerMembershipRoutes } from './routes/membership.js';
 import { registerShopRoutes } from './routes/shop2.js';
+import { registerCommunityRoutes } from './routes/community.js';
+import './services/autocare.js';
 import { enforceAdminIp } from './services/security.js';
 import { isAdminPath, serveWeb } from './web.js';
 import { fakeLedger } from './payments/provider.js';
@@ -39,6 +41,7 @@ export function buildRouter() {
   registerCommandRoutes(r);
   registerMembershipRoutes(r);
   registerShopRoutes(r);
+  registerCommunityRoutes(r);
   return r;
 }
 

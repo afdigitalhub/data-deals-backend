@@ -14,6 +14,7 @@ import { SupplierComplaintsPage } from './complaints';
 import { ServicesAdminPage } from './services';
 import { BooksPage } from './books';
 import { InsightsPage } from './insights';
+import { CommunityFeed, CommunityPost, useCommunityUnread } from '../pages/community';
 import { CancelledRefundsPage, ContactsPage, HoldsPage, MessagesPage, SecurityPage, SendFromSupplierPage, SiteBrandPage, SuppliersRoutingPage, TwoStepSetup } from './power';
 import { LoginForm } from '../pages/auth';
 import { CustomersPage, CustomerDetailPage, TicketsPage, TicketDetailPage, TeamPage } from './people';
@@ -55,6 +56,7 @@ const NAV: { to: string; label: string; icon: ReactNode; perm: string; group?: s
   { to: '/admin/chat', label: 'Live chat', icon: <IcChat />, perm: 'support.reply', group: 'Operations' },
   { to: '/admin/team-chat', label: 'Team chat', icon: <IcUsers />, perm: 'orders.view' },
   { to: '/admin/support', label: 'Support tickets', icon: <IcLife />, perm: 'support.reply' },
+  { to: '/admin/community', label: 'Agent community', icon: <IcChat />, perm: 'agents.manage' },
   { to: '/admin/team', label: 'Team', icon: <IcUsers />, perm: 'team.manage' },
   { to: '/admin/audit', label: 'Audit log', icon: <IcFile />, perm: 'audit.view' },
   { to: '/admin/site', label: 'Site & brand', icon: <IcGlobe />, perm: 'orders.view', group: 'Setup' },
@@ -74,6 +76,7 @@ export default function AdminApp() {
     const tick = () => { if (document.visibilityState === 'visible') get('/api/admin/chat-unread').then(setUnread).catch(() => {}); };
     tick(); const t = setInterval(tick, 12000); return () => clearInterval(t);
   }, [user?.id, path]);
+  const community = useCommunityUnread(!!user && user.permissions.includes('agents.manage'), path);
   const sec = useLoad<any>(user && (user.role === 'owner' || user.role === 'admin') && !user.twoStep ? '/api/admin/security' : null, [user?.id]);
   if (!userLoaded) return <Loading text="Checking your access…" />;
   if (!user) return <AdminLogin />;
@@ -112,6 +115,8 @@ export default function AdminApp() {
   else if (path === '/admin/team-chat') page = <TeamChatPage />;
   else if (path === '/admin/support') page = <TicketsPage />;
   else if (m('/admin/support/:ref')) page = <TicketDetailPage reference={m('/admin/support/:ref')!.ref} />;
+  else if (path === '/admin/community') page = <CommunityFeed base="/admin/community" />;
+  else if (m('/admin/community/:id')) page = <CommunityPost base="/admin/community" id={m('/admin/community/:id')!.id} />;
   else if (path === '/admin/team') page = <TeamPage />;
   else if (path === '/admin/agents') page = <AgentsPage />;
   else if (path === '/admin/rewards') page = <RewardsAdminPage />;
@@ -127,6 +132,7 @@ export default function AdminApp() {
     if (to === '/admin/failed' && q?.failed_orders) return <span className="badge-count cnt">{q.failed_orders}</span>;
     if (to === '/admin/review' && q?.reviews) return <span className="badge-count cnt">{q.reviews}</span>;
     if (to === '/admin/chat' && unread.support) return <span className="badge-count cnt">{unread.support}</span>;
+    if (to === '/admin/community' && community) return <span className="badge-count cnt">{community}</span>;
     if (to === '/admin/team-chat' && unread.team) return <span className="badge-count cnt">{unread.team}</span>;
     if (to === '/admin/support' && counts.data?.openTickets) return <span className="badge-count cnt">{counts.data.openTickets}</span>;
     return null;

@@ -41,6 +41,7 @@ export function buildMenu(v: MenuViewer): MenuGroup[] {
     ...(v.isSubAgent ? [] : [{ to: '/agent/subagents', label: 'Sub agents', icon: 'users' as const }]),
     { to: '/agent/customers', label: 'Customers', icon: 'users' },
     { to: '/agent/messages', label: 'Messages', icon: 'msg' },
+    { to: '/agent/community', label: 'Community', icon: 'users' },
     { to: '/agent/free', label: 'Free data codes', icon: 'gift' },
     { to: '/agent/profit', label: 'Profit & withdrawals', icon: 'wallet' },
     { to: '/support', label: 'Support center', icon: 'help' },

@@ -57,6 +57,10 @@ export const settingSchemas = {
     block_checking: z.boolean().optional(),
     // Temporary: let a customer with an unverified number try a small order (up to 1GB) after accepting a warning.
     trial_unverified: z.boolean().optional(),
+    /** How many times a failed delivery is sent again by itself (0 = off). */
+    auto_retry_failed: z.number().int().min(0).max(5).optional(),
+    /** Give the money back by itself when the supplier will not serve the number yet. */
+    auto_refund_number: z.boolean().optional(),
   }),
   maintenance: z.object({ enabled: z.boolean(), message: z.string().trim().max(300) }),
   notice: z.object({ enabled: z.boolean(), message: z.string().trim().max(240) }),

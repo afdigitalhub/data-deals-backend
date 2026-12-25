@@ -25,7 +25,8 @@ import { DeliveryCard, NumberCheckLink, SizeText, validityChip } from '../compon
 import { useDelivery } from '../lib/delivery';
 import { RewardsRow } from './account';
 import { BundleCard } from './shop';
-import { IcGift, IcBox, IcCard, IcChart, IcCheckCircle, IcClock, IcList, IcPhone, IcSearch, IcShare, IcStore, IcTag, IcTeam, IcTrophy, IcUsers, IcWallet, IcWhatsApp, IcWifi } from '../components/icons';
+import { CommunityFeed, CommunityPost } from './community';
+import { IcChat, IcGift, IcBox, IcCard, IcChart, IcCheckCircle, IcClock, IcList, IcPhone, IcSearch, IcShare, IcStore, IcTag, IcTeam, IcTrophy, IcUsers, IcWallet, IcWhatsApp, IcWifi } from '../components/icons';
 
 const NET_NAME = (c: string) => (c === 'AT' ? 'AirtelTigo' : NETWORK_META[c]?.name || c);
 const storeUrl = (slug: string | null) => `${location.origin}/store/${slug}`;
@@ -41,6 +42,7 @@ const TABS = [
   { to: '/agent/holds', label: 'Hold list' },
   { to: '/agent/customers', label: 'Customers' },
   { to: '/agent/messages', label: 'Messages' },
+  { to: '/agent/community', label: 'Community' },
   { to: '/agent/profit', label: 'Profit & withdrawals' },
   { to: '/agent/promos', label: 'Promo codes' },
   { to: '/agent/free', label: 'Free data codes' },
@@ -111,7 +113,7 @@ function AgentShell({ title, children }: { title: string; children: ReactNode })
             <Link to={`/store/${agent.slug}`} className="btn btn-light btn-sm">View store</Link>
           </div>
           <nav className="side-nav agent-tabs" aria-label="Agent portal">
-            {TABS.filter((t) => !(t.topOnly && agent.isSubAgent) && !(t.to === '/agent/spin' && config?.spinOn === false) && !(t.to === '/agent/leaderboard' && config?.leaderboardOn === false)).map((t) => <Link key={t.to} to={t.to} className={path === t.to ? 'active' : ''}>{t.label}</Link>)}
+            {TABS.filter((t) => !(t.topOnly && agent.isSubAgent) && !(t.to === '/agent/spin' && config?.spinOn === false) && !(t.to === '/agent/leaderboard' && config?.leaderboardOn === false)).map((t) => <Link key={t.to} to={t.to} className={path === t.to || (t.to === '/agent/community' && path.startsWith(t.to)) ? 'active' : ''}>{t.label}</Link>)}
           </nav>
         </aside>
         <section style={{ minWidth: 0 }}>
@@ -384,7 +386,7 @@ export function ApplyForm({ prog, parentSlug, fee }: { prog: Programme | null; p
 type Period = 'today' | 'week' | 'month' | 'all';
 const PERIOD_LABEL: Record<Period, string> = { today: 'Today', week: 'This week', month: 'This month', all: 'All time' };
 
-const TOOL_COLOR: Record<string, string> = {"/agent/products": "#1B3DD6", "/agent/free": "#D6336C", "/agent/spin": "#F59F00", "/agent/messages": "#1C7ED6", "/agent/customers": "#7048E8", "/agent/subagents": "#0CA678", "/agent/promos": "#E8590C", "/agent/settings": "#495057", "/agent/flyers": "#C2255C", "/agent/app": "#0B7285", "/agent/profit": "#2B8A3E"};
+const TOOL_COLOR: Record<string, string> = {"/agent/community": "#0B7285", "/agent/products": "#1B3DD6", "/agent/free": "#D6336C", "/agent/spin": "#F59F00", "/agent/messages": "#1C7ED6", "/agent/customers": "#7048E8", "/agent/subagents": "#0CA678", "/agent/promos": "#E8590C", "/agent/settings": "#495057", "/agent/flyers": "#C2255C", "/agent/app": "#0B7285", "/agent/profit": "#2B8A3E"};
 const AGENT_PHOTO = 'photo-1718765989186-1142a74441a6';
 const RESELLER_PHOTO = 'photo-1645736593731-4eef033ac37a';
 
@@ -444,6 +446,7 @@ export function AgentDashboard() {
           ['/agent/free', 'Free data codes', 'Make codes for your customers', IcGift],
           ['/agent/spin', 'My spin wheel', 'Budget and your own prizes', IcTrophy],
           ['/agent/messages', 'Messages', 'Notify customers and team', IcPhone],
+          ['/agent/community', 'Community', 'Ask, share and suggest', IcChat],
           ['/agent/customers', 'Customers', 'Ranked by data bought', IcUsers],
           ...(agent?.isSubAgent ? [] : [['/agent/subagents', 'Sub agents', 'Team, ranking and approvals', IcTeam]]),
           ['/agent/promos', 'Promo codes', 'Discount codes for your store', IcTag],
@@ -1537,6 +1540,8 @@ export function AgentRoute({ path }: { path: string }) {
   if (path === '/agent/settings') return <AgentSettings />;
   if (path === '/agent/app') return <AgentShell title="Get app"><GetStoreApp /></AgentShell>;
   if (path === '/agent/flyers') return <AgentShell title="My flyers"><h2 style={{ fontSize: '1.5rem' }}>My flyers</h2><FlyerManager /></AgentShell>;
+  if (path === '/agent/community') return <AgentShell title="Community"><CommunityFeed base="/agent/community" /></AgentShell>;
+  if (path.startsWith('/agent/community/')) return <AgentShell title="Community"><CommunityPost base="/agent/community" id={path.slice(17)} /></AgentShell>;
   if (path === '/agent/messages') return <AgentMessages />;
   if (path === '/agent/spin') return <AgentShell title="My spin wheel"><h2 style={{ fontSize: '1.5rem' }}>My spin wheel</h2><SpinPromoManager /></AgentShell>;
   if (path === '/agent/free') return <AgentShell title="Free data codes"><h2 style={{ fontSize: '1.5rem' }}>Free data codes</h2><FreeCodesManager /></AgentShell>;

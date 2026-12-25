@@ -479,7 +479,7 @@ export async function confirmPayment(providerRef: string, source: 'webhook' | 'v
     if (v.found && (v.status === 'failed' || v.status === 'reversed' || (v.status === 'abandoned' && ageMin > 120))) {
       const st = v.status === 'reversed' ? 'reversed' : v.status === 'abandoned' ? 'abandoned' : 'failed';
       await db.query(`UPDATE payments SET status = $2, gateway_response = $3, verified_at = now(), updated_at = now() WHERE id = $1 AND status = 'initialized'`, [p.id, st, v.gatewayResponse]);
-      if (order.status === 'pending_payment' && st === 'failed') {
+      if (order.status === 'pending_payment' && st === 'failed' && p.status === 'initialized') {
         await transition(db, order, 'payment_failed', actor, 'payment_failed', `Payment was not completed: ${v.gatewayResponse || 'declined'}`);
       }
       return 'payment_' + st;
@@ -625,6 +625,7 @@ export async function applyDeliveryResult(attemptId: number, result: DeliveryRes
     }
     if (result.outcome === 'failed') {
       if (!['processing', 'needs_review', 'queued'].includes(order.status)) return null;
+      const limits = await getSetting('limits').catch(() => null);
       // Our wallet at the supplier is empty: nothing was sent. Hold the order and try again automatically after a top-up,
       // instead of telling the customer it failed.
       if (result.lowBalance && order.status === 'processing' && Number(attempt.attempt_no) < LOW_BALANCE_MAX_TRIES) {
@@ -637,7 +638,11 @@ export async function applyDeliveryResult(attemptId: number, result: DeliveryRes
       }
       // The supplier will not serve this number (or its check never finished). Nothing was sent or charged. The admin decides: send it another way, or tap Refund needed.
       if (result.numberRefused && order.status === 'processing') {
-        await transition(db, order, 'needs_review', { type: 'system' }, 'number_refused', `${attempt.supplier_name} did not accept this number, so nothing was sent or charged. Send it with another supplier, or tap Refund needed. (${result.message || 'no reason given'})`);
+        await transition(db, order, 'needs_review', { type: 'system' }, 'number_refused', `${attempt.supplier_name} did not accept this number, so nothing was sent or charged. ${limits?.auto_refund_number === true ? 'The money goes back to the customer by itself.' : 'Send it with another supplier, or tap Refund needed.'} (${result.message || 'no reason given'})`);
+        if (limits?.auto_refund_number === true) {
+          await enqueue('auto_refund', { orderId: order.id }, { uniqueKey: `autorefund:${order.id}` }, db);
+          return null;
+        }
         alertAdmins(`Number not accepted: ${order.reference}`, `${attempt.supplier_name} did not accept ${order.recipient_phone} for ${orderLine(order)}. Nothing was sent or charged. Open the order to send it with another supplier or tap Refund needed.`);
         return null;
       }
@@ -650,6 +655,16 @@ export async function applyDeliveryResult(attemptId: number, result: DeliveryRes
         await transition(db, order, 'needs_review', { type: 'system' }, 'review_required', `${attempt.supplier_name} still has an earlier order for this number open. Check it there, then send this one again or refund it.`);
         alertAdmins('Delivery needs review', `Order ${order.reference}: the supplier still shows an earlier order for this number in progress.`);
         return null;
+      }
+      // A plain failure (the supplier says it was not delivered): send it again by itself after 2 minutes, then after 10, before anyone is told it failed.
+      const autoMax = Number(limits?.auto_retry_failed ?? 0);
+      if (autoMax > 0 && order.status === 'processing') {
+        const used = (await one<{ n: number }>(`SELECT count(*)::int AS n FROM order_events WHERE order_id = $1 AND event_type = 'auto_retry'`, [order.id], db))!.n;
+        if (used < autoMax) {
+          const waitMin = used === 0 ? 2 : 10;
+          await transition(db, order, 'queued', { type: 'system' }, 'auto_retry', `${attempt.supplier_name} did not deliver it (${result.message || 'no reason given'}). It will be sent again by itself in ${waitMin} minutes (${used + 1} of ${autoMax}).`);
+          return { retryLater: true, orderId: Number(order.id), tryNo: Number(attempt.attempt_no), waitMs: waitMin * 60_000 };
+        }
       }
       await transition(db, order, 'failed', actor, 'delivery_failed', `Supplier says the top-up was not delivered: ${result.message || 'no reason given'}`);
       await notify({ userId: order.user_id, email: order.contact_email, orderId: order.id, type: 'order_failed', title: `Pending: order ${order.reference}`, body: `Your ${order.product_snapshot?.name} to ${order.recipient_phone} is pending. Your payment is safe and we are sending it another way. If we cannot deliver it, we refund you in full. Reference: ${order.reference}` }, db);
@@ -769,6 +784,7 @@ export async function periodicTasks() {
   // 6) Owners' daily report on their phones (yesterday's orders and sales), once each morning.
   await scheduleOwnerReport().catch((e) => log.warn('owner report schedule failed', { err: e }));
   await scheduleEndOfDayReport().catch((e) => log.warn('closing totals schedule failed', { err: e }));
+  await (await import('./autocare.js')).checkWatchedNumbers().catch((e) => log.warn('number watch failed', { err: e }));
   await agentRenewalReminders().catch((e) => log.warn('renewal reminders failed', { err: e }));
 }
 
@@ -934,6 +950,11 @@ export async function adminEscalate(ctx: Ctx, reference: string, note: string) {
 /** Asks Paystack about every payment that is still open after 90 seconds. If the money arrived (bad network, missed webhook) the order is marked paid and sending starts by itself. */
 export async function reconcileOpenPayments() {
   const stale = await q(`SELECT provider_reference FROM payments WHERE status = 'initialized' AND created_at < now() - interval '90 seconds' AND created_at > now() - interval '3 days' AND (verified_at IS NULL OR verified_at < now() - interval '60 seconds') ORDER BY id LIMIT 50`);
+  // A payment Paystack first called failed or abandoned can still be approved late on a slow network: look again every 30 minutes for a day.
+  const late = await q(`UPDATE payments SET verified_at = now() WHERE id IN (SELECT p.id FROM payments p JOIN orders o ON o.id = p.order_id
+      WHERE p.status IN ('failed','abandoned') AND o.status IN ('pending_payment','payment_failed','expired') AND p.created_at > now() - interval '24 hours' AND p.verified_at < now() - interval '30 minutes' ORDER BY p.id LIMIT 20)
+      RETURNING provider_reference`);
+  stale.push(...late);
   for (const p of stale) { try { await confirmPayment(p.provider_reference, 'reconcile'); } catch (e) { log.warn('reconcile failed', { ref: p.provider_reference, err: e }); } }
 }
 
@@ -986,6 +1007,9 @@ export async function adminReconcile(ctx: Ctx, reference: string) {
   return results;
 }
 
+/** The staff member who pressed the button, or the system when a refund starts by itself. */
+const byStaff = (ctx: Ctx): Actor => (ctx.user ? { type: 'admin', userId: ctx.user.id } : { type: 'system' });
+
 /** Starts a refund with Paystack. Blocked whenever the top-up may have been delivered. */
 export async function adminRefund(ctx: Ctx, reference: string, input: { reason: string; refundId?: number }) {
   const src = await one<{ payment_source: string }>('SELECT payment_source FROM orders WHERE reference = $1', [reference]);
@@ -1006,17 +1030,17 @@ export async function adminRefund(ctx: Ctx, reference: string, input: { reason: 
     if (!payment || payment.status !== 'success') throw conflict('No verified payment to refund');
     if (refund) {
       if (!['requested', 'approved'].includes(refund.status)) throw conflict('This refund was already handled');
-      await db.query(`UPDATE refunds SET status = 'processing', reviewed_by_user_id = $2, reviewed_at = now(), notes = $3, updated_at = now() WHERE id = $1`, [refund.id, ctx.user!.id, input.reason]);
+      await db.query(`UPDATE refunds SET status = 'processing', reviewed_by_user_id = $2, reviewed_at = now(), notes = $3, updated_at = now() WHERE id = $1`, [refund.id, ctx.user?.id ?? null, input.reason]);
     } else {
       try {
         refund = await one(`INSERT INTO refunds (order_id, payment_id, amount_minor, reason, status, requested_by_type, requested_by_user_id, reviewed_by_user_id, reviewed_at)
-            VALUES ($1,$2,$3,$4,'processing','admin',$5,$5,now()) RETURNING *`, [o.id, payment.id, payment.amount_minor, input.reason, ctx.user!.id], db);
+            VALUES ($1,$2,$3,$4,'processing','admin',$5,$5,now()) RETURNING *`, [o.id, payment.id, payment.amount_minor, input.reason, ctx.user?.id ?? null], db);
       } catch (e) {
         if (isUniqueViolation(e)) throw conflict('There is already an open refund for this order');
         throw e;
       }
     }
-    if (!isDuplicate) await transition(db, o, 'refund_pending', { type: 'admin', userId: ctx.user!.id }, 'refund_started', `Refund of ${formatGhs(payment.amount_minor)} started: ${input.reason}`);
+    if (!isDuplicate) await transition(db, o, 'refund_pending', byStaff(ctx), 'refund_started', `Refund of ${formatGhs(payment.amount_minor)} started: ${input.reason}`);
     await audit(ctx, 'order.refund', 'order', o.reference, { status: o.status }, { refund_id: refund!.id, reason: input.reason }, db);
     return { refundId: refund!.id as number, providerRef: payment.provider_reference as string, amount: payment.amount_minor as number, isDuplicate };
   });
@@ -1036,7 +1060,7 @@ export async function adminRefund(ctx: Ctx, reference: string, input: { reason: 
 
 /** Orders paid from the wallet are refunded straight back into the wallet, in one transaction, exactly once. */
 async function adminRefundToWallet(ctx: Ctx, reference: string, input: { reason: string; refundId?: number }) {
-  const admin: Actor = { type: 'admin', userId: ctx.user!.id };
+  const admin: Actor = byStaff(ctx);
   await tx(async (db) => {
     const o = await loadForUpdate(db, reference);
     if (o.status !== 'failed') throw conflict(o.status === 'needs_review' ? 'Resolve the review first: confirm with the supplier whether it was delivered.' : `Refunds are only allowed for failed deliveries (order is "${STATUS_LABEL[o.status as OrderStatus]}")`);
@@ -1047,17 +1071,17 @@ async function adminRefundToWallet(ctx: Ctx, reference: string, input: { reason:
     if (input.refundId && !refund) throw notFound('Refund request not found');
     if (refund) {
       if (!['requested', 'approved'].includes(refund.status)) throw conflict('This refund was already handled');
-      await db.query(`UPDATE refunds SET status = 'processed', reviewed_by_user_id = $2, reviewed_at = now(), processed_at = now(), notes = $3, updated_at = now() WHERE id = $1`, [refund.id, ctx.user!.id, `Refunded to wallet: ${input.reason}`]);
+      await db.query(`UPDATE refunds SET status = 'processed', reviewed_by_user_id = $2, reviewed_at = now(), processed_at = now(), notes = $3, updated_at = now() WHERE id = $1`, [refund.id, ctx.user?.id ?? null, `Refunded to wallet: ${input.reason}`]);
     } else {
       try {
         refund = await one(`INSERT INTO refunds (order_id, amount_minor, reason, status, requested_by_type, requested_by_user_id, reviewed_by_user_id, reviewed_at, processed_at, notes)
-            VALUES ($1,$2,$3,'processed','admin',$4,$4,now(),now(),'Refunded to wallet') RETURNING *`, [o.id, o.total_minor, input.reason, ctx.user!.id], db);
+            VALUES ($1,$2,$3,'processed','admin',$4,$4,now(),now(),'Refunded to wallet') RETURNING *`, [o.id, o.total_minor, input.reason, ctx.user?.id ?? null], db);
       } catch (e) {
         if (isUniqueViolation(e)) throw conflict('There is already an open refund for this order');
         throw e;
       }
     }
-    const credited = await creditRefund(db, Number(o.user_id), Number(o.id), Number(o.total_minor), o.reference, ctx.user!.id);
+    const credited = await creditRefund(db, Number(o.user_id), Number(o.id), Number(o.total_minor), o.reference, ctx.user?.id ?? null);
     if (!credited) throw conflict('This order was already refunded to the wallet');
     await transition(db, o, 'refund_pending', admin, 'refund_started', `Refund of ${formatGhs(o.total_minor)} to the customer's wallet: ${input.reason}`);
     await transition(db, o, 'refunded', admin, 'refunded', `${formatGhs(o.total_minor)} returned to the customer's wallet`, { source: 'wallet' });
@@ -1352,6 +1376,18 @@ export async function adminRefundNeeded(ctx: Ctx, reference: string, input: { no
     }
     await addEvent(db, o.id, 'refund_needed', `Admin marked a refund as needed: ${input.note}`, { type: 'admin', userId: ctx.user!.id });
     await audit(ctx, 'order.refund_needed', 'order', o.reference, null, input, db);
+  });
+}
+
+/** Automatic refund, step one: only an order the supplier refused because of its number, with nothing open at the supplier, becomes "failed" so it can be refunded. */
+export async function markForAutoRefund(orderId: number): Promise<any | null> {
+  return tx(async (db) => {
+    const o = await one('SELECT * FROM orders WHERE id = $1 FOR UPDATE', [orderId], db);
+    if (!o || !o.paid_at || !(await numberRefused(o, db))) return null;
+    if (await one(`SELECT 1 FROM delivery_attempts WHERE order_id = $1 AND status IN ('sending','pending','unknown')`, [o.id], db)) return null;
+    if (await one(`SELECT 1 FROM refunds WHERE order_id = $1 AND status NOT IN ('rejected','failed')`, [o.id], db)) return null;
+    await transition(db, o, 'failed', { type: 'system' }, 'number_refund', 'The network is still verifying this number, so the money is going back to the customer. The number stays with the supplier for verification.');
+    return o;
   });
 }
 
