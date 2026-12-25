@@ -848,8 +848,10 @@ export async function adminRecordDelivery(ctx: Ctx, reference: string, input: { 
     if (!['queued', 'needs_review', 'failed'].includes(o.status)) throw conflict(`Delivery can't be recorded while the order is "${STATUS_LABEL[o.status as OrderStatus]}"`);
     const product = (await one('SELECT manual_fulfilment_allowed FROM products WHERE id = $1', [o.product_id], db))!;
     const last = await one('SELECT * FROM delivery_attempts WHERE order_id = $1 ORDER BY attempt_no DESC LIMIT 1', [o.id], db);
-    if (last && ['sending', 'pending'].includes(last.status)) throw conflict('A supplier request is still in progress for this order. Wait for its result.');
-    const resolvingUnknown = last?.status === 'unknown';
+    // Only a request that is being sent right now blocks the admin. A supplier that accepted the order ("pending") but whose
+    // result we are no longer tracking is settled the same way as an unknown one: the admin checked the supplier's own list.
+    if (last && last.status === 'sending') throw conflict('A supplier request is still in progress for this order. Wait for its result.');
+    const resolvingUnknown = last?.status === 'unknown' || last?.status === 'pending';
     if (!resolvingUnknown && !product.manual_fulfilment_allowed) throw conflict('Manual delivery is not allowed for this product');
     if (resolvingUnknown) {
       await db.query(`UPDATE delivery_attempts SET status = 'success', supplier_reference = COALESCE($2, supplier_reference), completed_at = now(), error_message = NULL WHERE id = $1`, [last.id, input.confirmationReference || null]);
@@ -868,8 +870,8 @@ export async function adminMarkFailed(ctx: Ctx, reference: string, input: { reas
     const o = await loadForUpdate(db, reference);
     if (!['queued', 'needs_review'].includes(o.status)) throw conflict(`Only queued orders or orders under review can be marked failed`);
     const last = await one('SELECT * FROM delivery_attempts WHERE order_id = $1 ORDER BY attempt_no DESC LIMIT 1', [o.id], db);
-    if (last && ['sending', 'pending'].includes(last.status)) throw conflict('A supplier request is still in progress. Wait for its result.');
-    if (last?.status === 'unknown') {
+    if (last && last.status === 'sending') throw conflict('A supplier request is still in progress. Wait for its result.');
+    if (last?.status === 'unknown' || last?.status === 'pending') {
       if (!input.supplierChecked) throw conflict('Confirm you checked with the supplier that this top-up was NOT delivered.', 'supplier_check_required');
       await db.query(`UPDATE delivery_attempts SET status = 'failed', completed_at = now(), error_message = $2 WHERE id = $1`, [last.id, `Admin confirmed not delivered: ${input.reason}`]);
     }

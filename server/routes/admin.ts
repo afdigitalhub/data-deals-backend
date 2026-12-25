@@ -259,8 +259,8 @@ export function registerAdminRoutes(r: Router) {
     ]);
     const last = attempts[attempts.length - 1];
     const actions = {
-      recordDelivery: full && (['queued', 'needs_review', 'failed'].includes(o.status)) && !(last && ['sending', 'pending'].includes(last.status)) && (product!.manual_fulfilment_allowed || last?.status === 'unknown'),
-      markFailed: full && ['queued', 'needs_review'].includes(o.status) && !(last && ['sending', 'pending'].includes(last.status)),
+      recordDelivery: full && (['queued', 'needs_review', 'failed'].includes(o.status)) && !(last && last.status === 'sending') && (product!.manual_fulfilment_allowed || last?.status === 'unknown' || last?.status === 'pending'),
+      markFailed: full && ['queued', 'needs_review'].includes(o.status) && !(last && last.status === 'sending'),
       setRegistering: full && ['paid', 'queued', 'processing'].includes(o.status),
       sendAgain: full && ['paid', 'queued', 'needs_review', 'failed'].includes(o.status) && !!o.paid_at && !refunds.some((x: any) => ['requested', 'approved', 'processing', 'processed'].includes(x.status) && !x.reason.startsWith('Duplicate')),
       openRequest: !!(last && ['sending', 'pending', 'unknown'].includes(last.status)),
@@ -270,7 +270,7 @@ export function registerAdminRoutes(r: Router) {
       refundToWallet: o.payment_source === 'wallet',
       reconcile: full,
       escalate: true,
-      supplierCheckRequired: last?.status === 'unknown',
+      supplierCheckRequired: last?.status === 'unknown' || (last?.status === 'pending' && o.status !== 'processing'),
     };
     return {
       order: {

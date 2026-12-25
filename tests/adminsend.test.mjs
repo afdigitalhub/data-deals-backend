@@ -156,3 +156,38 @@ test('owner supplier tests show on the public delivery tracker', async () => {
   const n = d.data.networks[net];
   assert.ok(n && n.recent.length >= 1, JSON.stringify(d.data));
 });
+
+test('a supplier that accepted an order but is no longer tracked can be confirmed or failed by the owner; a request being sent right now still blocks', async () => {
+  const { checkout, payOrder, Client, mod } = await import('./helpers.mjs');
+  await sql(`UPDATE suppliers SET is_enabled = true WHERE id = $1`, [supplier.id]);
+  await sql(`UPDATE products SET supplier_id = NULL WHERE id = $1`, [product.id]);
+  const make = async (phone, attemptStatus, no) => {
+    const c = await checkout(new Client(), product, { recipient_phone: phone });
+    await payOrder(c.data.reference);
+    await mod.jobs.drainJobs();
+    const ref = c.data.reference;
+    const row = (await sql(`SELECT id FROM orders WHERE reference = $1`, [ref]))[0];
+    await sql(`UPDATE orders SET status = 'needs_review' WHERE id = $1`, [row.id]);
+    await sql(`INSERT INTO delivery_attempts (order_id, attempt_no, supplier_id, request_id, status) VALUES ($1, $2, $3, $4, $5)`, [row.id, no, supplier.id, `${ref}-A${no}`, attemptStatus]);
+    return ref;
+  };
+  // accepted by the supplier ("pending"), nobody tracking it: the owner can confirm delivery after checking the supplier's list
+  const a = await make('0241230031', 'pending', 7);
+  const acts = (await owner.get(`/api/admin/orders/${a}`)).data.actions;
+  assert.equal(acts.recordDelivery, true);
+  assert.equal(acts.supplierCheckRequired, true);
+  const ok = await owner.post(`/api/admin/orders/${a}/record-delivery`, { note: 'Checked on the supplier list', confirm: true });
+  assert.equal(ok.status, 200, JSON.stringify(ok.data));
+  assert.equal((await sql(`SELECT status FROM orders WHERE reference = $1`, [a]))[0].status, 'successful');
+  assert.equal((await sql(`SELECT a.status FROM delivery_attempts a JOIN orders o ON o.id = a.order_id WHERE o.reference = $1`, [a]))[0].status, 'success');
+  // a request that is being sent this moment still blocks both actions
+  const b = await make('0241230032', 'sending', 7);
+  assert.equal((await owner.post(`/api/admin/orders/${b}/record-delivery`, { note: 'Checked on the supplier list', confirm: true })).status, 409);
+  assert.equal((await owner.post(`/api/admin/orders/${b}/mark-failed`, { reason: 'Not delivered at all', supplier_checked: true })).status, 409);
+  // marking a pending one as failed needs the "I checked the supplier" tick
+  const c = await make('0241230033', 'pending', 7);
+  assert.equal((await owner.post(`/api/admin/orders/${c}/mark-failed`, { reason: 'Not on the supplier list' })).status, 409);
+  const f = await owner.post(`/api/admin/orders/${c}/mark-failed`, { reason: 'Not on the supplier list', supplier_checked: true });
+  assert.equal(f.status, 200, JSON.stringify(f.data));
+  assert.equal((await sql(`SELECT status FROM orders WHERE reference = $1`, [c]))[0].status, 'failed');
+});
