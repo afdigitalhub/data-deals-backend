@@ -16,7 +16,7 @@ export function BackupCodes({ codes }: { codes: string[] }) {
     <div className="backup">
       <p className="small" style={{ marginTop: 0 }}><b>Save these backup codes now.</b> Each works once if you lose your phone. They will not be shown again.</p>
       <div className="backup-grid">{codes.map((c) => <span key={c} className="mono">{c}</span>)}</div>
-      <div className="row"><CopyButton text={text} label="Copy codes" /><a className="btn btn-light btn-sm" download="aig-backup-codes.txt" href={`data:text/plain;charset=utf-8,${encodeURIComponent(`Richie’s Data Center backup codes\n\n${text}\n`)}`}>Download</a></div>
+      <div className="row"><CopyButton text={text} label="Copy codes" /><a className="btn btn-light btn-sm" download="richies-backup-codes.txt" href={`data:text/plain;charset=utf-8,${encodeURIComponent(`Richie’s Data Center backup codes\n\n${text}\n`)}`}>Download</a></div>
     </div>
   );
 }
