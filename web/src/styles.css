@@ -3458,3 +3458,13 @@ mark.hl { background: #ffe14d; color: #1a1a1a; border-radius: 4px; padding: 1px 
 html body .home-hero h1 { color: #0E1014; }
 
 html body .home-hero h1.hero-h1 em { color: var(--aig-green); }
+
+/* Today's pictures: a big one and three small ones, each leaning a little toward the pointer */
+.today-photos { display: grid; gap: 14px; grid-template-columns: 1fr 1fr; perspective: 1100px; }
+.today-ph { position: relative; margin: 0; border-radius: 20px; overflow: hidden; background: var(--soft); aspect-ratio: 1 / 1; transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform .25s ease, box-shadow .25s ease; box-shadow: 0 10px 30px rgba(14,16,20,.12); }
+.today-ph.big { grid-column: 1 / -1; aspect-ratio: 10 / 7; }
+.today-ph img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.today-ph figcaption { position: absolute; left: 0; right: 0; bottom: 0; padding: 22px 12px 8px; font-size: 11px; color: #fff; background: linear-gradient(to top, rgba(14,16,20,.6), rgba(14,16,20,0)); }
+.today-ph figcaption a { color: #fff; text-decoration: underline; text-underline-offset: 2px; }
+@media (min-width: 860px) { .today-photos { grid-template-columns: 2fr 1fr; grid-template-rows: repeat(3, 1fr); } .today-ph, .today-ph.big { aspect-ratio: auto; min-height: 150px; } .today-ph.big { grid-column: 1; grid-row: 1 / span 3; min-height: 460px; } }
+@media (prefers-reduced-motion: reduce) { .today-ph { transition: none; transform: none; } }

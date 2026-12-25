@@ -16,6 +16,7 @@ import { HeroTracker } from '../components/HeroTracker';
 import { HowToBuyDemo } from '../components/HowToBuyDemo';
 
 import { todaysPeople, ownPhotos } from '../lib/people';
+import { todaysPhotos, photoUrl } from '../lib/photos';
 const STOCK_PEOPLE = todaysPeople();
 /** The owner's own welcome photos when added in Admin, otherwise today's stock photos. */
 function useHeroPeople() { const { config } = useApp(); const own = config?.homepage?.heroPhotos; return own?.length ? ownPhotos(own) : STOCK_PEOPLE; }
@@ -25,6 +26,28 @@ function HeadlineText({ text }: { text: string }) {
   const w = text.trim().split(/\s+/);
   if (w.length < 3) return <>{text}</>;
   return <>{w.slice(0, -2).join(' ')} <em>{w.slice(-2).join(' ')}</em></>;
+}
+
+/** Today's real pictures: a new set every day. Pictures that fail to load are hidden. */
+function TodayPhotos() {
+  const [bad, setBad] = useState<Record<string, boolean>>({});
+  const list = useMemo(() => todaysPhotos().filter((p) => !bad[p.id]), [bad]);
+  if (list.length < 2) return null;
+  return (
+    <section className="home-sec">
+      <div className="container">
+        <div className="home-sec-head"><div><h2>Ghana, today</h2><p className="home-sec-sub">A new set of pictures every day.</p></div></div>
+        <div className="today-photos">
+          {list.map((p, i) => (
+            <figure key={p.id} className={`today-ph${i === 0 ? ' big' : ''}`} data-tilt="4">
+              <img src={photoUrl(p.id, i === 0 ? 1000 : 520, i === 0 ? 700 : 520)} alt={p.alt} loading="lazy" decoding="async" onError={() => setBad((b) => ({ ...b, [p.id]: true }))} />
+              <figcaption>Photo: <a href={`https://unsplash.com/@${p.handle}?utm_source=richies_data_center&utm_medium=referral`} target="_blank" rel="noopener noreferrer">{p.by}</a> on <a href="https://unsplash.com/?utm_source=richies_data_center&utm_medium=referral" target="_blank" rel="noopener noreferrer">Unsplash</a></figcaption>
+            </figure>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
 }
 
 function HeroPhoto({ w, h, fetchPriority }: { w: number; h: number; fetchPriority?: 'high' | 'low' }) {
@@ -131,6 +154,7 @@ export function HomePage() {
         </div>
       </section>
 
+      <TodayPhotos />
       <section className="home-sec"><div className="container"><ChannelCard /></div></section>
       {!!hp?.flyers?.length && <section className="home-sec"><div className="container"><FlyerSlider /></div></section>}
 
