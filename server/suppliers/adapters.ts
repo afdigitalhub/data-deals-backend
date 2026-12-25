@@ -730,6 +730,100 @@ function makeEcube(prefix: string | null): SupplierAdapter {
   };
 }
 
+/**
+ * Datahub Ghana (datahubgh.com, external API). Auth: X-API-Key header. Base https://app.datahubgh.com/api/external
+ *  POST /data-purchase { networkKey, recipient, capacity (GB as text), clientReference (1-64, unique) } -> { success, data: { reference, status: PROCESSING }, balance }
+ *  GET  /order-status?reference=...  -> data.status: INITIATED | PENDING | PROCESSING | SUCCESSFUL | FAILED | REFUNDED | CANCELLED
+ *  POST /verify { networkKey, recipient } -> read-only number check (used here only to test the connection).
+ * clientReference is our attempt id, so a repeat of the same attempt can never charge twice. Their documents show no
+ * balance call, so "Check connection" uses the free number check. Set DATAHUB_MTN_NETWORK=mtn_xpress to sell MTN through
+ * MTN Express instead of the normal MTN line, and DATAHUB_AT_NETWORK=AT_BIGTIME for BigTime instead of iShare.
+ */
+const DH_DEFAULT_BASE = 'https://app.datahubgh.com/api/external';
+const DH_TIMEOUT_MS = 30_000;
+const dhEnv = (prefix: string | null) => {
+  const p = prefix || 'DATAHUB'; const e = process.env;
+  return { apiKey: e[`${p}_API_KEY`] || '', baseUrl: (e[`${p}_API_BASE_URL`] || DH_DEFAULT_BASE).replace(/\/+$/, ''), keyName: `${p}_API_KEY`,
+    mtn: e[`${p}_MTN_NETWORK`] === 'mtn_xpress' ? 'mtn_xpress' : 'YELLO', at: e[`${p}_AT_NETWORK`] === 'AT_BIGTIME' ? 'AT_BIGTIME' : 'AT_PREMIUM' };
+};
+async function dhCall(env: { apiKey: string; baseUrl: string }, method: 'GET' | 'POST', path: string, body?: unknown): Promise<{ http: number; json: any }> {
+  const headers: Record<string, string> = { 'X-API-Key': env.apiKey, Accept: 'application/json' };
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const res = await fetch(env.baseUrl + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(DH_TIMEOUT_MS) });
+  const text = await res.text();
+  let json: any = null;
+  try { json = text ? JSON.parse(text) : null; } catch { json = null; }
+  return { http: res.status, json };
+}
+const dhMsg = (json: any, http: number) => (json && (json.message || json.error)) ? String(json.message || json.error).slice(0, 200) : `HTTP ${http}`;
+const dhStatus = (d: any) => String(d?.status ?? d?.orderStatus ?? '').toUpperCase();
+
+export function interpretDatahubOrder(http: number, json: any): DeliveryResult {
+  const msg = dhMsg(json, http);
+  if (http >= 200 && http < 300) {
+    if (json?.success === false) return { outcome: 'failed', lowBalance: /insufficient/i.test(msg), message: `Datahub refused the order (nothing was sent): ${msg}` };
+    const d = (json && typeof json.data === 'object' && json.data) || {};
+    const sref = d.reference ? String(d.reference) : null;
+    if (!sref) return { outcome: 'unknown', message: `Datahub gave an unexpected reply (${msg})` };
+    const st = dhStatus(d);
+    const costMinor = toMinor(d.price ?? d.amount ?? null);
+    if (st === 'SUCCESSFUL') return { outcome: 'success', supplierReference: sref, costMinor, message: 'Datahub: delivered' };
+    if (st === 'FAILED' || st === 'REFUNDED' || st === 'CANCELLED') return { outcome: 'failed', supplierReference: sref, message: `Datahub: order ${st.toLowerCase()}` };
+    return { outcome: 'pending', supplierReference: sref, costMinor, message: `Datahub accepted the order (status: ${(st || 'PROCESSING').toLowerCase()}). Waiting for delivery.` };
+  }
+  // A duplicate reference, server trouble or a timeout: the bundle MAY exist. Never guess, never retry automatically.
+  if (http >= 500 || http === 408 || http === 409 || http === 0) return { outcome: 'unknown', message: `Datahub: ${msg}` };
+  return { outcome: 'failed', lowBalance: /insufficient/i.test(msg), message: `Datahub refused the order (nothing was charged): ${msg}` };
+}
+
+export function interpretDatahubStatus(http: number, json: any, ref: string | null): DeliveryResult {
+  if (http >= 500 || http === 0) return { outcome: 'unknown', supplierReference: ref, message: `Datahub status check failed (HTTP ${http})` };
+  if (http === 404) return { outcome: 'pending', supplierReference: ref, message: 'Datahub has not listed this order yet' };
+  if (http >= 400 || !json) return { outcome: 'pending', supplierReference: ref, message: `Datahub status unclear (${dhMsg(json, http)})` };
+  const d = (json && typeof json.data === 'object' && json.data) || json;
+  const st = dhStatus(d);
+  const sref = String(d.reference ?? ref ?? '') || null;
+  if (st === 'SUCCESSFUL') return { outcome: 'success', supplierReference: sref, costMinor: toMinor(d.price ?? d.amount ?? null), message: 'Datahub: delivered', deliveredAt: supplierTime(d) };
+  if (st === 'FAILED' || st === 'REFUNDED' || st === 'CANCELLED') return { outcome: 'failed', supplierReference: sref, message: `Datahub: order ${st.toLowerCase()}` };
+  return { outcome: 'pending', supplierReference: sref, message: `Datahub: ${st ? st.toLowerCase() : 'processing'}` };
+}
+
+function makeDatahub(prefix: string | null): SupplierAdapter {
+  const env = () => dhEnv(prefix);
+  const net = (network: string) => { const e = env(); return network === 'MTN' ? e.mtn : network === 'TELECEL' ? 'TELECEL' : network === 'AT' ? e.at : null; };
+  return {
+    code: prefix ? `datahub:${prefix}` : 'datahub',
+    automated: true,
+    missingConfig() { const e = env(); return e.apiKey ? [] : [e.keyName]; },
+    unsupported(req) {
+      if (req.kind !== 'data') return 'Datahub is only connected for data bundles';
+      if (!net(req.network)) return `Datahub does not support network ${req.network}`;
+      if (!datamartCapacity(req)) return 'Set the Datahub bundle size in GB (e.g. 1, 2, 5) as the supplier product code';
+      return null;
+    },
+    async testConnection() {
+      const e = env();
+      if (!e.apiKey) return { ok: false, message: `${e.keyName} is not set in Render yet.` };
+      // Free number check. Places no order and spends nothing.
+      const { http, json } = await dhCall(e, 'POST', '/verify', { networkKey: 'YELLO', recipient: '0200000000' });
+      if (http === 401 || http === 403) return { ok: false, message: `Datahub rejected the API key (${dhMsg(json, http)}). Check the key in Render.` };
+      if (http >= 200 && http < 300) return { ok: true, message: 'Connected to Datahub (key accepted). Their documents show no wallet balance call, so none is shown here.', balanceMinor: null };
+      return { ok: false, message: `Datahub replied unexpectedly: ${dhMsg(json, http)}` };
+    },
+    async checkStatus(_req, supplierReference) {
+      if (!supplierReference) return { outcome: 'unknown', message: 'No Datahub reference recorded for this attempt' };
+      const { http, json } = await dhCall(env(), 'GET', `/order-status?reference=${encodeURIComponent(supplierReference)}`);
+      return interpretDatahubStatus(http, json, supplierReference);
+    },
+    async deliver(req) {
+      const e = env();
+      if (this.unsupported!(req)) return { outcome: 'failed', message: 'Not sent: product is not set up for Datahub' };
+      const { http, json } = await dhCall(e, 'POST', '/data-purchase', { networkKey: net(req.network), recipient: req.recipient, capacity: datamartCapacity(req), clientReference: `aig-${req.requestId}`.slice(0, 64) });
+      return { ...interpretDatahubOrder(http, json), raw: { http, reference: json?.data?.reference ?? null, status: json?.data?.status ?? null } };
+    },
+  };
+}
+
 /** The connection types an admin can add (up to MAX_API_SUPPLIERS API connections in total). */
 export const ADAPTER_TYPES = [
   { type: 'datamart', name: 'DataMart GH', envHint: 'DATAMART_API_KEY (first account) or <PREFIX>_API_KEY for another account' },
@@ -737,6 +831,7 @@ export const ADAPTER_TYPES = [
   { type: 'datasika', name: 'Data Sika', envHint: 'DATASIKA_API_KEY (first account) or <PREFIX>_API_KEY for another account' },
   { type: 'ecube', name: 'E-Cube Tech Solutions', envHint: 'ECUBE_API_KEY (first account) or <PREFIX>_API_KEY for another account' },
   { type: 'databosshub', name: 'DataBossHub', envHint: 'DATABOSSHUB_API_KEY (first account) or <PREFIX>_API_KEY for another account' },
+  { type: 'datahub', name: 'Datahub Ghana', envHint: 'DATAHUB_API_KEY (first account) or <PREFIX>_API_KEY for another account. Optional: DATAHUB_MTN_NETWORK=mtn_xpress for MTN Express' },
 ] as const;
 export const MAX_API_SUPPLIERS = 4;
 export const isApiAdapter = (key: string) => !['manual', 'sandbox'].includes(key.split(':')[0]);
@@ -752,7 +847,7 @@ export function adapterFor(key: string): SupplierAdapter | null {
   const [type, prefix = null] = key.split(':');
   if (prefix !== null && !/^[A-Z][A-Z0-9_]{1,30}$/.test(prefix)) return null;
   const a = type === 'manual' ? manual : type === 'sandbox' ? sandbox : type === 'remadata' ? remadata
-    : type === 'datamart' ? makeDatamart(prefix) : type === 'datasika' ? makeDatasika(prefix) : type === 'databosshub' ? makeDatabosshub(prefix) : type === 'ecube' ? makeEcube(prefix) : null;
+    : type === 'datamart' ? makeDatamart(prefix) : type === 'datasika' ? makeDatasika(prefix) : type === 'databosshub' ? makeDatabosshub(prefix) : type === 'ecube' ? makeEcube(prefix) : type === 'datahub' ? makeDatahub(prefix) : null;
   if (a) cache.set(key, a);
   return a;
 }
