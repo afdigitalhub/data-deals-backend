@@ -878,6 +878,8 @@ export async function periodicTasks() {
   await fillPayers().catch((e) => log.warn('payer lookup failed', { err: e }));
   // 5) Daily phone notification run (once per day after the configured hour).
   await scheduleDailyPush().catch((e) => log.warn('daily push schedule failed', { err: e }));
+  // 6b) The website looks for its own problems: wrong prices, a stopped supplier, orders that do not move.
+  await (await import('./sitecheck.js')).watchSite().catch((e) => log.warn('site check failed', { err: e }));
   // 7) Slow supplier: sent, accepted, but still not delivered after 15 minutes. One alert an hour per supplier.
   await checkSlowSuppliers().catch((e) => log.warn('slow supplier check failed', { err: e }));
   await watchActivity().catch((e) => log.warn('activity watch failed', { err: e }));
@@ -917,6 +919,7 @@ export async function checkSlowSuppliers() {
     const last = lastSlowAlert.get(Number(r.id)) ?? 0;
     if (!slowSince.has(Number(r.id))) slowSince.set(Number(r.id), Date.now());
     if (Date.now() - last < 4 * 3600_000) continue;
+    if (await one('SELECT 1 FROM site_problems WHERE key = $1 AND fixed_at IS NULL', [`stop:${r.id}`])) continue; // already told, more clearly
     // One alert every 4 hours, never between 10pm and 6am, and an update of the website does not repeat it.
     const hour = new Date().getUTCHours(); if (!config.isTest && (hour < 6 || hour >= 22)) continue;
     if ((await q(`SELECT 1 FROM notifications WHERE type = 'admin_alert' AND title = $1 AND created_at > now() - interval '4 hours' LIMIT 1`, [`${r.name} is slow`])).length) continue;

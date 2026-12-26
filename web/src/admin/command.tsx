@@ -354,6 +354,19 @@ function People({ reveal }: { reveal: boolean }) {
   );
 }
 
+// ---------- what is wrong right now ----------
+function SiteCheck({ list }: { list: { key: string; title: string; body: string; link: string; label: string }[] }) {
+  const [all, setAll] = useState(false);
+  if (!list.length) return <div className="wtch is-ok" role="status"><i aria-hidden="true" />Website check: nothing is wrong. It checks itself all day.</div>;
+  return (
+    <section className="wtch is-bad" aria-label="Things to fix">
+      <h2><IcAlert width={20} height={20} />{list.length === 1 ? 'One thing to fix' : `${list.length} things to fix`}</h2>
+      <ul>{(all ? list : list.slice(0, 3)).map((p) => <li key={p.key}><div><b>{p.title}</b><p>{p.body}</p></div><Link to={p.link} className="btn btn-light btn-sm">{p.label}</Link></li>)}</ul>
+      {list.length > 3 && <button type="button" className="link" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${list.length}`}</button>}
+    </section>
+  );
+}
+
 // ---------- health strip ----------
 function Health({ h }: { h: any }) {
   if (!h) return <div className="cc-health is-loading" />;
@@ -501,6 +514,7 @@ export function CommandCenter() {
 
   return (
     <div className="cc">
+      {h?.problems && <SiteCheck list={h.problems} />}
       {canMoney ? <RecordBox /> : <DayBox role="admin" />}
       <ChannelPostCard />
       {canMoney && range === 'today' && c && <Milestone delivered={Number(c.delivered || 0)} name={first} />}
