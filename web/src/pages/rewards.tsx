@@ -491,8 +491,8 @@ export function InviteCard({ reference, token }: { reference: string; token?: st
       <div style={{ padding: 16 }}>
         <b style={{ fontSize: '1.1rem' }}>Invite a friend, get {inv.paidByStore ? 'up to ' : ''}{ghs(inv.amountMinor)} off</b>
         <div className="small muted" style={{ marginTop: 4 }}>When your friend buys data for the first time with your link, your next order is cheaper by {inv.paidByStore ? 'up to ' : ''}{ghs(inv.amountMinor)}. The discount is applied for you automatically.</div>
-        <div className="row" style={{ marginTop: 12, flexWrap: 'nowrap' }}>
-          <a className="btn btn-whatsapp" style={{ flex: 1 }} href={wa(text)} target="_blank" rel="noopener"><IcWhatsApp width={18} height={18} />Share on WhatsApp</a>
+        <div className="row" style={{ marginTop: 12 }}>
+          <a className="btn btn-whatsapp" style={{ flex: '1 1 auto' }} href={wa(text)} target="_blank" rel="noopener"><IcWhatsApp width={18} height={18} />Share on WhatsApp</a>
           <CopyButton text={inv.link} label="Copy link" />
         </div>
       </div>

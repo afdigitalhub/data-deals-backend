@@ -9,6 +9,7 @@ import { HttpError, conflict, notFound, type Ctx } from '../http/core.js';
 import { paymentProvider, PaymentUnavailable } from '../payments/provider.js';
 import { audit } from './audit.js';
 import { alertAdmins, notify } from './notify.js';
+import { lockCredit, refundToCredit } from './credit.js';
 import { assertPayOpen } from './guard.js';
 import { getSetting } from './settings.js';
 
@@ -47,11 +48,12 @@ export async function debitForOrder(db: Queryable, userId: number, orderId: numb
 
 /** Puts an order's wallet payment back into the wallet. Exactly once per order (unique index). Returns false if already refunded. */
 export async function creditRefund(db: Queryable, userId: number, orderId: number, amountMinor: number, reference: string, adminId: number | null) {
-  await lockWallet(db, userId);
+  await lockCredit(db, userId); await lockWallet(db, userId);
   try {
     await db.query('SAVEPOINT wallet_refund');
     await db.query(`INSERT INTO wallet_ledger (user_id, type, amount_minor, order_id, note, created_by) VALUES ($1,'refund',$2,$3,$4,$5)`,
       [userId, amountMinor, orderId, `Refund for order ${reference}`, adminId]);
+    await refundToCredit(db, userId, orderId, amountMinor, reference);
     await db.query('RELEASE SAVEPOINT wallet_refund');
     return true;
   } catch (e) {
@@ -143,6 +145,7 @@ export async function confirmDeposit(reference: string, source: 'webhook' | 'ver
     return 'still_pending';
   });
   // A bulk order waiting for this top-up is placed from the wallet now.
+  if (outcome === 'credited') await enqueue('deposit_goal', { ref: reference }, { uniqueKey: `goal:${reference}` }).catch(() => {});
   if (outcome === 'credited') await enqueue('bulk_place', { depositReference: reference }, { uniqueKey: `bulk:${reference}` }).catch(() => {});
   if (outcome === 'amount_mismatch') alertAdmins('Wallet top-up amount mismatch', `Top-up ${reference}: Paystack amount differs from what was requested. It was NOT credited. Check it and adjust the wallet by hand if right.`);
   return outcome;
@@ -156,7 +159,7 @@ export async function reconcileDeposits() {
 }
 
 // ---------- Customer views ----------
-const TX_LABEL: Record<string, string> = { deposit: 'Wallet top-up', purchase: 'Bundle purchase', refund: 'Refund to wallet', adjustment: 'Adjustment by RICHIE’S DATA CENTER', agent_fee: 'Agent fee', reward: 'Reward', reward_reversal: 'Reward taken back' };
+const TX_LABEL: Record<string, string> = { deposit: 'Wallet top-up', purchase: 'Bundle purchase', refund: 'Refund to wallet', adjustment: 'Adjustment by RICHIE’S DATA CENTER', agent_fee: 'Agent fee', reward: 'Reward', reward_reversal: 'Reward taken back', plan: 'Price lock', plan_refund: 'Price lock, unused days', credit: 'Pay later', credit_repay: 'Pay later paid back' };
 
 /** Ledger rows plus top-ups that are still pending or did not go through, newest first. */
 export async function walletTransactions(userId: number, limit: number, offset: number) {

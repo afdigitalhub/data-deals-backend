@@ -14,7 +14,7 @@ import { EtaLine, NumberStatusNote } from '../components/delivery';
 import { InviteCard, OrderSpinCard, ReferHowCard } from './rewards';
 
 const Qr = lazy(() => import('../components/Qr'));
-type Method = 'wallet' | 'mobile_money' | 'card';
+type Method = 'wallet' | 'mobile_money' | 'card' | 'credit';
 
 interface Quote { productId: number; kind: 'data' | 'airtime'; network: string; name: string; faceValueMinor: number | null; priceMinor: number; feeMinor: number; totalMinor: number; currency: string; discountMinor?: number; discounts?: { label: string; minor: number }[] }
 
@@ -59,9 +59,14 @@ export function CheckoutPage() {
     if (!walletOn) return;
     get<{ balanceMinor: number }>('/api/account/wallet?pageSize=1').then((r) => setBalance(r.balanceMinor)).catch(() => setBalance(null));
   }, [walletOn]);
+  // Pay later: only customers the owner approved ever see it.
+  const [later, setLater] = useState<{ canUse: boolean; availableMinor: number; days: number; lateMinor: number } | null>(null);
+  useEffect(() => { if (walletOn && !storeSlug && config?.payLaterOn && user?.payLater) get('/api/account/pay-later').then((r) => setLater(r.credit)).catch(() => {}); }, [walletOn, storeSlug, config, user]);
+  const laterOk = !!later?.canUse && !!quote && later.availableMinor >= quote.totalMinor; const ours = (m: Method) => m === 'wallet' || m === 'credit';
+  const laterDay = later ? new Date(Date.now() + later.days * 86_400_000).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) : '';
   const walletCovers = walletOn && balance !== null && !!quote && balance >= quote.totalMinor;
   useEffect(() => { if (walletCovers && !methodTouched.current) setMethod('wallet'); }, [walletCovers]);
-  const payOn = (m: Method) => config?.payMethods?.[m] !== false;
+  const payOn = (m: Method) => config?.payMethods?.[m === 'credit' ? 'wallet' : m] !== false;
   useEffect(() => { if (!payOn(method)) { const next = (['mobile_money', ...(storeSlug ? [] : ['card'])] as Method[]).find(payOn); if (next) setMethod(next); } }, [config, method]);
   const askNumber = config?.confirmNumber !== false;
   const [numberOk, setNumberOk] = useState(false);
@@ -106,7 +111,7 @@ export function CheckoutPage() {
       try { sessionStorage.removeItem(storageKey); } catch { /* the next order for this number gets a fresh key */ }
       if (inviteToken) safeStorage().remove('dd_invite');
       if (r.authorizationUrl) { location.href = r.authorizationUrl; return; } // Paystack's secure checkout
-      navigate(`/order/${r.reference}?t=${r.accessToken}${method === 'wallet' ? '&paid=1' : ''}`);
+      navigate(`/order/${r.reference}?t=${r.accessToken}${ours(method) ? '&paid=1' : ''}`);
     } catch (e) {
       setError(e); submitted.current = false; setBusy(false);
     }
@@ -165,6 +170,7 @@ export function CheckoutPage() {
                   ['mobile_money', 'Mobile Money', 'MTN MoMo, Telecel Cash or AT Money', <IcPhone key="m" />, false],
                   ...(!storeSlug ? [['card', 'Card', 'Visa or Mastercard', <IcCard key="c" />, false]] : []),
                   ...(!storeSlug && walletOn && !walletCovers && balance !== null ? [['wallet', 'Pay from wallet', `Balance ${ghs(balance)}. Not enough for this order`, <IcWallet key="w" />, true]] : []),
+                  ...(later && laterOk ? [['credit', 'Pay later', `You pay ${ghs(quote.totalMinor)} by ${laterDay}. You can use ${ghs(later.availableMinor)}`, <IcClock key="l" />, false]] : []),
                 ] as [Method, string, string, ReactNode, boolean][]).filter(([m]) => payOn(m)).map(([val, title, sub, icon, disabled]) => (
                   <label key={val} className={`pay-opt ${method === val ? 'on' : ''} ${disabled ? 'off' : ''}`}>
                     <span className="pay-opt-ic">{icon}</span>
@@ -175,7 +181,7 @@ export function CheckoutPage() {
                 ))}
               </div>
               {storeSlug && <p className="small" style={{ margin: '12px 0 0' }}>{check && eta?.enabled && eta.networks[network] ? <>Your data arrives {eta.networks[network].text ? `in about ${eta.networks[network].text}` : 'shortly'} after you pay.</> : 'Your data is sent to the number above as soon as payment is confirmed.'} You will enter your Mobile Money number once, on Paystack.</p>}
-              <p className="tiny muted" style={{ margin: '10px 0 0' }}>{method === 'wallet' ? 'The amount is taken from your RICHIE’S DATA CENTER wallet straight away. If the order fails, it goes back into your wallet.' : "You'll confirm the payment on Paystack's secure page. RICHIE’S DATA CENTER never sees your Mobile Money PIN or card details."}</p>
+              <p className="tiny muted" style={{ margin: '10px 0 0' }}>{method === 'credit' ? `Nothing is taken today. Pay ${ghs(quote.totalMinor)} by ${laterDay}. There is no extra charge. If it is late, pay later stops until you pay.` : method === 'wallet' ? 'The amount is taken from your RICHIE’S DATA CENTER wallet straight away. If the order fails, it goes back into your wallet.' : "You'll confirm the payment on Paystack's secure page. RICHIE’S DATA CENTER never sees your Mobile Money PIN or card details."}</p>
             </div>
 
 
@@ -206,16 +212,17 @@ export function CheckoutPage() {
             {config?.maintenance.enabled && <Alert kind="warn">{user?.permissions?.includes('settings.manage') ? 'Buying is paused for customers. You can still buy as admin.' : config.maintenance.message}</Alert>}
             {delivery?.enabled && ((delivery.networks[network] as any)?.down || delivery.networks[network]?.state === 'slow') && <Alert kind="warn"><b>{net?.name} is slow right now.</b> {(delivery.networks[network] as any)?.down ? 'We cannot promise a time at the moment.' : `It is taking about ${delivery.networks[network]!.minutes} minutes.`} Your payment is safe, and you get your money back if it cannot be delivered.</Alert>}
             {config?.notice?.enabled && !config.maintenance.enabled && <Alert kind="warn">{config.notice.message}</Alert>}
-            {config && !config.payments.enabled && method !== 'wallet' && <Alert kind="info">Online payments are being switched on. You'll be able to pay very soon.</Alert>}
-            {config?.payments.enabled && config.payments.testMode && method !== 'wallet' && <Alert kind="info">Test mode: no real money will be taken and nothing will be delivered.</Alert>}
+            {later && !laterOk && !storeSlug && (later.lateMinor > 0 ? <Alert kind="warn">{ghs(later.lateMinor)} on pay later is late. <Link to="/account/pay-later" className="link">Pay it</Link> to use pay later again.</Alert> : null)}
+            {config && !config.payments.enabled && !ours(method) && <Alert kind="info">Online payments are being switched on. You'll be able to pay very soon.</Alert>}
+            {config?.payments.enabled && config.payments.testMode && !ours(method) && <Alert kind="info">Test mode: no real money will be taken and nothing will be delivered.</Alert>}
             {askNumber && <label id="co-number-ok" className={`number-ok${numberOk ? ' on' : ''}`}><input type="checkbox" checked={numberOk} onChange={(e) => { setNumberOk(e.target.checked); if (e.target.checked) setError(null); }} /><span>Yes, <b>{phone}</b> is the right number</span></label>}
             {error ? <Alert>{errMsg(error)}</Alert> : null}
 
-            <button className={`btn btn-yellow btn-block btn-lg${busy ? ' pay-wait' : ''}`} onClick={pay} disabled={busy || (trialMode ? !(trialOk && momoOk) : !!check?.blocked) || (method !== 'wallet' && !config?.payments.enabled) || (!!config?.maintenance.enabled && !user?.permissions?.includes('settings.manage'))}>
-              {busy ? <><Spinner /> {method === 'wallet' ? 'Paying from your wallet…' : 'Opening secure payment…'}</> : method === 'wallet' ? `Pay ${ghs(quote.totalMinor)} from wallet` : `Pay ${ghs(quote.totalMinor)}`}
+            <button className={`btn btn-yellow btn-block btn-lg${busy ? ' pay-wait' : ''}`} onClick={pay} disabled={busy || (trialMode ? !(trialOk && momoOk) : !!check?.blocked) || (!ours(method) && !config?.payments.enabled) || (method === 'credit' && !laterOk) || (!!config?.maintenance.enabled && !user?.permissions?.includes('settings.manage'))}>
+              {busy ? <><Spinner /> {method === 'credit' ? 'Sending your order…' : method === 'wallet' ? 'Paying from your wallet…' : 'Opening secure payment…'}</> : method === 'credit' ? `Buy now, pay ${ghs(quote.totalMinor)} later` : method === 'wallet' ? `Pay ${ghs(quote.totalMinor)} from wallet` : `Pay ${ghs(quote.totalMinor)}`}
             </button>
             {busy && <p className="pay-wait-note" role="status"><i aria-hidden="true" />Please wait. Do not close or refresh this page.</p>}
-            <div className="row tiny muted" style={{ justifyContent: 'center' }}><IcLock width={14} height={14} />{method === 'wallet' ? 'Paid from your wallet balance' : 'Secured by Paystack'}</div>
+            <div className="row tiny muted" style={{ justifyContent: 'center' }}><IcLock width={14} height={14} />{method === 'credit' ? `Due ${laterDay}` : method === 'wallet' ? 'Paid from your wallet balance' : 'Secured by Paystack'}</div>
             <p className="tiny muted" style={{ textAlign: 'center' }}>By paying you agree to our <Link to="/terms" className="link">Terms</Link> and <Link to="/refund-policy" className="link">Refund policy</Link>.</p>
           </div>
         )}

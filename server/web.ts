@@ -29,6 +29,7 @@ const PAGES: Record<string, PageMeta> = {
   '/notifications': { title: 'Notification settings | RICHIE’S DATA CENTER', description: 'Manage RICHIE’S DATA CENTER notifications on this device.', index: false },
   '/live': { title: 'Live deliveries | RICHIE’S DATA CENTER', description: 'See real data bundles arriving now and how long each network takes at the moment.', index: true },
   '/data-calculator': { title: 'Data Calculator | RICHIE’S DATA CENTER', description: 'Choose your apps and hours, and see how much data you need for a day, a week or a month.', index: true },
+  '/price-lock': { title: 'Price lock | RICHIE’S DATA CENTER', description: 'Pay once and buy your data bundles at a fixed price for weeks or months.', index: true },
   '/cart': { title: 'Your cart | RICHIE’S DATA CENTER', description: 'Different bundles and numbers, one payment.', index: false },
   '/track': { title: 'Track Your Order | RICHIE’S DATA CENTER', description: 'Enter your order number and phone number to see if your data bundle has been delivered.', index: true },
   '/hold-list': { title: 'Hold list: is my number on hold? | RICHIE’S DATA CENTER', description: 'Check if a data bundle to your number is waiting or registering with the network.', index: true },

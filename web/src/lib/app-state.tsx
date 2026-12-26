@@ -2,13 +2,13 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import { ApiError, get, post, safeStorage } from './api';
 import type { Network } from './format';
 
-export interface User { id: number; email: string; fullName: string; phone: string | null; role: 'customer' | 'support' | 'admin' | 'owner'; permissions: string[]; twoStep?: boolean }
+export interface User { id: number; email: string; fullName: string; phone: string | null; role: 'customer' | 'support' | 'admin' | 'owner'; permissions: string[]; twoStep?: boolean; payLater?: boolean }
 export interface PublicConfig {
   business: { name: string; tagline: string; supportEmail: string | null; supportPhone: string | null; whatsappNumber: string | null; whatsappChannel?: string | null; address: string | null; showFounders: boolean; founders?: Array<{ name: string; title: string }> };
   maintenance: { enabled: boolean; message: string };
   notice?: { enabled: boolean; message: string };
   payMethods?: { mobile_money: boolean; card: boolean; wallet: boolean };
-  confirmNumber?: boolean;
+  confirmNumber?: boolean; priceLockOn?: boolean; payLaterOn?: boolean;
   noCharge?: { enabled: boolean; message: string };
   hasAirtime?: boolean;
   pointsOn?: boolean;

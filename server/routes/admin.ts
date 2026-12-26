@@ -744,6 +744,7 @@ export function registerAdminRoutes(r: Router) {
       const cur = (await getSettings()).business;
       if (ctx.body.show_founders !== cur.show_founders) throw forbidden('Only owners can change whether founders are shown publicly');
     }
+    if (key === 'pay_later') throw forbidden('Use Admin → Pay later to change it');
     if (key === 'bonus') throw forbidden('Use Admin → Referral bonus wallet to change it');
     if (key === 'margin') throw forbidden('Use Admin → Minimum profit to change it');
     if (key === 'guard') throw forbidden('Use Admin → Emergency control to change it');

@@ -35,6 +35,8 @@ const HoldListPage = lazy(() => import('./pages/track').then((m) => ({ default: 
 const ReceiptPage = lazy(() => import('./pages/receipt').then((m) => ({ default: m.ReceiptPage as ComponentType<any> })));
 const CartPage = lazy(() => import('./pages/cart').then((m) => ({ default: m.CartPage as ComponentType<any> })));
 const SchedulesPage = lazy(() => import('./pages/schedules').then((m) => ({ default: m.SchedulesPage as ComponentType<any> })));
+const PriceLockPage = lazy(() => import('./pages/plans').then((m) => ({ default: m.PriceLockPage as ComponentType<any> })));
+const PayLaterPage = lazy(() => import('./pages/plans').then((m) => ({ default: m.PayLaterPage as ComponentType<any> })));
 const LivePage = lazy(() => import('./pages/live').then((m) => ({ default: m.LivePage as ComponentType<any> })));
 const CalculatorPage = lazy(() => import('./pages/calculator').then((m) => ({ default: m.CalculatorPage as ComponentType<any> })));
 const TrackPage = lazy(() => import('./pages/track').then((m) => ({ default: m.TrackPage as ComponentType<any> })));
@@ -80,6 +82,8 @@ const routes: R[] = [
   ['/rates', () => <RatesPage />],
   ['/how-it-works', () => <HowItWorksPage />],
   ['/track', () => <TrackPage />],
+  ['/price-lock', () => <PriceLockPage />],
+  ['/account/pay-later', () => <PayLaterPage />],
   ['/live', () => <LivePage />],
   ['/cart', () => <CartPage />],
   ['/data-calculator', () => <CalculatorPage />],

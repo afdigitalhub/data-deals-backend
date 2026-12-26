@@ -265,6 +265,7 @@ export const settingSchemas = {
   }),
   security: z.object({ require_staff_2fa: z.boolean() }),
   bonus: z.object({ enabled: z.boolean(), low_minor: z.number().int().min(0).max(100_000_000) }),
+  pay_later: z.object({ enabled: z.boolean(), days: z.number().int().min(1).max(60), checked_rules: z.boolean() }),
   live_page: z.object({ enabled: z.boolean() }),
   margin: z.object({ enabled: z.boolean(), min_minor: z.number().int().min(0).max(100_000), min_bps: z.number().int().min(0, 'Use 0 or more').max(5000, 'Use at most 50%'), fee_bps: z.number().int().min(0).max(1000, 'Use at most 10%'),
     stop_sales: z.boolean(), auto_raise: z.boolean(), auto_max_minor: z.number().int().min(10, 'Use at least 0.10').max(10_000, 'Use at most 100') }),

@@ -1,3 +1,4 @@
+import { creditView } from '../services/credit.js';
 import { memo } from '../lib/memo.js';
 import { z } from 'zod';
 import { paymentsMode } from '../config.js';
@@ -26,6 +27,7 @@ import { config } from '../config.js';
 import { tx } from '../db/pool.js';
 
 const publicUser = (u: SessionUser) => ({ id: u.id, email: u.email, fullName: u.full_name, phone: u.phone, role: u.role, permissions: permissionsFor(u), twoStep: !!u.totp });
+const meUser = async (u: SessionUser) => ({ ...publicUser(u), payLater: !!(await creditView(u.id)) });
 
 function publicProduct(p: any) {
   return {
@@ -55,6 +57,7 @@ export async function publicOrder(o: any) {
     discounts: [
       ...(Number(o.discount_minor) > 0 ? [{ label: 'Store promo', minor: Number(o.discount_minor) }] : []),
       ...(Number(o.platform_discount_minor) > 0 ? [{ label: 'Promo code', minor: Number(o.platform_discount_minor) }] : []),
+      ...(Number(o.price_lock_minor) > 0 ? [{ label: 'Price lock', minor: Number(o.price_lock_minor) }] : []),
       ...(Number(o.reward_discount_minor) > 0 ? [{ label: 'Referral reward', minor: Number(o.reward_discount_minor) }] : []),
       ...(Number(o.invite_credit_minor) > 0 ? [{ label: 'Invite credit', minor: Number(o.invite_credit_minor) }] : []),
     ],
@@ -90,7 +93,7 @@ const checkoutSchema = z.object({
   email: zEmail.optional(),
   contact_phone: zPhone.optional(),
   referral_code: z.string().trim().max(20).optional(),
-  payment_method: z.enum(['mobile_money', 'card', 'wallet']).optional(),
+  payment_method: z.enum(['mobile_money', 'card', 'wallet', 'credit']).optional(),
   store_slug: z.string().trim().toLowerCase().max(30).optional(),
   promo_code: z.string().trim().max(24).optional(),
   promo_codes: z.array(z.string().trim().max(24)).max(2).optional(),
@@ -108,12 +111,13 @@ export function registerPublicRoutes(r: Router) {
   });
 
   r.get('/api/public/config', async (ctx) => {
-    const { s, networks, hasAirtime, bonusLeft } = await memo('config', config.isTest ? 0 : 8_000, async () => ({ s: await getSettings(), bonusLeft: await bonusOn() ? await bonusBalance() : null, hasAirtime: !!(await one(`SELECT 1 FROM products WHERE kind = 'airtime' AND status = 'live' LIMIT 1`)), networks: await q('SELECT code, name, prefixes FROM networks WHERE is_active ORDER BY sort_order') }));
+    const { s, networks, hasAirtime, bonusLeft, planCount } = await memo('config', config.isTest ? 0 : 8_000, async () => ({ s: await getSettings(), planCount: Number((await one(`SELECT count(*)::int AS n FROM price_plans WHERE is_active`))!.n), bonusLeft: await bonusOn() ? await bonusBalance() : null, hasAirtime: !!(await one(`SELECT 1 FROM products WHERE kind = 'airtime' AND status = 'live' LIMIT 1`)), networks: await q('SELECT code, name, prefixes FROM networks WHERE is_active ORDER BY sort_order') }));
     const mode = paymentsMode();
     ctx.json(200, {
       business: { name: s.business.name, tagline: s.business.tagline, supportEmail: s.business.support_email, supportPhone: s.business.support_phone, whatsappNumber: s.business.whatsapp_number, whatsappChannel: channelOf(s.business), address: s.business.address, showFounders: s.business.show_founders, founders: s.business.show_founders ? foundersOf(s.business) : [] },
       maintenance: s.guard?.lockdown ? { enabled: true, message: 'Payments are paused for a short time. Your orders and your money are safe. Please check back soon.' } : s.maintenance,
       payMethods: { mobile_money: s.guard?.pay_momo !== false, card: s.guard?.pay_card !== false, wallet: s.guard?.pay_wallet !== false },
+      priceLockOn: planCount > 0, payLaterOn: !!s.pay_later?.enabled,
       confirmNumber: s.guard?.confirm_number !== false,
       notice: s.notice?.enabled && s.notice.message ? { enabled: true, message: s.notice.message } : { enabled: false, message: '' },
       noCharge: s.nocharge?.enabled !== false && s.nocharge?.message ? { enabled: true, message: s.nocharge.message } : { enabled: false, message: '' },
@@ -271,7 +275,7 @@ export function registerPublicRoutes(r: Router) {
       throw e;
     }
     await createSession(ctx, user!);
-    ctx.json(201, { user: publicUser(user!) });
+    ctx.json(201, { user: await meUser(user!) });
   });
 
   r.post('/api/auth/login', rateLimit('login-ip', 20, 15 * 60_000), async (ctx) => {
@@ -298,7 +302,7 @@ export function registerPublicRoutes(r: Router) {
     await q('UPDATE users SET last_login_at = now() WHERE id = $1', [user.id]);
     await recordStaffDevice(ctx, user);
     if (user.role !== 'customer') await audit({ ...ctx, user } as Ctx, 'admin.login', 'user', user.id, null, { ip: ctx.ip });
-    return { user: publicUser(user) };
+    return { user: await meUser(user) };
   });
 
   r.post('/api/auth/login/2fa', rateLimit('login-2fa', 20, 15 * 60_000), async (ctx) => {
@@ -316,7 +320,7 @@ export function registerPublicRoutes(r: Router) {
     await q('UPDATE users SET last_login_at = now() WHERE id = $1', [user.id]);
     await recordStaffDevice(ctx, user);
     if (user.role !== 'customer') await audit({ ...ctx, user } as Ctx, 'admin.login', 'user', user.id, null, { ip: ctx.ip, second_step: used });
-    return { user: publicUser(user) };
+    return { user: await meUser(user) };
   });
 
   // ---------- Fingerprint login (passkeys) ----------
@@ -326,7 +330,7 @@ export function registerPublicRoutes(r: Router) {
     const user = await loginVerify(ctx, b.challenge_id, b.response);
     await createSession(ctx, { ...user, totp: false });
     await q('UPDATE users SET last_login_at = now() WHERE id = $1', [user.id]);
-    return { user: publicUser(user) };
+    return { user: await meUser(user) };
   });
   r.get('/api/account/passkeys', requireUser, async (ctx) => { const u = ctx.user!; return { passkeys: await passkeyList(u.id), allowed: u.role === 'customer' }; });
   r.post('/api/account/passkeys/options', requireUser, rateLimit('pk-reg-opt', 20, 15 * 60_000), async (ctx) => {
@@ -348,7 +352,7 @@ export function registerPublicRoutes(r: Router) {
 
   r.post('/api/auth/logout', async (ctx) => { await destroySession(ctx); return { ok: true }; });
 
-  r.get('/api/auth/me', async (ctx) => ({ user: ctx.user ? publicUser(ctx.user) : null }));
+  r.get('/api/auth/me', async (ctx) => ({ user: ctx.user ? await meUser(ctx.user) : null }));
 
   r.post('/api/auth/forgot', rateLimit('forgot', 5, 60 * 60_000), async (ctx) => {
     const b = z.object({ email: zEmail }).parse(ctx.body);
@@ -395,7 +399,7 @@ export function registerPublicRoutes(r: Router) {
       return u as SessionUser;
     });
     await createSession(ctx, user);
-    ctx.json(201, { user: publicUser(user) });
+    ctx.json(201, { user: await meUser(user) });
   });
 
   // ---------- Support (guests and customers) ----------

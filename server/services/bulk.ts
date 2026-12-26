@@ -14,6 +14,7 @@ import { alertAdmins, notify } from './notify.js';
 import { checkNumber, numberBlocked, numberState, type NumberState } from './numbers.js';
 import { addEvent, numberBusyText, openOrderForNumber, quote, transition } from './orders.js';
 import { assertPayOpen } from './guard.js';
+import { locksFor } from './plans.js';
 import { getSetting } from './settings.js';
 import { debitForOrder, startDeposit } from './wallet.js';
 
@@ -57,12 +58,15 @@ async function priceTable(ctx: Ctx, db?: Queryable) {
   const useAgent = agent && agent.slug && !storeClosedReason(agent);
   if (useAgent) {
     const prices = await storePrices(agent!, db);
-    return { agent: agent!, agentPrices: true, find: (net: string, mb: number) => { const p = prices.find((x) => x.network === net && x.dataMb === mb); return p ? { productId: p.productId, name: p.name, priceMinor: p.costMinor, cost: p, net, mb } : null; },
-      byId: (id: number) => { const p = prices.find((x) => Number(x.productId) === id && !x.soldOut); return p ? { productId: p.productId, name: p.name, priceMinor: p.costMinor, cost: p, net: p.network, mb: Number(p.dataMb ?? 0) } : null; } };
+    return { agent: agent!, agentPrices: true, find: (net: string, mb: number) => { const p = prices.find((x) => x.network === net && x.dataMb === mb); return p ? { productId: p.productId, name: p.name, priceMinor: p.costMinor, cost: p, net, mb, lock: null } : null; }, take: (_p: { lock?: unknown }) => {},
+      byId: (id: number) => { const p = prices.find((x) => Number(x.productId) === id && !x.soldOut); return p ? { productId: p.productId, name: p.name, priceMinor: p.costMinor, cost: p, net: p.network, mb: Number(p.dataMb ?? 0), lock: null } : null; } };
   }
   const rows = await q<any>(`SELECT id, network_code, name, data_mb, price_minor, fee_minor FROM products WHERE status = 'live' AND NOT sold_out AND kind = 'data'`, [], db);
-  return { agent: null, agentPrices: false, find: (net: string, mb: number) => { const p = rows.find((x) => x.network_code === net && Number(x.data_mb) === mb); return p ? { productId: Number(p.id), name: p.name as string, priceMinor: Number(p.price_minor) + Number(p.fee_minor), cost: null, net, mb } : null; },
-    byId: (id: number) => { const p = rows.find((x) => Number(x.id) === id); return p ? { productId: Number(p.id), name: p.name as string, priceMinor: Number(p.price_minor) + Number(p.fee_minor), cost: null, net: p.network_code as string, mb: Number(p.data_mb ?? 0) } : null; } };
+  // Price lock: the fixed price counts for as many bundles as the customer has orders left. take() uses one up.
+  const locks = await locksFor(ctx.user?.id, db, !!db); const shape = (p: any) => { const full = Number(p.price_minor) + Number(p.fee_minor); const l = locks && locks.left > 0 ? locks.prices[String(p.id)] : undefined; const cut = l !== undefined && l < full ? full - l : 0;
+    return { productId: Number(p.id), name: p.name as string, priceMinor: full - cut, cost: null, net: p.network_code as string, mb: Number(p.data_mb ?? 0), lock: cut ? { subId: locks!.subId, minor: cut } : null }; };
+  return { agent: null, agentPrices: false, find: (net: string, mb: number) => { const p = rows.find((x) => x.network_code === net && Number(x.data_mb) === mb); return p ? shape(p) : null; },
+    byId: (id: number) => { const p = rows.find((x) => Number(x.id) === id); return p ? shape(p) : null; }, take: (p: { lock?: unknown }) => { if (p.lock && locks) locks.left--; } };
 }
 
 export async function checkBulk(ctx: Ctx, text: string, networkOverride: string | null) {
@@ -89,7 +93,7 @@ export async function checkBulk(ctx: Ctx, text: string, networkOverride: string 
     Object.assign(l, { productId: p.productId, productName: p.name, priceMinor: p.priceMinor });
     const key = `${l.phone}|${l.productId}`;
     if (seen.has(key)) { l.error = `Same as line ${seen.get(key)}`; continue; }
-    seen.set(key, l.line);
+    seen.set(key, l.line); table.take(p);
     l.status = 'ok';
   }
   return finishCheck(lines, table.agentPrices);
@@ -113,7 +117,7 @@ export async function checkCart(ctx: Ctx, items: CartItem[]) {
     seen.set(l.phone, l.line);
     const busy = await openOrderForNumber(l.phone);
     if (busy) { l.error = numberBusyText(busy); continue; }
-    l.status = 'ok';
+    l.status = 'ok'; table.take(p);
   }
   return finishCheck(lines, table.agentPrices);
 }
@@ -169,6 +173,7 @@ async function placeFromWallet(ctx: Ctx, batch: any, each = false) {
       await debitForOrder(db, ctx.user!.id, o!.id, p.priceMinor, reference);
       await transition(db, o!, 'paid', { type: 'customer', userId: ctx.user!.id }, 'payment_confirmed', `Paid ${formatGhs(p.priceMinor)} from the wallet (bulk ${b.reference})`, { source: 'wallet', bulk: b.reference }, "paid_at = now(), payment_source = 'wallet'");
       await enqueue('fulfil', { orderId: o!.id }, { uniqueKey: `fulfil:${o!.id}` }, db);
+      if (p.lock) { await db.query('UPDATE orders SET price_sub_id = $2, price_lock_minor = $3 WHERE id = $1', [o!.id, p.lock.subId, p.lock.minor]); table.take(p); }
       refs.push(reference); total += p.priceMinor; l.placed = reference;
     };
     for (const l of lines.filter((x) => x.status === 'ok')) {

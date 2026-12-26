@@ -163,7 +163,7 @@ export function TeamPage() {
   );
 }
 
-const LEDGER_LABEL: Record<string, string> = { deposit: 'Top-up (Paystack)', purchase: 'Bundle purchase', refund: 'Refund to wallet', adjustment: 'Added or taken by admin', agent_fee: 'Agent fee', reward: 'Reward', reward_reversal: 'Reward taken back' };
+const LEDGER_LABEL: Record<string, string> = { deposit: 'Top-up (Paystack)', purchase: 'Bundle purchase', refund: 'Refund to wallet', adjustment: 'Added or taken by admin', agent_fee: 'Agent fee', reward: 'Reward', reward_reversal: 'Reward taken back', plan: 'Price lock', plan_refund: 'Price lock, unused days', credit: 'Pay later', credit_repay: 'Pay later paid back' };
 
 function WalletPanel({ wallet, onAdjust }: { wallet: any; onAdjust: () => void }) {
   if (!wallet) return null;

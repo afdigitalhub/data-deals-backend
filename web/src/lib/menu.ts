@@ -4,7 +4,7 @@ export type MenuIcon = 'home' | 'spin' | 'store' | 'mtn' | 'at' | 'telecel' | 'p
   | 'app' | 'bell' | 'call' | 'bolt' | 'adduser' | 'grad' | 'users' | 'msg' | 'ticket' | 'receipt' | 'verify';
 export interface MenuItem { to: string; label: string; icon: MenuIcon; external?: boolean; soon?: boolean }
 export interface MenuGroup { title: string; items: MenuItem[] }
-export interface MenuViewer { signedIn: boolean; isAgent: boolean; isSubAgent?: boolean; whatsapp?: string | null; airtime?: boolean; moreServices?: boolean; points?: boolean; spin?: boolean; leaderboard?: boolean; community?: boolean }
+export interface MenuViewer { signedIn: boolean; isAgent: boolean; isSubAgent?: boolean; whatsapp?: string | null; airtime?: boolean; moreServices?: boolean; points?: boolean; spin?: boolean; leaderboard?: boolean; community?: boolean; priceLock?: boolean; payLater?: boolean }
 
 /** Nothing unfinished is shown to customers: a service joins MORE_SERVICES when it is on sale. */
 export const COMING_SOON: MenuItem[] = [];
@@ -32,6 +32,7 @@ export function buildMenu(v: MenuViewer): MenuGroup[] {
     { to: '/data-bundles?network=TELECEL', label: 'Telecel data', icon: 'telecel' },
     ...(v.airtime === false ? [] : [{ to: '/airtime', label: 'Buy airtime', icon: 'call' as const }]),
     { to: '/cart', label: 'Cart (pay once for many)', icon: 'list' },
+    ...(v.priceLock && !v.isAgent ? [{ to: '/price-lock', label: 'Price lock', icon: 'shield' as const }] : []),
     { to: '/data-calculator', label: 'Data calculator', icon: 'list' },
   ] });
   if (v.moreServices !== false) g.push({ title: 'More services', items: [...MORE_SERVICES, ...COMING_SOON] });
@@ -53,6 +54,7 @@ export function buildMenu(v: MenuViewer): MenuGroup[] {
   ] });
   g.push({ title: 'Money and orders', items: [
     ...(v.signedIn ? [{ to: '/account/transactions', label: 'Transactions', icon: 'receipt' as const }] : []),
+    ...(v.payLater ? [{ to: '/account/pay-later', label: 'Pay later', icon: 'wallet' as const }] : []),
     { to: v.signedIn ? '/account/orders' : '/track', label: 'Orders', icon: 'list' },
     ...(v.signedIn ? [{ to: '/account/schedules', label: 'Scheduled orders', icon: 'clock' as const }] : []),
     { to: '/track', label: 'Track an order', icon: 'truck' },

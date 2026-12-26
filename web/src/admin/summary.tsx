@@ -28,7 +28,7 @@ export function SummaryPage() {
             </Panel>
             <Panel title="Profit">
               <Line l="Delivered sales" v={ghs(s.doneSalesMinor)} /><Line l="Supplier cost" v={ghs(s.costMinor)} minus={s.costMinor > 0} /><Line strong l="Gross profit" v={signed(s.grossMinor)} /><Line l="Paystack charges" v={ghs(s.feesMinor)} minus={s.feesMinor > 0} />
-              {s.agentsMinor > 0 && <Line l="Agents' profit" v={ghs(s.agentsMinor)} minus />}{s.rewardsMinor > 0 && <Line l="Rewards from your profit" v={ghs(s.rewardsMinor)} minus />}{s.joinFeesMinor > 0 && <Line l="Agent joining fees" v={`+ ${ghs(s.joinFeesMinor)}`} />}{s.coveredMinor > 0 && <Line l="Paid by your bonus wallet" v={`+ ${ghs(s.coveredMinor)}`} />}
+              {s.agentsMinor > 0 && <Line l="Agents' profit" v={ghs(s.agentsMinor)} minus />}{s.rewardsMinor > 0 && <Line l="Rewards from your profit" v={ghs(s.rewardsMinor)} minus />}{s.joinFeesMinor > 0 && <Line l="Agent joining fees" v={`+ ${ghs(s.joinFeesMinor)}`} />}{s.plansMinor !== 0 && <Line l="Price lock plans" v={signed(s.plansMinor)} />}{s.lostMinor > 0 && <Line l="Pay later written off" v={ghs(s.lostMinor)} minus />}{s.coveredMinor > 0 && <Line l="Paid by your bonus wallet" v={`+ ${ghs(s.coveredMinor)}`} />}
               <Line strong l="Net profit" v={signed(s.netMinor)} />
               {s.noCost > 0 && <p className="small" style={{ margin: '10px 0 0' }}>{n(s.noCost, 'delivered order')} without a supplier cost, so the profit may be a little high.</p>}
             </Panel>
@@ -36,7 +36,7 @@ export function SummaryPage() {
               <Line l="New accounts" v={s.newCustomers} /><Line l="People who bought" v={s.buyers} /><Line l="Bought before" v={s.returning} note="returning customers" /><Line l="Referral bonuses given" v={ghs(s.bonusMinor)} />
             </Panel>
             <Panel title="Money in wallets">
-              <Line l="Wallet deposits" v={ghs(s.depositsMinor)} note={s.depositsN ? n(s.depositsN, 'deposit') : undefined} /><Line l="Withdrawals paid" v={ghs(s.withdrawalsMinor)} note={s.withdrawalsN ? n(s.withdrawalsN, 'withdrawal') : undefined} />
+              <Line l="Wallet deposits" v={ghs(s.depositsMinor)} note={s.depositsN ? n(s.depositsN, 'deposit') : undefined} /><Line l="Withdrawals paid" v={ghs(s.withdrawalsMinor)} note={s.withdrawalsN ? n(s.withdrawalsN, 'withdrawal') : undefined} />{(s.owedMinor > 0 || s.onCreditMinor > 0) && <><Line l="Sold on pay later" v={ghs(s.onCreditMinor)} note="counted in your sales" /><Line strong l="Customers owe you" v={ghs(s.owedMinor)} /></>}
             </Panel>
             <Panel title="Best sellers">
               {!s.topBundle ? <p className="small muted" style={{ margin: 0 }}>No data sold on this day.</p> : <><Line l="Network" v={NETWORK_META[s.topNetwork.name]?.name || s.topNetwork.name} note={`${n(s.topNetwork.n, 'order')}, ${ghs(s.topNetwork.minor)}`} /><Line l="Bundle" v={s.topBundle.name} note={`${n(s.topBundle.n, 'order')}, ${ghs(s.topBundle.minor)}`} /></>}

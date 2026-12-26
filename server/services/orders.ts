@@ -22,6 +22,8 @@ import { creditRefund, debitForOrder, reconcileDeposits } from './wallet.js';
 import { reconcileServicePayments } from './storeservices.js';
 import { supplierAnswered, supplierDown, watchActivity } from './watch.js';
 import { bonusBalance, bonusOn, spendBonus } from './bonus.js';
+import { creditReminders, drawCredit } from './credit.js';
+import { locksFor, sweepGoals } from './plans.js';
 import { assertMoneyOut, assertPayOpen, locked, watchBalances, watchPrices } from './guard.js';
 import { agentBySlug, agentByUser, creditStoreProfit, normalizeCode, promoUses, reconcileFeePayments, reverseStoreProfit, storeQuote, agentRenewalReminders } from './agents.js';
 import { availablePhoneCredits, reservePhoneCredit, voidSpinFromOrder } from './orderspin.js';
@@ -156,7 +158,7 @@ export async function quote(productId: number, amountMinor: number | undefined, 
 }
 
 // ---------- Create order + start payment ----------
-export type PayMethod = 'mobile_money' | 'card' | 'wallet';
+export type PayMethod = 'mobile_money' | 'card' | 'wallet' | 'credit';
 export interface CreateOrderInput { idempotencyKey: string; productId: number; networkCode: string; recipientPhone: string; amountMinor?: number; email?: string; contactPhone?: string; referralCode?: string; paymentMethod?: PayMethod; storeSlug?: string; promoCode?: string; promoCodes?: string[]; inviteToken?: string; trialAccepted?: boolean; refundMomo?: string }
 
 export interface PriceInput { productId: number; amountMinor?: number; storeSlug?: string; promoCodes?: string[]; recipientPhone?: string | null; contactPhone?: string | null; email?: string | null; inviteToken?: string }
@@ -184,6 +186,9 @@ export async function priceOrder(ctx: Ctx, input: PriceInput, db?: Queryable, lo
   if (store) { qt.priceMinor = store.totalMinor; qt.feeMinor = 0; qt.totalMinor = store.totalMinor; }
   let total = qt.totalMinor;
   const lines: { label: string; minor: number }[] = [];
+  // Price lock: the customer's own fixed price. It does not mix with promo codes or the referral discount.
+  let priceLock: { subId: number; minor: number } | null = null;
+  if (!store && !codes.length && qt.kind === 'data' && ctx.user) { const l = await locksFor(ctx.user.id, db, lock); const p = l?.prices[String(input.productId)]; if (l && p !== undefined && p < total) { priceLock = { subId: l.subId, minor: total - p }; total = p; lines.push({ label: 'Price lock', minor: priceLock.minor }); } }
   if (store?.discountMinor) lines.push({ label: `Store promo ${storeCode}`, minor: store.discountMinor });
   let platform: { promo: any; discountMinor: number } | null = null;
   if (platformCodes[0]) {
@@ -192,7 +197,7 @@ export async function priceOrder(ctx: Ctx, input: PriceInput, db?: Queryable, lo
     total -= platform.discountMinor;
     lines.push({ label: `Promo ${platform.promo.code}`, minor: platform.discountMinor });
   }
-  const rewardBps = store ? 0 : await rewardDiscountBps(ctx.user?.id, db);
+  const rewardBps = store || priceLock ? 0 : await rewardDiscountBps(ctx.user?.id, db);
   let rewardDiscount = Math.min(bpsOf(total, rewardBps), total - 1);
   // Paid by the bonus wallet when it is in use: without enough money in it, the normal price is shown.
   if (rewardDiscount > 0 && await bonusOn() && await bonusBalance(db) < rewardDiscount) rewardDiscount = 0;
@@ -226,7 +231,7 @@ export async function priceOrder(ctx: Ctx, input: PriceInput, db?: Queryable, lo
     const t = await one('SELECT id, phone FROM invite_tokens WHERE token = $1', [input.inviteToken.toUpperCase()], db);
     if (t && !phones.includes(t.phone)) inviteTokenId = Number(t.id);
   }
-  return { qt, product, store, platform, rewardDiscount, credit, phoneCredit, inviteTokenId, totalMinor: total, lines };
+  return { qt, product, store, platform, priceLock, rewardDiscount, credit, phoneCredit, inviteTokenId, totalMinor: total, lines };
 }
 
 /**
@@ -267,7 +272,7 @@ export async function assertNumberFree(phone: string, db: Queryable = pool) {
 }
 
 export async function createOrder(ctx: Ctx, input: CreateOrderInput) {
-  await assertPayOpen(input.paymentMethod as any);
+  await assertPayOpen((input.paymentMethod === 'credit' ? 'wallet' : input.paymentMethod) as any);
   const maintenance = await getSetting('maintenance');
   if (maintenance?.enabled && !can(ctx.user, 'settings.manage')) throw new HttpError(503, maintenance.message || 'Purchases are paused for maintenance', 'maintenance');
   // Numbers the supplier says are not verified are not sold to (the owner can switch this off in Settings).
@@ -292,7 +297,8 @@ export async function createOrder(ctx: Ctx, input: CreateOrderInput) {
   }
   // Agent store checkout offers Mobile Money only; a card request is turned into Mobile Money.
   if (input.storeSlug && input.paymentMethod === 'card') input = { ...input, paymentMethod: 'mobile_money' };
-  const fromWallet = input.paymentMethod === 'wallet';
+  const later = input.paymentMethod === 'credit'; const fromWallet = input.paymentMethod === 'wallet' || later;
+  if (later && (input.storeSlug || !ctx.user)) throw new HttpError(403, 'Pay later is not available here.', 'credit_off');
   if (fromWallet) {
     if (!ctx.user) throw new HttpError(401, 'Log in to pay from your wallet', 'unauthenticated');
     if (!(await getSetting('wallet'))?.enabled) throw new HttpError(503, 'Paying from the wallet is switched off right now. Please pay with Mobile Money.', 'wallet_disabled');
@@ -354,6 +360,7 @@ export async function createOrder(ctx: Ctx, input: CreateOrderInput) {
             if (!r2.rowCount) throw new HttpError(409, 'Your invite credit was just used on another order. Please try again.', 'credit_used');
           }
         }
+        if (pr.priceLock) await db.query('UPDATE orders SET price_sub_id = $2, price_lock_minor = $3 WHERE id = $1', [o.id, pr.priceLock.subId, pr.priceLock.minor]);
         if (pr.phoneCredit) {
           await reservePhoneCredit(db, pr.phoneCredit.id, Number(o.id));
           await db.query('UPDATE orders SET phone_credit_id = $2, phone_credit_minor = $3 WHERE id = $1', [o.id, pr.phoneCredit.id, pr.phoneCredit.minor]);
@@ -372,8 +379,9 @@ export async function createOrder(ctx: Ctx, input: CreateOrderInput) {
         }
         if (fromWallet) {
           // Same transaction: if the balance is too low the whole order is rolled back, so nothing is left half-paid.
+          if (later) await drawCredit(db, ctx.user!.id, Number(o.id), qt.totalMinor, reference);
           const left = await debitForOrder(db, ctx.user!.id, o.id, qt.totalMinor, reference);
-          await transition(db, o, 'paid', { type: 'customer', userId: ctx.user!.id }, 'payment_confirmed', `Paid ${formatGhs(qt.totalMinor)} from the customer's wallet`, { source: 'wallet', balance_after_minor: left }, "paid_at = now(), payment_source = 'wallet'");
+          await transition(db, o, 'paid', { type: 'customer', userId: ctx.user!.id }, 'payment_confirmed', later ? `${formatGhs(qt.totalMinor)} on pay later` : `Paid ${formatGhs(qt.totalMinor)} from the customer's wallet`, { source: 'wallet', balance_after_minor: left }, "paid_at = now(), payment_source = 'wallet'");
           o.payment_source = 'wallet';
           await enqueue('fulfil', { orderId: o.id }, { uniqueKey: `fulfil:${o.id}` }, db);
         }
@@ -398,7 +406,7 @@ async function replayExisting(ctx: Ctx, existing: any, input: CreateOrderInput) 
   if (!same) throw conflict('This checkout was already used for a different purchase. Please refresh the page.', 'idempotency_mismatch');
   if (existing.status === 'pending_payment' && existing.payment_source !== 'wallet') {
     const pay = await one(`SELECT * FROM payments WHERE order_id = $1 AND status = 'initialized' ORDER BY id DESC LIMIT 1`, [existing.id]);
-    const method = input.paymentMethod === 'wallet' ? undefined : input.paymentMethod;
+    const method = input.paymentMethod === 'wallet' || input.paymentMethod === 'credit' ? undefined : input.paymentMethod;
     const url = pay?.authorization_url ?? (await startPayment(existing, method)).authorization_url;
     return presentCheckout(existing, url);
   }
@@ -887,6 +895,8 @@ export async function periodicTasks() {
   await scheduleEndOfDayReport().catch((e) => log.warn('closing totals schedule failed', { err: e }));
   await (await import('./autocare.js')).checkWatchedNumbers().catch((e) => log.warn('number watch failed', { err: e }));
   await (await import('./schedules.js')).sweepSchedules().catch((e) => log.warn('schedule sweep failed', { err: e }));
+  await sweepGoals().catch((e) => log.warn('payment goals sweep failed', { err: e }));
+  await creditReminders().catch((e) => log.warn('pay later reminders failed', { err: e }));
   await returnUnclaimed().catch((e) => log.warn('unclaimed bonus return failed', { err: e }));
   await agentRenewalReminders().catch((e) => log.warn('renewal reminders failed', { err: e }));
 }
