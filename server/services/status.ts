@@ -17,9 +17,9 @@ const MAP: Record<string, CustomerStatus> = {
   failed: 'failed', refund_pending: 'failed', refunded: 'failed',
 };
 
-/** An undelivered order whose money is going back: either we still need the customer's Mobile Money number, or the refund is being sent. */
+/** An undelivered order whose money is going back: either we still need details from the customer (transaction ID, and a Mobile Money number when refunds are paid by hand), or the refund is being sent. */
 export type RefundState = 'number' | 'waiting' | 'wallet' | null;
-export const REFUND_LABEL = { number: 'Refund: send your number', waiting: 'Refund coming', wallet: 'Refund to wallet' } as const;
+export const REFUND_LABEL = { number: 'Refund: send your details', waiting: 'Refund coming', wallet: 'Refund to wallet' } as const;
 
 /** Maps an internal order status to the word a customer sees. Unknown statuses fall back to "sending" (never leak internals). */
 export function customerStatus(internal: string, refund: RefundState = null, free = false): { status: CustomerStatus; label: string; refundNote: string | null } {

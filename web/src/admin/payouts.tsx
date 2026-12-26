@@ -1,9 +1,9 @@
 // How refunds and withdrawals are paid: through Paystack after the owner approves, or by hand with Mobile Money.
 import { useState } from 'react';
-import { post } from '../lib/api';
-import { dateTime, ghs } from '../lib/format';
+import { post, put } from '../lib/api';
+import { cedisToMinor, dateTime, ghs, minorToCedis } from '../lib/format';
 import { useApp } from '../lib/app-state';
-import { Alert, Spinner, StatusPill, errMsg } from '../components/ui';
+import { Alert, Field, Input, Spinner, StatusPill, errMsg } from '../components/ui';
 
 export function PayModeSwitch({ what, paystack, onChanged }: { what: 'refunds' | 'withdrawals'; paystack: boolean; onChanged: () => void }) {
   const { user } = useApp(); const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null);
@@ -68,6 +68,27 @@ export function SendByPaystack({ w, o, onDone, onHand, onReject }: { w: any; o: 
         </div>
       </>}
       {err && <div style={{ marginTop: 8 }}><Alert>{err}</Alert></div>}
+    </div>
+  );
+}
+
+/** The smallest and largest withdrawal, for agents and sub agents. */
+export function WithdrawLimits({ o, onSaved }: { o: any; onSaved: () => void }) {
+  const { user } = useApp(); const may = user?.permissions?.includes('settings.manage') ?? false;
+  const [open, setOpen] = useState(false); const [min, setMin] = useState(''); const [max, setMax] = useState(''); const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null);
+  const save = async () => {
+    const a = cedisToMinor(min); const b = max.trim() ? cedisToMinor(max) : 0; if (a === null || b === null) { setErr('Type the amounts in cedis, for example 50.'); return; }
+    setBusy(true); setErr(null); try { await put('/api/admin/withdraw-limits', { min_minor: a, max_minor: b }); setOpen(false); onSaved(); } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); }
+  };
+  return (
+    <div style={{ margin: '12px 0' }}>
+      <div className="row between" style={{ gap: 8, flexWrap: 'wrap' }}><span className="small">Smallest withdrawal: <b>{ghs(o.minMinor)}</b><br />Largest at once: <b>{o.maxMinor ? ghs(o.maxMinor) : 'No limit'}</b></span>{may && !open && <button className="btn btn-light btn-sm" onClick={() => { setMin(minorToCedis(o.minMinor)); setMax(o.maxMinor ? minorToCedis(o.maxMinor) : ''); setErr(null); setOpen(true); }}>Change limits</button>}</div>
+      {open && <div className="card-soft" style={{ marginTop: 10 }}>
+        <Field label="Smallest withdrawal (GHS)"><Input inputMode="decimal" value={min} onChange={(e) => setMin(e.target.value)} /></Field>
+        <Field label="Largest at once (GHS)" hint="Leave it empty for no limit"><Input inputMode="decimal" value={max} onChange={(e) => setMax(e.target.value)} /></Field>
+        {err && <div style={{ marginBottom: 10 }}><Alert>{err}</Alert></div>}
+        <div className="row" style={{ gap: 8 }}><button className="btn btn-dark btn-sm" disabled={busy} onClick={save}>{busy ? <Spinner /> : 'Save limits'}</button><button className="btn btn-light btn-sm" disabled={busy} onClick={() => setOpen(false)}>Cancel</button></div>
+      </div>}
     </div>
   );
 }

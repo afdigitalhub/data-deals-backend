@@ -12,7 +12,7 @@ import { IcBack } from '../components/icons';
 import { AdjustWallet } from './people';
 import { Panel, useLoad } from './common';
 import { ReasonAction } from './orders';
-import { PayModeSwitch, PayoutSummary, SendByPaystack } from './payouts';
+import { PayModeSwitch, PayoutSummary, SendByPaystack, WithdrawLimits } from './payouts';
 import { AgentRevenueCard } from './report';
 
 const STATUS_LABEL: Record<string, string> = { pending_payment: 'Not paid yet', pending: 'Waiting for approval', active: 'Active', paused: 'Paused', rejected: 'Rejected', suspended: 'Suspended' };
@@ -51,7 +51,7 @@ export function AgentsPage() {
       )}
       {tab === 'vouchers' ? <VouchersPanel /> : tab === 'announce' ? <AnnouncementsAdmin /> : tab === 'spin' ? <><AgentWheelAdmin /><h2 style={{ margin: '20px 0 4px' }}>Customers’ wheel</h2><p className="small muted" style={{ margin: '0 0 10px' }}>For people who buy on the main website. Agents and sub agents do not win from this one.</p><SpinPromoManager admin /></> : tab === 'free' ? <FreeCodesManager admin /> : tab === 'groups' ? <GroupsPanel /> : tab === 'withdrawals' ? (
         <Panel title="Withdrawal requests">
-          {wo.data && <><PayModeSwitch what="withdrawals" paystack={wo.data.byPaystack} onChanged={refreshW} /><PayoutSummary o={wo.data} /></>}
+          {wo.data && <><PayModeSwitch what="withdrawals" paystack={wo.data.byPaystack} onChanged={refreshW} /><PayoutSummary o={wo.data} /><WithdrawLimits o={wo.data} onSaved={refreshW} /><a className="btn btn-light btn-sm" href="/api/admin/withdrawals/records" download style={{ marginBottom: 14 }}>Download all records</a></>}
           {sent && <div style={{ margin: '12px 0' }}><Alert kind={sent.startsWith('Not sent') ? 'warn' : 'success'}>{sent}</Alert></div>}
           {!d ? <Loading /> : d.withdrawals.length === 0 ? <div className="small muted">None yet.</div> : d.withdrawals.map((w: any) => (
             <div key={w.id} className="list-row" style={{ flexWrap: 'wrap' }}>
