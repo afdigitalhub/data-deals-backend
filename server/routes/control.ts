@@ -243,7 +243,7 @@ export function registerControlRoutes(r: Router) {
     const method = ctx.query.get('method');
     const supplierId = Number(ctx.query.get('supplier')) || null;
     const { from, to } = range(ctx);
-    const rows = await q(`SELECT r.id, r.amount_minor, r.reason, r.status, r.created_at, r.processed_at, r.requested_by_type, r.provider_refund_id, r.proof_txn, r.proof_time, r.payout_momo, r.payout_name, o.status AS order_status, o.paid_at, o.contact_phone, o.product_snapshot->>'name' AS product, p.provider_reference AS pay_ref,
+    const rows = await q(`SELECT r.id, r.amount_minor, r.reason, r.status, r.created_at, r.processed_at, r.requested_by_type, r.provider_refund_id, r.proof_txn, r.proof_time, r.payout_momo, r.payout_name, o.status AS order_status, o.paid_at, o.contact_phone, o.product_snapshot->>'name' AS product, p.provider_reference AS pay_ref, NULLIF(COALESCE(p.payer, (SELECT x.payer FROM payments x WHERE x.order_id = o.id AND x.status = 'success' ORDER BY x.id LIMIT 1)), '') AS payer, r.notes,
         CASE WHEN o.payment_source = 'wallet' THEN 'wallet' ELSE 'paystack' END AS method,
         o.reference, o.network_code, o.recipient_phone, s.name AS supplier, s.id AS supplier_id, rq.full_name AS requested_by, rv.full_name AS reviewed_by
       FROM refunds r JOIN orders o ON o.id = r.order_id LEFT JOIN suppliers s ON s.id = o.supplier_id LEFT JOIN payments p ON p.id = r.payment_id
@@ -254,12 +254,13 @@ export function registerControlRoutes(r: Router) {
     const list = rows.map((x) => ({
       id: Number(x.id), reference: x.reference, amountMinor: Number(x.amount_minor), reason: x.reason, status: x.status, method: x.method, createdAt: x.created_at, processedAt: x.processed_at,
       network: x.network_code, recipient: x.recipient_phone, supplier: x.supplier, supplierId: x.supplier_id, requestedBy: x.requested_by || (x.requested_by_type === 'admin' ? 'Admin' : 'Customer'), reviewedBy: x.reviewed_by,
-      txnId: x.proof_txn, paidTime: x.proof_time, momo: x.payout_momo, momoName: x.payout_name, paidAt: x.paid_at, contactPhone: x.contact_phone, product: x.product, payRef: x.pay_ref, sentRef: x.provider_refund_id,
+      txnId: x.proof_txn, paidTime: x.proof_time, momo: x.payout_momo, momoName: x.payout_name, paidAt: x.paid_at, contactPhone: x.contact_phone, product: x.product, payRef: x.pay_ref, sentRef: x.provider_refund_id, payer: x.payer,
+      sentTo: x.status !== 'processed' && x.status !== 'processing' ? null : x.method === 'wallet' ? 'Wallet on this website' : x.provider_refund_id ? (x.payer || 'The same MoMo or card that paid') : x.payout_momo ? `${x.payout_momo}${x.payout_name ? ` (${x.payout_name})` : ''}, by hand` : `By hand${x.notes ? `: ${String(x.notes).replace(/^Refunded by hand:\s*/, '')}` : ''}`,
       canSend: ['requested', 'approved'].includes(x.status) && (x.order_status === 'failed' || String(x.reason).startsWith('Duplicate payment')), delivered: x.order_status === 'successful' && !String(x.reason).startsWith('Duplicate payment'),
     }));
     if (ctx.query.get('format') === 'csv') {
-      return sendCsv(ctx, 'refunds.csv', toCsv(['Refund', 'Order', 'Created', 'Status', 'Method', 'Amount (GHS)', 'Reason', 'Supplier', 'Network', 'Number', 'Requested by', 'Handled by', 'Processed'],
-        list.map((x) => [x.id, x.reference, x.createdAt, x.status, x.method === 'wallet' ? 'Wallet' : 'Paystack', money(x.amountMinor), x.reason, x.supplier, x.network, x.recipient, x.requestedBy, x.reviewedBy, x.processedAt])));
+      return sendCsv(ctx, 'refunds.csv', toCsv(['Refund', 'Order', 'Created', 'Status', 'Method', 'Amount (GHS)', 'Reason', 'Supplier', 'Network', 'Number', 'Requested by', 'Handled by', 'Sent at', 'Sent to', 'Paystack ref'],
+        list.map((x) => [x.id, x.reference, x.createdAt, x.status, x.method === 'wallet' ? 'Wallet' : 'Paystack', money(x.amountMinor), x.reason, x.supplier, x.network, x.recipient, x.requestedBy, x.reviewedBy, x.processedAt, x.sentTo, x.sentRef])));
     }
     const totals = { count: list.length, amountMinor: list.reduce((a, x) => a + x.amountMinor, 0), processedMinor: list.filter((x) => x.status === 'processed').reduce((a, x) => a + x.amountMinor, 0) };
     const suppliers = await q('SELECT id, name FROM suppliers ORDER BY id');

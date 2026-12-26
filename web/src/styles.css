@@ -3919,3 +3919,6 @@ html:root[data-theme="dark"] .switch.on .switch-track { background: #3F63F5; }
 @media (max-width: 480px) { .dr-card .dr-days:has(.ar-row) { grid-template-columns: minmax(0, 1fr); } .dr-card .ar-row span, .dr-card .ar-row b { white-space: nowrap; } }
 /* Refund requests waiting for the owner */
 .rfq { border-top: 1px solid var(--line); padding: 14px 0; } .rfq:first-of-type { border-top: 0; padding-top: 4px; } .rfq:last-child { padding-bottom: 0; }
+/* How refunds and withdrawals are paid */
+.paymode { display: grid; gap: 8px; justify-items: start; margin-bottom: 16px; } .paymode p { margin: 0; } .paymode .seg button { min-height: 42px; }
+.wd-kept { width: 100%; margin: 0 0 12px; } .wd-kept th, .wd-kept td { padding: 9px 6px; white-space: normal; } .wd-kept .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
