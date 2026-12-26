@@ -8,6 +8,7 @@ import { OrderCard, type OrderCardData } from '../components/OrderCard';
 import { ServicePrices } from './storeservices';
 import { FlyerManager, StoreFlyers } from '../components/Flyers';
 import { SpinPromoManager } from '../components/SpinPromoManager';
+import { AgentRewardWheel } from '../components/AgentWheel';
 import { FreeCodesManager } from '../components/FreeCodesManager';
 import { FreeDataButton } from '../components/FreeData';
 import { setStoreJoin } from '../lib/storejoin';
@@ -435,6 +436,7 @@ export function AgentDashboard() {
     <AgentShell title={agent?.isSubAgent ? "Reseller dashboard" : "Agent dashboard"}>
       <DayBox role="agent" />
       <AgentBand agent={agent} />
+      <AgentRewardWheel />
       <DashHero onAgentPortal />
       <AgentAnnouncements />
       <CommunityCard />

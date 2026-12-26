@@ -1,3 +1,4 @@
+import { agentWheel, spinAgentWheel } from '../services/agentwheel.js';
 import { withRefundState } from '../services/orders.js';
 import { todayTotals } from '../services/today.js';
 import { z } from 'zod';
@@ -388,6 +389,9 @@ export function registerAgentRoutes(r: Router) {
     await startPromo(ctx.user!.id, Number(a.id), { budgetMinor: b.budget_minor, payFrom: b.pay_from, prizes: b.prizes, tryAgainWeight: b.try_again_weight });
     return { ok: true };
   });
+  // The admin's reward wheel: spins earned by delivered store orders.
+  r.get('/api/agent/reward-wheel', requireUser, async (ctx) => ({ wheel: await agentWheel(await requireAgent(ctx)) }));
+  r.post('/api/agent/reward-wheel/spin', requireUser, rateLimit('reward-wheel', 20, 10 * 60_000), async (ctx) => { const a = await requireAgent(ctx); return { result: await spinAgentWheel(ctx, a), wheel: await agentWheel(a) }; });
   r.post('/api/agent/spin-promo/stop', requireUser, async (ctx) => { const a = await requireAgent(ctx); await stopPromo(Number(a.id)); return { ok: true }; });
 
   // ---------- Portal: withdrawals ----------

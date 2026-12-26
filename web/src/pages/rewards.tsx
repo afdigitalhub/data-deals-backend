@@ -162,7 +162,7 @@ const ANIMAL_PHOTOS = [
 ];
 const animalUrl = (id: string) => `https://images.unsplash.com/${id}?fit=crop&fm=jpg&q=70&w=340&h=340`;
 
-function Wheel({ prizes, rotation, spinning }: { prizes: { id: string; label: string; kind?: string }[]; rotation: number; spinning: boolean }) {
+export function Wheel({ prizes, rotation, spinning }: { prizes: { id: string; label: string; kind?: string }[]; rotation: number; spinning: boolean }) {
   const n = prizes.length; const R = 150; const C = 160; const step = 360 / n;
   const pt = (deg: number, r = R) => { const a = ((deg - 90) * Math.PI) / 180; return [C + r * Math.cos(a), C + r * Math.sin(a)]; };
   return (
