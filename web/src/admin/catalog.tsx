@@ -166,8 +166,8 @@ function ProductForm({ initial, suppliers, discountBps, onClose, onSaved }: { in
             <Field label="Validity shown to customers" hint="e.g. 7 days"><Input value={f.validity_label} onChange={set('validity_label')} /></Field>
             <Field label="Category"><Select value={f.category} onChange={set('category')}>{['daily', 'weekly', 'monthly', 'non_expiry', 'other'].map((c) => <option key={c} value={c}>{CATEGORY_LABEL[c]}</option>)}</Select></Field>
             <Field label="Display name (optional)" hint="Defaults to the size"><Input value={f.name} onChange={set('name')} /></Field>
-            <Field label="Selling price (GHS)"><Input inputMode="decimal" value={f.price} onChange={set('price')} /></Field>
-            <Field label="Customer service fee (GHS)"><Input inputMode="decimal" value={f.fee} onChange={set('fee')} /></Field>
+            <Field label="Customer price (GHS)" hint="What a normal customer pays."><Input inputMode="decimal" value={f.price} onChange={set('price')} /></Field>
+            <Field label="Extra fee on top (GHS)" hint={cedisToMinor(f.fee || '0') > 0 ? <b style={{ color: 'var(--danger)' }}>Customers will pay {ghs((cedisToMinor(f.price || '0') || 0) + cedisToMinor(f.fee || '0'))}. Leave it at 0 if you do not want this.</b> : 'Leave it at 0. It is added on top of the customer price.'}><Input inputMode="decimal" value={f.fee} onChange={set('fee')} /></Field>
             <Field label="Agent price (GHS)" hint={`What agents and sub agents pay you. Empty = automatic (customer price minus ${(discountBps / 100).toFixed(2)}%).`}><Input inputMode="decimal" value={f.agent_price} onChange={set('agent_price')} placeholder="Automatic" /></Field>
             <Field label="Supplier cost (GHS)" hint="What you pay the supplier. Never shown to customers."><Input inputMode="decimal" value={f.cost} onChange={set('cost')} /></Field>
           </div>
