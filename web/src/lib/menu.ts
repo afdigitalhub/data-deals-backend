@@ -4,7 +4,7 @@ export type MenuIcon = 'home' | 'spin' | 'store' | 'mtn' | 'at' | 'telecel' | 'p
   | 'app' | 'bell' | 'call' | 'bolt' | 'adduser' | 'grad' | 'users' | 'msg' | 'ticket' | 'receipt' | 'verify';
 export interface MenuItem { to: string; label: string; icon: MenuIcon; external?: boolean; soon?: boolean }
 export interface MenuGroup { title: string; items: MenuItem[] }
-export interface MenuViewer { signedIn: boolean; isAgent: boolean; isSubAgent?: boolean; whatsapp?: string | null; community?: boolean; shaizy?: boolean }
+export interface MenuViewer { signedIn: boolean; isAgent: boolean; isSubAgent?: boolean; whatsapp?: string | null; community?: boolean; shaizy?: boolean; offers?: { spin: boolean; promo: boolean; free: boolean } }
 
 /** Only what a customer can really use is in the menu. ECG, Ghana Water and MTN Express go into MORE_SERVICES on the day they open. */
 export const COMING_SOON: MenuItem[] = [];
@@ -21,7 +21,7 @@ export function buildMenu(v: MenuViewer): MenuGroup[] {
   g.push({ title: 'Main', items: [
     { to: v.signedIn ? '/account' : '/', label: v.signedIn ? 'Dashboard' : 'Home', icon: 'home' },
     ...(v.shaizy === false ? [] : [{ to: '/shaizy', label: 'Ask Shaizy', icon: 'msg' as const }]),
-    { to: '/rewards/spin', label: 'Spin & win', icon: 'spin' },
+    ...(v.offers?.spin === false ? [] : [{ to: '/rewards/spin', label: 'Spin & win', icon: 'spin' as const }]),
     { to: '/app', label: 'Get the app', icon: 'app' },
     { to: '/notifications', label: 'Phone notifications', icon: 'bell' },
     ...(v.community === false ? [] : [{ to: '/community', label: 'Agent community', icon: 'users' as const }]),
@@ -39,15 +39,14 @@ export function buildMenu(v: MenuViewer): MenuGroup[] {
     ...(v.isSubAgent ? [] : [{ to: '/agent/subagents', label: 'Sub agents', icon: 'users' as const }]),
     { to: '/agent/customers', label: 'Customers', icon: 'users' },
     { to: '/agent/messages', label: 'Messages', icon: 'msg' },
-    { to: '/agent/free', label: 'Free data codes', icon: 'gift' },
+    ...(v.offers?.free === false ? [] : [{ to: '/agent/free', label: 'Free data codes', icon: 'gift' as const }]),
     { to: '/agent/profit', label: 'Profit & withdrawals', icon: 'wallet' },
     { to: '/support', label: 'Support center', icon: 'help' },
   ] });
   g.push({ title: 'Rewards', items: [
     { to: '/rewards/refer', label: 'Refer & earn', icon: 'gift' },
     { to: '/rewards/leaderboard', label: 'Leaderboard', icon: 'trophy' },
-    { to: '/rewards/promos', label: 'Promo codes', icon: 'ticket' },
-    { to: '/rewards/claim', label: 'Claim a code', icon: 'claim' },
+    ...(v.offers?.promo === false ? [] : [{ to: '/rewards/promos', label: 'Promo codes', icon: 'ticket' as const }, { to: '/rewards/claim', label: 'Claim a code', icon: 'claim' as const }]),
   ] });
   g.push({ title: 'Money and orders', items: [
     ...(v.signedIn ? [{ to: '/account/transactions', label: 'Transactions', icon: 'receipt' as const }] : []),

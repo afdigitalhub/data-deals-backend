@@ -13,7 +13,7 @@ const wa = (text: string) => `https://wa.me/?text=${encodeURIComponent(text)}`;
 
 function RewardsShell({ title, icon, lead, children }: { title: string; icon: ReactNode; lead: string; children: ReactNode }) {
   usePageTitle(title);
-  const { user, userLoaded } = useApp();
+  const { user, userLoaded, config } = useApp();
   const { path } = useLocation();
   const open = path === '/rewards/leaderboard' || path === '/rewards/claim';
   useEffect(() => { if (userLoaded && !user && !open) navigate(`/login?next=${encodeURIComponent(path)}`, { replace: true }); }, [user, userLoaded, path]);
@@ -27,7 +27,7 @@ function RewardsShell({ title, icon, lead, children }: { title: string; icon: Re
       </section>
       <div className="container rw-body">
         <nav className="chip-row rw-tabs" aria-label="Rewards">
-          {[['/rewards/refer', 'Refer & earn'], ['/rewards/spin', 'Spin & win'], ['/rewards/claim', 'Claim a code'], ['/rewards/promos', 'Promo codes'], ['/rewards/leaderboard', 'Leaderboard']].map(([to, l]) => <Link key={to} to={to} className={`chip ${path === to ? 'active' : ''}`}>{l}</Link>)}
+          {[['/rewards/refer', 'Refer & earn'], ['/rewards/spin', 'Spin & win'], ['/rewards/claim', 'Claim a code'], ['/rewards/promos', 'Promo codes'], ['/rewards/leaderboard', 'Leaderboard']].filter(([to]) => !(to === '/rewards/spin' && config?.offers?.spin === false) && !(to === '/rewards/claim' && config?.offers?.promo === false)).map(([to, l]) => <Link key={to} to={to} className={`chip ${path === to ? 'active' : ''}`}>{l}</Link>)}
         </nav>
         {user || open ? children : <Loading />}
       </div>

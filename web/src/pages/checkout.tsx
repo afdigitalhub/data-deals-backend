@@ -30,7 +30,7 @@ export function CheckoutPage() {
   const [promoInput, setPromoInput] = useState('');
   const [promo, setPromo] = useState<string | null>(null);
   const [promoErr, setPromoErr] = useState<string | null>(null);
-  const [promoBusy, setPromoBusy] = useState(false);
+  const [promoBusy, setPromoBusy] = useState(false); const [won, setWon] = useState(false);
   // Invite link from a friend (/i/TOKEN): remembered on this phone until the first purchase.
   const [inviteToken] = useState(() => safeStorage().get('dd_invite') || undefined);
   useEffect(() => { if (storeSlug) get(`/api/store/${encodeURIComponent(storeSlug)}`).then((r) => setStoreName(r.store.storeName)).catch(() => {}); }, [storeSlug]);
@@ -173,7 +173,7 @@ export function CheckoutPage() {
             </div>
 
 
-            {(
+            {config?.offers?.promo === false && !won ? <button type="button" className="link small" style={{ justifySelf: 'start', minHeight: 44 }} onClick={() => setWon(true)}>I have a code I won</button> : (
               <div className="card">
                 <label className="step-label" htmlFor="co-promo" style={{ display: 'block' }}>Promo code</label>
                 {promo ? <div className="row between"><span><span className="promo-code">{promo}</span> <span className="small" style={{ color: 'var(--success)', fontWeight: 700, marginLeft: 6 }}>Applied</span></span><button className="link small" onClick={() => { setPromo(null); setPromoInput(''); }}>Remove</button></div> : (

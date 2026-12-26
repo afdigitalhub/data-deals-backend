@@ -1,3 +1,4 @@
+import { assertOffer } from './offers.js';
 import { config, paymentsMode } from '../config.js';
 import { randomToken, sha256 } from '../lib/crypto.js';
 import { emailConfigured, sendEmail } from './notify.js';
@@ -115,6 +116,7 @@ export async function promoUses(promoId: number, db?: Queryable) {
  * profit only: it is capped so the store never sells below the agent's cost.
  */
 export async function promoFor(agent: AgentRow, price: StorePrice, code: string, db?: Queryable) {
+  await assertOffer('promo');
   const c = normalizeCode(code);
   const promo = await one(`SELECT * FROM store_promos WHERE agent_id = $1 AND code = $2 AND audience = 'customers'`, [agent.id, c], db);
   const bad = (m: string) => new HttpError(400, m, 'promo_invalid', { promo_code: m });
@@ -129,6 +131,7 @@ export async function promoFor(agent: AgentRow, price: StorePrice, code: string,
 
 /** A code an agent made for their resellers. Capped at the agent's own profit on the sale, so the platform price is never cut. */
 export async function teamPromoFor(parentId: number, price: StorePrice, parentProfit: number, code: string, db?: Queryable) {
+  await assertOffer('promo');
   const c = normalizeCode(code);
   const promo = await one(`SELECT * FROM store_promos WHERE agent_id = $1 AND code = $2 AND audience = 'subagents'`, [parentId, c], db);
   const bad = (m: string) => new HttpError(400, m, 'promo_invalid', { promo_code: m });

@@ -1,3 +1,4 @@
+import { assertOffer, offerClosed } from './offers.js';
 import { randomInt } from 'node:crypto';
 import { paymentsMode } from '../config.js';
 import { one, q, tx, isUniqueViolation, type Queryable } from '../db/pool.js';
@@ -307,6 +308,8 @@ export async function platformPromo(code: string, c: PromoContext, db?: Queryabl
   const bad = (m: string, codeName = 'promo_invalid') => new HttpError(400, m, codeName, { promo_code: m });
   const p = await one(`SELECT * FROM promo_codes WHERE code = $1 ${lock ? 'FOR UPDATE' : ''}`, [code.trim().toUpperCase().replace(/[^A-Z0-9]/g, '')], db);
   if (!p || !p.active) return null;
+  // A code one person won or claimed stays theirs. Codes for everybody close with the switch.
+  if (!p.personal_user_id && !p.personal_phone) await assertOffer('promo');
   if (p.campaign) throw bad('Claim this code first in "Claim a code" with your phone number. The reward then comes off automatically.', 'promo_claim_first');
   if (p.expires_at && new Date(p.expires_at).getTime() < Date.now()) throw bad('This promo code has expired');
   if (p.personal_user_id && Number(p.personal_user_id) !== c.userId) throw bad('This promo code belongs to another account. Log in to use your own codes.');
@@ -355,14 +358,14 @@ export async function claimStatus(userId: number) {
   const done = (await one<{ n: number }>(`SELECT count(*)::int AS n FROM orders WHERE user_id = $1 AND status = 'successful'`, [userId]))!.n;
   const claimed = await one(`SELECT code, kind, value, expires_at, (SELECT count(*)::int FROM orders o WHERE o.platform_promo_id = p.id AND o.status NOT IN ('expired','payment_failed')) AS used FROM promo_codes p WHERE personal_user_id = $1 AND source = 'claim'`, [userId]);
   return {
-    enabled: s.enabled, required: s.min_delivered_orders, done: Math.min(done, s.min_delivered_orders), unlocked: done >= s.min_delivered_orders,
+    enabled: s.enabled && !(await offerClosed('promo')), required: s.min_delivered_orders, done: Math.min(done, s.min_delivered_orders), unlocked: done >= s.min_delivered_orders,
     reward: { kind: s.kind, value: s.kind === 'percent' ? s.value / 100 : s.value / 100 },
     claimed: claimed ? { code: claimed.code, expiresAt: claimed.expires_at, used: claimed.used > 0 } : null,
   };
 }
 
 export async function claimPromo(userId: number) {
-  const s = (await rewardsSettings()).claim;
+  const s = (await rewardsSettings()).claim; await assertOffer('promo');
   if (!s.enabled) throw conflict('Free promos are switched off right now');
   const st = await claimStatus(userId);
   if (st.claimed) return st;
@@ -401,8 +404,8 @@ export async function spinStatus(userId: number, db?: Queryable) {
   } else {
     earned = (await one<{ n: number }>(`SELECT count(*)::int AS n FROM spins WHERE user_id = $1 AND source = 'daily' AND day = (now() AT TIME ZONE 'Africa/Accra')::date`, [userId], db))!.n ? 0 : 1;
   }
-  const available = s.enabled ? Math.max(0, Math.min(earned, s.max_per_day - usedToday)) : 0;
-  return { enabled: s.enabled, mode: s.mode, minOrderMinor: s.min_order_minor, maxPerDay: s.max_per_day, usedToday, available, nextOrderId, progress,
+  const open = s.enabled && !(await offerClosed('spin')); const available = open ? Math.max(0, Math.min(earned, s.max_per_day - usedToday)) : 0;
+  return { enabled: open, mode: s.mode, minOrderMinor: s.min_order_minor, maxPerDay: s.max_per_day, usedToday, available, nextOrderId, progress,
     prizes: s.prizes.map((p: Prize) => ({ id: p.id, label: p.label, kind: p.kind })) };
 }
 
@@ -415,7 +418,7 @@ export function pickPrize(prizes: Prize[]): Prize {
 
 /** Spins the wheel on the server. The result, the budget check and the credit happen in one transaction. */
 export async function spin(userId: number) {
-  const s = (await rewardsSettings()).spin;
+  const s = (await rewardsSettings()).spin; await assertOffer('spin');
   if (!s.enabled) throw conflict('Spin & win is switched off right now');
   return tx(async (db) => {
     await lockWallet(db, userId); // one spin at a time per customer

@@ -465,6 +465,23 @@ function BuyingSwitch() {
   );
 }
 
+/** One tap for every offer, or each one alone. Customers, agents and sub agents follow it at once. */
+const OFFERS = [['spin', 'Spin & win', 'The wheel for customers, stores and agents'], ['promo', 'Promo codes', 'Yours and the codes agents make'], ['free', 'Free data', 'Free data codes, yours and the agents’']] as const;
+function OffersSwitch() {
+  const [o, setO] = useState<Record<string, boolean> | null>(null); const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null);
+  useEffect(() => { get('/api/admin/offers').then((r) => setO(r.offers)).catch((e) => setErr(errMsg(e))); }, []);
+  const save = async (n: Record<string, boolean>) => { setBusy(true); setErr(null); try { setO((await put('/api/admin/offers', n)).offers); } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); } };
+  const on = o ? OFFERS.filter(([k]) => o[k]).length : 0; const all = on === 3;
+  return (
+    <section className="ofs" aria-label="Offers">
+      <div className="ofs-top"><span><b>{!o ? 'Offers' : all ? 'All offers are open' : on ? 'Some offers are closed' : 'All offers are closed'}</b><em>For customers, agents and sub agents. What people already won can still be used.</em></span>
+        <button type="button" role="switch" aria-checked={on > 0} aria-label="All offers" className={`cc-switch ofs-sw ${on ? 'on' : ''}`} disabled={!o || busy} onClick={() => save({ spin: !on, promo: !on, free: !on })}><i /></button></div>
+      {o && OFFERS.map(([k, t, sub]) => <div key={k} className="ofs-row"><span><b>{t}</b><em>{sub}</em></span><span className="ofs-st">{o[k] ? 'Open' : 'Closed'}</span><button type="button" role="switch" aria-checked={o[k]} aria-label={t} className={`cc-switch ofs-sw ${o[k] ? 'on' : ''}`} disabled={busy} onClick={() => save({ ...o, [k]: !o[k] })}><i /></button></div>)}
+      {err && <p className="ofs-err" role="alert">{err}</p>}
+    </section>
+  );
+}
+
 export function CommandCenter() {
   usePageTitle('Command center');
   const { user } = useApp();
@@ -530,6 +547,7 @@ export function CommandCenter() {
         </div>
       </section>
       {perms.includes('settings.manage') && <BuyingSwitch />}
+      {perms.includes('settings.manage') && <OffersSwitch />}
       <header className="cc-head cc-head-controls">
         <div className="cc-controls">
           {canMoney && <div className="cc-seg cc-range" role="tablist" aria-label="Period">{RANGES.map(([k, l]) => <button key={k} role="tab" aria-selected={range === k} className={range === k ? 'active' : ''} onClick={() => setRange(k)}>{l}</button>)}</div>}

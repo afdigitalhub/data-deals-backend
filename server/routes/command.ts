@@ -1,3 +1,4 @@
+import { offers, saveOffers } from '../services/offers.js';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { config } from '../config.js';
@@ -58,6 +59,9 @@ export function registerCommandRoutes(r: Router) {
     ctx.res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="aig-daily-records.csv"', 'Cache-Control': 'no-store' });
     ctx.res.end('\uFEFF' + csv);
   });
+
+  r.get('/api/admin/offers', requirePerm('settings.manage'), async () => ({ offers: await offers() }));
+  r.put('/api/admin/offers', requirePerm('settings.manage'), async (ctx) => ({ offers: await saveOffers(ctx, z.object({ spin: z.boolean(), promo: z.boolean(), free: z.boolean() }).strict().parse(ctx.body)) }));
 
   r.get('/api/admin/command/health', requirePerm('orders.view'), async (ctx) => {
     const h = await health();

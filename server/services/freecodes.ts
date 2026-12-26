@@ -1,4 +1,5 @@
 // Free data codes: an owner (an agent, or the platform) pays for a batch up front; customers claim a code with their phone and get the data at once.
+import { assertOffer, offerClosed } from './offers.js';
 import { one, q, tx, type Queryable } from '../db/pool.js';
 import { accessToken, humanCode, sha256 } from '../lib/crypto.js';
 import { paymentsMode } from '../config.js';
@@ -26,7 +27,7 @@ export async function deliveredOrders(phone: string, _agentId: number | null = n
 type Gen = { ctx: any; owner: AgentRow | null; productId: number; qty: number; expiresMinutes: number; payFrom: 'wallet' | 'profit'; skipMin?: boolean };
 
 export async function generateCodes(g: Gen) {
-  const { ctx, owner } = g;
+  const { ctx, owner } = g; if (!g.skipMin) await assertOffer('free'); // prizes from a wheel have their own switch
   if (!EXPIRY_MINUTES.includes(g.expiresMinutes)) throw new HttpError(400, 'Choose an expiry time from the list', 'bad_expiry');
   const product = await one<any>(`SELECT id, network_code, data_mb, price_minor, fee_minor, kind, status FROM products WHERE id = $1`, [g.productId]);
   if (!product || product.kind !== 'data' || product.status !== 'live' || !product.data_mb) throw notFound('That bundle is not available');
@@ -88,6 +89,7 @@ export async function batchCodes(batchId: number, ownerAgentId: number | null) {
 
 /** Is the Claim button on for this store (or the main site), and are there codes left to claim? */
 export async function freeAvailable(storeSlug?: string) {
+  if (await offerClosed('free')) return { enabled: false };
   const s = await getSetting('agents');
   let owner: number | null = null;
   if (storeSlug) {
@@ -106,6 +108,7 @@ export async function undelivered(db: Queryable | undefined, orderId: number) {
 }
 
 export async function claimFree(ctx: any, input: { code: string; phone: string; storeSlug?: string }, wonPrize = false) {
+  if (!wonPrize) await assertOffer('free');
   const code = input.code.trim().toUpperCase();
   const avail = await freeAvailable(input.storeSlug);
   const s = await getSetting('agents');

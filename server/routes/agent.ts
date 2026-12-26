@@ -1,3 +1,4 @@
+import { assertOffer } from '../services/offers.js';
 import { agentWheel, spinAgentWheel } from '../services/agentwheel.js';
 import { withRefundState } from '../services/orders.js';
 import { todayTotals } from '../services/today.js';
@@ -642,6 +643,7 @@ export function registerAgentRoutes(r: Router) {
     const a = await requireAgent(ctx);
     const b = promoBody.parse(ctx.body);
     if (b.audience === 'subagents' && a.parent_agent_id) throw forbidden('Sub agents cannot make team codes');
+    await assertOffer('promo');
     const value = Math.round(b.value * 100); // percent -> basis points; GHS -> pesewas
     try {
       const row = await one(`INSERT INTO store_promos (agent_id, code, kind, value, max_uses, expires_at, active, audience) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`, [a.id, b.code, b.kind, value, b.max_uses ?? null, b.expires_at ?? null, b.active, b.audience]);

@@ -1,3 +1,4 @@
+import { assertOffer, offerClosed } from './offers.js';
 import { randomInt } from 'node:crypto';
 import { one, q, tx, type Queryable } from '../db/pool.js';
 import { conflict } from '../http/core.js';
@@ -38,12 +39,13 @@ export async function agentWheel(a: AgentRow) {
   const c = await cfg();
   const recent = await q<any>(`SELECT id, phone, order_id, free_code_id, prize_label, prize_kind, created_at FROM spins WHERE agent_id = $1 AND source = 'agent' ORDER BY id DESC LIMIT 6`, [a.id]);
   const list = await Promise.all(recent.map(async (x) => ({ id: Number(x.id), label: x.prize_label, won: x.prize_kind !== 'none', at: x.created_at, claim: await prizeClaim(x) })));
-  if (!c.enabled || !c.counts_from || !isFor(c.who, a) || a.status !== 'active') return list.some((x) => x.claim?.state === 'ready') ? { on: false, recent: list.filter((x) => x.won) } : null;
+  if (await offerClosed('spin') || !c.enabled || !c.counts_from || !isFor(c.who, a) || a.status !== 'active') return list.some((x) => x.claim?.state === 'ready') ? { on: false, recent: list.filter((x) => x.won) } : null;
   const [al, p, w] = await Promise.all([allowance(a, c), prizeProduct(c.prize_gb), weekSpent()]);
   return { on: true, orders: c.orders, spins: c.spins, winPercent: c.win_percent, prize: label(c.prize_gb), ...al, open: !!p && w.spentMinor + p.costMinor <= c.weekly_budget_minor, recent: list };
 }
 
 export async function spinAgentWheel(ctx: any, a: AgentRow) {
+  await assertOffer('spin');
   return tx(async (db) => {
     await db.query('SELECT pg_advisory_xact_lock(730159)'); // one spin at a time, so the budget can never be passed
     const c = await cfg();

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { Fragment, useState, type FormEvent } from 'react';
 import { post } from '../lib/api';
 import { dateTime, ghs } from '../lib/format';
 import { OpenOrder } from './OpenOrder';
@@ -37,15 +37,18 @@ export function TrackLookup() {
       {err && <p className="htrack-err" role="alert">{err}</p>}
       {found && (
         <ul className="htrack-res" aria-live="polite">
-          {found.map((o) => (
-            <li key={o.reference}>
+          {[...found].sort((a, b) => Number(!!a.forOther) - Number(!!b.forOther)).map((o, i, all) => (
+            <Fragment key={o.reference}>
+            {byPhone && all.some((x) => x.forOther) && (i === 0 || !!all[i - 1].forOther !== !!o.forOther) && <li className="htrack-group">{o.forOther ? 'Bought with this number for someone else' : `Data for ${byPhone}`}</li>}
+            <li>
               <div className="htrack-res-top"><NetworkBadge code={o.network} size="sm" /><b>{o.product}</b><StatusPill status={o.status} label={o.statusLabel} /></div>
-              <div className="htrack-res-line">Order <span className="mono">{o.reference}</span>{o.recipient ? <> · to {o.recipient}</> : null}</div>
+              <div className="htrack-res-line">Order <span className="mono">{o.reference}</span>{o.recipient ? <> · {o.forOther ? <b>sent to {o.recipient}, not to this number</b> : <>to {o.recipient}</>}</> : null}</div>
               <div className="htrack-res-line">Placed {dateTime(o.placedAt)}</div>
-              {o.deliveredAt ? <div className="htrack-res-line ok">Delivered {dateTime(o.deliveredAt)} · took {took(o.placedAt, o.deliveredAt)}</div> : <div className="htrack-res-line">{o.refundNote === 'Closed' ? 'Not delivered. This was free data, so no money was paid.' : o.refundNote === 'Refunded' ? `Not delivered. The money was refunded.${o.refundSlow ? ' It can take some working days to reach the Mobile Money or card.' : ''}` : o.refundNote ? 'Not delivered. The money is going back to the person who paid.' : o.refundState === 'number' ? 'Not delivered. You get your money back. Tap below and send us your details.' : o.refundState === 'wallet' ? `Not delivered. It was paid from the wallet, so ${ghs(o.refundMinor)} goes back to that wallet. No Mobile Money number is needed.` : o.refundState ? 'Not delivered. We have the details and will send the money.' : 'Not delivered yet. We are working on it.'}</div>}
+              {o.deliveredAt ? <div className="htrack-res-line ok">Delivered {dateTime(o.deliveredAt)} · took {took(o.paidAt || o.placedAt, o.deliveredAt)}</div> : <div className="htrack-res-line">{o.refundNote === 'Closed' ? 'Not delivered. This was free data, so no money was paid.' : o.refundNote === 'Refunded' ? `Not delivered. The money was refunded.${o.refundSlow ? ' It can take some working days to reach the Mobile Money or card.' : ''}` : o.refundNote ? 'Not delivered. The money is going back to the person who paid.' : o.refundState === 'number' ? 'Not delivered. You get your money back. Tap below and send us your details.' : o.refundState === 'wallet' ? `Not delivered. It was paid from the wallet, so ${ghs(o.refundMinor)} goes back to that wallet. No Mobile Money number is needed.` : o.refundState ? 'Not delivered. We have the details and will send the money.' : 'Not delivered yet. We are working on it.'}</div>}
               {o.refundReason && <div className="htrack-res-line"><b>Reason:</b> {o.refundReason}</div>}
               <OpenOrder reference={o.reference} phone={byPhone} refund={o.refundState === 'number'} linkClass={o.refundState === 'number' ? 'btn btn-yellow btn-sm oo-btn' : 'htrack-res-more'} />
             </li>
+            </Fragment>
           ))}
         </ul>
       )}

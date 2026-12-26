@@ -1,6 +1,7 @@
 // Campaign codes: the admin shares a code outside the site (WhatsApp etc.); customers and agents TYPE it with their
 // phone number in "Claim a code". The reward is attached to that phone and used automatically at its next checkout
 // on any store. Every rule is checked on the server, and wrong codes lock the number or address out for an hour.
+import { assertOffer, offerClosed } from './offers.js';
 import { one, q, tx, isUniqueViolation, type Queryable } from '../db/pool.js';
 import { formatGhs, maskPhone } from '../lib/util.js';
 import { HttpError, conflict, type Ctx } from '../http/core.js';
@@ -48,6 +49,7 @@ export function rewardText(p: any): string {
 }
 
 export async function claimCode(ctx: Ctx, input: { code: string; phone: string }) {
+  await assertOffer('promo');
   const code = normCode(input.code);
   const phone = input.phone;
   if ((await wrongCount(phone, ctx.ip)) >= CLAIM_LOCK_WRONG) throw new HttpError(429, 'Too many wrong codes. Please wait an hour and try again.', 'claim_locked');
@@ -83,7 +85,7 @@ export async function claimCode(ctx: Ctx, input: { code: string; phone: string }
 /** Whether to show the floating "Claim code" button and the dashboard card. */
 export async function claimAvailability(ctx: Ctx) {
   const s = await rewardsSettings();
-  const on = s.claim_button?.enabled !== false;
+  const on = s.claim_button?.enabled !== false && !(await offerClosed('promo'));
   const codes = await q(`SELECT p.*, (SELECT count(*)::int FROM promo_claims c WHERE c.promo_id = p.id) AS claimed FROM promo_codes p
     WHERE p.campaign AND p.active AND (p.expires_at IS NULL OR p.expires_at > now())`);
   const open = codes.filter((p) => p.max_claims === null || p.claimed < Number(p.max_claims));

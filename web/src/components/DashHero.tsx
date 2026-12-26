@@ -35,7 +35,7 @@ export function DashHero({ onAgentPortal = false, tagline }: { onAgentPortal?: b
   const xmas = isChristmas();
   const actions = [
     ...quickActions({ isAgent, onAgentPortal, slug: agent?.slug }).map((a) => ({ ...a, k: a.icon, icon: TILE_ICON[a.icon] })),
-    { to: '/rewards/promos', label: 'Free data', k: 'gift', icon: TILE_ICON.gift },
+    ...(config?.offers?.promo === false && config?.offers?.free === false ? [] : [{ to: '/rewards/promos', label: 'Free data', k: 'gift', icon: TILE_ICON.gift }]),
     { to: '/support', label: 'Support', k: 'support', icon: TILE_ICON.support },
     { to: '/track', label: 'Track', k: 'track', icon: TILE_ICON.track },
   ];

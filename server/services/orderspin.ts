@@ -1,6 +1,7 @@
 // Spin & win after payment: one spin per qualifying paid order, for guests and account holders, on the main site
 // and on every agent and reseller store. The spin belongs to the ORDER (whoever holds its receipt link), not to a
 // login. The prize is decided on the server, exactly once (spins.order_id is unique), inside one transaction.
+import { assertOffer, offerClosed } from './offers.js';
 import { one, q, tx, type Queryable } from '../db/pool.js';
 import { HttpError, conflict } from '../http/core.js';
 import { log } from '../lib/log.js';
@@ -52,6 +53,7 @@ export async function orderSpinStatus(order: any, db?: Queryable) {
   const done = await one('SELECT * FROM spins WHERE order_id = $1', [order.id], db);
   if (done) return { state: 'spun' as const, prizes, result: await presentSpin(done, db) };
   if (s.customers_only && order.user_id && await isAgentUser(Number(order.user_id), db)) return { state: 'unavailable' as const, reason: 'agent_buyer', prizes, minOrderMinor: s.min_order_minor };
+  if (await offerClosed('spin')) return { state: 'unavailable' as const, reason: 'off', prizes, minOrderMinor: s.min_order_minor };
   const promo = await promoForOrder(order, db);
   if (promo) {
     let why: string | null = null;
@@ -311,6 +313,7 @@ export async function promoOverview(ownerAgentId: number | null) {
 }
 
 export async function startPromo(userId: number, ownerAgentId: number | null, input: { budgetMinor: number; payFrom: 'wallet' | 'profit' | 'platform'; prizes: { network: string; gb: number; weight: number }[]; tryAgainWeight: number }) {
+  await assertOffer('spin');
   if (!input.prizes.length) throw new HttpError(400, 'Add at least one prize', 'no_prizes');
   const prizes: PromoPrize[] = [];
   for (const [i, p] of input.prizes.entries()) {

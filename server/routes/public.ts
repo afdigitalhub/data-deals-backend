@@ -118,6 +118,7 @@ export function registerPublicRoutes(r: Router) {
       payments: { enabled: mode !== 'not_configured', testMode: mode !== 'live' },
       agentsEnabled: !!s.agents?.enabled,
       communityOn: s.community?.enabled !== false,
+      offers: { spin: s.offers?.spin !== false, promo: s.offers?.promo !== false, free: s.offers?.free !== false },
       shaizyOn: s.shaizy?.enabled !== false,
       wallet: { enabled: !!s.wallet?.enabled, minDepositMinor: s.wallet?.min_deposit_minor ?? 100, maxDepositMinor: s.wallet?.max_deposit_minor ?? 500000 },
       refundWindowDays: s.policies.refund_window_days,
@@ -227,7 +228,7 @@ export function registerPublicRoutes(r: Router) {
       ORDER BY created_at DESC LIMIT 10`, [ref || null, phone]);
     if (!rows.length) throw notFound(ref ? 'We could not find an order with that number.' : 'We could not find recent orders for that phone number.');
     const words = await refundWordsFor(rows as any[]);
-    return { orders: (await withRefundState(rows as any[])).map((o: any) => { const s = customerStatus(o.status, o.refund_state, !!o.free_code_id); return { refundState: o.status === 'failed' ? o.refund_state ?? null : null, refundMinor: o.status === 'failed' && o.refund_state ? Number(o.total_minor) : null, reference: o.reference, status: s.status, statusLabel: s.label, refundNote: s.refundNote, refundReason: words.get(o.reference) ?? null, refundSlow: o.via_paystack === true, network: o.network_code, product: o.product, placedAt: o.paid_at ?? o.created_at, deliveredAt: o.delivered_at ?? null, recipient: o.recipient_phone ? String(o.recipient_phone).replace(/^(\d{3})\d+(\d{3})$/, '$1****$2') : null }; }) };
+    return { orders: (await withRefundState(rows as any[])).map((o: any) => { const s = customerStatus(o.status, o.refund_state, !!o.free_code_id); return { refundState: o.status === 'failed' ? o.refund_state ?? null : null, refundMinor: o.status === 'failed' && o.refund_state ? Number(o.total_minor) : null, reference: o.reference, status: s.status, statusLabel: s.label, refundNote: s.refundNote, refundReason: words.get(o.reference) ?? null, refundSlow: o.via_paystack === true, network: o.network_code, product: o.product, placedAt: o.created_at, paidAt: o.paid_at ?? null, forOther: !!phone && !ref && o.recipient_phone !== phone, deliveredAt: o.delivered_at ?? null, recipient: o.recipient_phone ? String(o.recipient_phone).replace(/^(\d{3})\d+(\d{3})$/, '$1****$2') : null }; }) };
   });
 
   // A customer whose order stayed failed for 24 hours asks for their money back. It goes to the admin; nothing is paid automatically.

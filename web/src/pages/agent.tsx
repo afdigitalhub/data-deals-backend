@@ -93,6 +93,7 @@ function GetStoreApp() {
 }
 
 function AgentShell({ title, children }: { title: string; children: ReactNode }) {
+  const offerPath = useOfferPath();
   usePageTitle(title);
   const { user, userLoaded, agent } = useApp();
   const { path } = useLocation();
@@ -115,7 +116,7 @@ function AgentShell({ title, children }: { title: string; children: ReactNode })
             <Link to={`/store/${agent.slug}`} className="btn btn-light btn-sm">View store</Link>
           </div>
           <nav className="side-nav agent-tabs" aria-label="Agent portal">
-            {TABS.filter((t) => !(t.topOnly && agent.isSubAgent)).map((t) => <Link key={t.to} to={t.to} className={path === t.to || (t.to === '/agent/community' && path.startsWith(t.to)) ? 'active' : ''}>{t.label}</Link>)}
+            {TABS.filter((t) => !(t.topOnly && agent.isSubAgent) && !offerPath(t.to)).map((t) => <Link key={t.to} to={t.to} className={path === t.to || (t.to === '/agent/community' && path.startsWith(t.to)) ? 'active' : ''}>{t.label}</Link>)}
           </nav>
         </aside>
         <section style={{ minWidth: 0 }}>
@@ -426,6 +427,7 @@ function AgentBand({ agent }: { agent: MyAgent | null }) {
 }
 
 export function AgentDashboard() {
+  const offerPath = useOfferPath();
   const { agent } = useApp();
   const [d, setD] = useState<any>(null);
   const [period, setPeriod] = useState<Period>('today');
@@ -471,7 +473,7 @@ export function AgentDashboard() {
           ['/agent/app', 'Get app', 'Put your store on your phone', IcPhone],
           ['/agent/settings', 'Store settings', 'ON/OFF, WhatsApp group, logo', IcStore],
           ['/agent/profit', 'Profit & withdrawals', 'Your profit and cash out', IcWallet],
-        ] as [string, string, string, any][]).map(([to, t, sub, Ic]) => <Link key={to} to={to} className="agent-tool" style={{ ['--tc' as any]: TOOL_COLOR[to] || '#0D4F38' }}><span className="agent-tool-ic"><Ic width={22} height={22} /></span><b>{t}</b><span>{sub}</span></Link>)}
+        ] as [string, string, string, any][]).filter(([to]) => !offerPath(to)).map(([to, t, sub, Ic]) => <Link key={to} to={to} className="agent-tool" style={{ ['--tc' as any]: TOOL_COLOR[to] || '#0D4F38' }}><span className="agent-tool-ic"><Ic width={22} height={22} /></span><b>{t}</b><span>{sub}</span></Link>)}
       </section>
       <section className="wal-card agent-earn">
         <p className="wal-label">My profit</p>
@@ -1549,7 +1551,12 @@ export function JoinPage({ slug }: { slug: string }) {
   );
 }
 
+/** Pages of an offer the owner closed for everybody. */
+function useOfferPath() { const { config } = useApp(); const o = config?.offers; return (p: string) => (p === '/agent/spin' && o?.spin === false) || (p === '/agent/promos' && o?.promo === false) || (p === '/agent/free' && o?.free === false); }
+const OfferClosed = () => <AgentShell title="Closed for now"><Empty icon={<IcTag />} title="This is closed for now">AIG Data has closed it for everyone for a while. Your codes, budget and settings are kept, and they work again when it opens.</Empty></AgentShell>;
+
 export function AgentRoute({ path }: { path: string }) {
+  const offerPath = useOfferPath();
   if (path === '/agent/products') return <AgentProducts />;
   if (path === '/agent/orders') return <AgentOrders />;
   if (path === '/agent/holds') return <AgentHolds />;
@@ -1563,8 +1570,11 @@ export function AgentRoute({ path }: { path: string }) {
   if (path === '/agent/messages') return <AgentMessages />;
   if (path === '/agent/community') return <AgentShell title="Community"><CommunityFeed base="/agent/community" /></AgentShell>;
   if (path.startsWith('/agent/community/')) return <AgentShell title="Community"><CommunityPost base="/agent/community" id={path.slice(17)} /></AgentShell>;
+  if (path === '/agent/spin' && offerPath(path)) return <OfferClosed />;
   if (path === '/agent/spin') return <AgentShell title="My spin wheel"><h2 style={{ fontSize: '1.5rem' }}>My spin wheel</h2><SpinPromoManager /></AgentShell>;
+  if (path === '/agent/free' && offerPath(path)) return <OfferClosed />;
   if (path === '/agent/free') return <AgentShell title="Free data codes"><h2 style={{ fontSize: '1.5rem' }}>Free data codes</h2><FreeCodesManager /></AgentShell>;
+  if (path === '/agent/promos' && offerPath(path)) return <OfferClosed />;
   if (path === '/agent/promos') return <AgentPromos />;
   return <AgentHome />;
 }
