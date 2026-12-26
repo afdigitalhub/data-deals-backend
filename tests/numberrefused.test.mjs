@@ -110,3 +110,14 @@ test('refunds by hand: Paystack is never asked, by any button; the customer send
   assert.equal((await owner.post(`/api/admin/orders/${ok.reference}/mark-refunded`, { note: 'Sent back by MoMo', refund_id: Number(d.id) })).status, 409); assert.equal(await paystack(), before);
   await owner.put('/api/admin/settings/policies', { ...st, refund_by_hand: false });
 });
+
+test('the review list: transaction ID shown, one button sends the money through Paystack once, with the time it was sent', async () => {
+  const g = new Client(); refuse = true; const o = await buy(g, '0241280060'); refuse = false;
+  assert.equal((await owner.post(`/api/admin/orders/${o.reference}/refund-needed`, { note: 'Unverified number', supplierChecked: true })).status, 200);
+  const row = async () => (await owner.get('/api/admin/refunds/all')).data.refunds.find((x) => x.reference === o.reference); let x = await row(); assert.equal(x.txnId, null); assert.equal(x.canSend, true);
+  await g.post(`/api/orders/${o.reference}/refund-request?t=${o.accessToken}`, { momo: '0551234567', name: 'Ama Owusu', txn_id: 'MP261226' }); x = await row(); assert.equal(x.txnId, 'MP261226');
+  const both = await Promise.all([1, 2].map(() => owner.post(`/api/admin/orders/${o.reference}/refund`, { reason: 'Refund approved after review', refund_id: x.id }))); assert.deepEqual(both.map((y) => y.status).sort(), [200, 409]);
+  x = await row(); assert.equal(x.status, 'processing'); assert.ok(x.sentRef); assert.equal(x.canSend, false);
+  await mod.orders.finishRefund(x.id, 'processed', 'test'); x = await row(); assert.equal(x.status, 'processed'); assert.ok(x.processedAt, 'the time it was sent');
+  assert.equal((await new Client().post('/api/orders/lookup', { reference: o.reference })).data.orders[0].refundReason, 'Unverified number', 'the customer reads the real reason');
+});

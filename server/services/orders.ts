@@ -1411,7 +1411,7 @@ async function numberRefused(o: any, db: Queryable = pool): Promise<boolean> {
 export function refundWords(r: { reason?: string | null; notes?: string | null; requested_by_type?: string | null } | null | undefined): string | null {
   if (!r) return null;
   const clean = (v: string) => v.split(' | Paystack:')[0]!.replace(/^(Refunded to wallet|Refund needed|Cancelled by admin[^:]*):\s*/i, '').replace(/\+?\d[\d\s-]{6,}\d/g, '•••').trim();
-  const usable = (v: string) => v.length >= 5 && !/^(Refunded by hand|Refunded to wallet$|Duplicate payment|Cancelled by|Customer request)/i.test(v);
+  const usable = (v: string) => v.length >= 5 && !/^(Refunded by hand|Refunded to wallet$|Duplicate payment|Cancelled by|Customer request|Refund approved after review$)/i.test(v);
   const said = [r.notes || '', r.requested_by_type === 'admin' ? r.reason || '' : ''].map(clean).find(usable);
   return said ? said.slice(0, 300) : null;
 }

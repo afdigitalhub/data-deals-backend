@@ -11,7 +11,7 @@ import { can, requirePerm, requireStaff, requireUser, revokeAllSessions } from '
 import { ADAPTER_TYPES, MAX_API_SUPPLIERS, adapterFor, isAdapterReady, isApiAdapter } from '../suppliers/adapters.js';
 import { audit } from '../services/audit.js';
 import { adminSend, adminSendOptions } from '../services/adminsend.js';
-import { adminCancelOrder, adminSetState, customerCancelOrder } from '../services/orders.js';
+import { adminCancelOrder, adminSetState, refundByHand, customerCancelOrder } from '../services/orders.js';
 import { customerStatus } from '../services/status.js';
 import { getSetting, getSettings, putSetting } from '../services/settings.js';
 import { queueGuestPush } from '../services/push.js';
@@ -243,10 +243,10 @@ export function registerControlRoutes(r: Router) {
     const method = ctx.query.get('method');
     const supplierId = Number(ctx.query.get('supplier')) || null;
     const { from, to } = range(ctx);
-    const rows = await q(`SELECT r.id, r.amount_minor, r.reason, r.status, r.created_at, r.processed_at, r.requested_by_type, r.provider_refund_id,
+    const rows = await q(`SELECT r.id, r.amount_minor, r.reason, r.status, r.created_at, r.processed_at, r.requested_by_type, r.provider_refund_id, r.proof_txn, r.proof_time, r.payout_momo, r.payout_name, o.status AS order_status, o.paid_at, o.contact_phone, o.product_snapshot->>'name' AS product, p.provider_reference AS pay_ref,
         CASE WHEN o.payment_source = 'wallet' THEN 'wallet' ELSE 'paystack' END AS method,
         o.reference, o.network_code, o.recipient_phone, s.name AS supplier, s.id AS supplier_id, rq.full_name AS requested_by, rv.full_name AS reviewed_by
-      FROM refunds r JOIN orders o ON o.id = r.order_id LEFT JOIN suppliers s ON s.id = o.supplier_id
+      FROM refunds r JOIN orders o ON o.id = r.order_id LEFT JOIN suppliers s ON s.id = o.supplier_id LEFT JOIN payments p ON p.id = r.payment_id
         LEFT JOIN users rq ON rq.id = r.requested_by_user_id LEFT JOIN users rv ON rv.id = r.reviewed_by_user_id
       WHERE ($1::text IS NULL OR r.status = $1) AND ($2::text IS NULL OR (CASE WHEN o.payment_source = 'wallet' THEN 'wallet' ELSE 'paystack' END) = $2)
         AND ($3::int IS NULL OR o.supplier_id = $3) AND r.created_at BETWEEN $4 AND $5
@@ -254,6 +254,8 @@ export function registerControlRoutes(r: Router) {
     const list = rows.map((x) => ({
       id: Number(x.id), reference: x.reference, amountMinor: Number(x.amount_minor), reason: x.reason, status: x.status, method: x.method, createdAt: x.created_at, processedAt: x.processed_at,
       network: x.network_code, recipient: x.recipient_phone, supplier: x.supplier, supplierId: x.supplier_id, requestedBy: x.requested_by || (x.requested_by_type === 'admin' ? 'Admin' : 'Customer'), reviewedBy: x.reviewed_by,
+      txnId: x.proof_txn, paidTime: x.proof_time, momo: x.payout_momo, momoName: x.payout_name, paidAt: x.paid_at, contactPhone: x.contact_phone, product: x.product, payRef: x.pay_ref, sentRef: x.provider_refund_id,
+      canSend: ['requested', 'approved'].includes(x.status) && (x.order_status === 'failed' || String(x.reason).startsWith('Duplicate payment')), delivered: x.order_status === 'successful' && !String(x.reason).startsWith('Duplicate payment'),
     }));
     if (ctx.query.get('format') === 'csv') {
       return sendCsv(ctx, 'refunds.csv', toCsv(['Refund', 'Order', 'Created', 'Status', 'Method', 'Amount (GHS)', 'Reason', 'Supplier', 'Network', 'Number', 'Requested by', 'Handled by', 'Processed'],
@@ -261,7 +263,7 @@ export function registerControlRoutes(r: Router) {
     }
     const totals = { count: list.length, amountMinor: list.reduce((a, x) => a + x.amountMinor, 0), processedMinor: list.filter((x) => x.status === 'processed').reduce((a, x) => a + x.amountMinor, 0) };
     const suppliers = await q('SELECT id, name FROM suppliers ORDER BY id');
-    return { refunds: list, totals, suppliers };
+    return { byHand: await refundByHand(), canRefund: can(ctx.user, 'refunds.manage'), refunds: list, totals, suppliers };
   });
 
   // ---------- Messages ----------

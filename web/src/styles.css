@@ -3917,3 +3917,5 @@ html:root[data-theme="dark"] .switch.on .switch-track { background: #3F63F5; }
 /* Sales cards on blue: every small word readable, and one column on a phone */
 .dr-card .dr-head span, .dr-card .dr-label, .dr-card .ar-row span, .dr-card .ar-row em, .dr-card .ar-top-row i { color: #E3EAFF; }
 @media (max-width: 480px) { .dr-card .dr-days:has(.ar-row) { grid-template-columns: minmax(0, 1fr); } .dr-card .ar-row span, .dr-card .ar-row b { white-space: nowrap; } }
+/* Refund requests waiting for the owner */
+.rfq { border-top: 1px solid var(--line); padding: 14px 0; } .rfq:first-of-type { border-top: 0; padding-top: 4px; } .rfq:last-child { padding-bottom: 0; }
