@@ -55,7 +55,7 @@ export function NumberCheckPage() {
 }
 
 // ---------- Bulk orders ----------
-const SAMPLE = '0244123456, 2\n0201234567, 5\n0271234567 1GB';
+const SAMPLE = '0244123456 @ 5GB\n0201234567 @ 2GB\n0271234567 @ 1GB';
 export function BulkPage() {
   usePageTitle('Bulk orders');
   const { user, userLoaded, agent } = useApp();
@@ -118,7 +118,7 @@ export function BulkPage() {
               </div>
               <button className="btn btn-dark" disabled={busy || !lines || lines > 50} onClick={check}>{busy && !chk ? <Spinner /> : 'Check lines'}</button>
             </div>
-            <p className="tiny muted" style={{ margin: '8px 0 0' }}>Sizes: 1, 2, 5 or 1GB, 500MB. One line per number. Separate with a comma or a space.</p>
+            <p className="tiny muted" style={{ margin: '8px 0 0' }}>One number on each line, then the size: 0244123456 @ 5GB, or 0244123456 5.</p>
           </div>
         )}
         {err ? <div style={{ marginTop: 12 }}><Alert>{errMsg(err)}</Alert></div> : null}

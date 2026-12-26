@@ -11,6 +11,7 @@ import { liveDelivery, type EtaNetwork } from '../services/eta.js';
 import { checkNumber, numberBlocked, numberState } from '../services/numbers.js';
 import { customerStatus } from '../services/status.js';
 import { getSetting } from '../services/settings.js';
+import { checkStoreBulk, getGroup, startStoreBulk } from '../services/paygroups.js';
 import { checkBulk, detectNetwork, getBatch, startBulk, zBulkText } from '../services/bulk.js';
 
 const phoneIn = z.string().trim().max(20).transform((v, c) => {
@@ -61,6 +62,16 @@ export function registerShopRoutes(r: Router) {
     if (ctx.user!.status !== 'active') throw new HttpError(403, 'Your account is restricted. Please contact support.', 'restricted');
     return startBulk(ctx, { text: b.text, network: b.network ?? null, pay: b.pay, expectedTotalMinor: b.expected_total_minor, idempotencyKey: b.idempotency_key });
   });
+  // Bulk on a store link: no account, one Mobile Money payment for the whole list.
+  r.post('/api/store/:slug/bulk/check', rateLimit('store-bulk-check', 25, 10 * 60_000), async (ctx) => {
+    const b = z.object({ text: zBulkText, network: zNetwork.nullable().optional() }).parse(ctx.body);
+    return checkStoreBulk(String(ctx.params.slug).toLowerCase(), b.text, b.network ?? null);
+  });
+  r.post('/api/store/:slug/bulk/orders', rateLimit('store-bulk-order', 8, 10 * 60_000), async (ctx) => {
+    const b = z.object({ text: zBulkText, network: zNetwork.nullable().optional(), contact_phone: phoneIn.nullable().optional(), expected_total_minor: z.number().int().positive(), idempotency_key: z.string().regex(/^[A-Za-z0-9-]{16,56}$/) }).parse(ctx.body);
+    return startStoreBulk(ctx, { slug: String(ctx.params.slug).toLowerCase(), text: b.text, network: b.network ?? null, contactPhone: b.contact_phone ?? null, expectedTotalMinor: b.expected_total_minor, idempotencyKey: b.idempotency_key });
+  });
+  r.get('/api/store/:slug/bulk/:ref', rateLimit('store-bulk-view', 200, 10 * 60_000), async (ctx) => getGroup(String(ctx.params.slug).toLowerCase(), String(ctx.params.ref).toUpperCase(), ctx.query.get('t') || ''));
   r.get('/api/bulk/batches/:ref', requireUser, async (ctx) => getBatch(ctx, String(ctx.params.ref).toUpperCase()));
   r.get('/api/bulk/batches', requireUser, async (ctx) => ({
     batches: await q(`SELECT reference, status, total_minor, jsonb_array_length(lines) AS lines, created_at, placed_at FROM bulk_batches WHERE user_id = $1 ORDER BY id DESC LIMIT 20`, [ctx.user!.id]),

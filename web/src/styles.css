@@ -3892,3 +3892,16 @@ html body .dcard .dcard-live { opacity: 1; color: var(--cm-ok) !important; }
 /* Total box: today under each total */
 .rec-now { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px; margin-top: 8px; padding-top: 7px; border-top: 1px solid var(--cm-line); font-size: .86rem; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rec-now em { font-style: normal; font-weight: 600; font-size: .78rem; color: var(--cm-mute); } .rec-main .rec-now { border-top-color: rgba(255,255,255,.22); } .rec-main .rec-now em { color: #F1D08A; }
+
+/* Store link: the way to the list page */
+.store-many { display: flex; align-items: center; gap: 12px; margin: 0 0 16px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); color: var(--ink); text-decoration: none; }
+.store-many > svg { flex-shrink: 0; color: var(--brand-text); }
+.store-many span { flex: 1; min-width: 0; display: grid; gap: 1px; text-align: left; }
+.store-many small { color: var(--muted); font-size: var(--fs-caption); }
+.store-many em { font-style: normal; font-size: 1.4rem; line-height: 1; color: var(--muted); }
+.store-many:focus-visible { outline: 3px solid var(--aig-gold); outline-offset: 2px; }
+a.bulk-line { color: inherit; text-decoration: none; }
+/* The small arrow that shows a box is a list to choose from, in both themes */
+.select { background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%237C8580' stroke-width='2.5' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 14px center; }
+.bulk-total b { font-variant-numeric: normal; }
+.bulk-line.error { border-bottom-color: color-mix(in srgb, var(--danger-ink, #B42318) 25%, transparent); }

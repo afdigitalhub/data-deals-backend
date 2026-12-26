@@ -66,6 +66,7 @@ function storeMenu(b: StoreBrand): { title: string; items: DrawerItem[] }[] {
   return [
     { title: 'Shop', items: [
       { to: `/store/${b.slug}`, label: 'Buy data', icon: <IcWifi /> },
+      { to: `/store/${b.slug}/bulk`, label: 'Buy for many numbers', icon: <IcList /> },
       { to: `/track${q}`, label: 'Track an order', icon: <IcTruck /> },
     ] },
     { title: 'App', items: [{ to: `/app${q}`, label: 'Get app', icon: <IcPhone /> }] },

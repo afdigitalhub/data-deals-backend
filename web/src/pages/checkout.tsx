@@ -289,6 +289,7 @@ export function OrderPage({ reference }: { reference: string }) {
           <div className="row" style={{ justifyContent: 'center' }}><StatusPill status={s === 'failed' && !order.refundNote && !order.refundState ? 'sending' : s} label={order.statusLabel} />{order.refundNote && order.refundNote !== order.statusLabel && <span className="pill pill-neutral">{order.refundNote}</span>}{order.isTest && <span className="tag-test">TEST ORDER</span>}</div>
           {['sending', 'registering', 'delivered', 'failed'].includes(s) && <DeliverySteps status={s} refunded={!!(order as any).refundNote} refund={!!order.refundState} />}
           {s === 'sending' && order.eta && <div className="row" style={{ justifyContent: 'center', marginTop: 14 }}><EtaLine eta={order.eta} /></div>}
+          {s === 'sending' && order.paidAt && Date.now() - new Date(order.paidAt).getTime() > 45 * 60_000 && <p className="small" style={{ margin: '12px auto 0', maxWidth: '40ch' }}>The network is slow, so this is taking longer. Your order keeps its place and your money is safe. Please do not order again.</p>}
           {order.refundState === 'number' && <a href="#refund" className="btn btn-dark btn-block btn-lg" style={{ marginTop: 14 }}>Get my money back</a>}
           {IN_DELIVERY.includes(s) && <div className="row tiny muted" style={{ justifyContent: 'center', marginTop: 12 }}><Spinner /> This page updates automatically</div>}
           {PAID_STATES.includes(s) && (

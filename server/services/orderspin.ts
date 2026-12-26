@@ -68,7 +68,7 @@ export async function orderSpinStatus(order: any, db?: Queryable) {
   else if (!PAID_OK.includes(order.status)) reason = ['failed', 'refund_pending', 'refunded'].includes(order.status) ? 'order_failed' : 'not_paid';
   else if (Number(order.total_minor) < s.min_order_minor) reason = 'below_minimum';
   else if (!order.paid_at || Date.now() - new Date(order.paid_at).getTime() > SPIN_DAYS * 86400_000) reason = 'too_old';
-  else if (order.bulk_batch_id) reason = 'bulk';
+  else if (order.bulk_batch_id || (await one('SELECT 1 FROM payments WHERE order_id = $1 AND group_id IS NOT NULL LIMIT 1', [order.id], db))) reason = 'bulk';
   else if (order.via_store && order.agent_id) {
     const a = await one('SELECT spin_enabled FROM agents WHERE id = $1', [order.agent_id], db);
     if (a && !a.spin_enabled) reason = 'store_off';
@@ -262,7 +262,7 @@ export async function spinLogForAdmin(limit = 100) {
 export type PromoPrize = { id: string; label: string; kind: 'free_bundle' | 'none'; network?: string; data_mb?: number; weight: number };
 
 export async function promoForOrder(order: any, db?: Queryable) {
-  if (order.free_code_id || order.bulk_batch_id) return null;
+  if (order.free_code_id || order.bulk_batch_id || (await one('SELECT 1 FROM payments WHERE order_id = $1 AND group_id IS NOT NULL LIMIT 1', [order.id], db))) return null;
   const owner = order.via_store && order.agent_id ? Number(order.agent_id) : order.via_store ? null : null;
   if (!order.via_store && order.agent_id) return null;
   return one<any>(`SELECT * FROM spin_promos WHERE active AND spent_minor < budget_minor AND owner_agent_id IS NOT DISTINCT FROM $1`, [owner], db);

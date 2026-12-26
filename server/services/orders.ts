@@ -153,7 +153,7 @@ export async function quote(productId: number, amountMinor: number | undefined, 
 
 // ---------- Create order + start payment ----------
 export type PayMethod = 'mobile_money' | 'card' | 'wallet';
-export interface CreateOrderInput { idempotencyKey: string; productId: number; networkCode: string; recipientPhone: string; amountMinor?: number; email?: string; contactPhone?: string; referralCode?: string; paymentMethod?: PayMethod; storeSlug?: string; promoCode?: string; promoCodes?: string[]; inviteToken?: string; trialAccepted?: boolean; refundMomo?: string }
+export interface CreateOrderInput { idempotencyKey: string; productId: number; networkCode: string; recipientPhone: string; amountMinor?: number; email?: string; contactPhone?: string; referralCode?: string; paymentMethod?: PayMethod; storeSlug?: string; promoCode?: string; promoCodes?: string[]; inviteToken?: string; trialAccepted?: boolean; refundMomo?: string; /** Only makes the order: a list of orders shares one payment, started by paygroups.ts. */ noPayment?: boolean }
 
 export interface PriceInput { productId: number; amountMinor?: number; storeSlug?: string; promoCodes?: string[]; recipientPhone?: string | null; contactPhone?: string | null; email?: string | null; inviteToken?: string }
 
@@ -370,7 +370,7 @@ export async function createOrder(ctx: Ctx, input: CreateOrderInput) {
       if (!isUniqueViolation(e, 'orders_reference_key')) throw e;
     }
   }
-  if (fromWallet) return presentCheckout(order, null);
+  if (fromWallet || input.noPayment) return presentCheckout(order, null);
   const payment = await startPayment(order, input.paymentMethod as 'mobile_money' | 'card' | undefined);
   return presentCheckout(order, payment.authorization_url);
 }
@@ -379,7 +379,7 @@ async function replayExisting(ctx: Ctx, existing: any, input: CreateOrderInput) 
   const same = existing.product_id === input.productId && existing.recipient_phone === input.recipientPhone &&
     (existing.kind === 'data' || existing.face_value_minor === input.amountMinor) && (existing.user_id ?? null) === (ctx.user?.id ?? null);
   if (!same) throw conflict('This checkout was already used for a different purchase. Please refresh the page.', 'idempotency_mismatch');
-  if (existing.status === 'pending_payment' && existing.payment_source !== 'wallet') {
+  if (existing.status === 'pending_payment' && existing.payment_source !== 'wallet' && !input.noPayment) {
     const pay = await one(`SELECT * FROM payments WHERE order_id = $1 AND status = 'initialized' ORDER BY id DESC LIMIT 1`, [existing.id]);
     const method = input.paymentMethod === 'wallet' ? undefined : input.paymentMethod;
     const url = pay?.authorization_url ?? (await startPayment(existing, method)).authorization_url;
@@ -428,11 +428,17 @@ export async function retryPayment(order: any, method?: 'mobile_money' | 'card')
 }
 
 // ---------- Payment confirmation (webhook, return page, reconciliation) ----------
+const paygroups = () => import('./paygroups.js');
+/** What Paystack knows a payment by: its own reference, or the shared one when a list of orders was paid together. */
+async function paystackRef(p: { provider_reference: string; group_id?: unknown }, db?: Queryable): Promise<string> {
+  return p.group_id ? (await one('SELECT reference FROM payment_groups WHERE id = $1', [p.group_id], db))!.reference : p.provider_reference;
+}
 export async function confirmPayment(providerRef: string, source: 'webhook' | 'verify' | 'reconcile' | 'admin'): Promise<string> {
   const provider = paymentProvider();
   if (!provider) return 'payments_not_configured';
   const pay = await one('SELECT * FROM payments WHERE provider_reference = $1', [providerRef]);
-  if (!pay) return 'unknown_reference';
+  if (!pay) return (await paygroups()).confirmGroup(providerRef, source); // a list of orders paid together
+  if (pay.group_id) return (await paygroups()).confirmGroup((await one('SELECT reference FROM payment_groups WHERE id = $1', [pay.group_id]))!.reference, source);
   if (pay.status === 'success') return 'already_confirmed';
 
   const v = await provider.verify(providerRef); // official server-side verification — never trust the browser
@@ -791,6 +797,8 @@ export async function periodicTasks() {
   await scheduleDailyPush().catch((e) => log.warn('daily push schedule failed', { err: e }));
   // 6b) The website looks for its own problems: wrong prices, a stopped supplier, orders that do not move.
   await (await import('./watch.js')).watchSite().catch((e) => log.warn('site check failed', { err: e }));
+  // 6c) "Please be patient": once, to the person whose own order takes long.
+  await (await import('./patience.js')).patienceMessages().catch((e) => log.warn('patience messages failed', { err: e }));
   // 7) Slow supplier: sent, accepted, but still not delivered after 15 minutes. One alert an hour per supplier.
   await checkSlowSuppliers().catch((e) => log.warn('slow supplier check failed', { err: e }));
   await (await import('./shaizy.js')).speedNews().catch((e) => log.warn('speed news failed', { err: e }));
@@ -867,8 +875,8 @@ export async function checkFasterSupplier() {
 /** Older refunds: asks Paystack once which number or card paid, so the record can say where the money went. Read only. */
 export async function fillPayers(max = 5) {
   const provider = paymentProvider(); if (!provider) return;
-  for (const p of await q(`SELECT DISTINCT p.id, p.provider_reference FROM payments p JOIN refunds r ON r.order_id = p.order_id WHERE p.status = 'success' AND p.payer IS NULL ORDER BY p.id DESC LIMIT $1`, [max])) {
-    const v = await provider.verify(p.provider_reference).catch(() => null);
+  for (const p of await q(`SELECT DISTINCT p.id, p.provider_reference, p.group_id FROM payments p JOIN refunds r ON r.order_id = p.order_id WHERE p.status = 'success' AND p.payer IS NULL ORDER BY p.id DESC LIMIT $1`, [max])) {
+    const v = await provider.verify(await paystackRef(p as any)).catch(() => null);
     if (v?.found) await q('UPDATE payments SET payer = $2 WHERE id = $1 AND payer IS NULL', [p.id, v.payer ?? '']);
   }
 }
@@ -982,11 +990,13 @@ export async function adminEscalate(ctx: Ctx, reference: string, note: string) {
 /** Asks Paystack about every payment that is still open after 90 seconds. If the money arrived (bad network, missed webhook) the order is marked paid and sending starts by itself. */
 export async function reconcileOpenPayments() {
   const stale = await q(`SELECT provider_reference FROM payments WHERE status = 'initialized' AND created_at < now() - interval '90 seconds' AND created_at > now() - interval '3 days' AND (verified_at IS NULL OR verified_at < now() - interval '60 seconds') ORDER BY id LIMIT 50`);
-  for (const p of stale) { try { await confirmPayment(p.provider_reference, 'reconcile'); } catch (e) { log.warn('reconcile failed', { ref: p.provider_reference, err: e }); } }
+  const asked = new Set<string>(); // a payment shared by a list of orders is asked about once, not once per order
+  const again = (ref: string) => { const g = /^(BP[A-Z0-9]{8})-/.exec(ref)?.[1]; if (!g) return false; if (asked.has(g)) return true; asked.add(g); return false; };
+  for (const p of stale) { if (again(p.provider_reference)) continue; try { await confirmPayment(p.provider_reference, 'reconcile'); } catch (e) { log.warn('reconcile failed', { ref: p.provider_reference, err: e }); } }
   // An unpaid order never dies in silence: for 3 days we ask Paystack again every hour. If the money shows late, the order is paid and sent by itself.
   const late = await q(`UPDATE payments SET verified_at = now() WHERE id IN (SELECT p.id FROM payments p JOIN orders o ON o.id = p.order_id WHERE p.status IN ('abandoned','failed') AND o.status IN ('pending_payment','payment_failed','expired')
       AND p.created_at > now() - interval '3 days' AND p.verified_at < now() - interval '1 hour' ORDER BY p.verified_at LIMIT 15) RETURNING provider_reference`);
-  for (const p of late) { try { await confirmPayment(p.provider_reference, 'reconcile'); } catch (e) { log.warn('late payment check failed', { ref: p.provider_reference, err: e }); } }
+  for (const p of late) { if (again(p.provider_reference)) continue; try { await confirmPayment(p.provider_reference, 'reconcile'); } catch (e) { log.warn('late payment check failed', { ref: p.provider_reference, err: e }); } }
 }
 
 /**
@@ -1031,9 +1041,9 @@ export async function adminReconcile(ctx: Ctx, reference: string) {
   for (const p of pays) results[p.provider_reference] = await confirmPayment(p.provider_reference, 'admin');
   const prov = paymentProvider();
   if (prov) {
-    for (const p of await q(`SELECT provider_reference, amount_minor FROM payments WHERE order_id = $1 AND status = 'success'`, [o.id])) {
+    for (const p of await q(`SELECT p.provider_reference, p.group_id, COALESCE(g.amount_minor, p.amount_minor) AS amount_minor FROM payments p LEFT JOIN payment_groups g ON g.id = p.group_id WHERE p.order_id = $1 AND p.status = 'success'`, [o.id])) {
       try {
-        const v = await prov.verify(p.provider_reference);
+        const v = await prov.verify(await paystackRef(p));
         results[p.provider_reference] = v.found && v.status === 'success'
           ? `Paystack confirms this payment is paid (${v.amountMinor !== null ? formatGhs(v.amountMinor) : 'amount n/a'}${v.channel ? ', ' + v.channel : ''})${v.amountMinor !== null && Number(v.amountMinor) !== Number(p.amount_minor) ? ' WARNING: amount differs from our record' : ''}`
           : `Paystack says: ${v.found ? v.status : 'not found'}. Our record says paid. Check Paystack before sending.`;
@@ -1090,7 +1100,7 @@ export async function adminRefund(ctx: Ctx, reference: string, input: { reason: 
     }
     if (!isDuplicate) await transition(db, o, 'refund_pending', { type: 'admin', userId: ctx.user!.id }, 'refund_started', `Refund of ${formatGhs(payment.amount_minor)} started: ${input.reason}`);
     await audit(ctx, 'order.refund', 'order', o.reference, { status: o.status }, { refund_id: refund!.id, reason: input.reason }, db);
-    return { refundId: refund!.id as number, providerRef: payment.provider_reference as string, amount: payment.amount_minor as number, isDuplicate };
+    return { refundId: refund!.id as number, providerRef: await paystackRef(payment as any, db), amount: payment.amount_minor as number, isDuplicate };
   });
   const r = await provider.refund(prep.providerRef, prep.amount, input.reason);
   if (r.ok) {

@@ -56,36 +56,50 @@ async function priceTable(ctx: Ctx, db?: Queryable) {
   const useAgent = agent && agent.slug && !storeClosedReason(agent);
   if (useAgent) {
     const prices = await storePrices(agent!, db);
-    return { agent: agent!, agentPrices: true, find: (net: string, mb: number) => { const p = prices.find((x) => x.network === net && x.dataMb === mb); return p ? { productId: p.productId, name: p.name, priceMinor: p.costMinor, cost: p } : null; } };
+    return { agent: agent!, agentPrices: true, find: (net: string, mb: number) => { const p = prices.find((x) => x.network === net && x.dataMb === mb && !x.soldOut); return p ? { productId: p.productId, name: p.name, priceMinor: p.costMinor, cost: p } : null; } };
   }
   const rows = await q<any>(`SELECT id, network_code, name, data_mb, price_minor, fee_minor FROM products WHERE status = 'live' AND NOT sold_out AND kind = 'data'`, [], db);
   return { agent: null, agentPrices: false, find: (net: string, mb: number) => { const p = rows.find((x) => x.network_code === net && Number(x.data_mb) === mb); return p ? { productId: Number(p.id), name: p.name as string, priceMinor: Number(p.price_minor) + Number(p.fee_minor), cost: null } : null; } };
 }
 
 export async function checkBulk(ctx: Ctx, text: string, networkOverride: string | null) {
+  const table = await priceTable(ctx);
+  return { ...(await checkLines(text, networkOverride, table.find)), agentPrices: table.agentPrices };
+}
+type Find = (net: string, mb: number) => { productId: number; name: string; priceMinor: number } | null;
+/** "0244123456 @ 5GB", "0244123456, 5", "1. 024 412 3456 - 5 GB": the number, then the size, however people write it. */
+export function splitLine(raw: string): { phone: string; size: string } | null {
+  const parts = raw.replace(/^\s*\d{1,2}[.)]\s+/, '').split(/[\s,;:=@\t]+/).map((p) => p.replace(/^[-–—]+|[-–—]+$/g, '')).filter(Boolean);
+  let n = 1; let phone = parts[0] ?? '';
+  while (!normPhone(phone) && n < parts.length - 1 && /^\d[\d-]+$/.test(parts[n]) && phone.replace(/\D/g, '').length < 12) phone += parts[n++];
+  if (!normPhone(phone)) { phone = parts[0] ?? ''; n = 1; }
+  // "0244123456-5GB" written as one word.
+  if (parts.length === 1) { const m = /^(\+?\d{9,12})[-–—](\d.*)$/.exec(parts[0]); if (m) return { phone: m[1], size: m[2] }; }
+  return parts.length > n ? { phone, size: parts.slice(n).join('') } : null;
+}
+export async function checkLines(text: string, networkOverride: string | null, find: Find, opts: { onePerNumber?: boolean } = {}) {
   const raw = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   if (raw.length > BULK_MAX_LINES) throw new HttpError(400, `Up to ${BULK_MAX_LINES} lines at a time`, 'too_many_lines');
-  const table = await priceTable(ctx);
   const pm = await prefixMap();
   const seen = new Map<string, number>();
   const lines: BulkLine[] = [];
   for (const [i, r] of raw.entries()) {
-    const parts = r.split(/[\s,;\t]+/).filter(Boolean);
+    const parts = splitLine(r);
     const l: BulkLine = { line: i + 1, raw: r, phone: null, network: null, sizeMb: null, productId: null, productName: null, priceMinor: null, status: 'error', error: null, verified: null };
     lines.push(l);
-    if (parts.length < 2) { l.error = 'Write the number, then the size, e.g. 0244123456, 2'; continue; }
-    l.phone = normPhone(parts[0]);
+    if (!parts) { l.error = 'Write the number, then the size, e.g. 0244123456 @ 5GB'; continue; }
+    l.phone = normPhone(parts.phone);
     if (!l.phone) { l.error = 'Not a Ghana number'; continue; }
-    l.sizeMb = parseSize(parts.slice(1).join(''));
+    l.sizeMb = parseSize(parts.size);
     if (!l.sizeMb) { l.error = 'Size not understood. Use 1, 2, 5 (GB) or 500MB'; continue; }
     const detected = pm[l.phone.slice(0, 3)] ?? null;
     l.network = networkOverride || detected;
     if (!l.network) { l.error = 'Network not recognised. Choose the network above'; continue; }
-    const p = table.find(l.network, l.sizeMb);
+    const p = find(l.network, l.sizeMb);
     if (!p) { l.error = `No ${l.sizeMb % 1024 === 0 ? `${l.sizeMb / 1024}GB` : `${l.sizeMb}MB`} bundle for ${l.network === 'AT' ? 'AirtelTigo' : l.network === 'TELECEL' ? 'Telecel' : 'MTN'}`; continue; }
     Object.assign(l, { productId: p.productId, productName: p.name, priceMinor: p.priceMinor });
-    const key = `${l.phone}|${l.productId}`;
-    if (seen.has(key)) { l.error = `Same as line ${seen.get(key)}`; continue; }
+    const key = opts.onePerNumber ? l.phone : `${l.phone}|${l.productId}`;
+    if (seen.has(key)) { l.error = opts.onePerNumber ? `This number is already on line ${seen.get(key)}. One bundle for each number at a time` : `Same as line ${seen.get(key)}`; continue; }
     seen.set(key, l.line);
     l.status = 'ok';
   }
@@ -95,7 +109,7 @@ export async function checkBulk(ctx: Ctx, text: string, networkOverride: string 
     if (await numberBlocked(c)) { l.status = 'error'; l.error = c.pending ? 'Still being checked by the network. Try again in a few minutes' : 'Unverified number. The network does not accept data for it now'; }
   }));
   const ok = lines.filter((l) => l.status === 'ok');
-  return { lines, okCount: ok.length, errorCount: lines.length - ok.length, totalMinor: ok.reduce((a, l) => a + l.priceMinor!, 0), agentPrices: table.agentPrices };
+  return { lines, okCount: ok.length, errorCount: lines.length - ok.length, totalMinor: ok.reduce((a, l) => a + l.priceMinor!, 0) };
 }
 
 /**
