@@ -30,3 +30,14 @@ test('customer, agent, sub agent and admin each get the right figures', async ()
   assert.equal((await cust.c.get('/api/admin/command/today')).status, 403); assert.equal((await new Client().get('/api/account/today')).status, 401);
   assert.equal((await cust.c.get('/api/agent/today')).status, 403);
 });
+
+test('total profit: an agent keeps the whole amount after withdrawing, and the admin total is every day added up', async () => {
+  const p = await join('box9@example.com'); const a = Number((await sql(`INSERT INTO agents (user_id, name, phone, referral_code, slug, store_name, status) VALUES ($1,'A','0245550098','boxtot','boxtot','boxtot','active') RETURNING id`, [p.id]))[0].id);
+  const led = (type, m, days) => sql(`INSERT INTO agent_ledger (agent_id, type, amount_minor, note, created_at) VALUES ($1,$2,$3,'t',now() - make_interval(days => $4))`, [a, type, m, days]);
+  await led('sale_profit', 500, 5); await led('sale_profit', 200, 0); await led('sub_profit', 100, 3); await led('profit_reversal', -50, 1); await led('withdrawal', -600, 0);
+  const t = (await p.c.get('/api/agent/today')).data.today; assert.equal(t.profitMinor, 200); assert.equal(t.totalProfitMinor, 750, 'a withdrawal does not lower it, a refund does');
+  await sql(`INSERT INTO orders (reference, idempotency_key, access_token_hash, contact_email, recipient_phone, network_code, product_id, kind, product_snapshot, price_minor, total_minor, status, paid_at, delivered_at, is_test, actual_cost_minor, created_at) VALUES ('AIGTOTAL01','tot-0000000001','x','a@b.co','0241234567','MTN',$1,'data','{"data_mb":1024}',1000,1000,'successful',now() - interval '9 days',now() - interval '9 days',false,600,now() - interval '9 days')`, [product.id]);
+  const all = (await owner.get('/api/admin/records?range=all')).data.record; const day = (await owner.get('/api/admin/records?range=day')).data.record;
+  assert.equal(all.range, 'all'); assert.ok(all.days.length >= 10 && all.from < day.day); assert.equal(all.profitMinor, all.days.reduce((s, d) => s + d.profitMinor, 0)); assert.equal(all.orders, all.days.reduce((s, d) => s + d.orders, 0)); assert.ok(all.profitMinor >= 400);
+  assert.equal((await p.c.get('/api/admin/records?range=all')).status, 403);
+});

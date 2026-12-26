@@ -41,9 +41,9 @@ export function registerCommandRoutes(r: Router) {
     return { today: { ...base, profitMinor: Number((s as any).current.platformProfitMinor ?? 0) + way.comingMinor, sendingProfitMinor: way.comingMinor, balanceMinor } };
   });
 
-  // The owner's record: one day or one week, and the day-by-day list with a file to keep.
+  // The owner's record: everything so far, one day or one week, and the day-by-day list with a file to keep.
   r.get('/api/admin/records', requirePerm('analytics.view'), async (ctx) => {
-    const [rec, bal, coming] = await Promise.all([businessRecord(ctx.query.get('range') === 'week' ? 'week' : 'day', ctx.query.get('day')), supplierBalanceMinor(), comingProfit()]);
+    const [rec, bal, coming] = await Promise.all([businessRecord(ctx.query.get('range') === 'all' ? 'all' : ctx.query.get('range') === 'week' ? 'week' : 'day', ctx.query.get('day')), supplierBalanceMinor(), comingProfit()]);
     return { record: { ...rec, ...coming, supplierBalanceMinor: bal } };
   });
   r.get('/api/admin/records/list', requirePerm('analytics.view'), async (ctx) => {

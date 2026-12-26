@@ -405,26 +405,6 @@ function WatchGuide() {
   );
 }
 
-const AGENT_PHOTO = 'photo-1718765989186-1142a74441a6';
-const RESELLER_PHOTO = 'photo-1645736593731-4eef033ac37a';
-
-/** Top band of the agent and sub agent dashboards: the business name, the role, today's numbers and a real photo. */
-function AgentBand({ agent }: { agent: MyAgent | null }) {
-  const sub = !!agent?.isSubAgent;
-  const [bad, setBad] = useState(false);
-  const photo = sub ? RESELLER_PHOTO : AGENT_PHOTO;
-  return (
-    <section className={`abnd ${sub ? 'is-reseller' : 'is-agent-role'}`} aria-label={sub ? 'Reseller dashboard' : 'Agent dashboard'}>
-      <div className="abnd-copy">
-        <span className="abnd-role">{sub ? 'Reseller' : 'Agent'}</span>
-        <h1>{agent?.storeName || 'Your store'}</h1>
-        <p>{sub ? `You sell under ${agent?.parentName || 'your agent'}. Set your prices and keep the profit.` : 'You earn on your sales and your sub agents’ sales.'}</p>
-      </div>
-      {!bad && <img className="abnd-photo" src={`https://images.unsplash.com/${photo}?auto=format&fit=crop&w=420&h=520&q=75`} alt={sub ? 'A man in a suit' : 'A man on a phone call'} width={210} height={260} loading="eager" onError={() => setBad(true)} />}
-    </section>
-  );
-}
-
 export function AgentDashboard() {
   const offerPath = useOfferPath();
   const { agent } = useApp();
@@ -435,11 +415,35 @@ export function AgentDashboard() {
   const link = storeUrl(agent?.slug ?? '');
   return (
     <AgentShell title={agent?.isSubAgent ? "Reseller dashboard" : "Agent dashboard"}>
+      <DashHero onAgentPortal />
+      <OrderTiles store={agent?.slug} />
       <DayBox role="agent" />
-      <AgentBand agent={agent} />
+      <section className="dash-card pnl">
+        <div className="dash-card-head"><h3>Recent store orders</h3><Link to="/agent/orders" className="link small">View all</Link></div>
+        {!d ? <Loading /> : d.recentOrders.length === 0 ? <Empty icon={<IcStore />} title="No orders yet">Share your store link on WhatsApp to get your first customer.</Empty> : <AgentOrderList orders={d.recentOrders} />}
+      </section>
+      <section className="pnl" aria-label="Your tools">
+      <div className="dash-sec-head"><h2>Quick actions</h2></div>
+      <div className="agent-tools">
+        {([
+          ['/agent/products', agent?.isSubAgent ? 'My prices' : 'Prices', agent?.isSubAgent ? 'Your cost and your store prices' : 'Your prices and sub agent prices', IcBox],
+          ['/agent/free', 'Free data codes', 'Make codes for your customers', IcGift],
+          ['/agent/spin', 'My spin wheel', 'Budget and your own prizes', IcTrophy],
+          ['/agent/messages', 'Messages', 'Notify customers and team', IcPhone],
+          ['/agent/community', 'Community', 'Ask, share and suggest', IcChat],
+          ['/agent/customers', 'Customers', 'Ranked by data bought', IcUsers],
+          ...(agent?.isSubAgent ? [] : [['/agent/subagents', 'Sub agents', 'Team, ranking and approvals', IcTeam]]),
+          ['/agent/promos', 'Promo codes', 'Discount codes for your store', IcTag],
+          ['/agent/flyers', 'My flyers', 'Show your brand on your store link', IcGift],
+          ['/agent/app', 'Get app', 'Put your store on your phone', IcPhone],
+          ['/agent/settings', 'Store settings', 'ON/OFF, WhatsApp group, logo', IcStore],
+          ['/agent/profit', 'Withdraw', 'Your profit and cash out', IcWallet],
+        ] as [string, string, string, any][]).filter(([to]) => !offerPath(to)).map(([to, t, sub, Ic]) => <Link key={to} to={to} className="agent-tool" title={sub}><span className="agent-tool-ic"><Ic width={22} height={22} /></span><b>{t}</b></Link>)}
+      </div>
+      </section>
       <AgentRewardWheel />
       <section className="wal-card agent-earn">
-        <p className="wal-label">My profit</p>
+        <p className="wal-label">Profit I can still withdraw</p>
         <p className="wal-amount">{d ? <><span className="wal-cur">GHS</span>{((d.money.availableMinor + d.money.pendingMinor) / 100).toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</> : <span className="skeleton wal-skel" />}</p>
         <div className="earn-row">
           <div><span>Ready to withdraw</span><b>{d ? ghs(d.money.availableMinor) : '—'}</b></div>
@@ -466,26 +470,7 @@ export function AgentDashboard() {
           </details>
         </section>
       )}
-      <OrderTiles store={agent?.slug} />
-      <DashHero onAgentPortal />
       <AgentAnnouncements />
-      <div className="dash-sec-head"><h2>My tools</h2></div>
-      <section className="agent-tools" aria-label="Your tools">
-        {([
-          ['/agent/products', agent?.isSubAgent ? 'My prices' : 'Prices', agent?.isSubAgent ? 'Your cost and your store prices' : 'Your prices and sub agent prices', IcBox],
-          ['/agent/free', 'Free data codes', 'Make codes for your customers', IcGift],
-          ['/agent/spin', 'My spin wheel', 'Budget and your own prizes', IcTrophy],
-          ['/agent/messages', 'Messages', 'Notify customers and team', IcPhone],
-          ['/agent/community', 'Community', 'Ask, share and suggest', IcChat],
-          ['/agent/customers', 'Customers', 'Ranked by data bought', IcUsers],
-          ...(agent?.isSubAgent ? [] : [['/agent/subagents', 'Sub agents', 'Team, ranking and approvals', IcTeam]]),
-          ['/agent/promos', 'Promo codes', 'Discount codes for your store', IcTag],
-          ['/agent/flyers', 'My flyers', 'Show your brand on your store link', IcGift],
-          ['/agent/app', 'Get app', 'Put your store on your phone', IcPhone],
-          ['/agent/settings', 'Store settings', 'ON/OFF, WhatsApp group, logo', IcStore],
-          ['/agent/profit', 'Withdraw', 'Your profit and cash out', IcWallet],
-        ] as [string, string, string, any][]).filter(([to]) => !offerPath(to)).map(([to, t, sub, Ic]) => <Link key={to} to={to} className="agent-tool" title={sub}><span className="agent-tool-ic"><Ic width={22} height={22} /></span><b>{t}</b></Link>)}
-      </section>
       <ClaimNudge />
 
       <section className="dash-section">
@@ -523,10 +508,6 @@ export function AgentDashboard() {
 
       {d?.rank && <Link to="/agent/leaderboard" className="dash-banner"><IcTrophy /> <span>{d.rank.rank ? <><b>You are number {d.rank.rank}</b> on this week's leaderboard.</> : <><b>Make a sale this week</b> to join the leaderboard.</>}</span></Link>}
 
-      <section className="dash-card">
-        <div className="dash-card-head"><h3>Recent store orders</h3><Link to="/agent/orders" className="link small">All orders</Link></div>
-        {!d ? <Loading /> : d.recentOrders.length === 0 ? <Empty icon={<IcStore />} title="No orders yet">Share your store link on WhatsApp to get your first customer.</Empty> : <AgentOrderList orders={d.recentOrders} />}
-      </section>
       <WatchGuide />
     </AgentShell>
   );

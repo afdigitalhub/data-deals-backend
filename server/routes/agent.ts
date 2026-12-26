@@ -176,7 +176,10 @@ export function registerAgentRoutes(r: Router) {
       one(`SELECT COALESCE(sum(amount_minor), 0)::bigint AS profit FROM agent_ledger WHERE agent_id = $1 AND type IN ('sale_profit','sub_profit','profit_reversal','sub_fee')
         AND created_at >= date_trunc('day', now() AT TIME ZONE 'Africa/Accra') AT TIME ZONE 'Africa/Accra'`, [a.id])]);
     const way = await sendingProfit(Number(a.id), `date_trunc('day', now() AT TIME ZONE 'Africa/Accra') AT TIME ZONE 'Africa/Accra'`);
-    return { today: { ...t, balanceMinor, profitMinor: Number(p!.profit) + way, sendingProfitMinor: way } };
+    // All the profit this agent has made so far. Withdrawing it does not lower this number.
+    const all = await one(`SELECT COALESCE(sum(amount_minor), 0)::bigint AS profit FROM agent_ledger WHERE agent_id = $1 AND type IN ('sale_profit','sub_profit','profit_reversal','sub_fee')`, [a.id]);
+    const allWay = await sendingProfit(Number(a.id), `'-infinity'::timestamptz`);
+    return { today: { ...t, balanceMinor, profitMinor: Number(p!.profit) + way, sendingProfitMinor: way, totalProfitMinor: Number(all!.profit) + allWay, totalSendingProfitMinor: allWay } };
   });
 
   r.get('/api/agent/dashboard', requireUser, async (ctx) => {

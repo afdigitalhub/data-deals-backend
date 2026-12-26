@@ -80,17 +80,26 @@ export async function comingProfit(): Promise<{ comingOrders: number; comingMino
   return { comingOrders: r.n, comingMinor: Number(r.m) };
 }
 
-export type BusinessRecord = RecordDay & { range: 'day' | 'week'; from: string; to: string; days: RecordDay[] };
-/** One day, or the week (Monday to Sunday) that holds that day. */
-export async function businessRecord(range: 'day' | 'week', dayIso?: string | null): Promise<BusinessRecord> {
+export type BusinessRecord = RecordDay & { range: 'day' | 'week' | 'all'; from: string; to: string; days: RecordDay[] };
+/** The first day any real money moved, so the total starts there. */
+async function firstDay(today: string): Promise<string> {
+  const r = await one(`SELECT to_char(LEAST(
+      (SELECT min(paid_at) FROM orders WHERE ($1 OR NOT is_test)), (SELECT min(delivered_at) FROM orders WHERE status = 'successful' AND ($1 OR NOT is_test)),
+      (SELECT min(paid_at) FROM payments WHERE status = 'success' AND ($1 OR NOT is_test)), (SELECT min(paid_at) FROM wallet_deposits WHERE status = 'success' AND ($1 OR NOT is_test)),
+      (SELECT min(paid_at) FROM agent_fee_payments WHERE status = 'success' AND ($1 OR NOT is_test)), (SELECT min(created_at) FROM wallet_ledger WHERE type = 'reward'))::date, 'YYYY-MM-DD') AS d`, [paymentsMode() !== 'live']);
+  return r?.d && r.d < today ? r.d : today;
+}
+
+/** One day, the week (Monday to Sunday) that holds that day, or everything since the first day: the same days added up, so the total always agrees with the records. */
+export async function businessRecord(range: 'day' | 'week' | 'all', dayIso?: string | null): Promise<BusinessRecord> {
   const today = iso(new Date());
   let day = dayIso && /^\d{4}-\d{2}-\d{2}$/.test(dayIso) && !Number.isNaN(Date.parse(dayIso + 'T00:00:00Z')) ? dayIso : today;
   if (day > today) day = today;
   const at = Date.parse(day + 'T00:00:00Z');
   const monday = at - ((new Date(at).getUTCDay() + 6) % 7) * DAY;
-  const from = range === 'week' ? iso(new Date(monday)) : day;
+  const from = range === 'all' ? await firstDay(today) : range === 'week' ? iso(new Date(monday)) : day;
   const sunday = iso(new Date(monday + 6 * DAY));
-  const to = range === 'week' ? (sunday > today ? today : sunday) : day;
+  const to = range === 'all' ? today : range === 'week' ? (sunday > today ? today : sunday) : day;
   const days = await recordDays(from, to);
   const total = { ...days[0] } as any;
   for (const d of days.slice(1)) for (const k of Object.keys(d)) if (k !== 'day') total[k] += (d as any)[k];

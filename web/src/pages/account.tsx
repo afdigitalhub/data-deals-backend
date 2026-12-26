@@ -10,7 +10,8 @@ import { SiteLayout } from '../components/layout';
 import { TrackForm } from './track';
 import { NotifyCard } from '../components/NotifyCard';
 import { ClaimNudge } from '../components/Claim';
-import { DashHero, OrderTiles } from '../components/DashHero';
+import { DashHero, OrderTiles, QuickTiles } from '../components/DashHero';
+import { HeroTracker } from '../components/HeroTracker';
 import { MembershipSection, SecurityLinkCard } from './membership';
 import { twiGreeting } from '../lib/greeting';
 import { OrderCard, copyToClipboard, orderDetailsText, type OrderCardData } from '../components/OrderCard';
@@ -96,22 +97,23 @@ export function AccountHome() {
   const walletOn = config?.wallet?.enabled !== false;
   return (
     <AccountShell title="My account">
+      <DashHero />
+      <OrderTiles />
       <DayBox role="customer" depositOn={walletOn} />
-      <DashHero order={<OrderTiles />} />
-      <AgentAnnouncements url="/api/public/announcements" />
-      <NotifyCard variant="dashboard" />
       {failed && <div style={{ marginBottom: 16 }}><Alert kind="warn">We could not load your figures. Check your connection and refresh the page.</Alert></div>}
       {d && d.inProgress > 0 && (
         <Link to="/account/orders" className="dash-banner"><IcClock /> <span><b>{d.inProgress} order{d.inProgress > 1 ? 's' : ''} on the way.</b> Tap to follow {d.inProgress > 1 ? 'them' : 'it'} live.</span> <IcArrow /></Link>
       )}
-      <ClaimNudge />
-      <RewardsRow />
-
-      <section className="dash-card">
-        <div className="dash-card-head"><h3>Recent orders</h3><Link to="/account/orders" className="link small">See all orders</Link></div>
-        {!d ? (failed ? <Empty icon={<IcList />} title="Orders unavailable">Refresh the page to try again.</Empty> : <Loading />) : d.recentOrders.length ? <OrderList orders={d.recentOrders} /> : <Empty icon={<IcList />} title="No orders yet">Your purchases will appear here. <Link to="/data-bundles" className="link">Buy your first bundle</Link></Empty>}
+      <section className="dash-card pnl">
+        <div className="dash-card-head"><h3>Recent orders</h3><Link to="/account/orders" className="link small">View all</Link></div>
+        {!d ? (failed ? <Empty icon={<IcList />} title="Orders unavailable">Refresh the page to try again.</Empty> : <Loading />) : d.recentOrders.length ? <OrderList orders={d.recentOrders} /> : <Empty icon={<IcList />} title="No orders yet"><Link to="/data-bundles" className="link">Buy your first bundle</Link></Empty>}
       </section>
-
+      <QuickTiles />
+      <ClaimNudge />
+      <RewardsRow stripOnly />
+      <HeroTracker inApp />
+      <AgentAnnouncements url="/api/public/announcements" />
+      <NotifyCard variant="dashboard" />
     </AccountShell>
   );
 }
@@ -269,19 +271,21 @@ export function AccountTransactions() {
 }
 
 /** Rewards shortcuts on the dashboard: refer & earn, spin & win, promo codes, top buyers. */
-export function RewardsRow() {
+/** `stripOnly`: just the free promo progress, for a page whose quick actions already hold the reward buttons. */
+export function RewardsRow({ stripOnly = false }: { stripOnly?: boolean } = {}) {
   const { config } = useApp();
   const [r, setR] = useState<any>(null);
   useEffect(() => { get('/api/rewards/summary').then(setR).catch(() => {}); }, []);
+  if (stripOnly && !(r?.claim?.enabled && !r.claim.claimed)) return null;
   return (
     <section className="dash-section">
-      <div className="dash-sec-head"><h2>Rewards</h2></div>
-      <div className="rw-tiles">
+      {!stripOnly && <div className="dash-sec-head"><h2>Rewards</h2></div>}
+      {!stripOnly && <div className="rw-tiles">
         <Link to="/rewards/refer" className="rw-tile"><span className="rw-tile-ic"><IcGift /></span><span>Refer</span></Link>
         {config?.offers?.spin !== false && <Link to="/rewards/spin" className="rw-tile"><span className="rw-tile-ic"><IcSpin /></span><span>Spin & win</span>{r?.spinsAvailable > 0 && <em>{r.spinsAvailable}</em>}</Link>}
         <Link to="/rewards/promos" className="rw-tile"><span className="rw-tile-ic"><IcTag /></span><span>Promos</span>{r?.claim?.unlocked && !r.claim.claimed && <em>1</em>}</Link>
         <Link to="/rewards/leaderboard" className="rw-tile"><span className="rw-tile-ic"><IcTrophy /></span><span>Top buyers</span></Link>
-      </div>
+      </div>}
       {r?.claim?.enabled && !r.claim.claimed && (
         <Link to="/rewards/promos" className="claim-strip">
           <span><b>{r.claim.unlocked ? 'Your free promo is ready' : 'Free promo'}</b> · {r.claim.unlocked ? 'Tap to claim it' : `${r.claim.done} of ${r.claim.required} orders done`}</span>
