@@ -107,7 +107,7 @@ export function DeliveryCard({ network, info }: { network: string | null; info: 
       <div className="dcard-tag"><TierIcon aria-hidden="true" size={14} strokeWidth={2.4} />{TIERS.tag}</div>
       <div className="dcard-big-row">
         <div>
-          <div className="dcard-big">{slow ? '~' + minutesText(d.minutes) : headMin === null ? '< ' + minutesText(d.minutes) : headMin === 0 ? 'Instant' : '~' + headMin + ' min'}{hot ? <span className="dcard-fire" role="img" aria-label="Fast">🔥</span> : null}</div>
+          <div className="dcard-big">{slow ? '~' + minutesText(d.minutes) : headMin === null ? '< ' + minutesText(d.minutes) : headMin === 0 ? 'Instant' : '~' + (headMin < 60 ? headMin + ' min' : minutesText(headMin))}{hot ? <span className="dcard-fire" role="img" aria-label="Fast">🔥</span> : null}</div>
           <div className="dcard-sub">{TIERS.text}</div>
         </div>
         {info.mode !== 'fixed' && rows.length > 0 && <button type="button" className="dcard-details" aria-expanded={open} onClick={() => setOpen(!open)}>Details <i aria-hidden="true">{open ? '▴' : '▾'}</i></button>}
