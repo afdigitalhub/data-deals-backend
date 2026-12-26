@@ -121,3 +121,13 @@ test('the review list: transaction ID shown, one button sends the money through 
   await mod.orders.finishRefund(x.id, 'processed', 'test'); x = await row(); assert.equal(x.status, 'processed'); assert.ok(x.processedAt, 'the time it was sent');
   assert.equal((await new Client().post('/api/orders/lookup', { reference: o.reference })).data.orders[0].refundReason, 'Unverified number', 'the customer reads the real reason');
 });
+
+test('refunds by Paystack: the customer gives only the transaction ID; switching to by hand asks for the MoMo number too', async () => {
+  const g = new Client(); refuse = true; const o = await buy(g, '0241280070'); refuse = false; const url = `/api/orders/${o.reference}`; const offer = async () => (await g.get(`${url}?t=${o.accessToken}`)).data.order;
+  await owner.post(`/api/admin/orders/${o.reference}/refund-needed`, { note: 'Unverified number', supplierChecked: true }); let v = await offer(); assert.equal(v.refundOffer.needsMomo, false); assert.equal(v.refundOffer.needsTxn, true); assert.equal(v.refundState, 'number');
+  assert.equal((await g.post(`${url}/refund-request?t=${o.accessToken}`, {})).status, 400); assert.equal((await g.post(`${url}/refund-request?t=${o.accessToken}`, { txn_id: 'MP270001' })).status, 200);
+  v = await offer(); assert.equal(v.refundState, 'waiting'); assert.equal(v.refundOffer.canRequest, false);
+  await owner.post('/api/admin/pay-mode', { what: 'refunds', by: 'hand' }); v = await offer(); assert.equal(v.refundState, 'number'); assert.equal(v.refundOffer.needsMomo, true); assert.equal(v.refundOffer.needsTxn, false, 'never asked twice');
+  assert.equal((await g.post(`${url}/refund-request?t=${o.accessToken}`, { momo: '0551234567', name: 'Ama Owusu' })).status, 200); const r = (await owner.get(`/api/admin/orders/${o.reference}`)).data.refunds[0]; assert.equal(r.payout_momo, '0551234567'); assert.equal(r.proof_txn, 'MP270001');
+  await owner.post('/api/admin/pay-mode', { what: 'refunds', by: 'paystack' });
+});

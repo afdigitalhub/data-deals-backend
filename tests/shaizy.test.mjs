@@ -31,7 +31,7 @@ test('a visitor asks, gives the number, and gets the real status; the number is 
 test('delivered, failed, reviewing, long wait and refunds each get the right words', async () => {
   const done = await order({ status: 'successful', phone: '0241110002' }); const a = await ask(done.ref); assert.match(a.reply, /is delivered/); assert.ok(a.links.some((l) => l.to === '/rewards/refer')); assert.equal(a.handoff, false);
   const bad = await order({ status: 'failed', phone: '0241110003' }); const b = await ask(`${bad.ref} what happened`); assert.match(b.reply, /was not delivered/); assert.match(b.reply, /full refund/); assert.equal(b.handoff, true);
-  await sql(`INSERT INTO refunds (order_id, amount_minor, reason, status, requested_by_type) VALUES ($1,2250,'x','requested','admin')`, [bad.id]); assert.match((await ask(bad.ref)).reply, /We only need to know where to send it/);
+  await sql(`INSERT INTO refunds (order_id, amount_minor, reason, status, requested_by_type) VALUES ($1,2250,'x','requested','admin')`, [bad.id]); assert.match((await ask(bad.ref)).reply, /We only need a few details from you/);
   const wal = await order({ status: 'failed', phone: '0241110004', source: 'wallet' }); await sql(`INSERT INTO refunds (order_id, amount_minor, reason, status, requested_by_type) VALUES ($1,2250,'x','requested','admin')`, [wal.id]); assert.match((await ask(wal.ref)).reply, /going back to your wallet/);
   const rev = await order({ status: 'needs_review', phone: '0241110005', mins: 60 }); const r = await ask(rev.ref); assert.match(r.reply, /being checked/); assert.equal(r.handoff, true);
   const late = await order({ phone: '0241110006', mins: 200 }); const l = await ask(late.ref); assert.match(l.reply, /longer than it should/); assert.equal(l.handoff, true);

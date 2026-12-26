@@ -11,6 +11,7 @@ import { can, requirePerm, requireStaff, requireUser, revokeAllSessions } from '
 import { ADAPTER_TYPES, MAX_API_SUPPLIERS, adapterFor, isAdapterReady, isApiAdapter } from '../suppliers/adapters.js';
 import { audit } from '../services/audit.js';
 import { adminSend, adminSendOptions } from '../services/adminsend.js';
+import { TRANSFER_FEE_MINOR } from '../services/payouts.js';
 import { adminCancelOrder, adminSetState, refundByHand, customerCancelOrder } from '../services/orders.js';
 import { customerStatus } from '../services/status.js';
 import { getSetting, getSettings, putSetting } from '../services/settings.js';
@@ -238,6 +239,19 @@ export function registerControlRoutes(r: Router) {
     return { cancelled: list };
   });
 
+  // Every withdrawal ever asked, for the owner's own records.
+  r.get('/api/admin/withdrawals/records', requirePerm('agents.manage'), async (ctx) => {
+    const rows = await q(`SELECT w.*, a.store_name, a.name AS agent_name, p.store_name AS parent_store, u.full_name AS by_name FROM agent_withdrawals w JOIN agents a ON a.id = w.agent_id LEFT JOIN agents p ON p.id = a.parent_agent_id LEFT JOIN users u ON u.id = w.processed_by ORDER BY w.id DESC`);
+    const m = (v: unknown) => (Number(v ?? 0) / 100).toFixed(2); const t = (d: any) => (d ? new Date(d).toISOString().slice(0, 16).replace('T', ' ') : '');
+    sendCsv(ctx, 'withdrawals.csv', toCsv(['No', 'Asked', 'Store', 'Agent', 'Under agent', 'Asked for (GHS)', 'Your charge (GHS)', 'Sent (GHS)', 'Paystack charge (GHS)', 'Network', 'MoMo number', 'Name', 'Status', 'Paid by', 'Paid at', 'Reference', 'Handled by', 'Note'],
+      rows.map((w: any) => [w.id, t(w.created_at), w.store_name, w.agent_name, w.parent_store ?? '', m(w.amount_minor), m(w.fee_minor), w.status === 'paid' ? m(Number(w.amount_minor) - Number(w.fee_minor || 0)) : '', w.transfer_state === 'success' ? m(TRANSFER_FEE_MINOR) : '', w.momo_network ?? '', w.momo_number, w.momo_name ?? '', w.status, w.status === 'paid' ? (w.transfer_state === 'success' ? 'Paystack' : 'By hand') : '', t(w.processed_at), w.payout_reference ?? '', w.by_name ?? '', w.note ?? w.transfer_error ?? ''])));
+  });
+  // The smallest and largest withdrawal, set by the owner next to the requests. One rule for agents and sub agents.
+  r.put('/api/admin/withdraw-limits', requirePerm('settings.manage'), async (ctx) => {
+    const b = z.object({ min_minor: z.number().int().min(100, 'The smallest can not be below GHS 1').max(10_000_000), max_minor: z.number().int().min(0).max(100_000_000) }).refine((v) => !v.max_minor || v.max_minor >= v.min_minor, { message: 'The largest must be more than the smallest', path: ['max_minor'] }).parse(ctx.body);
+    const cur = await getSetting('agents'); await putSetting('agents', { ...cur, min_withdrawal_minor: b.min_minor, max_withdrawal_minor: b.max_minor, sub_min_withdrawal_minor: 0, sub_max_withdrawal_minor: 0 } as any, ctx.user!.id);
+    await audit(ctx, 'withdraw_limits', 'setting', 'agents', { min: cur?.min_withdrawal_minor, max: cur?.max_withdrawal_minor }, b); return { ok: true };
+  });
   r.get('/api/admin/refunds/all', requirePerm('payments.view'), async (ctx) => {
     const status = ctx.query.get('status');
     const method = ctx.query.get('method');

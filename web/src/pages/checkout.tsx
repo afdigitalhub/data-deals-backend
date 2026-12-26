@@ -221,7 +221,7 @@ interface Order {
   reference: string; status: string; statusLabel: string; kind: string; network: string; product: any; recipientPhone: string; faceValueMinor: number | null;
   priceMinor: number; feeMinor: number; totalMinor: number; currency: string; isTest: boolean; createdAt: string; paidAt: string | null; deliveredAt: string | null;
   paymentChannel: string | null; contactEmail: string; timeline: { status: string; label: string; at: string }[]; refund: { status: string; amountMinor: number; toWallet?: boolean; slow?: boolean } | null;
-  refundNote: string | null; refundReason?: string | null; investigating?: boolean; refundState?: 'number' | 'waiting' | 'wallet' | null; refundOffer?: { canRequest: boolean; hoursLeft: number; needsMomo: boolean; numberNeeded?: boolean } | null; eta: { minutes: number; text: string } | null; paymentSource?: string; store?: { name: string; slug: string; whatsappGroup?: string | null } | null; discountMinor?: number; discounts?: { label: string; minor: number }[];
+  refundNote: string | null; refundReason?: string | null; investigating?: boolean; refundState?: 'number' | 'waiting' | 'wallet' | null; refundOffer?: { canRequest: boolean; hoursLeft: number; needsMomo: boolean; needsTxn?: boolean; numberNeeded?: boolean } | null; eta: { minutes: number; text: string } | null; paymentSource?: string; store?: { name: string; slug: string; whatsappGroup?: string | null } | null; discountMinor?: number; discounts?: { label: string; minor: number }[];
 }
 // Customer statuses: pending_payment, payment_failed, expired, then only sending, registering, delivered, failed.
 const LIVE = ['pending_payment', 'sending', 'registering'];
@@ -289,7 +289,7 @@ export function OrderPage({ reference }: { reference: string }) {
           <div className="row" style={{ justifyContent: 'center' }}><StatusPill status={s === 'failed' && !order.refundNote && !order.refundState ? 'sending' : s} label={order.statusLabel} />{order.refundNote && order.refundNote !== order.statusLabel && <span className="pill pill-neutral">{order.refundNote}</span>}{order.isTest && <span className="tag-test">TEST ORDER</span>}</div>
           {['sending', 'registering', 'delivered', 'failed'].includes(s) && <DeliverySteps status={s} refunded={!!(order as any).refundNote} refund={!!order.refundState} />}
           {s === 'sending' && order.eta && <div className="row" style={{ justifyContent: 'center', marginTop: 14 }}><EtaLine eta={order.eta} /></div>}
-          {order.refundState === 'number' && <a href="#refund" className="btn btn-dark btn-block btn-lg" style={{ marginTop: 14 }}>Send my Mobile Money number</a>}
+          {order.refundState === 'number' && <a href="#refund" className="btn btn-dark btn-block btn-lg" style={{ marginTop: 14 }}>Get my money back</a>}
           {IN_DELIVERY.includes(s) && <div className="row tiny muted" style={{ justifyContent: 'center', marginTop: 12 }}><Spinner /> This page updates automatically</div>}
           {PAID_STATES.includes(s) && (
             <>
@@ -399,7 +399,7 @@ function statusView(o: Order, justPaid: boolean) {
       if (o.refundNote === 'Closed') return { ...wait, title: 'Not delivered', body: 'This was free data, so no money was paid. A prize from the wheel can be claimed again with another number.' };
       if (o.refundNote === 'Refunded') return { ...ok, title: 'Refunded', body: `We could not deliver this order, so we refunded ${ghs(o.refund?.amountMinor ?? o.totalMinor)}${o.refund?.toWallet ? ' to your wallet' : o.refund?.slow ? '. It can take some working days to reach the Mobile Money or card that paid' : ''}.` };
       if (o.refundNote) return { ...wait, title: 'Your refund is on the way', body: 'We could not deliver this order. Your refund is on the way. It can take a few working days to reach your Mobile Money or card.' };
-      if (o.refundState === 'number') return { ...bad, title: 'Not delivered. You get your money back', body: `We could not deliver this order, so we are refunding ${ghs(o.refund?.amountMinor ?? o.totalMinor)}. Send us the Mobile Money number below and we will pay you.` };
+      if (o.refundState === 'number') return { ...bad, title: 'Not delivered. You get your money back', body: `We could not deliver this order, so we are refunding ${ghs(o.refund?.amountMinor ?? o.totalMinor)}. Fill the short form below and we will send it.` };
       if (o.refundState) return { ...wait, title: 'Your refund is coming', body: `We could not deliver this order, so we are refunding ${ghs(o.refund?.amountMinor ?? o.totalMinor)}${o.refund?.toWallet ? ' to your wallet, because this order was paid from your wallet. No Mobile Money number is needed' : ''}. This page changes to Refunded when it is sent.` };
       return { ...wait, title: 'Delivery pending', body: 'Your data has not gone yet. Our team will send it again or refund you in full. Your payment is safe. You can also request a refund below.' };
     default: return { ...wait, title: 'Order status', body: '' };
@@ -421,29 +421,33 @@ function RefundRequestCard({ order, token, onChange }: { order: Order; token: st
   if (!offer.canRequest) {
     return offer.hoursLeft > 0 ? <div className="card-soft" style={{ marginTop: 16 }}><b>Want your money back?</b><p className="small muted" style={{ margin: '4px 0 0' }}>If this order is still not delivered after 24 hours, a refund button will appear here. About {offer.hoursLeft} hour{offer.hoursLeft === 1 ? '' : 's'} to go.</p></div> : null;
   }
-  const momoOk = !offer.needsMomo || (!!normalizePhone(momo) && name.trim().length >= 3 && txnId.trim().length >= 4);
+  const momoOk = (!offer.needsMomo || (!!normalizePhone(momo) && name.trim().length >= 3)) && (!offer.needsTxn || txnId.trim().length >= 4);
   const send = async () => {
     setBusy(true); setErr(null);
     try {
-      const r = await post<{ order: Order }>(`/api/orders/${encodeURIComponent(order.reference)}/refund-request${token ? `?t=${encodeURIComponent(token)}` : ''}`, offer.needsMomo ? { momo: normalizePhone(momo), name: name.trim(), paid_time: paidTime.trim() || undefined, txn_id: txnId.trim() || undefined } : {});
+      const r = await post<{ order: Order }>(`/api/orders/${encodeURIComponent(order.reference)}/refund-request${token ? `?t=${encodeURIComponent(token)}` : ''}`, offer.needsMomo || offer.needsTxn ? { ...(offer.needsMomo ? { momo: normalizePhone(momo), name: name.trim() } : {}), paid_time: paidTime.trim() || undefined, txn_id: txnId.trim() || undefined } : {});
       onChange(r.order);
     } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); }
   };
   return (
     <div id="refund" className="card-soft" style={{ marginTop: 16, scrollMarginTop: 90 }}>
       <b>{offer.numberNeeded ? `Get your ${ghs(order.refund?.amountMinor ?? order.totalMinor)} back` : 'Want your money back?'}</b>
-      <p className="small muted" style={{ margin: '4px 0 12px' }}>{offer.needsMomo ? 'Tell us where to send your refund.' : 'Your refund goes back to your wallet.'}</p>
+      <p className="small muted" style={{ margin: '4px 0 12px' }}>{offer.needsMomo ? 'Tell us where to send your refund.' : offer.needsTxn ? 'The money goes back to the same Mobile Money number or card that paid. We only need your transaction ID.' : 'Your refund goes back to your wallet.'}</p>
       {offer.needsMomo && (
         <>
           <Field label="Mobile Money number"><Input inputMode="tel" placeholder="0551234567" value={momo} onChange={(e) => setMomo(e.target.value)} /></Field>
           <Field label="Name on that Mobile Money number"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Full name" autoComplete="name" /></Field>
-          <p className="small muted" style={{ margin: '4px 0 8px' }}>To make sure the money goes to the person who paid:</p>
+        </>
+      )}
+      {offer.needsTxn && (
+        <>
+          {offer.needsMomo && <p className="small muted" style={{ margin: '4px 0 8px' }}>To make sure the money goes to the person who paid:</p>}
           <Field label="Transaction ID from your Mobile Money message"><Input value={txnId} onChange={(e) => setTxnId(e.target.value)} placeholder="The number in your MoMo payment message" /></Field>
           <Field label="Time you paid (optional)"><Input value={paidTime} onChange={(e) => setPaidTime(e.target.value)} placeholder="e.g. 25 Dec, about 11:03 am" /></Field>
         </>
       )}
       {err && <div style={{ marginBottom: 10 }}><Alert>{err}</Alert></div>}
-      <button className="btn btn-dark btn-block" disabled={busy || !momoOk} onClick={send}>{busy ? <Spinner /> : <><IcRefund width={16} height={16} /> {offer.numberNeeded ? 'Send my number' : 'Request refund'}</>}</button>
+      <button className="btn btn-dark btn-block" disabled={busy || !momoOk} onClick={send}>{busy ? <Spinner /> : <><IcRefund width={16} height={16} /> {offer.numberNeeded ? 'Send my details' : 'Request refund'}</>}</button>
     </div>
   );
 }

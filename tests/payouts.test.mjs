@@ -2,9 +2,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { start, stop, sql, Client, makeOwner, postWebhook, mod } from './helpers.mjs';
-let owner, agentId; const fake = () => mod.provider.fakeTransfers; const P = await import('../dist/server/services/payouts.js');
+let owner, agentId, base; const fake = () => mod.provider.fakeTransfers; const P = await import('../dist/server/services/payouts.js');
 test.before(async () => {
-  await start(); owner = await makeOwner(); const c = new Client(); await c.post('/api/auth/register', { full_name: 'Kojo Agent', email: 'kojo.payout@example.com', phone: '0241290001', password: 'Str0ng!Passw0rd' });
+  base = await start(); owner = await makeOwner(); const c = new Client(); await c.post('/api/auth/register', { full_name: 'Kojo Agent', email: 'kojo.payout@example.com', phone: '0241290001', password: 'Str0ng!Passw0rd' });
   const [a] = await sql(`INSERT INTO agents (user_id, name, phone, referral_code, store_name, slug, whatsapp, status, approved_at) SELECT id, full_name, phone, 'AGPAYOUT1', 'Kojo Data', 'kojo-payout', phone, 'active', now() FROM users WHERE email = 'kojo.payout@example.com' RETURNING id`); agentId = a.id;
   await sql(`INSERT INTO agent_ledger (agent_id, type, amount_minor, note) VALUES ($1,'adjustment',100000,'test')`, [agentId]);
 });
@@ -50,4 +50,10 @@ test('a failed or returned transfer goes back on the list and keeps the agent\'s
 test('what Paystack says is read safely', () => {
   const s = mod.provider.transferState, p = mod.provider.payerOf; for (const [a, b] of [['success', 'success'], ['pending', 'pending'], ['otp', 'otp'], ['reversed', 'failed'], ['blocked', 'failed'], ['something new', 'unknown'], [undefined, 'unknown']]) assert.equal(s({ status: a }).state, b);
   assert.equal(p({ channel: 'mobile_money', authorization: { bin: '055XXX', last4: 'X149', bank: 'MTN Mobile Money', account_name: 'Ama' } }), 'MTN Mobile Money 055•••149 (Ama)'); assert.equal(p({ channel: 'card', authorization: { last4: '4081', brand: 'visa' } }), 'visa •••4081'); assert.equal(p({}), null);
+});
+
+test('the owner sets the limits himself, and can download every record', async () => {
+  assert.equal((await owner.put('/api/admin/withdraw-limits', { min_minor: 5000, max_minor: 2000 })).status, 400); assert.equal((await owner.put('/api/admin/withdraw-limits', { min_minor: 5000, max_minor: 0 })).status, 200); assert.equal((await owner.get('/api/admin/withdrawals/overview')).data.minMinor, 5000);
+  assert.equal((await new Client().put('/api/admin/withdraw-limits', { min_minor: 100, max_minor: 0 })).status, 401); assert.equal((await new Client().get('/api/admin/withdrawals/records')).status, 401);
+  const n = (await sql('SELECT count(*)::int AS n FROM agent_withdrawals'))[0].n; const csv = await (await fetch(`${base}/api/admin/withdrawals/records`, { headers: { Cookie: owner.cookie, 'X-Requested-With': 'datadeals' } })).text(); assert.equal(csv.trim().split('\n').length, n + 1); assert.match(csv, /Kojo Data/); assert.match(csv, /Paystack/); assert.match(csv, /By hand/);
 });

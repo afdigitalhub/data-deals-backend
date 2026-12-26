@@ -3,7 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 const { start, stop, sql, makeOwner, liveDataProduct, checkout, payOrder, Client, mod } = await import('./helpers.mjs');
 let owner, product;
-test.before(async () => { await start(); owner = await makeOwner(); product = await liveDataProduct(owner); });
+test.before(async () => { await start(); owner = await makeOwner(); product = await liveDataProduct(owner);
+  assert.equal((await owner.post('/api/admin/pay-mode', { what: 'refunds', by: 'hand' })).status, 200); });
 test.after(async () => { await stop(); });
 
 async function failedOrder(phone, hoursAgo) {
@@ -105,7 +106,7 @@ test('refund needed: the customer sees Refund (not Pending), is told, sends the 
   const look = async () => (await g.post('/api/orders/lookup', { reference: o.ref })).data.orders[0];
   assert.equal((await look()).statusLabel, 'Pending');
   assert.equal((await owner.post(`/api/admin/orders/${o.ref}/refund-needed`, { note: 'Not delivered by the supplier' })).status, 200);
-  let l = await look(); assert.equal(l.statusLabel, 'Refund: send your number'); assert.equal(l.refundState, 'number');
+  let l = await look(); assert.equal(l.statusLabel, 'Refund: send your details'); assert.equal(l.refundState, 'number');
   let v = (await g.get(`/api/orders/${o.ref}?t=${o.token}`)).data.order;
   assert.equal(v.refundOffer.canRequest, true, 'no 24 hour wait'); assert.equal(v.refundOffer.numberNeeded, true);
   for (const a of [top, sub]) { const n = await sql(`SELECT body FROM notifications WHERE user_id = $1 AND type = 'store_refund'`, [a.uid]); assert.equal(n.length, 1); assert.match(n[0].body, /Mobile Money number/); }
@@ -128,6 +129,7 @@ test('an order paid from the wallet: no number is asked, and the buyer gets the 
   const n = await sql(`SELECT body FROM notifications WHERE user_id = $1 AND type = 'order_refund'`, [u.id]); assert.equal(n.length, 1); assert.match(n[0].body, /back to your wallet/);
 });
 test('the Refund button pays a refund that is already waiting (wallet and Paystack), once', async () => {
+  await owner.post('/api/admin/pay-mode', { what: 'refunds', by: 'paystack' });
   const o = await failedOrder('0241230181', 1);
   const u = (await sql(`INSERT INTO users (email, full_name, phone, password_hash, role, status) VALUES ('rw2@example.com','W','0245550081','x','customer','active') RETURNING id`))[0];
   await sql(`UPDATE orders SET payment_source = 'wallet', user_id = $2 WHERE id = $1`, [o.id, u.id]);
