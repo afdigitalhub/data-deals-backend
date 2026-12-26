@@ -96,6 +96,7 @@ export function RecordBox() {
             {d?.joinFeesMinor > 0 && <Line name="Agent joining fees" v={d.joinFeesMinor} />}
             <Line minus name="Supplier cost" v={d?.costMinor ?? 0} /><Line minus name="Agents and sub agents" v={(d?.agentsMinor ?? 0) + (d?.subAgentsMinor ?? 0)} /><Line minus name="Paystack fee on these orders" v={d?.feesMinor ?? 0} />
             {d?.rewardsMinor > 0 && <Line minus name="Rewards given to customers" v={d.rewardsMinor} />}
+            {d?.coveredMinor > 0 && <Line name="Paid by your bonus wallet" v={d.coveredMinor} />}
             {way > 0 && <><Line sum name="Profit from delivered orders" v={d?.profitMinor ?? 0} /><Line name={`Orders still being sent (${d.comingOrders})`} v={way} /></>}
             <Line sum name="My profit" v={(d?.profitMinor ?? 0) + way} />
           </ul>

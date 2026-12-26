@@ -1,6 +1,7 @@
 // Owner command center: money at a glance with period comparison, charts, live activity feed, who is online,
 // health and export. Every query reads an indexed time window; summaries are cached for 15 seconds so a busy
 // dashboard never slows the shop.
+import { COVERED, FROM_PROFIT } from './bonus.js';
 import { paymentsMode } from '../config.js';
 import { one, q } from '../db/pool.js';
 import { maskPhone } from '../lib/util.js';
@@ -80,7 +81,8 @@ export async function periodTotals(from: Date, to: Date) {
       count(*) FILTER (WHERE delivered_at >= $1 AND delivered_at < $2 AND status = 'successful')::int AS delivered,
       COALESCE(sum((product_snapshot->>'data_mb')::bigint) FILTER (WHERE delivered_at >= $1 AND delivered_at < $2 AND status = 'successful' AND kind = 'data'), 0)::bigint AS mb
     FROM orders WHERE ($3 OR NOT is_test) AND ((paid_at >= $1 AND paid_at < $2) OR (delivered_at >= $1 AND delivered_at < $2))`, [from, to, t]))!;
-  const rewards = Number((await one(`SELECT COALESCE(sum(amount_minor), 0)::bigint AS r FROM wallet_ledger WHERE type = 'reward' AND created_at >= $1 AND created_at < $2`, [from, to]))!.r);
+  const rewards = Number((await one(`SELECT COALESCE(sum(amount_minor), 0)::bigint AS r FROM wallet_ledger WHERE ${FROM_PROFIT} AND created_at >= $1 AND created_at < $2`, [from, to]))!.r);
+  const covered = Number((await one(`SELECT COALESCE(sum(${COVERED('orders')}), 0)::bigint AS c FROM orders WHERE status = 'successful' AND delivered_at >= $1 AND delivered_at < $2 AND ($3 OR NOT is_test)`, [from, to, t]))!.c);
   const fees = (await one(`SELECT
       COALESCE(sum(CASE WHEN kind IN ('sub_registration','sub_renewal') THEN COALESCE(platform_share_minor, 0) ELSE amount_minor END), 0)::bigint AS income,
       COALESCE(sum(platform_share_minor) FILTER (WHERE kind IN ('sub_registration','sub_renewal')), 0)::bigint AS sub_share,
@@ -89,7 +91,7 @@ export async function periodTotals(from: Date, to: Date) {
   const topups = (await one(`SELECT COALESCE(sum(amount_minor), 0)::bigint AS a, count(*)::int AS n FROM wallet_deposits WHERE status = 'success' AND paid_at >= $1 AND paid_at < $2 AND ($3 OR NOT is_test)`, [from, to, t]))!;
   const refunds = (await one(`SELECT COALESCE(sum(r.amount_minor), 0)::bigint AS a, count(*)::int AS n FROM refunds r JOIN orders o ON o.id = r.order_id
     WHERE r.status = 'processed' AND COALESCE(r.processed_at, r.created_at) >= $1 AND COALESCE(r.processed_at, r.created_at) < $2 AND ($3 OR NOT o.is_test)`, [from, to, t]))!;
-  const profit = Number(o.delivered_sales) - Number(o.supplier_cost) - Number(o.agent_payouts) - rewards;
+  const profit = Number(o.delivered_sales) - Number(o.supplier_cost) - Number(o.agent_payouts) - rewards + covered;
   return {
     grossSalesMinor: Number(o.gross), orders: o.orders, deliveredSalesMinor: Number(o.delivered_sales), supplierCostMinor: Number(o.supplier_cost),
     agentPayoutsMinor: Number(o.agent_payouts), rewardsCashMinor: rewards, platformProfitMinor: profit, delivered: o.delivered, deliveredMb: Number(o.mb),

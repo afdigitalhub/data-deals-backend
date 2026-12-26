@@ -21,10 +21,11 @@ import { TRIAL_MAX_MB, TRIAL_WARNING, trialEnabled, UNVERIFIED_BLOCK_TEXT, UNVER
 import { creditRefund, debitForOrder, reconcileDeposits } from './wallet.js';
 import { reconcileServicePayments } from './storeservices.js';
 import { supplierAnswered, supplierDown, watchActivity } from './watch.js';
+import { bonusBalance, bonusOn, spendBonus } from './bonus.js';
 import { assertMoneyOut, assertPayOpen, locked, watchBalances, watchPrices } from './guard.js';
 import { agentBySlug, agentByUser, creditStoreProfit, normalizeCode, promoUses, reconcileFeePayments, reverseStoreProfit, storeQuote, agentRenewalReminders } from './agents.js';
 import { availablePhoneCredits, reservePhoneCredit, voidSpinFromOrder } from './orderspin.js';
-import { availableInviteCredits, platformPromo, releaseInviteCredit, rewardDiscountBps, rewardsOnDelivered, rewardsOnRefund } from './rewards.js';
+import { availableInviteCredits, platformPromo, releaseInviteCredit, returnUnclaimed, rewardDiscountBps, rewardsOnDelivered, rewardsOnRefund } from './rewards.js';
 import { pointsOnDelivered, pointsOnRefund } from './points.js';
 export { customerStatus, customerTimeline } from './status.js';
 export { clearEtaCache } from './eta.js';
@@ -192,7 +193,9 @@ export async function priceOrder(ctx: Ctx, input: PriceInput, db?: Queryable, lo
     lines.push({ label: `Promo ${platform.promo.code}`, minor: platform.discountMinor });
   }
   const rewardBps = store ? 0 : await rewardDiscountBps(ctx.user?.id, db);
-  const rewardDiscount = Math.min(bpsOf(total, rewardBps), total - 1);
+  let rewardDiscount = Math.min(bpsOf(total, rewardBps), total - 1);
+  // Paid by the bonus wallet when it is in use: without enough money in it, the normal price is shown.
+  if (rewardDiscount > 0 && await bonusOn() && await bonusBalance(db) < rewardDiscount) rewardDiscount = 0;
   if (rewardDiscount > 0) { total -= rewardDiscount; lines.push({ label: 'Referral reward', minor: rewardDiscount }); }
   const phones = [input.recipientPhone, input.contactPhone, ctx.user?.phone].filter(Boolean) as string[];
   let credit: { id: number; minor: number } | null = null;
@@ -344,6 +347,7 @@ export async function createOrder(ctx: Ctx, input: CreateOrderInput) {
         if (pr.platform || pr.rewardDiscount || pr.credit || pr.inviteTokenId) {
           await db.query(`UPDATE orders SET platform_promo_id = $2, platform_discount_minor = $3, reward_discount_minor = $4, invite_credit_minor = $5, invite_token_id = $6 WHERE id = $1`,
             [o.id, pr.platform ? pr.platform.promo.id : null, pr.platform?.discountMinor ?? 0, pr.rewardDiscount, pr.credit?.minor ?? 0, pr.inviteTokenId]);
+          if (pr.rewardDiscount > 0 && await spendBonus(db, { amountMinor: pr.rewardDiscount, ref: `refd:${o.id}`, userId: ctx.user?.id ?? null, note: `Referral discount on ${reference}` }) === 'short') throw new HttpError(409, 'The price just changed. Please check it and try again.', 'price_changed');
           Object.assign(o, { invite_token_id: pr.inviteTokenId, invite_credit_minor: pr.credit?.minor ?? 0 });
           if (pr.credit) {
             const r2 = await db.query(`UPDATE invite_rewards SET status = 'reserved', used_order_id = $2 WHERE id = $1 AND status = 'available'`, [pr.credit.id, o.id]);
@@ -882,6 +886,7 @@ export async function periodicTasks() {
   await scheduleOwnerReport().catch((e) => log.warn('owner report schedule failed', { err: e }));
   await scheduleEndOfDayReport().catch((e) => log.warn('closing totals schedule failed', { err: e }));
   await (await import('./autocare.js')).checkWatchedNumbers().catch((e) => log.warn('number watch failed', { err: e }));
+  await returnUnclaimed().catch((e) => log.warn('unclaimed bonus return failed', { err: e }));
   await agentRenewalReminders().catch((e) => log.warn('renewal reminders failed', { err: e }));
 }
 

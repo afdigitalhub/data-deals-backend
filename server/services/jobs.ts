@@ -88,8 +88,8 @@ let beatTimer: NodeJS.Timeout | null = null;
 const LANES = 3;
 /** An order or payment is still open, so the worker keeps going even when nobody is on the site. */
 let openWork = true;
-/** On a quiet site housekeeping runs once in each of these: every new hour, so the 7am report leaves at 7, and once more at 11:40pm for the closing totals. */
-export const timeSlot = (d: Date) => `${d.toISOString().slice(0, 13)}${d.getUTCHours() === 23 && d.getUTCMinutes() >= 40 ? 'b' : ''}`;
+/** On a quiet site housekeeping runs once in each of these: every new hour, so the 7am report leaves at 7, and once more at 11:54pm for the closing totals. */
+export const timeSlot = (d: Date) => `${d.toISOString().slice(0, 13)}${d.getUTCHours() === 23 && d.getUTCMinutes() >= 54 ? 'b' : ''}`;
 export const hasOpenWork = () => openWork;
 let running = 0;
 

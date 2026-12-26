@@ -26,6 +26,8 @@ import { DailyReportCard } from './report';
 import { CommandCenter } from './command';
 import { EmergencyPage } from './emergency';
 import { MarginPage } from './margin';
+import { BonusPage } from './bonus';
+import { SummaryPage } from './summary';
 
 const NAV: { to: string; label: string; icon: ReactNode; perm: string; group?: string }[] = [
   { to: '/admin', label: 'Command center', icon: <IcGauge />, perm: 'orders.view' },
@@ -46,6 +48,8 @@ const NAV: { to: string; label: string; icon: ReactNode; perm: string; group?: s
   { to: '/admin/margin', label: 'Minimum profit', icon: <IcShield />, perm: 'analytics.view' },
   { to: '/admin/suppliers', label: 'Suppliers & routing', icon: <IcPlug />, perm: 'orders.view' },
   { to: '/admin/payments', label: 'Payments & refunds', icon: <IcRefund />, perm: 'payments.view', group: 'Money' },
+  { to: '/admin/summary', label: 'Daily summary', icon: <IcChart />, perm: 'analytics.view' },
+  { to: '/admin/bonus', label: 'Referral bonus wallet', icon: <IcWallet />, perm: 'analytics.view' },
   { to: '/admin/books', label: 'Daily & weekly audit', icon: <IcChart />, perm: 'analytics.view' },
   { to: '/admin/morning', label: 'Morning report', icon: <IcBell />, perm: 'analytics.view' },
   { to: '/admin/insights', label: 'Insights', icon: <IcChart />, perm: 'analytics.view' },
@@ -111,6 +115,8 @@ export default function AdminApp() {
   else if (path === '/admin/messages') page = <MessagesPage />;
   else if (path === '/admin/contacts') page = <ContactsPage />;
   else if (path === '/admin/site') page = <SiteBrandPage />;
+  else if (path === '/admin/bonus') page = <BonusPage />;
+  else if (path === '/admin/summary') page = <SummaryPage />;
   else if (path === '/admin/margin') page = <MarginPage />;
   else if (path === '/admin/emergency') page = <EmergencyPage />;
   else if (path === '/admin/security') page = <SecurityPage />;

@@ -15,6 +15,7 @@ import { alertAdmins, emailConfigured, sendEmail } from '../services/notify.js';
 import { confirmPayment, createOrder, customerRequestRefund, priceOrder, refundOffer, retryPayment, withRefundState, refundWordsFor } from '../services/orders.js';
 import { attachReferral } from '../services/rewards.js';
 import { customerStatus, customerTimeline } from '../services/status.js';
+import { bonusBalance, bonusOn } from '../services/bonus.js';
 import { estimateAll, estimateDelivery } from '../services/eta.js';
 import { checkNumber, numberBlocked, numberState, recordBlockedNumber, registeredName, supplierUnverified, trialEnabled } from '../services/numbers.js';
 import { verifySecondFactor } from '../services/totp.js';
@@ -107,7 +108,7 @@ export function registerPublicRoutes(r: Router) {
   });
 
   r.get('/api/public/config', async (ctx) => {
-    const { s, networks, hasAirtime } = await memo('config', config.isTest ? 0 : 8_000, async () => ({ s: await getSettings(), hasAirtime: !!(await one(`SELECT 1 FROM products WHERE kind = 'airtime' AND status = 'live' LIMIT 1`)), networks: await q('SELECT code, name, prefixes FROM networks WHERE is_active ORDER BY sort_order') }));
+    const { s, networks, hasAirtime, bonusLeft } = await memo('config', config.isTest ? 0 : 8_000, async () => ({ s: await getSettings(), bonusLeft: await bonusOn() ? await bonusBalance() : null, hasAirtime: !!(await one(`SELECT 1 FROM products WHERE kind = 'airtime' AND status = 'live' LIMIT 1`)), networks: await q('SELECT code, name, prefixes FROM networks WHERE is_active ORDER BY sort_order') }));
     const mode = paymentsMode();
     ctx.json(200, {
       business: { name: s.business.name, tagline: s.business.tagline, supportEmail: s.business.support_email, supportPhone: s.business.support_phone, whatsappNumber: s.business.whatsapp_number, whatsappChannel: channelOf(s.business), address: s.business.address, showFounders: s.business.show_founders, founders: s.business.show_founders ? foundersOf(s.business) : [] },
@@ -122,7 +123,8 @@ export function registerPublicRoutes(r: Router) {
       pointsOn: !!s.rewards?.points?.enabled || !!s.rewards?.milestone?.enabled,
       communityOn: s.community?.enabled !== false,
       referralOn: s.rewards?.referral?.enabled !== false,
-      referralFreeMb: s.rewards?.referral?.enabled !== false && s.rewards?.referral?.join_bonus?.enabled && s.rewards.referral.join_bonus.kind === 'free_bundle' ? s.rewards.referral.join_bonus.data_mb : null,
+      // The free bundle is advertised only while the bonus wallet has money for it.
+      referralFreeMb: (bonusLeft === null || bonusLeft > 0) && s.rewards?.referral?.enabled !== false && s.rewards?.referral?.join_bonus?.enabled && s.rewards.referral.join_bonus.kind === 'free_bundle' ? s.rewards.referral.join_bonus.data_mb : null,
       spinOn: s.rewards?.spin?.enabled !== false,
       leaderboardOn: s.rewards?.leaderboard?.enabled !== false && s.agents?.leaderboard_enabled !== false,
       agentsEnabled: !!s.agents?.enabled,

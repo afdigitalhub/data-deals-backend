@@ -156,7 +156,7 @@ export function ReferPage() {
           {r.choice === 'commission' && (
             <div className="rw-money">
               <div><span>Pending</span><b>{ghs(r.pendingMinor)}</b><em>Orders still being sent</em></div>
-              <div><span>On hold</span><b>{ghs(r.heldMinor)}</b><em>Waiting for a quick check</em></div>
+              <div><span>On hold</span><b>{ghs(r.heldMinor)}</b><em>Not paid yet</em></div>
               <div><span>Paid to wallet</span><b>{ghs(r.earnedMinor)}</b><em>Ready to spend</em></div>
             </div>
           )}

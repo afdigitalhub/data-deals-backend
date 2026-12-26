@@ -9,6 +9,9 @@ import { rateLimit } from '../http/security.js';
 import { requirePerm } from '../auth/sessions.js';
 import { audit } from '../services/audit.js';
 import { approvePrice, checkMargins, marginRows, sellAnyway } from '../services/margin.js';
+import { assertBonusPrizeFits, bonusBalance, bonusOverview, clearBonusMemo, moveBonus } from '../services/bonus.js';
+import { daySummary } from '../services/daysummary.js';
+import { giveWaiting, rewardsSettings } from '../services/rewards.js';
 import { liveDeliveries } from '../services/livepage.js';
 import { memo } from '../lib/memo.js';
 import { config } from '../config.js';
@@ -62,6 +65,28 @@ export function registerGuardRoutes(r: Router) {
     await unlockSite(ctx, b.password); return { ok: true };
   });
   r.post('/api/admin/guard/sign-out-all', requirePerm('settings.manage'), async (ctx) => { ownerOnly(ctx); return { ok: true, signedOut: await signOutAll(ctx) }; });
+
+  r.get('/api/admin/summary', requirePerm('analytics.view'), async (ctx) => ({ summary: await daySummary(ctx.query.get('day')) }));
+
+  // ---------- Referral bonus wallet ----------
+  r.get('/api/admin/bonus', requirePerm('analytics.view'), async (ctx) => {
+    const page = Math.max(1, Math.min(10_000, Number(ctx.query.get('page')) || 1));
+    const rows = await q(`SELECT * FROM (SELECT b.id::int, b.type, b.amount_minor::int AS "amountMinor", b.note, b.created_at AS at, u.full_name AS "for", c.full_name AS "by", (sum(b.amount_minor) OVER (ORDER BY b.id))::int AS "leftMinor" FROM bonus_ledger b LEFT JOIN users u ON u.id = b.user_id LEFT JOIN users c ON c.id = b.created_by) t ORDER BY id DESC LIMIT 26 OFFSET $1`, [(page - 1) * 25]);
+    return { owner: ctx.user!.role === 'owner', setting: await getSetting('bonus'), ...(await bonusOverview()), rows: rows.slice(0, 25), more: rows.length > 25 };
+  });
+  r.post('/api/admin/bonus/move', requirePerm('settings.manage'), async (ctx) => {
+    ownerOnly(ctx);
+    const b = z.object({ kind: z.enum(['add', 'take']), amount_minor: z.number().int().min(100, 'Enter at least GHS 1').max(100_000_000), note: z.string().trim().max(200).nullable().optional(), key: z.string().regex(/^[A-Za-z0-9-]{8,64}$/) }).parse(ctx.body);
+    const balanceMinor = await moveBonus(ctx, { kind: b.kind, amountMinor: b.amount_minor, note: b.note || null, key: b.key }); clearBonusMemo();
+    const given = b.kind === 'add' ? await giveWaiting() : 0;
+    return { ok: true, balanceMinor: given ? await bonusBalance() : balanceMinor, given };
+  });
+  r.put('/api/admin/bonus', requirePerm('settings.manage'), async (ctx) => {
+    ownerOnly(ctx);
+    const b = settingSchemas.bonus.parse(ctx.body); await assertBonusPrizeFits((await rewardsSettings()).referral.join_bonus, b.enabled);
+    const before = await putSetting('bonus', b as any, ctx.user!.id); clearBonusMemo(); await audit(ctx, 'settings.update', 'setting', 'bonus', before, b);
+    return { ok: true, given: await giveWaiting() };
+  });
 
   // ---------- Minimum profit ----------
   r.get('/api/admin/margin', requirePerm('analytics.view'), async () => ({ rule: await getSetting('margin'), items: await marginRows() }));

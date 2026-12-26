@@ -10,6 +10,7 @@ import { HttpError, conflict, forbidden, notFound, type Ctx, type Router } from 
 import { TRANSFER_OPEN, checkTransfer, payoutOverview, sendWithdrawal } from '../services/payouts.js';
 import { can, requirePerm, requireStaff, revokeAllSessions } from '../auth/sessions.js';
 import { adapterFor } from '../suppliers/adapters.js';
+import { assertBonusPrizeFits, bonusOn } from '../services/bonus.js';
 import { checkMargins } from '../services/margin.js';
 import { audit } from '../services/audit.js';
 import { alertAdmins, emailConfigured, notify } from '../services/notify.js';
@@ -743,11 +744,13 @@ export function registerAdminRoutes(r: Router) {
       const cur = (await getSettings()).business;
       if (ctx.body.show_founders !== cur.show_founders) throw forbidden('Only owners can change whether founders are shown publicly');
     }
+    if (key === 'bonus') throw forbidden('Use Admin → Referral bonus wallet to change it');
     if (key === 'margin') throw forbidden('Use Admin → Minimum profit to change it');
     if (key === 'guard') throw forbidden('Use Admin → Emergency control to change it');
     if (key === 'agent_wheel') throw forbidden('Use Admin → Agents → Spin wheel to change it');
     if (key === 'security' || key === 'routing') throw forbidden(key === 'security' ? 'Use Admin → Security to change two-step settings' : 'Use Admin → Suppliers & routing to change routing');
     const value = schema.parse(ctx.body) as any;
+    if (key === 'rewards') await assertBonusPrizeFits(value.referral?.join_bonus, await bonusOn());
     const assetIds = key === 'brand' ? [value.logo_asset_id] : key === 'homepage' ? [value.banner?.image_asset_id, ...(value.flyers ?? []).map((f: any) => f.image_asset_id)] : [];
     for (const id of assetIds.filter(Boolean)) if (!(await one('SELECT 1 FROM site_assets WHERE id = $1', [id]))) throw notFound('Uploaded image not found. Upload it again.');
     const before = await putSetting(key, value, ctx.user!.id);

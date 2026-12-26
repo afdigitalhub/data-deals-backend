@@ -7,6 +7,7 @@ import { HttpError, conflict, notFound, type Ctx } from '../http/core.js';
 import { audit } from './audit.js';
 import { alertAdmins, notify } from './notify.js';
 import { referralFreeCode } from './freecodes.js';
+import { bonusOn, returnBonus, spendBonus } from './bonus.js';
 import { getSetting } from './settings.js';
 import { lockWallet, walletBalance } from './wallet.js';
 import { phoneCreditDelivered, releasePhoneCredit, spinAllowance, voidSpinFromOrder } from './orderspin.js';
@@ -56,6 +57,7 @@ export async function reverseReward(db: Queryable, userId: number, amountMinor: 
     await db.query(`INSERT INTO wallet_ledger (user_id, type, amount_minor, reward_ref, note) VALUES ($1,'reward_reversal',$2,$3,$4) ON CONFLICT DO NOTHING`, [userId, -take, ref, note]);
   }
   if (take < amountMinor) alertAdmins('Reward could not be fully reversed', `${note}: ${formatGhs(amountMinor - take)} was already spent from the wallet of user #${userId}.`);
+  return take;
 }
 
 // ---------- Refer & earn ----------
@@ -95,28 +97,36 @@ async function joinBonus(db: Queryable, referrerId: number, referralId: number, 
   const doneToday = (await one<{ n: number }>(`SELECT count(*)::int AS n FROM referrals WHERE referrer_user_id = $1 AND join_bonus_label IS NOT NULL AND ${bought ? 'join_bonus_at' : 'created_at'} >= ${today}`, [referrerId], db))!.n;
   if (doneToday >= b.max_per_day) return;
   let label = ''; let body = ''; let freeId: number | null = null;
+  // The bonus wallet pays first. Not enough: the prize waits and is given after the owner adds money.
+  const fund = async (cost: number) => {
+    const r = await spendBonus(db, { amountMinor: cost, ref: `refjoin:${newUserId}`, userId: referrerId, note: bought ? 'Prize: a friend bought data' : 'Prize: a friend joined' });
+    if (r === 'short') await db.query('UPDATE referrals SET bonus_wait_minor = $2 WHERE id = $1', [referralId, cost]);
+    return r;
+  };
   if (b.kind === 'wallet') {
     if (b.amount_minor <= 0) return;
     if (await customersOnly() && await isAgentUser(referrerId, db)) return; // customers-only mode: agents earn another way, never cash from here
+    if (await fund(b.amount_minor) === 'short') return;
     const ok = await creditReward(db, referrerId, b.amount_minor, `refjoin:${newUserId}`, bought ? 'Referral bonus: a friend bought data' : 'Referral bonus: a friend joined with your code');
     if (!ok) return;
     label = `${formatGhs(b.amount_minor)} in your wallet`; body = `${did} ${formatGhs(b.amount_minor)} has been added to your wallet.`;
   } else if (b.kind === 'free_bundle') {
-    const p = await one(`SELECT id, network_code, data_mb, price_minor, fee_minor FROM products WHERE status = 'live' AND NOT sold_out AND kind = 'data' AND network_code = $1 AND data_mb = $2 ORDER BY price_minor LIMIT 1`, [b.network, b.data_mb], db);
+    const p = await one(`SELECT id, network_code, data_mb, price_minor, fee_minor, cost_minor FROM products WHERE status = 'live' AND NOT sold_out AND kind = 'data' AND network_code = $1 AND data_mb = $2 ORDER BY price_minor LIMIT 1`, [b.network, b.data_mb], db);
     if (!p) return;
+    if (await fund(await freeBundleCost(b.network, b.data_mb, p, db)) === 'short') return;
     label = `a free ${b.data_mb >= 1024 ? `${b.data_mb / 1024}GB` : `${b.data_mb}MB`} ${b.network} bundle`;
     freeId = (await referralFreeCode(db, referrerId, p, b.valid_days)).id;
     body = `${did} You won ${label}. Open Refer & earn and tap Get it now within ${b.valid_days} days.`;
   } else {
     const value = Math.min(b.discount_bps, 10000);
-    if (value <= 0) return;
+    if (value <= 0 || await bonusOn()) return; // no fixed cost, so the bonus wallet cannot pay for it
     label = `${value / 100}% off your next order`;
     const code = `REF${newCode(6)}`;
     await db.query(`INSERT INTO promo_codes (code, kind, value, max_uses, max_per_customer, expires_at, personal_user_id, source, product_ids, note)
         VALUES ($1,'percent',$2,1,1, now() + make_interval(days => $3), $4, 'referral', $5, $6)`, [code, value, b.valid_days, referrerId, null, `Referral bonus: ${label}`]);
     body = `${did} You won ${label}. Use code ${code} at checkout within ${b.valid_days} days.`;
   }
-  await db.query('UPDATE referrals SET join_bonus_label = $2, join_bonus_at = now(), join_free_code_id = $3 WHERE id = $1', [referralId, label, freeId]);
+  await db.query('UPDATE referrals SET join_bonus_label = $2, join_bonus_at = now(), join_free_code_id = $3, bonus_wait_minor = NULL WHERE id = $1', [referralId, label, freeId]);
   await notify({ userId: referrerId, type: 'referral_bonus', title: 'You won a referral bonus 🎉', body }, db);
 }
 
@@ -152,9 +162,13 @@ async function referralOnDelivered(db: Queryable, order: any) {
   if (!first?.t || new Date(order.paid_at).getTime() > new Date(first.t).getTime() + s.referral.commission_days * 86_400_000) return;
   const amount = bpsOf(Number(order.total_minor), s.referral.commission_bps);
   if (amount <= 0) return;
-  const status = r.flagged ? 'held' : 'paid';
+  // The commission row comes first (once per order), then the bonus wallet pays it. Without enough money it waits as held.
+  if (await one('SELECT 1 FROM referral_commissions WHERE order_id = $1', [order.id], db)) return;
+  const short = !r.flagged && await spendBonus(db, { amountMinor: amount, ref: `refc:${order.id}`, userId: Number(r.referrer_user_id), note: `Commission on ${order.reference}` }) === 'short';
+  const status = r.flagged || short ? 'held' : 'paid';
   const c = await one(`INSERT INTO referral_commissions (referral_id, referrer_user_id, order_id, amount_minor, status, paid_at) VALUES ($1,$2,$3,$4,$5, CASE WHEN $5 = 'paid' THEN now() END)
       ON CONFLICT (order_id) DO NOTHING RETURNING id`, [r.id, r.referrer_user_id, order.id, amount, status], db);
+  if (c && short) await db.query('UPDATE referral_commissions SET wait_funds = true WHERE id = $1', [c.id]);
   if (c && status === 'paid') await creditReward(db, Number(r.referrer_user_id), amount, `refc:${order.id}`, `Referral commission on ${order.reference}`);
 }
 
@@ -162,7 +176,7 @@ async function referralOnRefund(db: Queryable, order: any) {
   const c = await one(`SELECT * FROM referral_commissions WHERE order_id = $1 FOR UPDATE`, [order.id], db);
   if (!c || c.status === 'reversed') return;
   await db.query(`UPDATE referral_commissions SET status = 'reversed', reversed_at = now() WHERE id = $1`, [c.id]);
-  if (c.status === 'paid') await reverseReward(db, Number(c.referrer_user_id), Number(c.amount_minor), `refc-rev:${order.id}`, `Referral commission reversed: ${order.reference} was refunded`);
+  if (c.status === 'paid') { const back = await reverseReward(db, Number(c.referrer_user_id), Number(c.amount_minor), `refc-rev:${order.id}`, `Referral commission reversed: ${order.reference} was refunded`); await returnBonus(db, `refc:${order.id}`, `${order.reference} was refunded`, back); }
 }
 
 export async function referralSummary(userId: number) {
@@ -229,12 +243,60 @@ export async function adminFlagReferral(ctx: Ctx, id: number, flagged: boolean, 
       // Unflagged: pay the commissions that were waiting for review.
       const held = await q(`SELECT c.*, o.reference FROM referral_commissions c JOIN orders o ON o.id = c.order_id WHERE c.referral_id = $1 AND c.status = 'held' FOR UPDATE OF c`, [id], db);
       for (const c of held) {
-        await db.query(`UPDATE referral_commissions SET status = 'paid', paid_at = now() WHERE id = $1`, [c.id]);
+        if (await spendBonus(db, { amountMinor: Number(c.amount_minor), ref: `refc:${c.order_id}`, userId: Number(c.referrer_user_id), note: `Commission on ${c.reference}` }) === 'short') { await db.query('UPDATE referral_commissions SET wait_funds = true WHERE id = $1', [c.id]); continue; }
+        await db.query(`UPDATE referral_commissions SET status = 'paid', paid_at = now(), wait_funds = false WHERE id = $1`, [c.id]);
         await creditReward(db, Number(c.referrer_user_id), Number(c.amount_minor), `refc:${c.order_id}`, `Referral commission on ${c.reference} (after review)`);
       }
     }
     await audit(ctx, flagged ? 'referral.flag' : 'referral.unflag', 'referral', id, { flagged: r.flagged }, { flagged, note }, db);
   });
+}
+
+// ---------- Bonus wallet ----------
+/** What one free bundle costs the owner: the supplier's price today, else his typed cost, else the selling price. */
+export async function freeBundleCost(network: string, mb: number, p: any, db?: Queryable): Promise<number> {
+  const s = await one<any>(`SELECT min(sp.price_minor)::bigint AS m FROM supplier_prices sp JOIN suppliers s ON s.id = sp.supplier_id AND s.is_enabled WHERE sp.network_code = $1 AND abs(sp.gb * 1024 - $2) < 1 AND sp.seen_at > now() - interval '3 days'`, [network, mb], db);
+  return Number(s?.m ?? p?.cost_minor ?? Number(p?.price_minor ?? 0) + Number(p?.fee_minor ?? 0));
+}
+/** Gives the rewards that waited for money, oldest first, and stops at the first one the wallet cannot cover. */
+export async function giveWaiting() {
+  let given = 0;
+  for (const c of await q<any>(`SELECT c.id FROM referral_commissions c JOIN referrals r ON r.id = c.referral_id WHERE c.status = 'held' AND c.wait_funds AND NOT r.flagged ORDER BY c.id`)) {
+    const ok = await tx(async (db) => {
+      const x = await one<any>(`SELECT c.*, o.reference FROM referral_commissions c JOIN orders o ON o.id = c.order_id WHERE c.id = $1 AND c.status = 'held' AND c.wait_funds FOR UPDATE OF c`, [c.id], db); if (!x) return true;
+      if (await spendBonus(db, { amountMinor: Number(x.amount_minor), ref: `refc:${x.order_id}`, userId: Number(x.referrer_user_id), note: `Commission on ${x.reference}` }) === 'short') return false;
+      await db.query(`UPDATE referral_commissions SET status = 'paid', paid_at = now(), wait_funds = false WHERE id = $1`, [x.id]);
+      await creditReward(db, Number(x.referrer_user_id), Number(x.amount_minor), `refc:${x.order_id}`, `Referral commission on ${x.reference}`); given++; return true;
+    });
+    if (!ok) return given;
+  }
+  const jb = (await rewardsSettings()).referral.join_bonus;
+  for (const w of await q<any>(`SELECT id FROM referrals WHERE bonus_wait_minor IS NOT NULL AND NOT flagged AND status <> 'blocked' ORDER BY id`)) {
+    const ok = await tx(async (db) => {
+      const r = await one<any>('SELECT * FROM referrals WHERE id = $1 AND bonus_wait_minor IS NOT NULL FOR UPDATE', [w.id], db); if (!r) return true;
+      if (r.join_bonus_label) { await db.query('UPDATE referrals SET bonus_wait_minor = NULL WHERE id = $1', [r.id]); return true; }
+      await joinBonus(db, Number(r.referrer_user_id), Number(r.id), Number(r.referred_user_id), jb);
+      const a = await one<any>('SELECT join_bonus_label FROM referrals WHERE id = $1', [r.id], db); if (a.join_bonus_label) { given++; return true; }
+      return false;
+    });
+    if (!ok) return given;
+  }
+  for (const w of await q<any>(`SELECT id FROM invite_rewards WHERE status = 'waiting' ORDER BY id`)) {
+    const ok = await tx(async (db) => {
+      const i = await one<any>(`SELECT i.*, t.user_id FROM invite_rewards i JOIN invite_tokens t ON t.id = i.token_id WHERE i.id = $1 AND i.status = 'waiting' FOR UPDATE OF i`, [w.id], db); if (!i) return true;
+      if (await spendBonus(db, { amountMinor: Number(i.platform_covered_minor), ref: `refi:${i.order_id}`, userId: i.user_id ? Number(i.user_id) : null, note: 'Invite credit' }) === 'short') return false;
+      await db.query(`UPDATE invite_rewards SET status = 'available' WHERE id = $1`, [i.id]); given++;
+      if (i.user_id) await notify({ userId: Number(i.user_id), type: 'invite_reward', title: `You earned ${formatGhs(Number(i.amount_minor))} off`, body: 'Someone you invited bought their first bundle. Your discount is applied automatically at your next checkout.' }, db);
+      return true;
+    });
+    if (!ok) return given;
+  }
+  return given;
+}
+/** A free bundle nobody claimed in time: its money goes back into the bonus wallet. */
+export async function returnUnclaimed() {
+  for (const r of await q<any>(`SELECT r.referred_user_id FROM referrals r JOIN free_codes c ON c.id = r.join_free_code_id AND c.claimed_at IS NULL JOIN free_batches b ON b.id = c.batch_id AND b.expires_at < now() - interval '1 day'
+      WHERE EXISTS (SELECT 1 FROM bonus_ledger x WHERE x.ref = 'refjoin:' || r.referred_user_id AND x.type = 'reward') AND NOT EXISTS (SELECT 1 FROM bonus_ledger x WHERE x.ref = 'refjoin:' || r.referred_user_id || ':back') LIMIT 100`)) await tx((db) => returnBonus(db, `refjoin:${r.referred_user_id}`, 'The free bundle was not claimed in time'));
 }
 
 // ---------- Invite a friend ----------
@@ -285,20 +347,24 @@ async function inviteOnDelivered(db: Queryable, order: any) {
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT DO NOTHING RETURNING id`,
     [token.id, token.phone, order.recipient_phone, order.id, amount, order.via_store ? order.agent_id : null, agentShare, amount - agentShare], db);
   if (!ins) return;
+  const wait = amount > agentShare && await spendBonus(db, { amountMinor: amount - agentShare, ref: `refi:${order.id}`, userId: token.user_id ? Number(token.user_id) : null, note: `Invite credit from ${order.reference}` }) === 'short';
+  if (wait) await db.query(`UPDATE invite_rewards SET status = 'waiting' WHERE id = $1`, [ins.id]);
   if (agentShare > 0) {
     await db.query('UPDATE orders SET agent_profit_minor = agent_profit_minor - $2 WHERE id = $1', [order.id, agentShare]);
     order.agent_profit_minor = Number(order.agent_profit_minor) - agentShare;
   }
-  if (token.user_id) await notify({ userId: Number(token.user_id), type: 'invite_reward', title: `You earned ${formatGhs(amount)} off`, body: 'Someone you invited just bought their first bundle. Your discount is applied automatically at your next checkout.' }, db);
+  if (token.user_id && !wait) await notify({ userId: Number(token.user_id), type: 'invite_reward', title: `You earned ${formatGhs(amount)} off`, body: 'Someone you invited just bought their first bundle. Your discount is applied automatically at your next checkout.' }, db);
 }
 
 async function inviteOnRefund(db: Queryable, order: any) {
-  await db.query(`UPDATE invite_rewards SET status = 'void' WHERE order_id = $1 AND status = 'available'`, [order.id]);
+  const v = await db.query(`UPDATE invite_rewards SET status = 'void' WHERE order_id = $1 AND status IN ('available','waiting')`, [order.id]);
+  if (v.rowCount) await returnBonus(db, `refi:${order.id}`, `${order.reference} was refunded`);
   await releaseInviteCredit(db, order.id);
 }
 
 /** An unpaid order that expired gives its reserved invite credit back. */
 export async function releaseInviteCredit(db: Queryable, orderId: number) {
+  await returnBonus(db, `refd:${orderId}`, 'The order with the discount did not go through');
   await db.query(`UPDATE invite_rewards SET status = 'available', used_order_id = NULL WHERE used_order_id = $1 AND status = 'reserved'`, [orderId]);
   await db.query(`UPDATE phone_credits SET status = CASE WHEN expires_at > now() THEN 'available' ELSE 'expired' END, used_order_id = NULL WHERE used_order_id = $1 AND status = 'reserved'`, [orderId]);
 }
@@ -527,6 +593,8 @@ export async function customerLeaderboard(viewerUserId: number | null, mode: Lea
 /** Runs when an order is delivered, before agent profit is credited. */
 export async function rewardsOnDelivered(db: Queryable, order: any) {
   await inviteOnDelivered(db, order);
+  // Paid late, after its discount went back into the bonus wallet: take it again when there is money.
+  if (Number(order.reward_discount_minor) > 0 && await one('SELECT 1 FROM bonus_ledger WHERE ref = $1', [`refd:${order.id}:back`], db)) await spendBonus(db, { amountMinor: Number(order.reward_discount_minor), ref: `refdl:${order.id}`, userId: order.user_id ? Number(order.user_id) : null, note: `Referral discount on ${order.reference}` });
   await referralOnDelivered(db, order);
   if (Number(order.invite_credit_minor) > 0) {
     await db.query(`UPDATE invite_rewards SET status = 'used', used_at = COALESCE(used_at, now()) WHERE used_order_id = $1`, [order.id]);

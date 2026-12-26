@@ -1,5 +1,6 @@
 import { audit, auditLines } from './books.js';
 import { one, q } from '../db/pool.js';
+import { daySummary, summaryText } from './daysummary.js';
 import { businessRecord, recordText, recordTitle } from './records.js';
 import { log } from '../lib/log.js';
 import { enqueue, registerJob } from './jobs.js';
@@ -104,9 +105,10 @@ registerJob('owner_report', async (p) => {
 // ---------- End of day totals (about 11:45pm Ghana time), so the owner can match them with Paystack ----------
 /** Called every minute by the worker: from 11:58pm, queue today's closing totals once. */
 export async function scheduleEndOfDayReport(now = new Date()) {
-  // Sent between 11:40pm and 11:50pm (the worker checks every 5 minutes), so the owner has it before midnight.
-  if (now.getUTCHours() !== 23 || now.getUTCMinutes() < 40 || now.getUTCMinutes() >= 50) return;
-  const day = isoDay(now);
+  // Sent from 11:54pm (the worker checks every 5 minutes). Missed because of an update? It is sent in the first hour after midnight, once.
+  const last = now.getUTCHours() === 23 && now.getUTCMinutes() >= 54; const justAfter = now.getUTCHours() === 0;
+  if (!last && !justAfter) return;
+  const day = isoDay(last ? now : new Date(now.getTime() - 86_400_000));
   await enqueue('owner_eod', { day }, { uniqueKey: `owner-eod:${day}`, maxAttempts: 2 });
 }
 
@@ -161,9 +163,10 @@ registerJob('owner_eod', async (p) => {
   const rec = await businessRecord('day', t.day).catch(() => null);
   const title = rec ? recordTitle(rec) : `Closing audit, ${dayLabel(t.day)}`;
   const daily = await audit('day', t.day).catch(() => null);
-  const body = [...(rec ? [recordText(rec), '', 'MORE DETAILS'] : []), ...lines, '', ...more, ...(daily ? ['', ...auditLines(daily)] : [])].join('\n');
+  const sum = await daySummary(t.day).catch((e) => { log.warn('day summary failed', { err: e }); return null; });
+  const body = [...(sum ? [summaryText(sum), ''] : []), ...(rec ? [recordText(rec), '', 'MORE DETAILS'] : []), ...lines, '', ...more, ...(daily ? ['', ...auditLines(daily)] : [])].join('\n');
   for (const id of ids) await q(`INSERT INTO notifications (user_id, order_id, type, title, body, channel, status) VALUES ($1, NULL, 'owner_report', $2, $3, 'in_app', 'sent')`, [id, title, body]);
-  await queueUserPush(ids, { title, body: lines.slice(0, 4).join(' · '), url: '/admin', tag: 'owner-eod' }, `owner-eod-push:${t.day}`).catch((e) => log.warn('eod push failed', { err: e }));
+  await queueUserPush(ids, { title, body: sum ? `Sales ${ghs(sum.salesMinor)} · ${sum.delivered} delivered, ${sum.failed} failed · Net profit ${ghs(sum.netMinor)}` : lines.slice(0, 4).join(' · '), url: '/admin/summary', tag: 'owner-eod' }, `owner-eod-push:${t.day}`).catch((e) => log.warn('eod push failed', { err: e }));
   if (emailConfigured()) {
     for (const e of await reportEmails(owners)) await sendEmail(e, title, `${body}\n\nOpen your dashboard: ${config.publicBaseUrl}/admin/books`);
   }
