@@ -61,7 +61,7 @@ function OrderList({ orders }: { orders: OrderRow[] }) {
             <div style={{ fontWeight: 700 }}>{productText(o)} → {o.recipientPhone} {o.isTest && <span className="tag-test">TEST</span>}</div>
             <div className="tiny muted">{o.reference} · {dateTime(o.createdAt)}</div>
           </div>
-          <div style={{ textAlign: 'right' }}><div style={{ fontWeight: 800 }}>{ghs(o.totalMinor)}</div><StatusPill status={o.status} label={o.statusLabel} />{o.refundNote && <div className="tiny muted" style={{ marginTop: 2 }}>{o.refundNote}</div>}</div>
+          <div style={{ textAlign: 'right' }}><div style={{ fontWeight: 800 }}>{ghs(o.totalMinor)}</div><StatusPill status={o.status} label={o.statusLabel} />{o.refundNote && o.refundNote !== o.statusLabel && <div className="tiny muted" style={{ marginTop: 2 }}>{o.refundNote}</div>}</div>
         </Link>
       ))}
     </div>
@@ -302,7 +302,7 @@ function OrderTable({ orders }: { orders: OrderRow[] }) {
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [done, setDone] = useState(false);
   const shown = hideTest ? orders.filter((o) => !o.isTest) : orders;
-  const cardOf = (o: OrderRow): OrderCardData => ({ reference: o.reference, network: o.network, product: productText(o), status: o.status, statusLabel: o.statusLabel, totalMinor: o.totalMinor, phone: o.recipientPhone, createdAt: o.createdAt, deliveredAt: (o as any).deliveredAt ?? null, note: o.refundNote || (o.isTest ? 'Test order' : null) });
+  const cardOf = (o: OrderRow): OrderCardData => ({ reference: o.reference, network: o.network, product: productText(o), status: o.status, statusLabel: o.statusLabel, totalMinor: o.totalMinor, phone: o.recipientPhone, createdAt: o.createdAt, deliveredAt: (o as any).deliveredAt ?? null, note: (o.refundNote !== o.statusLabel && o.refundNote) || (o.isTest ? 'Test order' : null) });
   const picked = shown.filter((o) => sel.has(o.reference));
   const tog = (r: string, on: boolean) => setSel((p) => { const n = new Set(p); if (on) n.add(r); else n.delete(r); return n; });
   return (

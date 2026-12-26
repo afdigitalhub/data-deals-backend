@@ -14,7 +14,7 @@ import { ReportToSupplierModal } from './complaints';
 const CUSTOMER_WORD: Record<string, [string, string]> = {
   pending_payment: ['pending_payment', 'Awaiting payment'], payment_failed: ['payment_failed', 'Payment failed'], expired: ['expired', 'Not paid'],
   paid: ['sending', 'Sending'], queued: ['sending', 'Sending'], processing: ['sending', 'Sending'], needs_review: ['registering', 'Reviewing'],
-  successful: ['delivered', 'Delivered'], failed: ['sending', 'Pending'], refund_pending: ['failed', 'Failed · refund on the way'], refunded: ['failed', 'Failed · refunded'],
+  successful: ['delivered', 'Delivered'], failed: ['sending', 'Pending'], refund_pending: ['failed', 'Refund on the way'], refunded: ['failed', 'Refunded'],
 };
 
 const STATUSES = ['pending_payment', 'paid', 'queued', 'processing', 'needs_review', 'successful', 'failed', 'refund_pending', 'refunded', 'payment_failed', 'expired'];

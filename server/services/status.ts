@@ -22,12 +22,12 @@ export type RefundState = 'number' | 'waiting' | 'wallet' | null;
 export const REFUND_LABEL = { number: 'Refund: send your number', waiting: 'Refund coming', wallet: 'Refund to wallet' } as const;
 
 /** Maps an internal order status to the word a customer sees. Unknown statuses fall back to "sending" (never leak internals). */
-export function customerStatus(internal: string, refund: RefundState = null): { status: CustomerStatus; label: string; refundNote: string | null } {
+export function customerStatus(internal: string, refund: RefundState = null, free = false): { status: CustomerStatus; label: string; refundNote: string | null } {
   const status = MAP[internal] ?? 'sending';
-  const refundNote = internal === 'refunded' ? 'Refunded' : internal === 'refund_pending' ? 'Refund on the way' : null;
+  const refundNote = free && ['refunded', 'refund_pending'].includes(internal) ? 'Closed' : internal === 'refunded' ? 'Refunded' : internal === 'refund_pending' ? 'Refund on the way' : null;
   if (internal === 'failed' && refund) return { status, label: REFUND_LABEL[refund], refundNote };
-  // Failed but not refunded yet: customers see "Pending" (payment is safe, we are sending it another way). Refunded orders still say Failed.
-  return { status, label: internal === 'failed' ? 'Pending' : CUSTOMER_STATUS_LABEL[status], refundNote };
+  // Failed but not refunded yet: customers see "Pending" (payment is safe, we are sending it another way). Once the money goes back they read exactly that.
+  return { status, label: refundNote ? refundNote : internal === 'failed' ? 'Pending' : CUSTOMER_STATUS_LABEL[status], refundNote };
 }
 
 /** Turns an order's internal status history into the customer's timeline: same words collapsed, internal hops hidden. */
@@ -35,7 +35,7 @@ export function customerTimeline(events: { to_status: string; created_at: Date |
   const out: { status: CustomerStatus; label: string; at: Date | string }[] = [];
   for (const e of events) {
     const c = customerStatus(e.to_status);
-    if (out.length && out[out.length - 1].status === c.status) continue;
+    if (out.length && out[out.length - 1].label === c.label) continue;
     out.push({ status: c.status, label: c.label, at: e.created_at });
   }
   return out;

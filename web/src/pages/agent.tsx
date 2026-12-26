@@ -575,7 +575,7 @@ function AgentOrderTable({ orders, onCancel, onVerified }: { orders: any[]; onCa
             <td><NetworkBadge code={o.network} size="sm" /></td>
             <td>{o.dataMb ? dataSize(o.dataMb) : o.product}</td>
             <td className="num nowrap">{ghs(o.totalMinor)}</td>
-            <td><StatusPill status={o.status} label={o.statusLabel} />{o.refundNote && <div className="tiny muted">{o.refundNote}</div>}<VerifyPay order={o} onDone={onVerified} /></td>
+            <td><StatusPill status={o.status} label={o.statusLabel} />{o.refundNote && o.refundNote !== o.statusLabel && <div className="tiny muted">{o.refundNote}</div>}<VerifyPay order={o} onDone={onVerified} /></td>
             <td className="num nowrap">{PROFIT_ON.includes(o.status) && o.profitMinor > 0 ? <b style={{ color: 'var(--success)' }}>+{ghs(o.profitMinor)}</b> : <span className="muted">—</span>}</td>
             <td className="nowrap small">{dateTime(o.createdAt)}{o.deliveredAt && <div className="tiny" style={{ color: 'var(--success)' }}>Delivered {dateTime(o.deliveredAt)}</div>}</td>
             {onCancel && <td>{o.canCancel && <button className="btn btn-light btn-sm" onClick={() => onCancel(o)}>Cancel for refund</button>}</td>}
@@ -590,7 +590,7 @@ function AgentOrderTable({ orders, onCancel, onVerified }: { orders: any[]; onCa
 function AgentOrderCards({ orders, onCancel, onVerified }: { orders: any[]; onCancel?: (o: any) => void; onVerified?: () => void }) {
   return (
     <div className="ocard-list">{orders.map((o) => (
-      <OrderCard key={o.reference} o={{ reference: o.reference, network: o.network, product: o.dataMb ? dataSize(o.dataMb) : o.product, status: o.status, statusLabel: o.statusLabel, totalMinor: o.totalMinor, phone: o.recipientPhone, createdAt: o.createdAt, deliveredAt: o.deliveredAt, paidAt: o.paidAt, note: [o.cancelled ? 'Cancelled by you' : '', o.refundNote || ''].filter(Boolean).join(' · ') || null } as OrderCardData}>
+      <OrderCard key={o.reference} o={{ reference: o.reference, network: o.network, product: o.dataMb ? dataSize(o.dataMb) : o.product, status: o.status, statusLabel: o.statusLabel, totalMinor: o.totalMinor, phone: o.recipientPhone, createdAt: o.createdAt, deliveredAt: o.deliveredAt, paidAt: o.paidAt, note: [o.cancelled ? 'Cancelled by you' : '', o.refundNote !== o.statusLabel ? o.refundNote || '' : ''].filter(Boolean).join(' · ') || null } as OrderCardData}>
         {PROFIT_ON.includes(o.status) && o.profitMinor > 0 && <div className="ocard-line"><span className="ocard-label">Profit</span><b style={{ color: 'var(--success)' }}>+{ghs(o.profitMinor)}</b></div>}
         <VerifyPay order={o} onDone={onVerified} />
         {onCancel && o.canCancel && <button className="btn btn-light btn-sm" onClick={() => onCancel(o)}>Cancel for refund</button>}
@@ -614,7 +614,7 @@ function AgentOrderList({ orders, onCancel, onVerified }: { orders: any[]; onCan
           <div style={{ fontWeight: 800 }}>{ghs(o.totalMinor)}</div>
           <StatusPill status={o.status} label={o.statusLabel} />
           {PROFIT_ON.includes(o.status) && o.profitMinor > 0 && <div className="tiny" style={{ color: 'var(--success)', fontWeight: 700, marginTop: 2 }}>+{ghs(o.profitMinor)} profit</div>}
-          {o.refundNote && <div className="tiny muted">{o.refundNote}</div>}
+          {o.refundNote && o.refundNote !== o.statusLabel && <div className="tiny muted">{o.refundNote}</div>}
           <VerifyPay order={o} onDone={onVerified} />
         </div>
       </div>

@@ -58,7 +58,13 @@ test('a prize is not sent to an unverified number, stays safe, and a refused one
   const both = await Promise.all([g.post(`${u}/claim${t}`, { phone: '0241280013' }), g.post(`${u}/claim${t}`, { phone: '0241280014' })]);
   assert.deepEqual(both.map((x) => x.status).sort(), [200, 409], JSON.stringify(both.map((x) => x.data)));
   const n = buys.length; await mod.jobs.drainJobs(); assert.equal(buys.length, n + 1, 'sent once only');
+  const lk = (await new Client().post('/api/orders/lookup', { reference: old })).data.orders[0]; assert.equal(lk.statusLabel, 'Closed', 'no money was paid, so it never says Refunded');
   assert.equal(await orderStatus(old), 'refunded'); assert.equal(await orderStatus(both.find((x) => x.status === 200).data.claim.reference), 'successful');
   assert.equal((await g.get(u + t)).data.spin.result.claim.state, 'claimed'); assert.equal((await g.post(`${u}/claim${t}`, { phone: '0241280015' })).status, 409);
   assert.equal((await sql('SELECT count(*)::int AS n FROM wallet_ledger'))[0].n, 0); assert.equal((await sql('SELECT count(*)::int AS n FROM refunds'))[0].n, 0);
+});
+test('the tracker says Refunded once the money went back, never Failed', async () => {
+  const o = await buy(new Client(), '0241280020'); const look = async () => (await new Client().post('/api/orders/lookup', { reference: o.reference })).data.orders[0];
+  await sql(`UPDATE orders SET status = 'refund_pending', delivered_at = NULL WHERE reference = $1`, [o.reference]); assert.equal((await look()).statusLabel, 'Refund on the way');
+  await sql(`UPDATE orders SET status = 'refunded' WHERE reference = $1`, [o.reference]); const l = await look(); assert.equal(l.statusLabel, 'Refunded'); assert.equal(l.refundNote, 'Refunded');
 });

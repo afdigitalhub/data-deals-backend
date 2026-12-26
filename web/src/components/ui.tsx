@@ -107,7 +107,7 @@ const LABEL: Record<string, string> = {
 };
 export function StatusPill({ status: st, label }: { status: string; label?: string }) {
   // A customer's failed-but-not-refunded order reads "Pending" and gets the calm colour, not red.
-  const status = st === 'failed' && label === 'Pending' ? 'sending' : st;
+  const status = st === 'failed' && (label === 'Pending' || label === 'Refund on the way') ? 'sending' : st === 'failed' && label === 'Refunded' ? 'delivered' : st;
   return <span className={`pill pill-${PILL[status] || 'neutral'}`}>{label || LABEL[status] || status.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase())}</span>;
 }
 
