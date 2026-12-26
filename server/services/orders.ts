@@ -815,9 +815,12 @@ export async function checkSlowSuppliers() {
     GROUP BY s.id, s.name`, [SLOW_AFTER_MINUTES]);
   for (const r of rows) {
     const last = lastSlowAlert.get(Number(r.id)) ?? 0;
-    if (Date.now() - last < 60 * 60_000) continue;
+    if (!slowSince.has(Number(r.id))) slowSince.set(Number(r.id), Date.now());
+    if (Date.now() - last < 4 * 3600_000) continue;
+    // One alert every 4 hours, never between 10pm and 6am, and an update of the website does not repeat it.
+    const hour = new Date().getUTCHours(); if (!config.isTest && (hour < 6 || hour >= 22)) continue;
+    if ((await q(`SELECT 1 FROM notifications WHERE type = 'admin_alert' AND title = $1 AND created_at > now() - interval '4 hours' LIMIT 1`, [`${r.name} is slow`])).length) continue;
     lastSlowAlert.set(Number(r.id), Date.now());
-    slowSince.set(Number(r.id), Date.now());
     await alertAdmins(`${r.name} is slow`, `${r.n} order${r.n === 1 ? '' : 's'} sent to ${r.name} ${r.n === 1 ? 'has' : 'have'} not been delivered for over ${SLOW_AFTER_MINUTES} minutes (oldest ${r.oldest} min). Check the supplier, or send new orders to another supplier in Suppliers & routing. You can also post a Delivery alert in Admin, Settings, so customers know.`);
   }
   // Back to fast: a supplier we flagged as slow, with nothing waiting too long, whose latest delivery came in quickly.

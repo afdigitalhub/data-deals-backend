@@ -286,7 +286,7 @@ export function registerAdminRoutes(r: Router) {
 
   const note = zText(500, 5);
   r.post('/api/admin/orders/:ref/record-delivery', requirePerm('orders.fulfil'), async (ctx) => {
-    const b = z.object({ confirmation_reference: z.string().trim().max(100).nullable().optional(), note, confirm: z.literal(true, { errorMap: () => ({ message: 'Tick the box to confirm the recipient actually received it' }) }) }).parse(ctx.body);
+    const b = z.object({ confirmation_reference: z.string().trim().max(100).nullable().optional(), note, confirm: z.literal(true, { error: 'Tick the box to confirm the recipient actually received it' }) }).parse(ctx.body);
     await adminRecordDelivery(ctx, ctx.params.ref.toUpperCase(), { confirmationReference: b.confirmation_reference, note: b.note });
     return { ok: true };
   });
