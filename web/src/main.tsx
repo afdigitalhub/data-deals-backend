@@ -33,6 +33,7 @@ const AccountInbox = lazy(() => import('./pages/account').then((m) => ({ default
 const GuestOrdersPage = lazy(() => import('./pages/account').then((m) => ({ default: m.GuestOrdersPage as ComponentType<any> })));
 const HoldListPage = lazy(() => import('./pages/track').then((m) => ({ default: m.HoldListPage as ComponentType<any> })));
 const ReceiptPage = lazy(() => import('./pages/receipt').then((m) => ({ default: m.ReceiptPage as ComponentType<any> })));
+const CartPage = lazy(() => import('./pages/cart').then((m) => ({ default: m.CartPage as ComponentType<any> })));
 const LivePage = lazy(() => import('./pages/live').then((m) => ({ default: m.LivePage as ComponentType<any> })));
 const CalculatorPage = lazy(() => import('./pages/calculator').then((m) => ({ default: m.CalculatorPage as ComponentType<any> })));
 const TrackPage = lazy(() => import('./pages/track').then((m) => ({ default: m.TrackPage as ComponentType<any> })));
@@ -79,6 +80,7 @@ const routes: R[] = [
   ['/how-it-works', () => <HowItWorksPage />],
   ['/track', () => <TrackPage />],
   ['/live', () => <LivePage />],
+  ['/cart', () => <CartPage />],
   ['/data-calculator', () => <CalculatorPage />],
   ['/receipt/:ref/:code', (p) => <ReceiptPage key={p.ref} reference={p.ref.toUpperCase()} code={p.code.toUpperCase()} />],
   ['/hold-list', () => <HoldListPage />],

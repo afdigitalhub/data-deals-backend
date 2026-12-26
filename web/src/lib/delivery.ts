@@ -52,7 +52,16 @@ export const UNVERIFIED_BLOCK_NOTE = 'The network does not accept data for this 
 export const NOT_VERIFIED_NOTE = 'This number has not received a bundle from us before. The first delivery to a new number can take longer, because the network may need to register it first. You can still pay now and follow the delivery live on your order page.';
 
 export interface LiveDelivery { network: string; state: 'normal' | 'slow'; minutes: number; source: 'recent' | 'typical'; lastOrder: { tookSeconds: number; deliveredAt: string } | null; recent?: { ref: string; tookSeconds: number; deliveredAt: string }[]; inFlight?: { ref: string; since: string } | null; checkedAt?: string; style?: 'datasika' | 'datamart'; held: number }
-export interface DeliveryInfo { enabled: boolean; mode?: 'live' | 'fixed'; look?: string; networks: Record<string, LiveDelivery> }
+export interface DeliveryInfo { enabled: boolean; mode?: 'live' | 'fixed'; look?: string; networks: Record<string, LiveDelivery>; bundles?: Record<string, { lo: number; hi: number }> }
+/** The honest delivery time of one bundle: its own recent deliveries, else the network's time, else nothing. */
+export function bundleTime(info: DeliveryInfo | null, network: string, mb: number | null): { text: string; slow: boolean } | null {
+  const n = info?.enabled ? info.networks[network] : null; if (!n) return null;
+  const m = (x: number) => (x < 60 ? `${x} min` : `${Math.round(x / 30) / 2} hr`);
+  if ((n as any).down) return { text: 'May take longer now', slow: true };
+  if (n.state === 'slow') return { text: `Slow now, about ${m(n.minutes)}`, slow: true };
+  const b = info!.bundles?.[`${network}:${mb}`]; if (!b) return { text: n.source === 'recent' ? `Usually under ${m(n.minutes)}` : `Estimate: under ${m(n.minutes)}`, slow: false };
+  return { text: b.lo >= b.hi ? `About ${m(b.hi)}` : b.hi < 60 ? `${b.lo} to ${b.hi} min` : `${m(b.lo)} to ${m(b.hi)}`, slow: false };
+}
 let liveP: Promise<DeliveryInfo> | null = null;
 let liveAt = 0;
 let lastGood: DeliveryInfo = { enabled: false, networks: {} };

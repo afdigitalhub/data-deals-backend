@@ -1,3 +1,4 @@
+import { addToCart } from '../lib/cart';
 import { useEffect, useMemo, useState } from 'react';
 import { useApp, type Product } from '../lib/app-state';
 import { validityText, CATEGORY_LABEL, NETWORK_META, dataSize, ghs, normalizePhone } from '../lib/format';
@@ -9,7 +10,7 @@ import { Alert, Empty, Modal, NetText, NetworkBadge } from '../components/ui';
 import { IcArrow, IcBolt, IcGlobe, IcHeadset, IcList, IcPhone, IcSearch, IcShield, IcTag, IcWifi } from '../components/icons';
 import { FreeDataButton } from '../components/FreeData';
 import { DeliveryCard, NumberCheckLink, SizeText, validityChip } from '../components/delivery';
-import { useDelivery } from '../lib/delivery';
+import { bundleTime, useDelivery } from '../lib/delivery';
 import { ChannelCard } from '../components/layout';
 import { FlyerSlider } from '../components/FlyerSlider';
 import { Marquee } from '../components/Marquee';
@@ -223,13 +224,14 @@ export function HomePage() {
   );
 }
 
-export function BundleCard({ p, onBuy }: { p: Product; onBuy?: () => void }) {
+export function BundleCard({ p, onBuy, time }: { p: Product; onBuy?: () => void; time?: { text: string; slow: boolean } | null }) {
   const chip = validityChip(p.validity, p.category);
   return (
     <div className={`bcard${p.soldOut ? ' is-out' : ''}`} data-net={p.network}>
       <div className="bcard-top"><NetworkBadge code={p.network} size="sm" /><span className="bcard-net"><NetworkName code={p.network} /></span></div>
       <SizeText mb={p.dataMb} name={p.name} />
       {chip && <span className="bcard-chip">{chip}</span>}
+      {time && !p.soldOut && <span className={`bcard-time${time.slow ? ' slow' : ''}`}>{time.text}</span>}
       <div className="bcard-bottom">
         <b className="bcard-price">{ghs(((p as any).customerPriceMinor ?? p.priceMinor ?? 0) + p.feeMinor)}</b>
         {(p as any).yourCostMinor != null && <span className="tiny muted bcard-own">You pay {ghs((p as any).yourCostMinor)} (your cost)</span>}
@@ -318,7 +320,7 @@ export function DataBundlesPage() {
         </div>
         {err && <Alert>We couldn't load bundles. Check your connection and refresh.</Alert>}
         {products === null && !err ? <div className="bcard-grid">{[0, 1, 2, 3].map((i) => <div key={i} className="skeleton" style={{ height: 84 }} />)}</div>
-          : list.length ? <div className="bcard-grid">{list.map((p) => <BundleCard key={p.id} p={p} onBuy={() => setBuying(p)} />)}</div>
+          : list.length ? <div className="bcard-grid">{list.map((p) => <BundleCard key={p.id} p={p} time={bundleTime(delivery, p.network, p.dataMb)} onBuy={() => setBuying(p)} />)}</div>
           : <div className="card-soft"><Empty icon={<IcWifi />} title={`No ${NETWORK_META[network]?.name} bundles on sale yet`}>Bundles appear here once their prices are approved. Try another network or check back soon.</Empty></div>}
       </div>
       {buying && <QuickBuy product={buying} onClose={() => { setBuying(null); if (search.get('buy')) navigate(`/data-bundles?network=${network}`, { replace: true }); }} />}
@@ -329,6 +331,7 @@ export function DataBundlesPage() {
 function QuickBuy({ product, onClose }: { product: Product; onClose: () => void }) {
   const { config } = useApp();
   const [phone, setPhone] = useState('');
+  const [added, setAdded] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const n = normalizePhone(phone);
   return (
@@ -338,6 +341,8 @@ function QuickBuy({ product, onClose }: { product: Product; onClose: () => void 
       <PhoneInput id="qb-phone" value={phone} onChange={setPhone} network={product.network} />
       {err && <div style={{ marginTop: 10 }}><Alert>{err}</Alert></div>}
       <button className="btn btn-yellow btn-block btn-lg" style={{ marginTop: 16 }} onClick={() => { if (!n) return setErr('Enter a valid Ghana mobile number'); navigate(checkoutUrl({ productId: product.id, network: product.network, phone: n })); }}>Continue to checkout</button>
+      <button className="btn btn-light btn-block" style={{ marginTop: 8 }} onClick={() => { if (!n) return setErr('Enter a valid Ghana mobile number'); if (!addToCart({ productId: product.id, network: product.network, dataMb: product.dataMb, phone: n })) return setErr('Your cart is full. Pay for it first.'); setAdded(n); setPhone(''); setErr(null); }}>Add to cart</button>
+      {added ? <div style={{ marginTop: 12 }} role="status"><Alert kind="success">{productLabel(product)} for {added} is in your cart. Add another number, or <Link to="/cart" className="link">open your cart</Link>.</Alert></div> : <p className="tiny muted" style={{ textAlign: 'center', margin: '10px 0 0' }}>Buying more than one? Add each to your cart and pay once.</p>}
     </Modal>
   );
 }

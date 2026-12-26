@@ -1,3 +1,4 @@
+import { useCart } from '../lib/cart';
 import { ChatWidget } from './ChatWidget';
 import { ClaimFab } from './Claim';
 import { ChannelFab } from './ChannelFab';
@@ -10,7 +11,7 @@ import { useApp } from '../lib/app-state';
 import { Logo, NetText } from './ui';
 import { House, Star, Dices, Store, Smartphone, Clock, Gift, Trophy, Tag, BadgeCheck, Wallet, PackageSearch, Truck, ShieldCheck, UserRound, Headphones, MessageCircle, Users, BellRing, PhoneCall, Zap, UserPlus, GraduationCap, MessageSquare, Ticket, ReceiptText, ScanSearch } from 'lucide-react';
 import { buildMenu, type MenuIcon } from '../lib/menu';
-import { IcChat, IcGift, IcHeadset, IcHome, IcList, IcLogout, IcMenu, IcPhone, IcReceipt, IcSpin, IcTag, IcTrophy, IcSettings, IcStore, IcTruck, IcUser, IcWallet, IcWhatsApp, IcWifi, IcX, IcClock, IcShield } from './icons';
+import { IcCart, IcChat, IcGift, IcHeadset, IcHome, IcList, IcLogout, IcMenu, IcPhone, IcReceipt, IcSpin, IcTag, IcTrophy, IcSettings, IcStore, IcTruck, IcUser, IcWallet, IcWhatsApp, IcWifi, IcX, IcClock, IcShield } from './icons';
 
 const NAV = [
   { to: '/data-bundles', label: 'Buy data' },
@@ -99,6 +100,7 @@ export function Header({ onYellow = false }: { onYellow?: boolean }) {
     const prev = document.body.style.overflow; document.body.style.overflow = 'hidden';
     return () => { document.removeEventListener('keydown', k); document.body.style.overflow = prev; };
   }, [open]);
+  const cartN = useCart().length;
   const isStaff = user && user.role !== 'customer';
   return (
     <>
@@ -114,6 +116,7 @@ export function Header({ onYellow = false }: { onYellow?: boolean }) {
           </nav>}
           <div className="header-actions">
             <ThemeToggle />
+            {!brand && cartN > 0 && <Link to="/cart" className="icon-btn hdr-cart" aria-label={`Cart, ${cartN} bundle${cartN === 1 ? '' : 's'}`}><IcCart /><i aria-hidden="true">{cartN}</i></Link>}
             {brand ? null : user ? (
               <>
                 {isStaff && <Link to="/admin" className="btn btn-outline btn-sm desktop-only">Admin</Link>}

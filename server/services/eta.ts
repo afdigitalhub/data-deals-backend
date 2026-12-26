@@ -1,5 +1,6 @@
 import { paymentsMode } from '../config.js';
-import { one } from '../db/pool.js';
+import { one, q } from '../db/pool.js';
+import { supplierDown } from './watch.js';
 import { getSetting } from './settings.js';
 
 export type EtaNetwork = 'MTN' | 'AT' | 'TELECEL';
@@ -109,6 +110,26 @@ export interface LiveDelivery {
   /** Which supplier's way of showing times the card follows. */
   style: 'datasika' | 'datamart';
   held: number;
+  /** The supplier of this network does not answer right now. */
+  down: boolean;
+}
+
+/**
+ * How long each bundle size really takes: the middle half of its last 20 deliveries by the supplier in use, in the past 7 days.
+ * Fewer than 5 deliveries: nothing is claimed, and the network's own time is shown instead.
+ */
+export async function bundleTimes(): Promise<Record<string, { lo: number; hi: number }>> {
+  const out: Record<string, { lo: number; hi: number }> = {};
+  if (!(await getSetting('eta'))?.use_recent) return out;
+  for (const net of ['MTN', 'AT', 'TELECEL']) {
+    const sup = await activeSupplierId(net);
+    const rows = await q<any>(`SELECT mb, count(*)::int AS n, percentile_cont(0.25) WITHIN GROUP (ORDER BY secs) AS lo, percentile_cont(0.75) WITHIN GROUP (ORDER BY secs) AS hi FROM (
+        SELECT (product_snapshot->>'data_mb')::int AS mb, extract(epoch FROM delivered_at - paid_at) AS secs, row_number() OVER (PARTITION BY product_snapshot->>'data_mb' ORDER BY delivered_at DESC) AS k
+        FROM orders WHERE network_code = $1 AND kind = 'data' AND status = 'successful' AND delivered_at > now() - interval '7 days' AND paid_at IS NOT NULL AND delivered_at >= paid_at AND ($3 OR NOT is_test) AND ${BY_SUPPLIER(2)}) t
+      WHERE k <= 20 GROUP BY mb HAVING count(*) >= ${ETA_MIN_SAMPLE}`, [net, sup, paymentsMode() !== 'live']);
+    for (const r of rows) if (r.mb) out[`${net}:${r.mb}`] = { lo: Math.max(1, Math.floor(Number(r.lo) / 60)), hi: Math.max(1, Math.ceil(Number(r.hi) / 60)) };
+  }
+  return out;
 }
 const liveCache = new Map<string, { at: number; value: LiveDelivery }>();
 export function clearLiveCache() { liveCache.clear(); }
@@ -164,7 +185,7 @@ export async function liveDelivery(network: string): Promise<LiveDelivery | null
     network: net, state: slow ? 'slow' : 'normal',
     minutes: slow ? Math.ceil(slowMin / 5) * 5 : bucketUp(Math.max(medMin, 10)), source: useRecent ? 'recent' : 'typical',
     lastOrder: r?.last_at ? { tookSeconds: Math.max(0, Math.round(Number(r.last_secs))), deliveredAt: new Date(r.last_at).toISOString() } : null,
-    held: r?.held ?? 0,
+    held: r?.held ?? 0, down: !!sup && supplierDown(sup),
     recent: (r?.recent ?? []).map((x) => ({ ref: x.ref, tookSeconds: Math.max(0, Math.round(Number(x.secs))), deliveredAt: new Date(x.at).toISOString() })),
     inFlight: r?.flight_ref && r.flight_at ? { ref: r.flight_ref, since: new Date(r.flight_at).toISOString() } : null,
     checkedAt: new Date().toISOString(),

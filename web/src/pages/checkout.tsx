@@ -204,6 +204,7 @@ export function CheckoutPage() {
 
             {!quote.feeMinor && <NoChargeNote className="nocharge-left" />}
             {config?.maintenance.enabled && <Alert kind="warn">{user?.permissions?.includes('settings.manage') ? 'Buying is paused for customers. You can still buy as admin.' : config.maintenance.message}</Alert>}
+            {delivery?.enabled && ((delivery.networks[network] as any)?.down || delivery.networks[network]?.state === 'slow') && <Alert kind="warn"><b>{net?.name} is slow right now.</b> {(delivery.networks[network] as any)?.down ? 'We cannot promise a time at the moment.' : `It is taking about ${delivery.networks[network]!.minutes} minutes.`} Your payment is safe, and you get your money back if it cannot be delivered.</Alert>}
             {config?.notice?.enabled && !config.maintenance.enabled && <Alert kind="warn">{config.notice.message}</Alert>}
             {config && !config.payments.enabled && method !== 'wallet' && <Alert kind="info">Online payments are being switched on. You'll be able to pay very soon.</Alert>}
             {config?.payments.enabled && config.payments.testMode && method !== 'wallet' && <Alert kind="info">Test mode: no real money will be taken and nothing will be delivered.</Alert>}

@@ -31,6 +31,7 @@ export function buildMenu(v: MenuViewer): MenuGroup[] {
     { to: '/data-bundles?network=AT', label: 'AirtelTigo data', icon: 'at' },
     { to: '/data-bundles?network=TELECEL', label: 'Telecel data', icon: 'telecel' },
     ...(v.airtime === false ? [] : [{ to: '/airtime', label: 'Buy airtime', icon: 'call' as const }]),
+    { to: '/cart', label: 'Cart (pay once for many)', icon: 'list' },
     { to: '/data-calculator', label: 'Data calculator', icon: 'list' },
   ] });
   if (v.moreServices !== false) g.push({ title: 'More services', items: [...MORE_SERVICES, ...COMING_SOON] });

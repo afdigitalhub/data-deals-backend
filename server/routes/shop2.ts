@@ -7,11 +7,11 @@ import { maskPhone, zNetwork } from '../lib/util.js';
 import { HttpError, type Router } from '../http/core.js';
 import { rateLimit } from '../http/security.js';
 import { requireUser } from '../auth/sessions.js';
-import { liveDelivery, type EtaNetwork } from '../services/eta.js';
+import { bundleTimes, liveDelivery, type EtaNetwork } from '../services/eta.js';
 import { checkNumber, numberBlocked, numberState } from '../services/numbers.js';
 import { customerStatus } from '../services/status.js';
 import { getSetting } from '../services/settings.js';
-import { checkBulk, detectNetwork, getBatch, startBulk, zBulkText } from '../services/bulk.js';
+import { CART_MAX, checkBulk, checkCart, detectNetwork, getBatch, startBulk, zBulkText } from '../services/bulk.js';
 
 const phoneIn = z.string().trim().max(20).transform((v, c) => {
   const d = v.replace(/[^\d+]/g, '');
@@ -27,7 +27,7 @@ export function registerShopRoutes(r: Router) {
       const s = await getSetting('eta');
       const networks: Record<string, unknown> = {};
       if (s?.enabled) for (const n of ['MTN', 'AT', 'TELECEL'] as EtaNetwork[]) { const d = await liveDelivery(n); if (d) networks[n] = d; }
-      return { enabled: !!s?.enabled, mode: (s as any)?.mode === 'fixed' ? 'fixed' : 'live', look: (s as any)?.look || 'auto', networks };
+      return { enabled: !!s?.enabled, mode: (s as any)?.mode === 'fixed' ? 'fixed' : 'live', look: (s as any)?.look || 'auto', networks, bundles: s?.enabled && (s as any)?.mode !== 'fixed' ? await bundleTimes() : {} };
     });
     ctx.json(200, out, { 'Cache-Control': 'public, max-age=20' });
   });
@@ -60,6 +60,17 @@ export function registerShopRoutes(r: Router) {
     }).parse(ctx.body);
     if (ctx.user!.status !== 'active') throw new HttpError(403, 'Your account is restricted. Please contact support.', 'restricted');
     return startBulk(ctx, { text: b.text, network: b.network ?? null, pay: b.pay, expectedTotalMinor: b.expected_total_minor, idempotencyKey: b.idempotency_key });
+  });
+  // ---------- Cart: different bundles and numbers, one payment ----------
+  const zItems = z.array(z.object({ product_id: z.number().int().positive(), phone: z.string().trim().max(20) })).min(1, 'Your cart is empty').max(CART_MAX, `Up to ${CART_MAX} bundles in one cart`);
+  r.post('/api/cart/check', rateLimit('cart-check', 60, 10 * 60_000), async (ctx) => {
+    const b = z.object({ items: zItems }).parse(ctx.body);
+    return checkCart(ctx, b.items.map((i) => ({ productId: i.product_id, phone: i.phone })));
+  });
+  r.post('/api/cart/orders', requireUser, rateLimit('cart-order', 10, 10 * 60_000), async (ctx) => {
+    const b = z.object({ items: zItems, pay: z.enum(['wallet', 'mobile_money', 'card']), expected_total_minor: z.number().int().positive(), idempotency_key: z.string().regex(/^[A-Za-z0-9-]{16,64}$/) }).parse(ctx.body);
+    if (ctx.user!.status !== 'active') throw new HttpError(403, 'Your account is restricted. Please contact support.', 'restricted');
+    return startBulk(ctx, { text: '', network: null, items: b.items.map((i) => ({ productId: i.product_id, phone: i.phone })), pay: b.pay, expectedTotalMinor: b.expected_total_minor, idempotencyKey: b.idempotency_key });
   });
   r.get('/api/bulk/batches/:ref', requireUser, async (ctx) => getBatch(ctx, String(ctx.params.ref).toUpperCase()));
   r.get('/api/bulk/batches', requireUser, async (ctx) => ({

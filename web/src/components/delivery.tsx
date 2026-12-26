@@ -82,13 +82,15 @@ export function DeliveryCard({ network, info }: { network: string | null; info: 
   const lastSecs = rows.length ? rows[0].tookSeconds : null;
   // The headline is the real time of the latest delivery when there is one. Fire shows for anything up to 15 minutes.
   const headMin = lastSecs === null ? null : lastSecs < 60 ? 0 : Math.round(lastSecs / 60);
-  const hot = !slow && (headMin === null ? d.minutes <= 15 : headMin <= 15);
-  const fast = !slow && d.minutes <= 10 && (headMin === null || headMin <= 15);
+  // Nothing delivered lately: the time is the owner's estimate, and the card says so instead of praising the speed.
+  const guess = !slow && !rows.length && d.source !== 'recent';
+  const hot = !slow && !guess && (headMin === null ? d.minutes <= 15 : headMin <= 15);
+  const fast = !slow && !guess && d.minutes <= 10 && (headMin === null || headMin <= 15);
   // The card changes colour and wording with the real delivery time. Calm colours only: nothing here should scare a buyer.
   const mins = slow ? d.minutes : (headMin ?? d.minutes);
   const pinned = Number(info.look);
   const tier = pinned >= 1 && pinned <= 6 ? pinned : mins <= 15 ? 1 : mins <= 30 ? 2 : mins <= 60 ? 3 : mins <= 120 ? 4 : mins <= 240 ? 5 : 6;
-  const TIERS = [
+  const TIERS = guess ? { tag: 'Estimate', Icon: Clock, text: <>This is our estimate. Real delivery times show here as orders arrive.</> } : [
     { tag: 'Fast', Icon: Flame, text: <><b>Delivering in minutes.</b> Bundles are landing fast.</> },
     { tag: 'Steady', Icon: Gauge, text: <><b>Steady and on time.</b> Most bundles arrive within {minutesText(d.minutes)}.</> },
     { tag: 'Busy', Icon: Clock, text: <><b>A little busier than usual.</b> Your bundle is on its way.</> },
