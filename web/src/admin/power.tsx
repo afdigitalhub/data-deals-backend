@@ -10,6 +10,7 @@ import { dateOnly, dateTime, ghs, timeAgo } from '../lib/format';
 import { Link, navigate, usePageTitle } from '../lib/router';
 import { Alert, CopyButton, Field, Input, Loading, Modal, NetworkBadge, Select, Spinner, StatusPill, Textarea, errMsg, fieldErr } from '../components/ui';
 import { IcCheck, IcWhatsApp } from '../components/icons';
+import { ReasonAction } from './orders';
 import { Panel, useLoad } from './common';
 import { RichText } from '../components/RichText';
 
@@ -307,12 +308,50 @@ const ROLE_LABEL: Record<string, string> = { customer: 'Customer', agent: 'Agent
 function DateRange({ from, to, set }: { from: string; to: string; set: (f: string, t: string) => void }) {
   return <><input className="input" type="date" aria-label="From" value={from} onChange={(e) => set(e.target.value, to)} /><input className="input" type="date" aria-label="To" value={to} onChange={(e) => set(from, e.target.value)} /></>;
 }
+/** Refund requests to review: what the customer says, what we recorded, and one button that sends the money. */
+function RefundRequests({ items, byHand, canRefund, onDone }: { items: any[]; byHand: boolean; canRefund: boolean; onDone: (m: string) => void }) {
+  const [ask, setAsk] = useState<number | null>(null); const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null); const [no, setNo] = useState<any>(null);
+  const send = async (x: any) => { setBusy(true); setErr(null); try { await post(`/api/admin/orders/${x.reference}/refund`, { reason: 'Refund approved after review', refund_id: x.id }); setAsk(null); onDone(`${ghs(x.amountMinor)} is on its way back for ${x.reference}.`); } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); } };
+  if (!items.length) return null;
+  return (
+    <Panel title={`To review (${items.length})`}>
+      {items.map((x) => {
+        const wallet = x.method === 'wallet'; const hand = byHand && !wallet; const waitId = !wallet && !x.txnId && !x.reason.startsWith('Duplicate');
+        return (
+          <div key={x.id} className="rfq">
+            <div className="row between" style={{ gap: 10 }}><b>{x.product} · {x.recipient}</b><b className="nowrap">{ghs(x.amountMinor)}</b></div>
+            <div className="small muted">{x.requestedBy} · {dateTime(x.createdAt)}</div>
+            <div className="small" style={{ margin: '4px 0 8px', overflowWrap: 'anywhere' }}>{x.reason}</div>
+            <dl className="kv">
+              <dt>Order</dt><dd><Link to={`/admin/orders/${x.reference}`} className="link mono">{x.reference}</Link></dd>
+              <dt>We got the money</dt><dd>{x.paidAt ? dateTime(x.paidAt) : 'Not recorded'}</dd>
+              {!wallet && <><dt>Transaction ID</dt><dd>{x.txnId ? <span className="row" style={{ gap: 6 }}><b className="mono">{x.txnId}</b><CopyButton text={x.txnId} /></span> : 'Not sent by the customer yet'}</dd></>}
+              {x.paidTime && <><dt>Customer says paid</dt><dd>{x.paidTime}</dd></>}
+              {hand && x.momo && <><dt>Send to</dt><dd><b className="mono">{x.momo}</b> {x.momoName}</dd></>}
+            </dl>
+            {x.delivered ? <p className="small" style={{ margin: '8px 0' }}><b>This order was delivered,</b> so there is nothing to refund. You can reject the request.</p>
+              : !x.canSend ? <p className="small" style={{ margin: '8px 0' }}>This order is not marked failed yet. Open it first.</p>
+              : waitId ? <p className="small" style={{ margin: '8px 0' }}>The button opens when the customer sends the transaction ID. To refund without it, open the order.</p> : null}
+            {err && ask === x.id && <div style={{ marginBottom: 8 }}><Alert>{err}</Alert></div>}
+            {canRefund && <div className="row" style={{ gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+              {hand ? <Link to={`/admin/orders/${x.reference}`} className="btn btn-dark btn-sm">Open and pay by MoMo</Link>
+                : ask === x.id ? <><button className="btn btn-dark btn-sm" disabled={busy} onClick={() => send(x)}>{busy ? <Spinner /> : `Yes, send ${ghs(x.amountMinor)} now`}</button><button className="btn btn-light btn-sm" disabled={busy} onClick={() => setAsk(null)}>No</button></>
+                : <button className="btn btn-dark btn-sm" disabled={!x.canSend || waitId} onClick={() => { setErr(null); setAsk(x.id); }}>Approve and send</button>}
+              {ask !== x.id && <button className="btn btn-light btn-sm" onClick={() => setNo(x)}>Reject</button>}
+            </div>}
+          </div>
+        );
+      })}
+      {no && <ReasonAction title="Reject refund request" label="Reason (shown in history)" confirmLabel="Reject request" onClose={() => setNo(null)} run={(note) => post(`/api/admin/refunds/${no.id}/reject`, { note })} onDone={() => { setNo(null); onDone('Request rejected. No money was sent.'); }} />}
+    </Panel>
+  );
+}
 export function CancelledRefundsPage() {
   usePageTitle('Cancelled & refunds');
-  const [tab, setTab] = useState<'cancelled' | 'refunds'>('cancelled');
+  const [tab, setTab] = useState<'cancelled' | 'refunds'>(() => new URLSearchParams(location.search).get('tab') === 'cancelled' ? 'cancelled' : 'refunds');
   return (
     <>
-      <div className="admin-head"><h1>Cancelled & refunds</h1><Seg value={tab} set={setTab} options={[['cancelled', 'Cancelled orders'], ['refunds', 'Refunds']]} /></div>
+      <div className="admin-head"><h1>Cancelled & refunds</h1><Seg value={tab} set={setTab} options={[['refunds', 'Refunds'], ['cancelled', 'Cancelled orders']]} /></div>
       {tab === 'cancelled' ? <CancelledTab /> : <RefundsTab />}
     </>
   );
@@ -352,10 +391,14 @@ function CancelledTab() {
 function RefundsTab() {
   const [f, setF] = useState({ status: '', method: '', supplier: '', from: '', to: '' });
   const qs = new URLSearchParams(Object.entries(f).filter(([, v]) => v) as [string, string][]);
-  const { data, error } = useLoad<any>(`/api/admin/refunds/all?${qs}`);
+  const { data, error, reload } = useLoad<any>(`/api/admin/refunds/all?${qs}`);
+  const [ok, setOk] = useState('');
+  const waiting: any[] = (data?.refunds || []).filter((x: any) => ['requested', 'approved'].includes(x.status)).reverse();
   const set = (k: keyof typeof f) => (e: any) => setF({ ...f, [k]: e.target.value });
   return (
     <>
+      {ok && <div style={{ marginBottom: 12 }}><Alert kind="success">{ok}</Alert></div>}
+      {data && <RefundRequests items={waiting} byHand={!!data.byHand} canRefund={!!data.canRefund} onDone={(m) => { setOk(m); reload(); }} />}
       <div className="toolbar">
         <select className="select" value={f.status} onChange={set('status')} aria-label="Status"><option value="">All statuses</option>{['requested', 'processing', 'processed', 'rejected', 'failed'].map((s) => <option key={s} value={s}>{s[0].toUpperCase() + s.slice(1)}</option>)}</select>
         <select className="select" value={f.method} onChange={set('method')} aria-label="Method"><option value="">Paystack and wallet</option><option value="paystack">Paystack (MoMo or card)</option><option value="wallet">Wallet</option></select>
@@ -369,7 +412,7 @@ function RefundsTab() {
           <div className="hold-stats"><div><span>Refunds</span><b>{data.totals.count}</b></div><div><span>Total asked</span><b>{ghs(data.totals.amountMinor)}</b></div><div><span>Paid back</span><b>{ghs(data.totals.processedMinor)}</b></div></div>
           {data.refunds.length === 0 ? <div className="panel empty">No refunds match.</div> : (
             <div className="table-wrap"><table className="table">
-              <thead><tr><th>Order</th><th>Status</th><th>Method</th><th className="num">Amount</th><th>Reason</th><th>Supplier</th><th>Asked by</th><th>Created</th></tr></thead>
+              <thead><tr><th>Order</th><th>Status</th><th>Method</th><th className="num">Amount</th><th>Reason</th><th>Supplier</th><th>Asked by</th><th>Asked</th><th>Sent</th></tr></thead>
               <tbody>{data.refunds.map((x: any) => (
                 <tr key={x.id} className="clickable" onClick={() => navigate(`/admin/orders/${x.reference}`)}>
                   <td className="mono nowrap">{x.reference}</td>
@@ -380,6 +423,7 @@ function RefundsTab() {
                   <td className="small">{x.supplier || '—'}</td>
                   <td className="small">{x.requestedBy}</td>
                   <td className="small nowrap">{dateTime(x.createdAt)}</td>
+                  <td className="small nowrap">{x.processedAt ? <><b>{dateTime(x.processedAt)}</b>{x.sentRef && <div className="tiny muted">Paystack ref {x.sentRef}</div>}</> : x.status === 'processing' ? 'Paystack is sending it' : '—'}</td>
                 </tr>
               ))}</tbody>
             </table></div>

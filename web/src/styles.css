@@ -3667,3 +3667,5 @@ body:has(.szp) .chan-fab, body:has(.szp) .free-fab, body:has(.chat-panel) .chan-
 .agw { margin-bottom: 16px; } .agw h2 { margin: 0; } .agw .wheel-wrap { max-width: 260px; margin-inline: auto; } .agw .spin-result { margin: 12px 0; }
 .agw-bar { height: 10px; border-radius: 99px; background: var(--line); overflow: hidden; } .agw-bar i { display: block; height: 100%; border-radius: 99px; background: var(--aig-green, #17693F); }
 .agw-win { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 12px; }
+/* Refund requests waiting for the owner */
+.rfq { border-top: 1px solid var(--line); padding: 14px 0; } .rfq:first-of-type { border-top: 0; padding-top: 4px; } .rfq:last-child { padding-bottom: 0; }
