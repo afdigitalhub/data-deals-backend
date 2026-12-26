@@ -32,6 +32,8 @@ export function RouterProvider({ children }: { children: ReactNode }) {
     const on = () => setLoc(read());
     window.addEventListener('popstate', on);
     window.addEventListener('dd:navigate', on);
+    // A page that forwards at once (an old link) moved before we were listening: read the address again.
+    if (fromUrl(location.pathname) !== loc.path) on();
     return () => { window.removeEventListener('popstate', on); window.removeEventListener('dd:navigate', on); };
   }, []);
   return <Ctx.Provider value={loc}>{children}</Ctx.Provider>;
