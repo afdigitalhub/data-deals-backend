@@ -17,7 +17,7 @@ import { scheduleEndOfDayReport, scheduleOwnerReport } from './report.js';
 import { getSetting } from './settings.js';
 import { audit } from './audit.js';
 import { pollServiceOrders, servicesCatalog } from './serviceorders.js';
-import { TRIAL_MAX_MB, TRIAL_WARNING, trialEnabled, UNVERIFIED_BLOCK_TEXT, UNVERIFIED_PENDING_TEXT, checkNumber, numberBlocked, numberState, recordBlockedNumber, supplierUnverified } from './numbers.js';
+import { TRIAL_MAX_MB, TRIAL_WARNING, trialEnabled, UNVERIFIED_BLOCK_TEXT, UNVERIFIED_PENDING_TEXT, PAY_WAIT_MS, checkNumber, numberBlocked, numberState, recordBlockedNumber, supplierUnverified } from './numbers.js';
 import { creditRefund, debitForOrder, reconcileDeposits } from './wallet.js';
 import { reconcileServicePayments } from './storeservices.js';
 import { agentBySlug, agentByUser, creditStoreProfit, normalizeCode, promoUses, reconcileFeePayments, reverseStoreProfit, storeQuote, agentRenewalReminders } from './agents.js';
@@ -256,7 +256,7 @@ export async function createOrder(ctx: Ctx, input: CreateOrderInput) {
   if (maintenance?.enabled && !can(ctx.user, 'settings.manage')) throw new HttpError(503, maintenance.message || 'Purchases are paused for maintenance', 'maintenance');
   // Numbers the supplier says are not verified are not sold to (the owner can switch this off in Settings).
   const prod = await one('SELECT kind FROM products WHERE id = $1', [input.productId]);
-  const numChk = prod?.kind === 'data' && input.recipientPhone ? await checkNumber(input.recipientPhone, input.networkCode) : null;
+  const numChk = prod?.kind === 'data' && input.recipientPhone ? await checkNumber(input.recipientPhone, input.networkCode, PAY_WAIT_MS) : null;
   const numBlocked = numChk ? await numberBlocked(numChk) : false;
   // Every number the supplier calls unverified is saved for the admin, whether we stop the sale or let it through.
   if (numChk && supplierUnverified(numChk)) await recordBlockedNumber(input.recipientPhone!, input.networkCode, 'checkout', input.storeSlug, numBlocked, numberState(numChk));

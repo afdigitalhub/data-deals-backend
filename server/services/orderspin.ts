@@ -6,7 +6,7 @@ import { HttpError, conflict } from '../http/core.js';
 import { log } from '../lib/log.js';
 import { creditReward, customersOnly, isAgentUser, newCode, pickPrize, reverseReward, rewardsSettings, type Prize } from './rewards.js';
 import { walletBalance } from './wallet.js';
-import { claimFree, generateCodes } from './freecodes.js';
+import { claimFree, generateCodes, undelivered } from './freecodes.js';
 import { accessToken } from '../lib/crypto.js';
 import { storePrices, type AgentRow } from './agents.js';
 
@@ -85,10 +85,11 @@ const maskPhone = (p: string | null) => (p ? `${p.slice(0, 3)}••••${p.sl
 /** A free bundle won on the wheel: can it still be claimed, until when, for which number, and where the data went once claimed. */
 export async function prizeClaim(sp: any, db?: Queryable) {
   if (!sp.free_code_id) return null;
-  const c = await one<any>(`SELECT c.claimed_at, c.claimed_phone, b.expires_at, b.network_code, o.reference FROM free_codes c JOIN free_batches b ON b.id = c.batch_id LEFT JOIN orders o ON o.id = c.claimed_order_id WHERE c.id = $1`, [sp.free_code_id], db);
+  const c = await one<any>(`SELECT c.claimed_at, c.claimed_phone, c.claimed_order_id, b.expires_at, b.network_code, o.reference FROM free_codes c JOIN free_batches b ON b.id = c.batch_id LEFT JOIN orders o ON o.id = c.claimed_order_id WHERE c.id = $1`, [sp.free_code_id], db);
   if (!c) return null;
-  const state = c.claimed_at ? 'claimed' : new Date(c.expires_at) <= new Date() ? 'expired' : 'ready';
-  return { state, network: c.network_code, expiresAt: c.expires_at, phone: maskPhone(c.claimed_phone ?? sp.phone), order: c.reference ? { reference: c.reference, accessToken: accessToken('order', c.reference) } : null };
+  const lost = c.claimed_order_id && new Date(c.expires_at) > new Date() ? await undelivered(undefined, Number(c.claimed_order_id)) : null;
+  const state = lost ? 'ready' : c.claimed_at ? 'claimed' : new Date(c.expires_at) <= new Date() ? 'expired' : 'ready';
+  return { state, ...(lost ? { retry: true } : {}), network: c.network_code, expiresAt: c.expires_at, phone: maskPhone(c.claimed_phone ?? sp.phone), order: c.reference ? { reference: c.reference, accessToken: accessToken('order', c.reference) } : null };
 }
 /** The winner taps Claim: the data goes to the number of the order that won, or to another number they type. Once only. */
 export async function claimPrize(ctx: any, sp: any, phone: string | null) {

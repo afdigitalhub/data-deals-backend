@@ -192,7 +192,7 @@ export function OrderDetailPage({ reference }: { reference: string }) {
           {a.cancel && <button className="btn btn-light btn-sm danger-text" onClick={() => setCtl('cancel')}>Cancel and refund</button>}
           {a.retry && <button className="btn btn-dark btn-sm" onClick={() => setAction('retry')}>Retry delivery</button>}
           {a.refund && <button className="btn btn-light btn-sm" onClick={() => setAction('refund')}>Refund</button>}
-          {o.status === 'failed' && <button className="btn btn-light btn-sm" onClick={() => setAction('markrefund')}>Mark refunded (sent by hand)</button>}
+          {o.status === 'failed' && !o.free_code_id && <button className="btn btn-light btn-sm" onClick={() => setAction('markrefund')}>Mark refunded (sent by hand)</button>}
           {a.refundNeeded && <button className="btn btn-light btn-sm" onClick={() => setAction('refundneeded')}>Refund needed</button>}
           {a.investigate && !o.investigating_at && <button className="btn btn-light btn-sm" onClick={() => setAction('investigate')}>Under investigation</button>}
           {a.investigate && o.investigating_at && <button className="btn btn-light btn-sm" onClick={() => setAction('endinvestigate')}>End investigation</button>}
@@ -205,6 +205,7 @@ export function OrderDetailPage({ reference }: { reference: string }) {
       {flash && <div style={{ marginBottom: 12 }}><Alert kind="success">{flash}</Alert></div>}
       {ctl && <OrderActionModal refs={[o.reference]} action={ctl} suppliers={sups.data?.suppliers} onClose={() => setCtl(null)} onDone={(r) => { setCtl(null); done('Done. The customer sees the change now.'); }} />}
       <div className="cust-sees small"><span className="muted">Customer sees:</span> <StatusPill status={CUSTOMER_WORD[o.status]?.[0] || 'neutral'} label={o.status === 'failed' && openRefund ? (o.payment_source !== 'wallet' && !openRefund.payout_momo ? 'Refund: send your number' : o.payment_source === 'wallet' ? 'Refund to wallet' : 'Refund coming') : CUSTOMER_WORD[o.status]?.[1] || o.statusLabel} /></div>
+      {o.free_code_id && ['failed', 'needs_review', 'refunded'].includes(o.status) && <div style={{ marginBottom: 12 }}><Alert kind="info"><b>This was free data. No customer paid for it, so there is nothing to refund.</b>{o.status === 'refunded' ? ' It is closed.' : ' If it was won on the wheel, the winner can claim it again with another number, and this order then closes by itself.'}</Alert></div>}
       {o.status === 'needs_review' && <div style={{ marginBottom: 12 }}><Alert kind="warn">This order needs investigation. {a.supplierCheckRequired ? 'The last supplier request has an unknown result — it may have been delivered. Check the supplier portal for the request ID below before choosing “Confirm delivered” or “Mark failed”.' : 'Read the history below to see why.'}</Alert></div>}
 
       <div className="grid-2" style={{ gap: 16, alignItems: 'start' }}>

@@ -6,6 +6,7 @@ import { HttpError, conflict, forbidden, notFound } from '../http/core.js';
 import { enqueue } from './jobs.js';
 import { getSetting } from './settings.js';
 import { addEvent, openOrderForNumber, transition } from './orders.js';
+import { PAY_WAIT_MS, checkNumber, numberBlocked } from './numbers.js';
 import { agentBalance, agentBySlug, storePrices, type AgentRow } from './agents.js';
 import { lockWallet } from './wallet.js';
 import { audit } from './audit.js';
@@ -98,6 +99,12 @@ export async function freeAvailable(storeSlug?: string) {
   return { enabled: true, hasCodes: (r?.n ?? 0) > 0, minOrders: s?.free_min_orders_customer ?? 0, windowDays: Number(s?.free_window_days ?? 0) };
 }
 
+/** The order of a claimed prize when it surely did not arrive: failed, or refused and under review with no supplier request open, and nothing refunded. */
+export async function undelivered(db: Queryable | undefined, orderId: number) {
+  return one<any>(`SELECT o.* FROM orders o WHERE o.id = $1 AND o.status IN ('failed','needs_review') AND NOT EXISTS (SELECT 1 FROM delivery_attempts a WHERE a.order_id = o.id AND a.status IN ('sending','pending','unknown','success'))
+      AND NOT EXISTS (SELECT 1 FROM refunds r WHERE r.order_id = o.id AND r.status IN ('requested','approved','processing','processed'))${db ? ' FOR UPDATE OF o' : ''}`, [orderId], db);
+}
+
 export async function claimFree(ctx: any, input: { code: string; phone: string; storeSlug?: string }, wonPrize = false) {
   const code = input.code.trim().toUpperCase();
   const avail = await freeAvailable(input.storeSlug);
@@ -115,20 +122,32 @@ export async function claimFree(ctx: any, input: { code: string; phone: string; 
   const need = s?.free_min_orders_customer ?? 0;
   const have = await deliveredOrders(input.phone, owner ? Number(owner.id) : null, undefined, windowDays);
   if (!wonPrize && need > 0 && have < need) throw new HttpError(403, `Buy ${need - have} more bundle${need - have === 1 ? '' : 's'} with this number first. You need ${need} delivered order${need === 1 ? '' : 's'} to claim free data.`, 'min_orders');
+  // Free data goes to a number the network accepts, or not at all: the code or the prize stays unused.
+  const info = await one<any>(`SELECT b.network_code FROM free_codes c JOIN free_batches b ON b.id = c.batch_id WHERE c.code = $1`, [code]);
+  if (info && await numberBlocked(await checkNumber(input.phone, info.network_code, PAY_WAIT_MS))) throw new HttpError(422, `This number is not verified, so the network does not accept data for it now. Your ${wonPrize ? 'prize' : 'code'} was not used. Type another number.`, 'number_unverified');
   return tx(async (db) => {
-    const c = await one<any>(`SELECT c.id, c.claimed_at, b.expires_at, b.product_id, b.network_code, b.data_mb, b.cost_each_minor, b.owner_agent_id FROM free_codes c JOIN free_batches b ON b.id = c.batch_id WHERE c.code = $1 FOR UPDATE OF c`, [code], db);
+    const c = await one<any>(`SELECT c.id, c.claimed_at, c.claimed_order_id, b.expires_at, b.product_id, b.network_code, b.data_mb, b.cost_each_minor, b.owner_agent_id FROM free_codes c JOIN free_batches b ON b.id = c.batch_id WHERE c.code = $1 FOR UPDATE OF c`, [code], db);
     if (!c || (c.owner_agent_id ? Number(c.owner_agent_id) !== Number(owner?.id ?? 0) : !!owner)) throw new HttpError(404, 'That code is not valid for this store', 'bad_code');
-    if (c.claimed_at) throw conflict('That code has already been used', 'used');
+    // A prize sent to a number that could not receive it is not lost: the undelivered order is closed and the winner chooses another number.
+    let again = '';
+    if (c.claimed_at) {
+      const old = wonPrize && c.claimed_order_id ? await undelivered(db, Number(c.claimed_order_id)) : null;
+      if (!old) throw conflict('That code has already been used', 'used');
+      const sys = { type: 'system' as const }; const why = 'The free data was not delivered here. The winner is claiming it for another number.';
+      if (old.status === 'needs_review') { await transition(db, old, 'failed', sys, 'prize_moved', why); old.status = 'failed'; }
+      await transition(db, old, 'refund_pending', sys, 'prize_moved', why); await transition(db, { id: old.id, status: 'refund_pending' }, 'refunded', sys, 'prize_moved', 'Closed: no money was paid for this order.');
+      again = `:${old.id}`;
+    }
     if (new Date(c.expires_at) <= new Date()) throw new HttpError(410, 'That code has expired', 'expired');
     { const busy = await openOrderForNumber(input.phone, db); if (busy) throw conflict('This number still has an order being delivered. Please try again once it is delivered.', 'number_busy'); }
-    const dup = await one(`SELECT 1 FROM free_codes WHERE batch_id = (SELECT batch_id FROM free_codes WHERE id = $1) AND claimed_phone = $2`, [c.id, input.phone], db);
+    const dup = await one(`SELECT 1 FROM free_codes WHERE batch_id = (SELECT batch_id FROM free_codes WHERE id = $1) AND claimed_phone = $2 AND id <> $1`, [c.id, input.phone], db);
     if (dup) throw conflict('This number already claimed a code from this batch', 'dup');
     const product = await one<any>(`SELECT * FROM products WHERE id = $1`, [c.product_id], db);
     const snapshot = { name: product.name, kind: product.kind, network: product.network_code, data_mb: product.data_mb, validity_label: product.validity_label, category: product.category, free: true };
     const reference = `AIG${humanCode(7)}`;
     const o = await one<any>(`INSERT INTO orders (reference, idempotency_key, access_token_hash, user_id, contact_email, contact_phone, recipient_phone, network_code, product_id, kind, product_snapshot, face_value_minor, price_minor, fee_minor, total_minor, expected_cost_minor, currency, is_test, client_ip, free_code_id)
         VALUES ($1,$2,$3,NULL,$4,$5,$5,$6,$7,'data',$8,NULL,$9,0,$9,$10,'GHS',$11,$12,$13) RETURNING *`,
-      [reference, `free:${c.id}`, sha256(accessToken('order', reference)), 'free-code@aigdatasolution.com', input.phone, c.network_code, c.product_id, snapshot, c.cost_each_minor, product.cost_minor ?? null, paymentsMode() !== 'live', ctx.ip, c.id], db);
+      [reference, `free:${c.id}${again}`, sha256(accessToken('order', reference)), 'free-code@aigdatasolution.com', input.phone, c.network_code, c.product_id, snapshot, c.cost_each_minor, product.cost_minor ?? null, paymentsMode() !== 'live', ctx.ip, c.id], db);
     await addEvent(db, o.id, 'created', `Free data code claimed for ${input.phone}`, { type: 'system' }, { code_id: Number(c.id) });
     await transition(db, o, 'paid', { type: 'system' }, 'payment_confirmed', 'Prepaid by the code owner', { source: 'free_code' }, "paid_at = now(), payment_source = 'wallet'");
     await db.query(`UPDATE free_codes SET claimed_phone = $2, claimed_order_id = $3, claimed_at = now() WHERE id = $1`, [c.id, input.phone, o.id]);
