@@ -11,6 +11,8 @@ import { businessRecord, comingProfit, recordDays, supplierBalanceMinor } from '
 import { toCsv } from './control.js';
 import { buildChannelPost } from '../services/channelpost.js';
 import { channelOf, getSetting } from '../services/settings.js';
+import { findProblems } from '../services/watch.js';
+import { memo } from '../lib/memo.js';
 
 /** Full phone numbers and emails only for the owner, and only when asked for. */
 const reveal = (ctx: Ctx) => ctx.user?.role === 'owner' && ctx.query.get('reveal') === '1';
@@ -60,7 +62,7 @@ export function registerCommandRoutes(r: Router) {
   r.get('/api/admin/command/health', requirePerm('orders.view'), async (ctx) => {
     const h = await health();
     // Money amounts only for roles that may see money.
-    return { health: can(ctx.user, 'analytics.view') ? h : { ...h, pendingWithdrawalsMinor: null } };
+    const money = can(ctx.user, 'analytics.view'); return { health: money ? { ...h, problems: await memo('site-problems', 15_000, findProblems) } : { ...h, pendingWithdrawalsMinor: null } };
   });
 
   r.get('/api/admin/command/feed', requirePerm('orders.view'), rateLimit('command-feed', 240, 10 * 60_000), async (ctx) => {

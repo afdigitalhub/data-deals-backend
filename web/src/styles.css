@@ -3672,3 +3672,8 @@ body:has(.szp) .chan-fab, body:has(.szp) .free-fab, body:has(.chat-panel) .chan-
 /* How refunds and withdrawals are paid */
 .paymode { display: grid; gap: 8px; justify-items: start; margin-bottom: 16px; } .paymode p { margin: 0; } .paymode .seg button { min-height: 42px; }
 .wd-kept { width: 100%; margin: 0 0 12px; } .wd-kept th, .wd-kept td { padding: 9px 6px; white-space: normal; } .wd-kept .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* The website checks itself */
+.wtch { border-radius: 14px; margin: 0 0 14px; } .wtch.is-ok { display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: var(--surface); border: 1px solid var(--line); font-size: .92rem; color: var(--muted); } .wtch.is-ok i { width: 9px; height: 9px; border-radius: 50%; background: var(--success); flex: none; }
+.wtch.is-bad { background: var(--surface); border: 2px solid var(--danger); padding: 14px 16px; } .wtch h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 1.1rem; color: var(--danger); } .wtch ul { list-style: none; margin: 6px 0 0; padding: 0; }
+.wtch li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 12px 0; border-top: 1px solid var(--line); } .wtch li:first-child { border-top: 0; } .wtch li > div { flex: 1 1 260px; min-width: 0; } .wtch li p { margin: 2px 0 0; font-size: .92rem; color: var(--muted); } .wtch > .link { min-height: 44px; }

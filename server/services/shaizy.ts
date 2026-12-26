@@ -1,3 +1,4 @@
+import { findProblems } from './watch.js';
 import { config } from '../config.js';
 import { one, q } from '../db/pool.js';
 import { normalizeGhPhone } from '../lib/util.js';
@@ -336,6 +337,7 @@ export async function shaizy(history: Turn[], v: Viewer): Promise<ShaizyReply> {
   return r;
 }
 
+const OWNER_CHECK = /\b(anything|something|everything|whats?|what is|is it|is there) (is )?wrong\b|\bcheck (on )?(my|the|this|our) (web ?site|site|app|business|shop)\b|\b(any|my|the) (problems?|issues?|errors?)\b|\bis (everything|all|my (web ?)?site|the (web ?)?site) (ok|okay|fine|good|alright|working|correct)\b|\b(are|is) (my|the) prices? (ok|okay|fine|correct|right|good)\b/;
 async function think(history: Turn[], v: Viewer, full: string, angry: boolean): Promise<ShaizyReply> {
   // "Good morning, how much is 5GB": the greeting is set aside, the question is what gets answered.
   const rest = full.trim().replace(GREETING, '').replace(/^[\s,.!?-]+/, ''); const raw = rest !== full.trim() && rest.split(/\s+/).length >= 3 ? rest : full;
@@ -347,6 +349,11 @@ async function think(history: Turn[], v: Viewer, full: string, angry: boolean): 
 
   const all = await topics(); const pick = (f: (x: Topic) => boolean) => all.find((x) => f(x) && x.on.test(t));
   const tell = (x: Topic) => say(`know:${x.id}`, x.text, x.links ?? [], !!x.team);
+  if (v.owner && OWNER_CHECK.test(t)) {
+    const list = await findProblems(); if (!list.length) return { ...say('owner', 'I checked everything now: your prices, your suppliers, paid orders, orders under review and withdrawals. Nothing is wrong ✅\n\nI check again every minute, and I alert you at once if something breaks.'), chips: ['How is today?', 'My profit this week', 'What needs me now?'] };
+    const links = [...new Map(list.map((p) => [p.link, { label: p.label, to: p.link }])).values()].slice(0, 4); const top = list.slice(0, 6);
+    return { ...say('owner', `I checked now. ${plural(list.length, 'thing')} to fix:\n\n${top.map((p, i) => `${i + 1}. ${p.title}\n${p.body}`).join('\n\n')}${list.length > top.length ? `\n\nand ${list.length - top.length} more on your Command center.` : ''}`, links), chips: ['What needs me now?', 'Which supplier is fast?', 'How is today?'] };
+  }
   if (v.owner) { const rep = /\bhow (do|can|to) i?\b/.test(t) ? null : await ownerReport(t, raw); if (rep) return { ...say('owner', rep.reply, rep.links), chips: ['Sales this week', 'Sales this month', 'Best agents', 'What needs me now?'] };
     const how = pick((x) => x.who === 'owner'); if (how) return tell(how); const o = await ownerAnswer(t, raw); if (o) return o; }
   if (!/\bare you\b/.test(t) && /\b(talk|speak|chat|connect|call)\b.*\b(person|human|someone|team|agent|owner|admin|boss|manager|mohammed|support)\b|\b(real|live) (person|human|agent)\b|\bcall me\b|\bhuman\b|\bcustomer (care|service)\b/.test(t))
