@@ -63,6 +63,8 @@ export const settingSchemas = {
     auto_refund_number: z.boolean().optional(),
   }),
   community: z.object({ enabled: z.boolean() }),
+  agent_wheel: z.object({ enabled: z.boolean(), who: z.enum(['agents', 'sub_agents', 'both']), orders: z.number().int().min(3).max(8), spins: z.number().int().min(1).max(2), win_percent: z.number().int().min(5).max(20), prize_gb: z.number().int().min(1).max(2),
+    weekly_budget_minor: z.number().int().min(100).max(1_000_000), counts_from: z.string().nullish() }),
   morning_report: z.object({ enabled: z.boolean(), hour: z.number().int().min(4).max(11), email: z.boolean(), phone: z.boolean() }),
   maintenance: z.object({ enabled: z.boolean(), message: z.string().trim().max(300) }),
   notice: z.object({ enabled: z.boolean(), message: z.string().trim().max(240) }),

@@ -3908,3 +3908,12 @@ button.htrack-res-more { background: none; border: 0; padding: 8px 0; min-height
 /* A switch that is on looks on, in dark mode too */
 html:root[data-theme="dark"] .switch.on .switch-track { background: #3F63F5; }
 .card.sec-link { display: flex; gap: 12px; white-space: normal; color: inherit; font-weight: 400; } .card.sec-link > span:first-child { min-width: 0; }
+/* A prize won on the wheel, ready to claim */
+.pz { display: grid; gap: 8px; margin-top: 6px; } .pz-line { margin: 4px 0 0; } .pz-err { margin: 0; font-size: .86rem; color: var(--danger, #b3261e); }
+/* The reward wheel on the agent dashboard */
+.agw { margin-bottom: 16px; } .agw h2 { margin: 0; } .agw .wheel-wrap { max-width: 260px; margin-inline: auto; } .agw .spin-result { margin: 12px 0; }
+.agw-bar { height: 10px; border-radius: 99px; background: var(--line); overflow: hidden; } .agw-bar i { display: block; height: 100%; border-radius: 99px; background: var(--aig-green, #17693F); }
+.agw-win { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 12px; }
+/* Sales cards on blue: every small word readable, and one column on a phone */
+.dr-card .dr-head span, .dr-card .dr-label, .dr-card .ar-row span, .dr-card .ar-row em, .dr-card .ar-top-row i { color: #E3EAFF; }
+@media (max-width: 480px) { .dr-card .dr-days:has(.ar-row) { grid-template-columns: minmax(0, 1fr); } .dr-card .ar-row span, .dr-card .ar-row b { white-space: nowrap; } }

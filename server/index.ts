@@ -3,7 +3,7 @@ import { migrate } from './db/migrate.js';
 import { pool } from './db/pool.js';
 import { createApp } from './app.js';
 import { loadPersistedBans } from './http/security.js';
-import { startWorker, stopWorker, usedWithin, hasOpenWork } from './services/jobs.js';
+import { finishJobs, startWorker, usedWithin, hasOpenWork } from './services/jobs.js';
 import { periodicTasks, checkNewSuppliers, reconcileOpenPayments, recheckOpenDeliveries } from './services/orders.js';
 import { log } from './lib/log.js';
 import { chatReminders } from './services/chat.js';
@@ -35,11 +35,16 @@ async function main() {
     setInterval(() => { if (usedWithin(30 * 60_000)) chatReminders().catch((e) => log.warn('chat reminders failed', { err: e })); }, 60_000).unref();
   }
 
+  let closing = false;
   const shutdown = (sig: string) => {
+    if (closing) return;
+    closing = true;
     log.info('shutting down', { sig });
-    stopWorker();
-    server.close(() => pool.end().finally(() => process.exit(0)));
-    setTimeout(() => process.exit(0), 10_000).unref();
+    const closed = new Promise<void>((r) => server.close(() => r()));
+    server.closeIdleConnections();
+    void Promise.all([finishJobs(27_000), Promise.race([closed, new Promise((r) => setTimeout(r, 10_000))])])
+      .then(([left]) => { log.info('closed', { jobsLeft: left }); return pool.end(); }).catch(() => {}).finally(() => process.exit(0));
+    setTimeout(() => process.exit(0), 28_500).unref();
   };
   process.on('SIGTERM', () => shutdown('SIGTERM'));
   process.on('SIGINT', () => shutdown('SIGINT'));

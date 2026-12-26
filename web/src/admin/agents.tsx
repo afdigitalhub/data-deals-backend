@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { SpinPromoManager } from '../components/SpinPromoManager';
+import { AgentWheelAdmin } from '../components/AgentWheel';
 import { FreeCodesManager } from '../components/FreeCodesManager';
 import { CopyButton } from '../components/ui';
 import { get, post, put } from '../lib/api';
@@ -44,7 +45,7 @@ export function AgentsPage() {
           ))}
         </div>
       )}
-      {tab === 'vouchers' ? <VouchersPanel /> : tab === 'announce' ? <AnnouncementsAdmin /> : tab === 'spin' ? <SpinPromoManager admin /> : tab === 'free' ? <FreeCodesManager admin /> : tab === 'groups' ? <GroupsPanel /> : tab === 'withdrawals' ? (
+      {tab === 'vouchers' ? <VouchersPanel /> : tab === 'announce' ? <AnnouncementsAdmin /> : tab === 'spin' ? <><AgentWheelAdmin /><h2 style={{ margin: '20px 0 4px' }}>Customers’ wheel</h2><p className="small muted" style={{ margin: '0 0 10px' }}>For people who buy on the main website. Agents and sub agents do not win from this one.</p><SpinPromoManager admin /></> : tab === 'free' ? <FreeCodesManager admin /> : tab === 'groups' ? <GroupsPanel /> : tab === 'withdrawals' ? (
         <Panel title="Withdrawal requests">
           {!d ? <Loading /> : d.withdrawals.length === 0 ? <div className="small muted">None yet.</div> : d.withdrawals.map((w: any) => (
             <div key={w.id} className="list-row" style={{ flexWrap: 'wrap' }}>

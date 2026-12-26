@@ -221,7 +221,7 @@ interface Order {
   reference: string; status: string; statusLabel: string; kind: string; network: string; product: any; recipientPhone: string; faceValueMinor: number | null;
   priceMinor: number; feeMinor: number; totalMinor: number; currency: string; isTest: boolean; createdAt: string; paidAt: string | null; deliveredAt: string | null;
   paymentChannel: string | null; contactEmail: string; timeline: { status: string; label: string; at: string }[]; refund: { status: string; amountMinor: number; toWallet?: boolean } | null;
-  refundNote: string | null; investigating?: boolean; refundState?: 'number' | 'waiting' | 'wallet' | null; refundOffer?: { canRequest: boolean; hoursLeft: number; needsMomo: boolean; numberNeeded?: boolean } | null; eta: { minutes: number; text: string } | null; paymentSource?: string; store?: { name: string; slug: string; whatsappGroup?: string | null } | null; discountMinor?: number; discounts?: { label: string; minor: number }[];
+  refundNote: string | null; refundReason?: string | null; investigating?: boolean; refundState?: 'number' | 'waiting' | 'wallet' | null; refundOffer?: { canRequest: boolean; hoursLeft: number; needsMomo: boolean; numberNeeded?: boolean } | null; eta: { minutes: number; text: string } | null; paymentSource?: string; store?: { name: string; slug: string; whatsappGroup?: string | null } | null; discountMinor?: number; discounts?: { label: string; minor: number }[];
 }
 // Customer statuses: pending_payment, payment_failed, expired, then only sending, registering, delivered, failed.
 const LIVE = ['pending_payment', 'sending', 'registering'];
@@ -285,7 +285,8 @@ export function OrderPage({ reference }: { reference: string }) {
           <StatusIcon tone={view.tone} icon={view.icon} order={order} />
           <h1 style={{ fontSize: '1.6rem', marginBottom: 6 }}>{view.title}</h1>
           <p className="muted" style={{ maxWidth: '42ch', margin: '0 auto 12px' }}>{view.body}</p>
-          <div className="row" style={{ justifyContent: 'center' }}><StatusPill status={s === 'failed' && !order.refundNote && !order.refundState ? 'sending' : s} label={order.statusLabel} />{order.refundNote && <span className="pill pill-neutral">{order.refundNote}</span>}{order.isTest && <span className="tag-test">TEST ORDER</span>}</div>
+          {order.refundReason && <p className="small" style={{ margin: '0 0 10px', overflowWrap: 'anywhere' }}><b>Reason:</b> {order.refundReason}</p>}
+          <div className="row" style={{ justifyContent: 'center' }}><StatusPill status={s === 'failed' && !order.refundNote && !order.refundState ? 'sending' : s} label={order.statusLabel} />{order.refundNote && order.refundNote !== order.statusLabel && <span className="pill pill-neutral">{order.refundNote}</span>}{order.isTest && <span className="tag-test">TEST ORDER</span>}</div>
           {['sending', 'registering', 'delivered', 'failed'].includes(s) && <DeliverySteps status={s} refunded={!!(order as any).refundNote} refund={!!order.refundState} />}
           {s === 'sending' && order.eta && <div className="row" style={{ justifyContent: 'center', marginTop: 14 }}><EtaLine eta={order.eta} /></div>}
           {order.refundState === 'number' && <a href="#refund" className="btn btn-dark btn-block btn-lg" style={{ marginTop: 14 }}>Send my Mobile Money number</a>}
@@ -366,13 +367,13 @@ function StatusIcon({ tone, icon, order }: { tone: string; icon: ReactNode; orde
   return <div className={`status-icon ${tone}${celebrate ? ' celebrate' : ''}`}>{icon}{celebrate && <Burst />}</div>;
 }
 
-/** Paid → Sending (or Reviewing) → Delivered, with Failed shown on the last step. */
+/** Paid → Sending (or Reviewing) → Delivered, with Refund or Pending shown on the last step when it was not delivered. */
 function DeliverySteps({ status, refunded = false, refund = false }: { status: string; refunded?: boolean; refund?: boolean }) {
   const middle = status === 'registering' ? 'Reviewing' : 'Sending';
-  const steps = ['Paid', middle, status === 'failed' ? (refunded ? 'Failed' : refund ? 'Refund' : 'Pending') : 'Delivered'];
+  const steps = ['Paid', middle, status === 'failed' ? (refunded || refund ? 'Refund' : 'Pending') : 'Delivered'];
   const at = status === 'delivered' || status === 'failed' ? 2 : 1;
   return (
-    <ol className={`dsteps ${status === 'failed' ? (refunded ? 'is-failed' : 'is-pending') : ''}`} aria-label="Delivery progress">
+    <ol className={`dsteps ${status === 'failed' ? 'is-pending' : ''}`} aria-label="Delivery progress">
       {steps.map((label, i) => (
         <li key={label} className={i < at ? 'done' : i === at ? 'now' : ''} aria-current={i === at ? 'step' : undefined}>
           <span className="dsteps-dot">{i < at || (i === at && status === 'delivered') ? <IcCheck /> : null}</span>
@@ -395,8 +396,9 @@ function statusView(o: Order, justPaid: boolean) {
     case 'sending': return { ...wait, title: 'Sending your bundle', body: `Payment received. We are sending it to ${o.recipientPhone} now. Check your phone: it can arrive before this page updates.` };
     case 'registering': return { ...wait, title: 'Reviewing your order', body: 'We are checking this order before it goes out. This mostly happens with a number that is new to us. Your payment is safe: we either deliver it or refund you in full.' };
     case 'failed':
-      if (o.refundNote === 'Refunded') return { ...bad, title: 'Delivery failed', body: `We could not deliver this order, so we refunded ${ghs(o.refund?.amountMinor ?? o.totalMinor)}${o.refund?.toWallet ? ' to your wallet' : ''}.` };
-      if (o.refundNote) return { ...bad, title: 'Delivery failed', body: 'We could not deliver this order. Your refund is on the way. It can take a few working days to reach your Mobile Money or card.' };
+      if (o.refundNote === 'Closed') return { ...wait, title: 'Not delivered', body: 'This was free data, so no money was paid. A prize from the wheel can be claimed again with another number.' };
+      if (o.refundNote === 'Refunded') return { ...ok, title: 'Refunded', body: `We could not deliver this order, so we refunded ${ghs(o.refund?.amountMinor ?? o.totalMinor)}${o.refund?.toWallet ? ' to your wallet' : '. It can take some working days to reach the Mobile Money or card that paid'}.` };
+      if (o.refundNote) return { ...wait, title: 'Your refund is on the way', body: 'We could not deliver this order. Your refund is on the way. It can take a few working days to reach your Mobile Money or card.' };
       if (o.refundState === 'number') return { ...bad, title: 'Not delivered. You get your money back', body: `We could not deliver this order, so we are refunding ${ghs(o.refund?.amountMinor ?? o.totalMinor)}. Send us the Mobile Money number below and we will pay you.` };
       if (o.refundState) return { ...wait, title: 'Your refund is coming', body: `We could not deliver this order, so we are refunding ${ghs(o.refund?.amountMinor ?? o.totalMinor)}${o.refund?.toWallet ? ' to your wallet, because this order was paid from your wallet. No Mobile Money number is needed' : ''}. This page changes to Refunded when it is sent.` };
       return { ...wait, title: 'Delivery pending', body: 'Your data has not gone yet. Our team will send it again or refund you in full. Your payment is safe. You can also request a refund below.' };

@@ -30,13 +30,31 @@ const asking = new Map<string, Promise<{ status: NumberStatus; pending: boolean 
 function askSika(phone: string) {
   let p = asking.get(phone);
   if (!p) {
-    p = datasikaNumberCheckDetail(phone).catch(() => null).then((d) => { if (d) sikaCache.set(phone, { at: Date.now(), status: d.status, pending: d.pending }); return d; }).finally(() => asking.delete(phone));
+    p = datasikaNumberCheckDetail(phone).catch(() => null).then((d) => { if (d) { sikaCache.set(phone, { at: Date.now(), status: d.status, pending: d.pending }); if (d.status === 'not_verified' && !d.pending) void rememberNo(phone); } return d; }).finally(() => asking.delete(phone));
     asking.set(phone, p);
   }
   return p;
 }
-/** Customers wait at most this long for the number check. */
+/** Customers wait at most this long for the number check while typing. */
 const CHECK_WAIT_MS = 3_500;
+/** Before money is taken we wait longer for the real answer, so a slow reply never lets an unverified number through. */
+export const PAY_WAIT_MS = 12_000;
+async function rememberNo(phone: string) {
+  await q(`INSERT INTO blocked_numbers (phone, network_code, last_source, blocked, state, refused_at) VALUES ($1,'MTN','check',true,'unverified',now())
+      ON CONFLICT (phone, network_code) DO UPDATE SET refused_at = now()`, [phone]).catch(() => {});
+}
+/**
+ * The supplier has already said no to this number and nothing was delivered to it since. An order it refused counts for 7 days
+ * (it says itself that verification takes weeks), a no from its number check for 24 hours. The admin can always let a number through
+ * with "Always verify this number".
+ */
+async function saidNo(phone: string) {
+  return !!(await one(`SELECT 1 FROM (
+      SELECT max(a.started_at) AS at FROM delivery_attempts a JOIN orders o ON o.id = a.order_id WHERE o.recipient_phone = $1 AND o.network_code = 'MTN' AND a.started_at > now() - interval '7 days'
+        AND a.error_message ~ '\\[number_not_(verified|eligible)\\]' AND (a.error_message !~* 'still being checked|few minutes' OR a.error_message ~* 'week|month')
+      UNION ALL SELECT refused_at FROM blocked_numbers WHERE phone = $1 AND network_code = 'MTN' AND refused_at > now() - interval '24 hours') n
+    WHERE n.at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM orders d WHERE d.recipient_phone = $1 AND d.status = 'successful' AND d.delivered_at > n.at) LIMIT 1`, [phone]).catch(() => null));
+}
 /** When DataSika first said "still checking" for a number. */
 const stillChecking = new Map<string, number>();
 let sikaOn: { at: number; on: boolean; avail: boolean } | null = null;
@@ -54,21 +72,22 @@ async function refreshSika() {
   sikaOn = { at: Date.now(), on: !!r && active === r.id && !!process.env.DATASIKA_API_KEY, avail: !!r && !!process.env.DATASIKA_API_KEY };
 }
 
-export async function checkNumber(phone: string, network: string | null = null): Promise<NumberCheck> {
+export async function checkNumber(phone: string, network: string | null = null, waitMs = CHECK_WAIT_MS): Promise<NumberCheck> {
   if (supplierNumberCheck) {
     const s = await supplierNumberCheck(phone, network).catch(() => null);
     if (s) return { phone, status: s, source: 'supplier' };
   }
-  const seen = await one(`SELECT 1 FROM orders WHERE recipient_phone = $1 AND status = 'successful' LIMIT 1`, [phone]);
-  if (seen) return { phone, status: 'verified', source: 'history' };
   const always = await one(`SELECT 1 FROM verified_numbers WHERE phone = $1`, [phone]).catch(() => null);
   if (always) return { phone, status: 'verified', source: 'history' };
-  // Not seen here before: ask Data Sika (when it is switched on) whether it can serve this MTN number.
   const mode = network === 'MTN' ? await dataSikaMode() : null;
+  if (mode && await saidNo(phone)) return { phone, status: 'not_verified', source: 'supplier' };
+  const seen = await one(`SELECT 1 FROM orders WHERE recipient_phone = $1 AND status = 'successful' LIMIT 1`, [phone]);
+  if (seen) return { phone, status: 'verified', source: 'history' };
+  // Not seen here before: ask Data Sika (when it is switched on) whether it can serve this MTN number.
   if (mode) {
     const hit = sikaCache.get(phone);
     const fresh = !!hit && Date.now() - hit.at < (hit.status === 'verified' ? 30 * 60_000 : hit.pending ? 20_000 : 60_000);
-    const d = fresh ? { status: hit!.status, pending: !!hit!.pending } : await Promise.race([askSika(phone), new Promise<'slow'>((r) => setTimeout(() => r('slow'), CHECK_WAIT_MS).unref())]);
+    const d = fresh ? { status: hit!.status, pending: !!hit!.pending } : await Promise.race([askSika(phone), new Promise<'slow'>((r) => setTimeout(() => r('slow'), waitMs).unref())]);
     if (d === 'slow') return { phone, status: 'not_verified', source: 'supplier', pending: true, slow: true };
     // Mohammed's rule: if DataSika is STILL checking a number on the second try (at least 2 minutes after the first "still checking"), let the customer in.
     if (d && !fresh) {

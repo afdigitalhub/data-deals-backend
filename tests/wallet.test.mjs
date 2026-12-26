@@ -192,7 +192,7 @@ test('customer-facing words: only Sending, Reviewing, Delivered, Failed once pai
   assert.equal(map('needs_review').label, 'Reviewing');
   assert.equal(map('successful').label, 'Delivered');
   assert.equal(map('failed').label, 'Pending', 'failed but not refunded shows Pending');
-  for (const s of ['refund_pending', 'refunded']) assert.equal(map(s).label, 'Failed');
+  assert.equal(map('refund_pending').label, 'Refund on the way'); assert.equal(map('refunded').label, 'Refunded', 'a refunded order never reads Failed');
   assert.equal(map('refunded').refundNote, 'Refunded');
   assert.equal(map('refund_pending').refundNote, 'Refund on the way');
   assert.equal(map('pending_payment').label, 'Awaiting payment');

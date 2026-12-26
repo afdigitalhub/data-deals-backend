@@ -7,6 +7,7 @@ import { OrderCard, type OrderCardData } from '../components/OrderCard';
 import { ServicePrices } from './storeservices';
 import { FlyerManager, StoreFlyers } from '../components/Flyers';
 import { SpinPromoManager } from '../components/SpinPromoManager';
+import { AgentRewardWheel } from '../components/AgentWheel';
 import { FreeCodesManager } from '../components/FreeCodesManager';
 import { FreeDataButton } from '../components/FreeData';
 import { setStoreJoin } from '../lib/storejoin';
@@ -108,7 +109,7 @@ function AgentShell({ title, children }: { title: string; children: ReactNode })
         <aside>
           <div className="agent-top">
             <div className="agent-top-id">
-              {agent.isSubAgent ? <img src="/images/logo-aig.png" alt="RICHIE’S DATA CENTER" className="store-av" style={{ width: 44, height: 44 }} /> : <StoreAvatar name={agent.storeName || ''} logo={agent.logo} />}
+              {agent.isSubAgent ? <img src="/images/logo-mark.png" alt="RICHIE’S DATA CENTER" className="store-av" style={{ width: 44, height: 44 }} /> : <StoreAvatar name={agent.storeName || ''} logo={agent.logo} />}
               <div style={{ minWidth: 0 }}><div className="agent-top-name">{agent.storeName}</div><div className="tiny muted"><span className={`role-pill ${agent.isSubAgent ? 'is-sub' : 'is-agent'}`}>{agent.isSubAgent ? 'Reseller' : agent.level === 'super' ? 'Super Agent' : agent.level === 'vip' ? 'VIP Agent' : 'Agent'}</span> /store/{agent.slug}</div>{agent.isSubAgent && agent.parentName && <div className="tiny muted">Under <b className="ink">{agent.parentName}</b></div>}</div>
             </div>
             <Link to={`/store/${agent.slug}`} className="btn btn-light btn-sm">View store</Link>
@@ -419,6 +420,7 @@ export function AgentDashboard() {
     <AgentShell title={agent?.isSubAgent ? "Reseller dashboard" : "Agent dashboard"}>
       <DayBox role="agent" />
       <AgentBand agent={agent} />
+      <AgentRewardWheel />
       <DashHero onAgentPortal />
       <AgentAnnouncements />
       <CommunityCard />
@@ -556,7 +558,7 @@ function AgentOrderTable({ orders, onCancel, onVerified }: { orders: any[]; onCa
             <td><NetworkBadge code={o.network} size="sm" /></td>
             <td>{o.dataMb ? dataSize(o.dataMb) : o.product}</td>
             <td className="num nowrap">{ghs(o.totalMinor)}</td>
-            <td><StatusPill status={o.status} label={o.statusLabel} />{o.refundNote && <div className="tiny muted">{o.refundNote}</div>}<VerifyPay order={o} onDone={onVerified} /></td>
+            <td><StatusPill status={o.status} label={o.statusLabel} />{o.refundNote && o.refundNote !== o.statusLabel && <div className="tiny muted">{o.refundNote}</div>}<VerifyPay order={o} onDone={onVerified} /></td>
             <td className="num nowrap">{PROFIT_ON.includes(o.status) && o.profitMinor > 0 ? <b style={{ color: 'var(--success)' }}>+{ghs(o.profitMinor)}</b> : <span className="muted">—</span>}</td>
             <td className="nowrap small">{dateTime(o.createdAt)}{o.deliveredAt && <div className="tiny" style={{ color: 'var(--success)' }}>Delivered {dateTime(o.deliveredAt)}</div>}</td>
             {onCancel && <td>{o.canCancel && <button className="btn btn-light btn-sm" onClick={() => onCancel(o)}>Cancel for refund</button>}</td>}
@@ -571,7 +573,7 @@ function AgentOrderTable({ orders, onCancel, onVerified }: { orders: any[]; onCa
 function AgentOrderCards({ orders, onCancel, onVerified }: { orders: any[]; onCancel?: (o: any) => void; onVerified?: () => void }) {
   return (
     <div className="ocard-list">{orders.map((o) => (
-      <OrderCard key={o.reference} o={{ reference: o.reference, network: o.network, product: o.dataMb ? dataSize(o.dataMb) : o.product, status: o.status, statusLabel: o.statusLabel, totalMinor: o.totalMinor, phone: o.recipientPhone, createdAt: o.createdAt, deliveredAt: o.deliveredAt, paidAt: o.paidAt, note: [o.cancelled ? 'Cancelled by you' : '', o.refundNote || ''].filter(Boolean).join(' · ') || null } as OrderCardData}>
+      <OrderCard key={o.reference} o={{ reference: o.reference, network: o.network, product: o.dataMb ? dataSize(o.dataMb) : o.product, status: o.status, statusLabel: o.statusLabel, totalMinor: o.totalMinor, phone: o.recipientPhone, createdAt: o.createdAt, deliveredAt: o.deliveredAt, paidAt: o.paidAt, note: [o.cancelled ? 'Cancelled by you' : '', o.refundNote !== o.statusLabel ? o.refundNote || '' : ''].filter(Boolean).join(' · ') || null } as OrderCardData}>
         {PROFIT_ON.includes(o.status) && o.profitMinor > 0 && <div className="ocard-line"><span className="ocard-label">Profit</span><b style={{ color: 'var(--success)' }}>+{ghs(o.profitMinor)}</b></div>}
         <VerifyPay order={o} onDone={onVerified} />
         {onCancel && o.canCancel && <button className="btn btn-light btn-sm" onClick={() => onCancel(o)}>Cancel for refund</button>}
@@ -595,7 +597,7 @@ function AgentOrderList({ orders, onCancel, onVerified }: { orders: any[]; onCan
           <div style={{ fontWeight: 800 }}>{ghs(o.totalMinor)}</div>
           <StatusPill status={o.status} label={o.statusLabel} />
           {PROFIT_ON.includes(o.status) && o.profitMinor > 0 && <div className="tiny" style={{ color: 'var(--success)', fontWeight: 700, marginTop: 2 }}>+{ghs(o.profitMinor)} profit</div>}
-          {o.refundNote && <div className="tiny muted">{o.refundNote}</div>}
+          {o.refundNote && o.refundNote !== o.statusLabel && <div className="tiny muted">{o.refundNote}</div>}
           <VerifyPay order={o} onDone={onVerified} />
         </div>
       </div>
@@ -1375,7 +1377,7 @@ export function AgentSettings() {
         <div className="link-preview" aria-label="How your link looks when shared">
           <div className="link-preview-cap">How your link looks on WhatsApp</div>
           <div className="link-preview-card">
-            <img src="/images/aig-app-icon.png" alt="" />
+            <img src="/images/app-icon.png" alt="" />
             <div><b>{f.store_name || 'Your store'} | Cheap data bundles</b><span>{f.store_description.trim() || `Buy MTN, Telecel and AirtelTigo data from ${f.store_name || 'your store'}. Pay with Mobile Money and get it in minutes.`}</span><em>{location.host}</em></div>
           </div>
         </div>

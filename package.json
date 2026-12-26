@@ -10,7 +10,7 @@
   "scripts": {
     "postinstall": "node build.mjs",
     "build": "node build.mjs",
-    "start": "node dist/server/index.js",
+    "start": "exec node dist/server/index.js",
     "test": "node build.mjs --server-only && node --test --test-concurrency=1 tests/*.test.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },

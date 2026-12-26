@@ -22,6 +22,7 @@ import { adminAdjustWallet, confirmDeposit, walletBalance } from '../services/wa
 import { clearEtaCache } from '../services/eta.js';
 import { AGENT_LEVEL_LABEL, createAgentVouchers, adminAgentPlan, adminAgentStatus, agentBalance, leaderboard, storePrices, type AgentRow } from '../services/agents.js';
 import { morningReport, morningStatus } from '../services/morning.js';
+import { adminWheel, nextWheelSettings } from '../services/agentwheel.js';
 import { getSetting, getSettings, putSetting, settingSchemas, type SettingKey } from '../services/settings.js';
 import { smsStatus } from '../services/messaging.js';
 import { smsProvider } from '../services/sms.js';
@@ -318,7 +319,7 @@ export function registerAdminRoutes(r: Router) {
       retry: full && o.status === 'failed' && (!last || last.status === 'failed') && !refunds.some((x: any) => ['requested', 'approved', 'processing', 'processed'].includes(x.status) && !x.reason.startsWith('Duplicate')),
       refund: can(ctx.user, 'refunds.manage') && o.status === 'failed' && !attempts.some((a: any) => ['sending', 'pending', 'unknown'].includes(a.status)) && (o.payment_source !== 'wallet' || !!o.user_id),
       refundToWallet: o.payment_source === 'wallet',
-      refundNeeded: can(ctx.user, 'refunds.manage') && (o.status === 'failed' || (['needs_review', 'queued'].includes(o.status) && !!o.paid_at && !(last && last.status === 'sending'))) && !refunds.some((x: any) => ['requested', 'approved', 'processing', 'processed'].includes(x.status)),
+      refundNeeded: can(ctx.user, 'refunds.manage') && !o.free_code_id && (o.status === 'failed' || (['needs_review', 'queued'].includes(o.status) && !!o.paid_at && !(last && last.status === 'sending'))) && !refunds.some((x: any) => ['requested', 'approved', 'processing', 'processed'].includes(x.status)),
       investigate: can(ctx.user, 'orders.fulfil'),
       reconcile: full,
       escalate: true,
@@ -735,6 +736,7 @@ export function registerAdminRoutes(r: Router) {
       const cur = (await getSettings()).business;
       if (ctx.body.show_founders !== cur.show_founders) throw forbidden('Only owners can change whether founders are shown publicly');
     }
+    if (key === 'agent_wheel') throw forbidden('Use Admin → Agents → Spin wheel to change it');
     if (key === 'security' || key === 'routing') throw forbidden(key === 'security' ? 'Use Admin → Security to change two-step settings' : 'Use Admin → Suppliers & routing to change routing');
     const value = schema.parse(ctx.body) as any;
     const assetIds = key === 'brand' ? [value.logo_asset_id] : key === 'homepage' ? [value.banner?.image_asset_id, ...(value.flyers ?? []).map((f: any) => f.image_asset_id)] : [];
@@ -872,6 +874,12 @@ export function registerAdminRoutes(r: Router) {
     await startPromo(ctx.user!.id, null, { budgetMinor: b.budget_minor, payFrom: 'platform', prizes: b.prizes, tryAgainWeight: b.try_again_weight });
     await audit(ctx, 'spinpromo.start', 'spin_promo', null, null, { budget_minor: b.budget_minor });
     return { ok: true };
+  });
+  // The reward wheel for agents and sub agents.
+  r.get('/api/admin/agent-wheel', requirePerm('agents.manage'), async () => adminWheel());
+  r.put('/api/admin/agent-wheel', requirePerm('agents.manage'), async (ctx) => {
+    const b = settingSchemas.agent_wheel.omit({ counts_from: true }).parse(ctx.body); const v = await nextWheelSettings(b);
+    const before = await putSetting('agent_wheel', v as any, ctx.user!.id); await audit(ctx, 'settings.update', 'setting', 'agent_wheel', before, v); return adminWheel();
   });
   r.post('/api/admin/spin-promo/stop', requirePerm('agents.manage'), async () => { await stopPromo(null); return { ok: true }; });
 

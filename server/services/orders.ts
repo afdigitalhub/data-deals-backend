@@ -17,7 +17,7 @@ import { scheduleEndOfDayReport, scheduleOwnerReport } from './report.js';
 import { getSetting } from './settings.js';
 import { audit } from './audit.js';
 import { pollServiceOrders } from './serviceorders.js';
-import { TRIAL_MAX_MB, TRIAL_WARNING, trialEnabled, UNVERIFIED_BLOCK_TEXT, UNVERIFIED_PENDING_TEXT, checkNumber, numberBlocked, numberState, recordBlockedNumber, supplierUnverified } from './numbers.js';
+import { TRIAL_MAX_MB, TRIAL_WARNING, trialEnabled, UNVERIFIED_BLOCK_TEXT, UNVERIFIED_PENDING_TEXT, PAY_WAIT_MS, checkNumber, numberBlocked, numberState, recordBlockedNumber, supplierUnverified } from './numbers.js';
 import { creditRefund, debitForOrder, reconcileDeposits } from './wallet.js';
 import { reconcileServicePayments } from './storeservices.js';
 import { supplierAnswered, watchActivity } from './watch.js';
@@ -267,7 +267,7 @@ export async function createOrder(ctx: Ctx, input: CreateOrderInput) {
   if (maintenance?.enabled && !can(ctx.user, 'settings.manage')) throw new HttpError(503, maintenance.message || 'Purchases are paused for maintenance', 'maintenance');
   // Numbers the supplier says are not verified are not sold to (the owner can switch this off in Settings).
   const prod = await one('SELECT kind FROM products WHERE id = $1', [input.productId]);
-  const numChk = prod?.kind === 'data' && input.recipientPhone ? await checkNumber(input.recipientPhone, input.networkCode) : null;
+  const numChk = prod?.kind === 'data' && input.recipientPhone ? await checkNumber(input.recipientPhone, input.networkCode, PAY_WAIT_MS) : null;
   const numBlocked = numChk ? await numberBlocked(numChk) : false;
   // Every number the supplier calls unverified is saved for the admin, whether we stop the sale or let it through.
   if (numChk && supplierUnverified(numChk)) await recordBlockedNumber(input.recipientPhone!, input.networkCode, 'checkout', input.storeSlug, numBlocked, numberState(numChk));
@@ -1380,6 +1380,24 @@ async function numberRefused(o: any, db: Queryable = pool): Promise<boolean> {
   if (o.status !== 'needs_review') return false;
   const last = await one<{ event_type: string }>(`SELECT event_type FROM order_events WHERE order_id = $1 AND to_status = 'needs_review' ORDER BY id DESC LIMIT 1`, [o.id], db);
   return last?.event_type === 'number_refused';
+}
+/**
+ * The note the admin typed when refunding, for the customer to read. What a customer typed, how a refund was paid by hand,
+ * who did it and what Paystack answered are left out, and any phone number inside the note is hidden.
+ */
+export function refundWords(r: { reason?: string | null; notes?: string | null; requested_by_type?: string | null } | null | undefined): string | null {
+  if (!r) return null;
+  const clean = (v: string) => v.split(' | Paystack:')[0]!.replace(/^(Refunded to wallet|Refund needed|Cancelled by admin[^:]*):\s*/i, '').replace(/\+?\d[\d\s-]{6,}\d/g, '•••').trim();
+  const usable = (v: string) => v.length >= 5 && !/^(Refunded by hand|Refunded to wallet$|Duplicate payment|Cancelled by|Customer request)/i.test(v);
+  const said = [r.notes || '', r.requested_by_type === 'admin' ? r.reason || '' : ''].map(clean).find(usable);
+  return said ? said.slice(0, 300) : null;
+}
+/** The refund notes for a list of orders whose money is going back, by reference. */
+export async function refundWordsFor(rows: { reference: string; status: string }[]): Promise<Map<string, string>> {
+  const refs = rows.filter((o) => ['failed', 'refund_pending', 'refunded'].includes(o.status)).map((o) => o.reference);
+  if (!refs.length) return new Map();
+  const found = await q(`SELECT DISTINCT ON (o.id) o.reference, r.reason, r.notes, r.requested_by_type FROM refunds r JOIN orders o ON o.id = r.order_id WHERE o.reference = ANY($1::text[]) AND r.status IN ('requested','approved','processing','processed') ORDER BY o.id, r.id DESC`, [refs]);
+  return new Map(found.map((r: any) => [r.reference, refundWords(r)] as const).filter((x): x is readonly [string, string] => !!x[1]));
 }
 const REFUND_STATE = `CASE WHEN o.payment_source = 'wallet' THEN 'wallet' WHEN r.status = 'requested' AND r.payout_momo IS NULL THEN 'number' ELSE 'waiting' END`;
 /** For lists: marks each failed order that has an open refund (o.refund_state), so its status says Refund and not Pending. */

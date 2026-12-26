@@ -65,6 +65,8 @@ export function TrackForm({ compact = false }: { compact?: boolean }) {
                 <div className="tiny muted">Placed {dateTime(o.placedAt)}{o.deliveredAt ? <> · <b style={{ color: 'var(--success)' }}>Delivered {dateTime(o.deliveredAt)}</b></> : ''}</div>
               </div>
               <StatusPill status={o.status} label={o.statusLabel} />
+                {o.refundNote && <div className="small" style={{ flexBasis: '100%', marginTop: 4 }}><b>Not delivered.</b> {o.refundNote === 'Closed' ? 'This was free data, so no money was paid.' : o.refundNote === 'Refunded' ? 'The money was refunded to the person who paid. It can take some working days to reach the Mobile Money or card.' : 'The money is going back to the person who paid.'}</div>}
+                {o.refundReason && <div className="small" style={{ flexBasis: '100%', marginTop: 4, overflowWrap: 'anywhere' }}><b>Reason:</b> {o.refundReason}</div>}
                 {o.refundState === 'number' && <div className="small" style={{ flexBasis: '100%', marginTop: 4 }}><b>Not delivered. You get your money back.</b> Tap below and send us your Mobile Money number.</div>}
                 {o.refundState === 'waiting' && <div className="small" style={{ flexBasis: '100%', marginTop: 4 }}><b>Not delivered.</b> We have your Mobile Money number and will send your money.</div>}
                 {o.refundState === 'wallet' && <div className="small" style={{ flexBasis: '100%', marginTop: 4 }}><b>Not delivered. {ghs(o.refundMinor)} goes back to your wallet.</b> This order was paid from the wallet on this site, so we do not need a Mobile Money number. Log in and open Wallet to see it.</div>}
@@ -103,7 +105,7 @@ export function TrackPage() {
       <div className="container" style={{ maxWidth: 560, padding: '24px 16px 48px' }}>
         <div className="eyebrow">Track order</div>
         <h1>Where is my bundle?</h1>
-        <p className="muted">Enter your order number and phone number to see where your order is: Sending, Reviewing, Delivered or Failed.</p>
+        <p className="muted">Enter your order number and phone number to see where your order is: Sending, Reviewing, Delivered or Refunded.</p>
         <TrackForm />
         <Link to="/hold-list" className="hold-link"><span><b>Is my number on hold?</b><span>Check if a bundle to your number is waiting or registering.</span></span><IcArrow width={18} height={18} /></Link>
         <div style={{ marginTop: 16 }}><DeliveryTimes /></div>

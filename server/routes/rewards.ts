@@ -12,7 +12,7 @@ import { convertPoints, pointsSummary } from '../services/points.js';
 import { getSetting } from '../services/settings.js';
 import { loadOrderForViewer } from './public.js';
 import { safeEqual, sha256 } from '../lib/crypto.js';
-import { REASON_TEXT, orderSpinStatus, spinOrder } from '../services/orderspin.js';
+import { REASON_TEXT, claimPrize, orderSpinStatus, prizeClaim, spinOrder } from '../services/orderspin.js';
 import {
   adminCreatePromo, adminFlagReferral, claimPromo, claimStatus, customerLeaderboard, freeStoreProgress, inviteTokenFor, myPromoCodes, referralSummary,
   setRewardChoice, spin, spinStatus,
@@ -35,10 +35,14 @@ export function registerRewardRoutes(r: Router) {
   });
   r.get('/api/rewards/spin', requireUser, async (ctx) => {
     const st = await spinStatus(ctx.user!.id);
-    const recent = await q(`SELECT s.prize_label, s.prize_kind, s.created_at, p.code FROM spins s LEFT JOIN promo_codes p ON p.id = s.promo_code_id WHERE s.user_id = $1 ORDER BY s.id DESC LIMIT 10`, [ctx.user!.id]);
-    return { spin: st, recent };
+    const recent = await q(`SELECT s.id, s.phone, s.free_code_id, s.prize_label, s.prize_kind, s.created_at, p.code FROM spins s LEFT JOIN promo_codes p ON p.id = s.promo_code_id OR p.spin_id = s.id WHERE s.user_id = $1 ORDER BY s.id DESC LIMIT 10`, [ctx.user!.id]);
+    return { spin: st, recent: await Promise.all(recent.map(async (x: any) => ({ id: Number(x.id), prize_label: x.prize_label, prize_kind: x.prize_kind, created_at: x.created_at, code: x.code, claim: await prizeClaim(x) }))) };
   });
   r.post('/api/rewards/spin', requireUser, rateLimit('spin', 30, 10 * 60_000), async (ctx) => spin(ctx.user!.id));
+  r.post('/api/rewards/spins/:id/claim', requireUser, rateLimit('prize-claim', 15, 10 * 60_000), async (ctx) => {
+    const b = z.object({ phone: zPhone.nullish() }).parse(ctx.body || {});
+    return { claim: await claimPrize(ctx, await one('SELECT * FROM spins WHERE id = $1 AND user_id = $2', [Number(ctx.params.id) || 0, ctx.user!.id]), b.phone ?? null) };
+  });
   r.get('/api/rewards/leaderboard', rateLimit('cust-lb', 60, 60_000), async (ctx) => customerLeaderboard(ctx.user?.id ?? null, (['top', 'improved', 'both'].includes(ctx.query.get('mode') || '') ? ctx.query.get('mode') : 'top') as any));
   // Small summary for the dashboard: spins waiting and whether the free promo is ready.
   r.get('/api/rewards/summary', requireUser, async (ctx) => {
@@ -148,6 +152,11 @@ export function registerRewardRoutes(r: Router) {
   r.post('/api/orders/:ref/spin', rateLimit('order-spin', 10, 10 * 60_000), async (ctx) => {
     const o = await orderForSpinner(ctx);
     return spinOrder(Number(o.id));
+  });
+  // The free data won on this order's spin: the holder of the receipt link (or the logged-in buyer) claims it once.
+  r.post('/api/orders/:ref/spin/claim', rateLimit('prize-claim', 15, 10 * 60_000), async (ctx) => {
+    const b = z.object({ phone: zPhone.nullish() }).parse(ctx.body || {}); const o = await orderForSpinner(ctx);
+    return { claim: await claimPrize(ctx, await one('SELECT * FROM spins WHERE order_id = $1', [o.id]), b.phone ?? null) };
   });
 
   r.get('/api/admin/rewards/invites', requirePerm('analytics.view'), async () => ({

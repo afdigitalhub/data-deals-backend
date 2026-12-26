@@ -37,10 +37,17 @@ const PAGES: Record<string, PageMeta> = {
   '/terms': { title: 'Terms of Service | RICHIE’S DATA CENTER', description: 'The terms that apply when you use RICHIE’S DATA CENTER.', index: true },
   '/privacy': { title: 'Privacy Policy | RICHIE’S DATA CENTER', description: 'How RICHIE’S DATA CENTER collects, uses and protects your information.', index: true },
   '/refund-policy': { title: 'Refund Policy | RICHIE’S DATA CENTER', description: 'When and how RICHIE’S DATA CENTER refunds orders that could not be delivered.', index: true },
+  '/community': { title: 'Community | RICHIE’S DATA CENTER', description: 'Talk with RICHIE’S DATA CENTER customers and agents, ask questions and get news about data offers.', index: true },
+  '/app': { title: 'Get the app | RICHIE’S DATA CENTER', description: 'Put RICHIE’S DATA CENTER on your phone screen and buy data faster.', index: true },
+  '/result-checkers': { title: 'Result checkers | RICHIE’S DATA CENTER', description: 'Result checker cards for WASSCE and BECE on RICHIE’S DATA CENTER.', index: false },
+  '/afa': { title: 'AFA registration | RICHIE’S DATA CENTER', description: 'AFA registration on RICHIE’S DATA CENTER.', index: false },
+  '/mashup': { title: 'MTN Mashup | RICHIE’S DATA CENTER', description: 'MTN Mashup bundles on RICHIE’S DATA CENTER.', index: false },
+  '/electricity': { title: 'Electricity | RICHIE’S DATA CENTER', description: 'Prepaid electricity on RICHIE’S DATA CENTER.', index: false },
+  '/water': { title: 'Water bill | RICHIE’S DATA CENTER', description: 'Pay a water bill on RICHIE’S DATA CENTER.', index: false },
   '/login': { title: 'Log in | RICHIE’S DATA CENTER', description: DEFAULT_DESC, index: false },
   '/register': { title: 'Create an account | RICHIE’S DATA CENTER', description: DEFAULT_DESC, index: false },
 };
-const PRIVATE_PREFIXES = ['/account', '/admin', '/checkout', '/order', '/ticket', '/reset-password', '/forgot-password', '/store', '/join', '/g', '/agent', '/rewards', '/bulk', '/i', '/notifications', '/refer'];
+const PRIVATE_PREFIXES = ['/account', '/admin', '/checkout', '/order', '/ticket', '/reset-password', '/forgot-password', '/store', '/join', '/g', '/agent', '/rewards', '/bulk', '/i', '/notifications', '/refer', '/service'];
 
 /**
  * The admin dashboard lives at a hidden path that is never linked from the public site. Set ADMIN_PATH in Render
@@ -87,7 +94,7 @@ async function renderIndex(ctx: Ctx, path: string, opts: { admin?: boolean; notF
   const meta = PAGES[path];
   const isPrivate = !opts.notFound && (opts.admin || PRIVATE_PREFIXES.some((p) => path === p || path.startsWith(p + '/')));
   const known = !opts.notFound && (!!meta || isPrivate);
-  const OFFICIAL_LOGO = `${config.publicBaseUrl}/images/aig-app-icon.png`; // every shared link shows the AIG app icon
+  const OFFICIAL_LOGO = `${config.publicBaseUrl}/images/app-icon.png`; // every shared link shows the app icon
   let title0: string | null = null; let desc0: string | null = null; let image0: string | null = OFFICIAL_LOGO;
   const sm = /^\/(?:store|join)\/([a-z0-9-]{3,40})$/.exec(path);
   if (sm) {
@@ -96,7 +103,7 @@ async function renderIndex(ctx: Ctx, path: string, opts: { admin?: boolean; notF
       const nm = String(a.store_name || a.name);
       title0 = path.startsWith('/join/') ? `Join ${nm} as a reseller` : `${nm} | Cheap data bundles`;
       desc0 = String(a.store_description || '').trim() || `Buy MTN, Telecel and AirtelTigo data from ${nm}. Pay with Mobile Money and get it in minutes.`;
-      image0 = OFFICIAL_LOGO; // shared store and join links always show the official AIG logo
+      image0 = OFFICIAL_LOGO; // shared store and join links always show the official logo
     }
   }
   const title = title0 ?? meta?.title ?? (isPrivate ? 'RICHIE’S DATA CENTER' : 'Page not found | RICHIE’S DATA CENTER');
