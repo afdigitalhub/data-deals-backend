@@ -13,12 +13,26 @@ export async function enqueue(type: string, payload: Record<string, unknown>, op
 }
 
 const workerId = `${hostname()}:${process.pid}`;
+const bootedAt = new Date();
+let stopping = false;
+/** Jobs being worked on in this copy of the server right now. */
+let inHand = 0;
+/** Tells the other copy that this one is running. A newer copy that stops beating (a failed update) is ignored after 20 seconds. */
+export async function beat(id = workerId, boot: Date = bootedAt) {
+  await q(`INSERT INTO worker_beats (worker_id, booted_at, beat_at) VALUES ($1,$2,now()) ON CONFLICT (worker_id) DO UPDATE SET beat_at = now()`, [id, boot]);
+}
 
 /** Claims and runs one ready job. Returns false when the queue is empty. */
 export async function runOneJob(): Promise<boolean> {
+  if (stopping) return false;
+  inHand++;
+  try { return await claimAndRun(); } finally { inHand--; }
+}
+async function claimAndRun(): Promise<boolean> {
   const claimed = await q(`UPDATE jobs SET status = 'running', locked_at = now(), attempts = attempts + 1, updated_at = now()
      WHERE id = (SELECT id FROM jobs WHERE status = 'pending' AND run_at <= now() ORDER BY run_at, id LIMIT 1 FOR UPDATE SKIP LOCKED)
-     RETURNING *`);
+       AND NOT EXISTS (SELECT 1 FROM worker_beats w WHERE w.worker_id <> $1 AND w.booted_at > $2 AND w.beat_at > now() - interval '20 seconds')
+     RETURNING *`, [workerId, bootedAt]);
   const job = claimed[0];
   if (!job) return false;
   const fn = handlers.get(job.type);
@@ -44,6 +58,7 @@ export async function drainJobs(max = 100) {
 let timer: NodeJS.Timeout | null = null;
 let periodicTimer: NodeJS.Timeout | null = null;
 let fastTimer: NodeJS.Timeout | null = null;
+let beatTimer: NodeJS.Timeout | null = null;
 /** Orders sent side by side, so one slow supplier reply does not hold up everybody else. Each job is still claimed once. */
 const LANES = 3;
 let running = 0;
@@ -55,6 +70,9 @@ export function startWorker(periodic: () => Promise<void>, fast?: () => Promise<
     try { await drainJobs(50); } catch (e) { log.error('worker tick failed', { err: e }); } finally { running--; }
   };
   timer = setInterval(tick, 2000);
+  void beat().catch(() => {});
+  beatTimer = setInterval(() => { beat().catch(() => {}); }, 5000);
+  void q(`DELETE FROM worker_beats WHERE beat_at < now() - interval '1 day'`).catch(() => {});
   // Jobs left "running" by a crashed process are released after 10 minutes. Fulfilment is safe to re-run
   // because it detects an in-flight supplier request and routes it to review instead of sending again.
   const every = async () => {
@@ -76,7 +94,16 @@ export function startWorker(periodic: () => Promise<void>, fast?: () => Promise<
   log.info('worker started', { workerId });
 }
 
+/** Takes no new jobs and waits for the ones in hand, so an order already with the supplier gets its answer saved. */
+export async function finishJobs(maxMs: number) {
+  stopWorker();
+  for (const end = Date.now() + maxMs; inHand > 0 && Date.now() < end;) await new Promise((r) => setTimeout(r, 100));
+  return inHand;
+}
+
 export function stopWorker() {
+  stopping = true;
+  if (beatTimer) clearInterval(beatTimer);
   if (timer) clearInterval(timer);
   if (periodicTimer) clearInterval(periodicTimer);
   if (fastTimer) clearInterval(fastTimer);
