@@ -68,3 +68,17 @@ test('the tracker says Refunded once the money went back, never Failed', async (
   await sql(`UPDATE orders SET status = 'refund_pending', delivered_at = NULL WHERE reference = $1`, [o.reference]); assert.equal((await look()).statusLabel, 'Refund on the way');
   await sql(`UPDATE orders SET status = 'refunded' WHERE reference = $1`, [o.reference]); const l = await look(); assert.equal(l.statusLabel, 'Refunded'); assert.equal(l.refundNote, 'Refunded');
 });
+test('the admin note is shown to the customer when tracked, without phone numbers, names or how it was paid; asking for the MoMo number sends no money, Refund does', async () => {
+  refuse = true; const o = await buy(new Client(), '0241280030'); refuse = false; const look = async () => (await new Client().post('/api/orders/lookup', { reference: o.reference })).data.orders[0];
+  assert.equal((await look()).refundReason, null);
+  assert.equal((await owner.post(`/api/admin/orders/${o.reference}/refund-needed`, { note: 'Number is not verified, call 0551234567', supplierChecked: true })).status, 200);
+  assert.equal(await orderStatus(o.reference), 'failed', 'no money sent'); assert.equal((await look()).refundReason, 'Number is not verified, call •••');
+  const r = await owner.post(`/api/admin/orders/${o.reference}/refund`, { reason: 'Unverified number, your money is coming back' }); assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.equal(await orderStatus(o.reference), 'refund_pending'); const l = await look(); assert.equal(l.statusLabel, 'Refund on the way'); assert.equal(l.refundReason, 'Unverified number, your money is coming back');
+  assert.equal((await new Client().get(`/api/orders/${o.reference}?t=${o.accessToken}`)).data.order.refundReason, 'Unverified number, your money is coming back');
+  const w = mod.orders.refundWords;
+  assert.equal(w({ reason: 'Refunded by hand: MoMo to 0551234567 ref 12', notes: 'Refunded by hand: MoMo to 0551234567 ref 12', requested_by_type: 'admin' }), null);
+  assert.equal(w({ reason: 'Cancelled by admin Mohammed Ibrahim: Unverified', notes: 'Refunded to wallet: Unverified', requested_by_type: 'admin' }), 'Unverified');
+  assert.equal(w({ reason: 'please my money', notes: null, requested_by_type: 'customer' }), null);
+  assert.equal(w({ reason: 'Number not accepted', notes: ' | Paystack: insufficient balance', requested_by_type: 'admin' }), 'Number not accepted');
+});

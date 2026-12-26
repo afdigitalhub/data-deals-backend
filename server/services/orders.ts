@@ -1360,6 +1360,24 @@ async function numberRefused(o: any, db: Queryable = pool): Promise<boolean> {
   const last = await one<{ event_type: string }>(`SELECT event_type FROM order_events WHERE order_id = $1 AND to_status = 'needs_review' ORDER BY id DESC LIMIT 1`, [o.id], db);
   return last?.event_type === 'number_refused';
 }
+/**
+ * The note the admin typed when refunding, for the customer to read. What a customer typed, how a refund was paid by hand,
+ * who did it and what Paystack answered are left out, and any phone number inside the note is hidden.
+ */
+export function refundWords(r: { reason?: string | null; notes?: string | null; requested_by_type?: string | null } | null | undefined): string | null {
+  if (!r) return null;
+  const clean = (v: string) => v.split(' | Paystack:')[0]!.replace(/^(Refunded to wallet|Refund needed|Cancelled by admin[^:]*):\s*/i, '').replace(/\+?\d[\d\s-]{6,}\d/g, '•••').trim();
+  const usable = (v: string) => v.length >= 5 && !/^(Refunded by hand|Refunded to wallet$|Duplicate payment|Cancelled by|Customer request)/i.test(v);
+  const said = [r.notes || '', r.requested_by_type === 'admin' ? r.reason || '' : ''].map(clean).find(usable);
+  return said ? said.slice(0, 300) : null;
+}
+/** The refund notes for a list of orders whose money is going back, by reference. */
+export async function refundWordsFor(rows: { reference: string; status: string }[]): Promise<Map<string, string>> {
+  const refs = rows.filter((o) => ['failed', 'refund_pending', 'refunded'].includes(o.status)).map((o) => o.reference);
+  if (!refs.length) return new Map();
+  const found = await q(`SELECT DISTINCT ON (o.id) o.reference, r.reason, r.notes, r.requested_by_type FROM refunds r JOIN orders o ON o.id = r.order_id WHERE o.reference = ANY($1::text[]) AND r.status IN ('requested','approved','processing','processed') ORDER BY o.id, r.id DESC`, [refs]);
+  return new Map(found.map((r: any) => [r.reference, refundWords(r)] as const).filter((x): x is readonly [string, string] => !!x[1]));
+}
 const REFUND_STATE = `CASE WHEN o.payment_source = 'wallet' THEN 'wallet' WHEN r.status = 'requested' AND r.payout_momo IS NULL THEN 'number' ELSE 'waiting' END`;
 /** For lists: marks each failed order that has an open refund (o.refund_state), so its status says Refund and not Pending. */
 export async function withRefundState<T extends { reference: string; status: string }>(rows: T[]): Promise<(T & { refund_state?: RefundState })[]> {
