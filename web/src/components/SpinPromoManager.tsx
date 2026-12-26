@@ -39,7 +39,7 @@ export function SpinPromoManager({ admin }: { admin?: boolean }) {
       )}
       <div className="card" style={{ marginBottom: 12 }}>
         <b>{cur ? 'Start a new wheel (replaces the running one)' : 'Set up your wheel'}</b>
-        <p className="tiny muted" style={{ margin: '6px 0 10px' }}>Customers spin after they buy from {admin ? 'the main site' : 'your store'}. You pay only for prizes that are won, until your budget is used up. Winners get a code to use with FREE DATA.</p>
+        <p className="tiny muted" style={{ margin: '6px 0 10px' }}>Customers spin after they buy from {admin ? 'the main site' : 'your store'}. You pay only for prizes that are won, until your budget is used up. Winners tap Claim and the data is sent to their number.</p>
         <Field label="Budget (GH₵)"><Input inputMode="decimal" value={budget} onChange={(e) => setBudget(e.target.value.replace(/[^0-9.]/g, ''))} /></Field>
         {!admin && <Field label="Pay prizes from"><Select value={from} onChange={(e) => setFrom(e.target.value as any)}><option value="wallet">Wallet ({ghs(d.balances.walletMinor)})</option><option value="profit">Profit balance ({ghs(d.balances.profitMinor)})</option></Select></Field>}
         <div style={{ fontWeight: 700, margin: '4px 0' }}>Prizes on the wheel</div>

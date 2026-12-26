@@ -3661,3 +3661,5 @@ html body { overflow-x: clip; } html body main { overflow-x: clip; } @media (max
 html body .chat-fab { width: auto; min-width: 0; height: 50px; padding: 0 18px 0 14px; justify-content: center; gap: 8px; } html body .chat-fab .chat-fab-label { display: inline; white-space: nowrap; }
 .szp { max-width: 820px; padding-top: 20px; padding-bottom: 24px; } .szp-head h1 { margin: 0 0 4px; } .szp-head p { margin: 0 0 12px; color: var(--muted); } .szp-chat { display: flex; flex-direction: column; height: calc(100dvh - 300px); min-height: 420px; border: 1px solid var(--line); border-radius: 18px; overflow: hidden; background: var(--surface); }
 body:has(.szp) .chan-fab, body:has(.szp) .free-fab, body:has(.chat-panel) .chan-fab { display: none !important; }
+/* A prize won on the wheel, ready to claim */
+.pz { display: grid; gap: 8px; margin-top: 6px; } .pz-line { margin: 4px 0 0; } .pz-err { margin: 0; font-size: .86rem; color: var(--danger, #b3261e); }

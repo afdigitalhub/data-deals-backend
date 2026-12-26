@@ -98,22 +98,23 @@ export async function freeAvailable(storeSlug?: string) {
   return { enabled: true, hasCodes: (r?.n ?? 0) > 0, minOrders: s?.free_min_orders_customer ?? 0, windowDays: Number(s?.free_window_days ?? 0) };
 }
 
-export async function claimFree(ctx: any, input: { code: string; phone: string; storeSlug?: string }) {
+export async function claimFree(ctx: any, input: { code: string; phone: string; storeSlug?: string }, wonPrize = false) {
   const code = input.code.trim().toUpperCase();
   const avail = await freeAvailable(input.storeSlug);
   const s = await getSetting('agents');
   const owner = input.storeSlug ? await agentBySlug(input.storeSlug) : null;
   if (input.storeSlug && !owner) throw notFound('This store does not exist');
-  if (!avail.enabled && !(await one(`SELECT 1 FROM free_codes c JOIN free_batches b ON b.id = c.batch_id WHERE c.code = $1`, [code]))) throw new HttpError(400, 'That code is not valid', 'bad_code');
-  if (avail.enabled === false && (input.storeSlug ? owner?.free_claim_enabled === false : s?.free_claim_enabled === false)) throw new HttpError(403, 'Free data claims are switched off right now', 'claim_off');
+  // A prize already won on the wheel is always given: the FREE DATA switch and its rules are for codes shared with everybody.
+  if (!wonPrize && !avail.enabled && !(await one(`SELECT 1 FROM free_codes c JOIN free_batches b ON b.id = c.batch_id WHERE c.code = $1`, [code]))) throw new HttpError(400, 'That code is not valid', 'bad_code');
+  if (!wonPrize && avail.enabled === false && (input.storeSlug ? owner?.free_claim_enabled === false : s?.free_claim_enabled === false)) throw new HttpError(403, 'Free data claims are switched off right now', 'claim_off');
   const windowDays = Number(s?.free_window_days ?? 0);
   // Time window set by the admin (7, 14 or 30 days): only numbers that ordered in that time can claim. The code stays unused, so nothing is lost.
-  if (windowDays > 0 && (await deliveredOrders(input.phone, owner ? Number(owner.id) : null, undefined, windowDays)) < 1) {
+  if (!wonPrize && windowDays > 0 && (await deliveredOrders(input.phone, owner ? Number(owner.id) : null, undefined, windowDays)) < 1) {
     throw new HttpError(403, `Sorry, this number did not qualify. This free data is for customers who ordered in the last ${windowDays} days. Your code was not used.`, 'not_qualified');
   }
   const need = s?.free_min_orders_customer ?? 0;
   const have = await deliveredOrders(input.phone, owner ? Number(owner.id) : null, undefined, windowDays);
-  if (need > 0 && have < need) throw new HttpError(403, `Buy ${need - have} more bundle${need - have === 1 ? '' : 's'} with this number first. You need ${need} delivered order${need === 1 ? '' : 's'} to claim free data.`, 'min_orders');
+  if (!wonPrize && need > 0 && have < need) throw new HttpError(403, `Buy ${need - have} more bundle${need - have === 1 ? '' : 's'} with this number first. You need ${need} delivered order${need === 1 ? '' : 's'} to claim free data.`, 'min_orders');
   return tx(async (db) => {
     const c = await one<any>(`SELECT c.id, c.claimed_at, b.expires_at, b.product_id, b.network_code, b.data_mb, b.cost_each_minor, b.owner_agent_id FROM free_codes c JOIN free_batches b ON b.id = c.batch_id WHERE c.code = $1 FOR UPDATE OF c`, [code], db);
     if (!c || (c.owner_agent_id ? Number(c.owner_agent_id) !== Number(owner?.id ?? 0) : !!owner)) throw new HttpError(404, 'That code is not valid for this store', 'bad_code');

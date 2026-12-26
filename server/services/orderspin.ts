@@ -6,7 +6,8 @@ import { HttpError, conflict } from '../http/core.js';
 import { log } from '../lib/log.js';
 import { creditReward, customersOnly, isAgentUser, newCode, pickPrize, reverseReward, rewardsSettings, type Prize } from './rewards.js';
 import { walletBalance } from './wallet.js';
-import { generateCodes } from './freecodes.js';
+import { claimFree, generateCodes } from './freecodes.js';
+import { accessToken } from '../lib/crypto.js';
 import { storePrices, type AgentRow } from './agents.js';
 
 const PAID_OK = ['paid', 'queued', 'processing', 'needs_review', 'successful'];
@@ -80,11 +81,32 @@ export async function orderSpinStatus(order: any, db?: Queryable) {
   return { state: 'ready' as const, reason: null, prizes, minOrderMinor: s.min_order_minor, progress: { every: al.every, have: al.progress, need: 0, role: al.role } };
 }
 
+const maskPhone = (p: string | null) => (p ? `${p.slice(0, 3)}••••${p.slice(-3)}` : null);
+/** A free bundle won on the wheel: can it still be claimed, until when, for which number, and where the data went once claimed. */
+export async function prizeClaim(sp: any, db?: Queryable) {
+  if (!sp.free_code_id) return null;
+  const c = await one<any>(`SELECT c.claimed_at, c.claimed_phone, b.expires_at, b.network_code, o.reference FROM free_codes c JOIN free_batches b ON b.id = c.batch_id LEFT JOIN orders o ON o.id = c.claimed_order_id WHERE c.id = $1`, [sp.free_code_id], db);
+  if (!c) return null;
+  const state = c.claimed_at ? 'claimed' : new Date(c.expires_at) <= new Date() ? 'expired' : 'ready';
+  return { state, network: c.network_code, expiresAt: c.expires_at, phone: maskPhone(c.claimed_phone ?? sp.phone), order: c.reference ? { reference: c.reference, accessToken: accessToken('order', c.reference) } : null };
+}
+/** The winner taps Claim: the data goes to the number of the order that won, or to another number they type. Once only. */
+export async function claimPrize(ctx: any, sp: any, phone: string | null) {
+  if (!sp?.free_code_id) throw new HttpError(404, 'There is no free data to claim here', 'no_prize');
+  const c = await one<any>(`SELECT c.code, a.slug, b.owner_agent_id FROM free_codes c JOIN free_batches b ON b.id = c.batch_id LEFT JOIN agents a ON a.id = b.owner_agent_id WHERE c.id = $1`, [sp.free_code_id]);
+  const won = sp.order_id ? await one('SELECT status FROM orders WHERE id = $1', [sp.order_id]) : null;
+  if (won && ['failed', 'refund_pending', 'refunded'].includes(won.status)) throw conflict('The order that won this prize was not delivered, so the prize cannot be claimed.', 'order_failed');
+  const to = phone || sp.phone;
+  if (!c || !to) throw new HttpError(400, 'Type the number to receive the data', 'need_phone');
+  return claimFree(ctx, { code: c.code, phone: to, storeSlug: c.owner_agent_id ? c.slug : undefined }, true);
+}
+
 async function presentSpin(sp: any, db?: Queryable) {
   const code = await one('SELECT code, expires_at, active FROM promo_codes WHERE id = $1 OR spin_id = $2 ORDER BY id LIMIT 1', [sp.promo_code_id ?? 0, sp.id], db);
   const credit = await one('SELECT amount_minor, status, expires_at FROM phone_credits WHERE spin_id = $1', [sp.id], db);
   const fc = sp.free_code_id ? await one('SELECT c.code, b.expires_at FROM free_codes c JOIN free_batches b ON b.id = c.batch_id WHERE c.id = $1', [sp.free_code_id], db) : null;
-  if (fc) return { prizeId: sp.prize_id, label: sp.prize_label, kind: sp.prize_kind, guest: !sp.user_id, code: fc.code, codeExpiresAt: fc.expires_at, codeActive: true, creditMinor: 0, creditStatus: null, creditExpiresAt: null, phone: null, claimWithFreeData: true };
+  const claim = await prizeClaim(sp, db);
+  if (fc) return { prizeId: sp.prize_id, label: sp.prize_label, kind: sp.prize_kind, guest: !sp.user_id, code: fc.code, codeExpiresAt: fc.expires_at, codeActive: true, creditMinor: 0, creditStatus: null, creditExpiresAt: null, phone: null, claimWithFreeData: true, claim };
   return {
     prizeId: sp.prize_id, label: sp.prize_label, kind: sp.prize_kind, guest: !sp.user_id,
     code: code?.code ?? null, codeExpiresAt: code?.expires_at ?? null, codeActive: code?.active ?? null,
@@ -260,12 +282,12 @@ async function promoSpin(db: Queryable, order: any, promo: any) {
       const prices = await storePrices(owner);
       for (const c of cands) { const pr = prices.find((x) => x.productId === Number(c.id)); if (pr && pr.costMinor < unit) { product = c; unit = pr.costMinor; } }
     } else if (cands[0]) { product = cands[0]; unit = Number(cands[0].price_minor) + Number(cands[0].fee_minor); }
-    if (!product || !Number.isFinite(unit) || Number(fresh.spent_minor) + (owner ? unit : 0) > Number(fresh.budget_minor)) prize = { id: 'none', label: 'Try again', kind: 'none', weight: 0 };
+    if (!product || !Number.isFinite(unit) || Number(fresh.spent_minor) + unit > Number(fresh.budget_minor)) prize = { id: 'none', label: 'Try again', kind: 'none', weight: 0 };
     else {
       const ownerUser = owner ? Number(owner.user_id) : Number(fresh.created_by);
       try {
         const gen = await generateCodes({ ctx: { user: { id: ownerUser }, ip: order.client_ip }, owner, productId: Number(product.id), qty: 1, expiresMinutes: 10080, payFrom: fresh.pay_from === 'profit' ? 'profit' : 'wallet', skipMin: true });
-        code = gen.codes[0]; cost = owner ? gen.unitMinor : 0;
+        code = gen.codes[0]; cost = gen.unitMinor; // counts against the budget on the admin's wheel too, so it stops when the budget is used up
       } catch (e: any) {
         if (e?.status !== 409) throw e;
         prize = { id: 'none', label: 'Try again', kind: 'none', weight: 0 }; // the owner's balance is too low: no prize this time

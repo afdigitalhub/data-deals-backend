@@ -7,6 +7,7 @@ import { SiteLayout } from '../components/layout';
 import { Alert, CopyButton, Empty, Loading, Spinner, StatusPill, errMsg } from '../components/ui';
 import { IcGift, IcLock, IcTag, IcTrophy, IcUsers, IcWallet, IcWhatsApp } from '../components/icons';
 import { ClaimForm, GiftMark } from '../components/Claim';
+import { PrizeClaim } from '../components/PrizeClaim';
 
 const wa = (text: string) => `https://wa.me/?text=${encodeURIComponent(text)}`;
 
@@ -239,7 +240,7 @@ export function SpinPage() {
           <h2 className="rw-h2">Your recent spins</h2>
           <div className="card" style={{ paddingTop: 4, paddingBottom: 4 }}>
             {d.recent.length === 0 ? <Empty icon={<IcGift />} title="No spins yet" /> : d.recent.map((s: any, i: number) => (
-              <div key={i} className="list-row"><div style={{ flex: 1 }}><b>{s.prize_label}</b><div className="tiny muted">{dateOnly(s.created_at)}{s.code ? ` · code ${s.code}` : ''}</div></div>{s.prize_kind !== 'none' && <StatusPill status="success" label="Won" />}</div>
+              <div key={s.id ?? i} className="list-row" style={s.claim ? { alignItems: 'flex-start' } : undefined}><div style={{ flex: 1, minWidth: 0 }}><b>{s.prize_label}</b><div className="tiny muted">{dateOnly(s.created_at)}{s.code ? ` · code ${s.code}` : ''}</div>{s.claim && <PrizeClaim prize={s.claim} url={`/api/rewards/spins/${s.id}/claim`} label={s.prize_label} />}</div>{s.prize_kind !== 'none' && <StatusPill status="success" label="Won" />}</div>
             ))}
           </div>
         </>
@@ -454,7 +455,7 @@ export function OrderSpinCard({ reference, token }: { reference: string; token?:
       </div>
     );
   }
-  const share = result?.code ? `I won ${result.label} on AIG Data Solution. My code: ${result.code}` : '';
+  const share = result?.code && !result.claim ? `I won ${result.label} on AIG Data Solution. My code: ${result.code}` : '';
   return (
     <div className="card ospin" id="spin">
       <div className="ospin-head">
@@ -476,9 +477,10 @@ export function OrderSpinCard({ reference, token }: { reference: string; token?:
           {result.kind === 'wallet' && (result.guest
             ? <span>{ghs(result.creditMinor)} comes off your next bundle for {result.phone}, automatically, on AIG Data and every AIG Data store{result.creditExpiresAt ? `, until ${until(result.creditExpiresAt)}` : ''}.{result.creditStatus === 'used' ? ' Already used.' : result.creditStatus === 'void' ? ' This prize was cancelled because the order was refunded.' : ''}</span>
             : <span>{ghs(result.creditMinor)} has been added to your wallet.</span>)}
-          {result.code && (
+          {result.claim && <PrizeClaim prize={result.claim} url={`/api/orders/${encodeURIComponent(reference)}/spin/claim${qs}`} label={result.label} />}
+          {result.code && !result.claim && (
             <>
-              <span>{result.claimWithFreeData ? 'Tap FREE DATA on the shop, type this code and your number to get it' : result.kind === 'free_bundle' ? 'Use this code at checkout to get the bundle free' : 'Use this code at checkout'}{result.phone ? ` with ${result.phone}` : ''}{result.codeExpiresAt ? `, until ${until(result.codeExpiresAt)}` : ''}. It works once.</span>
+              <span>{result.kind === 'free_bundle' ? 'Use this code at checkout to get the bundle free' : 'Use this code at checkout'}{result.phone ? ` with ${result.phone}` : ''}{result.codeExpiresAt ? `, until ${until(result.codeExpiresAt)}` : ''}. It works once.</span>
               <div className="ospin-code"><span className="mono">{result.code}</span><CopyButton text={result.code} label="Copy" /><a className="btn btn-whatsapp btn-sm" href={wa(share)} target="_blank" rel="noopener noreferrer"><IcWhatsApp width={16} height={16} />Share</a></div>
             </>
           )}
