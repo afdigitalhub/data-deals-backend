@@ -50,7 +50,9 @@ const productSchema = z.object({
   sort_order: z.number().int().min(0).max(100000).default(0),
   admin_note: z.string().trim().max(500).nullable().optional(),
 }).superRefine((p, c) => {
-  if (p.kind === 'data' && !p.price_minor) c.addIssue({ code: 'custom', path: ['price_minor'], message: 'Selling price is required for data bundles' });
+  if (p.kind === 'data' && !p.price_minor) c.addIssue({ code: 'custom', path: ['price_minor'], message: 'Customer price is required for data bundles' });
+  // The fee is added on top of the price. A big one is nearly always a price typed in the wrong box, and customers would see a double price.
+  if (p.kind === 'data' && p.price_minor && p.fee_minor * 5 > p.price_minor) c.addIssue({ code: 'custom', path: ['fee_minor'], message: `The extra fee is added on top, so customers would pay GHS ${((p.price_minor + p.fee_minor) / 100).toFixed(2)}. Leave the fee at 0 and put your price in Customer price.` });
   if (p.kind === 'airtime') {
     if (!p.airtime_min_minor || !p.airtime_max_minor) c.addIssue({ code: 'custom', path: ['airtime_min_minor'], message: 'Set minimum and maximum airtime amounts' });
     else if (p.airtime_max_minor < p.airtime_min_minor) c.addIssue({ code: 'custom', path: ['airtime_max_minor'], message: 'Maximum must be at least the minimum' });
