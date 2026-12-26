@@ -296,6 +296,12 @@ export async function refundGuestPayment(orderId: number) {
   const o = await one<any>('SELECT * FROM service_orders WHERE id = $1', [orderId]);
   if (!o || o.user_id || o.refunded || !o.refund_pending) return false;
   const pay = await one<any>(`SELECT * FROM service_payments WHERE service_order_id = $1 AND status = 'success' ORDER BY id LIMIT 1`, [orderId]);
+  if ((await getSetting('policies')).refund_by_hand) {
+    // The owner sends refunds himself: tell him once, with what he needs. Paystack sends nothing.
+    await q(`UPDATE service_orders SET refund_pending = false, note = $2, updated_at = now() WHERE id = $1`, [orderId, `Refund to send by hand: GHS ${(Number(pay?.amount_minor ?? o.price_minor) / 100).toFixed(2)}`]);
+    alertAdmins('Refund to send by hand', `${o.title} ${o.reference} failed. Send GHS ${(Number(pay?.amount_minor ?? o.price_minor) / 100).toFixed(2)} back by Mobile Money.${o.guest_phone ? ` Contact: ${o.guest_phone}.` : ''}`).catch(() => {});
+    return false;
+  }
   const provider = paymentProvider();
   if (!pay || !provider) { alertAdmins('Refund needed', `Order ${o.reference} failed and the payment could not be refunded automatically. Refund it from the payment provider.`).catch(() => {}); return false; }
   if (pay.provider_refund_id) { await q('UPDATE service_orders SET refunded = true, updated_at = now() WHERE id = $1 AND NOT refunded', [orderId]); return true; }

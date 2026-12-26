@@ -1,12 +1,61 @@
 // Every number we could not take payment for because the supplier says it is not verified for data bundles.
 import { useMemo, useState } from 'react';
-import { dateTime } from '../lib/format';
-import { navigate, usePageTitle } from '../lib/router';
-import { Alert, Loading, NetworkBadge, Spinner } from '../components/ui';
+import { dateTime, ghs } from '../lib/format';
+import { Link, navigate, usePageTitle } from '../lib/router';
+import { Alert, Loading, NetworkBadge, Spinner, StatusPill } from '../components/ui';
 import { CopyAll, CopyRow, copyToClipboard } from '../components/OrderCard';
 import { useLoad } from './common';
 
+/** Numbers that paid, could not receive data and got their money back (or are waiting for it). Kept for good. */
+function RefundedNumbers() {
+  const [q, setQ] = useState(''); const [term, setTerm] = useState(''); const [note, setNote] = useState('');
+  const { data, error } = useLoad<any>(`/api/admin/blocked-numbers/refunded${term ? `?q=${encodeURIComponent(term)}` : ''}`);
+  const items: any[] = data?.items || []; const waiting = items.filter((i) => !i.okNow);
+  const intl = (p: string) => '233' + p.replace(/\D/g, '').replace(/^0/, '');
+  const text = (i: any) => `Hello${i.name ? ' ' + i.name.split(' ')[0] : ''}, this is RICHIE’S DATA CENTER. Your number ${i.phone} can now receive data. You can order again here: ${location.origin}`;
+  return (
+    <>
+      <p className="muted small" style={{ marginTop: -6 }}>People who paid but whose number was not verified. They stay here for good, so you can call them back when the number is verified.</p>
+      <form className="search-row" onSubmit={(e) => { e.preventDefault(); setTerm(q.trim()); }}><input className="input" placeholder="Search a phone number" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search a refunded number" /><button className="btn btn-dark">Search</button></form>
+      {error && <Alert>{error}</Alert>}
+      {!data ? <Loading /> : items.length === 0 ? <div className="panel empty">{term ? 'No number matches.' : 'No refunded numbers yet.'}</div> : (
+        <>
+          <div className="toolbar" style={{ alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+            <button className="btn btn-yellow btn-sm" disabled={!waiting.length} onClick={async () => { setNote((await copyToClipboard(waiting.map((i) => i.phone).join('\n'))) ? 'Copied.' : 'Could not copy. Try again.'); setTimeout(() => setNote(''), 2500); }}>Copy waiting numbers ({waiting.length})</button>
+            {note && <span className="small" role="status" style={{ color: 'var(--success)', fontWeight: 700 }}>{note}</span>}
+          </div>
+          <div className="ocard-list">{items.map((i) => (
+            <article key={i.phone} className="ocard">
+              <header className="ocard-head"><NetworkBadge code={i.network} size="sm" /><div className="ocard-title"><b>{i.product}</b><StatusPill status={i.status === 'refunded' ? 'delivered' : i.status} label={i.status === 'refunded' ? 'Refunded' : i.status === 'refund_pending' ? 'Refund on the way' : 'Not refunded yet'} />{i.okNow && <span className="pill pill-success">Works now</span>}</div><b className="ocard-price">{ghs(i.amountMinor)}</b></header>
+              <CopyRow label="Phone" value={i.phone} />
+              {i.contactPhone && i.contactPhone !== i.phone && <CopyRow label="Contact" value={i.contactPhone} />}
+              {(i.name || i.store) && <div className="ocard-line"><span className="ocard-label">Customer</span><span>{[i.name, i.store].filter(Boolean).join(' · ')}</span></div>}
+              <div className="ocard-line"><span className="ocard-label">Order</span><span><Link to={`/admin/orders/${i.reference}`} className="link">{i.reference}</Link> · {dateTime(i.date)}</span></div>
+              <div className="row" style={{ gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
+                <a className="btn btn-dark btn-sm" target="_blank" rel="noopener" href={`https://wa.me/${intl(i.contactPhone || i.phone)}?text=${encodeURIComponent(text(i))}`}>Tell them on WhatsApp</a>
+                <a className="btn btn-light btn-sm" href={`sms:+${intl(i.contactPhone || i.phone)}?body=${encodeURIComponent(text(i))}`}>SMS from my phone</a>
+              </div>
+            </article>
+          ))}</div>
+        </>
+      )}
+    </>
+  );
+}
+
 export function BlockedNumbersPage() {
+  const [tab, setTab] = useState<'all' | 'refunded'>('all');
+  return (
+    <>
+      <div className="row" role="tablist" aria-label="Which numbers" style={{ gap: 8, marginBottom: 14, flexWrap: 'wrap' }}>
+        <button type="button" role="tab" aria-selected={tab === 'all'} className={`btn btn-sm ${tab === 'all' ? 'btn-dark' : 'btn-light'}`} onClick={() => setTab('all')}>All unverified</button>
+        <button type="button" role="tab" aria-selected={tab === 'refunded'} className={`btn btn-sm ${tab === 'refunded' ? 'btn-dark' : 'btn-light'}`} onClick={() => setTab('refunded')}>Paid, then refunded</button>
+      </div>
+      {tab === 'all' ? <AllUnverified /> : <><div className="admin-head"><h1>Refunded numbers</h1></div><RefundedNumbers /></>}
+    </>
+  );
+}
+function AllUnverified() {
   usePageTitle('Unverified numbers');
   const [q, setQ] = useState('');
   const [term, setTerm] = useState('');

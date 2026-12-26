@@ -82,3 +82,31 @@ test('the admin note is shown to the customer when tracked, without phone number
   assert.equal(w({ reason: 'please my money', notes: null, requested_by_type: 'customer' }), null);
   assert.equal(w({ reason: 'Number not accepted', notes: ' | Paystack: insufficient balance', requested_by_type: 'admin' }), 'Number not accepted');
 });
+
+test('Cancel and refund sends the money through Paystack at once; the number is kept in the refunded list', async () => {
+  refuse = true; const o = await buy(new Client(), '0241280040'); refuse = false; assert.equal(await orderStatus(o.reference), 'needs_review');
+  const r = await owner.post('/api/admin/orders/bulk', { references: [o.reference], action: 'cancel', note: 'Unverified number' }); assert.equal(r.data.ok, 1, JSON.stringify(r.data));
+  assert.equal(await orderStatus(o.reference), 'refund_pending'); const rf = await sql(`SELECT r.status, r.provider_refund_id FROM refunds r JOIN orders o ON o.id = r.order_id WHERE o.reference = $1`, [o.reference]);
+  assert.equal(rf.length, 1, 'one refund only'); assert.equal(rf[0].status, 'processing'); assert.ok(rf[0].provider_refund_id, 'Paystack was asked');
+  assert.equal((await owner.post('/api/admin/orders/bulk', { references: [o.reference], action: 'cancel', note: 'Again please' })).data.ok, 0, 'never twice');
+  await sql('UPDATE orders SET is_test = false WHERE reference = $1', [o.reference]);
+  const list = (await owner.get('/api/admin/blocked-numbers/refunded')).data.items; const me = list.find((x) => x.phone === '0241280040'); assert.ok(me); assert.equal(me.okNow, false); assert.equal(me.reference, o.reference);
+  assert.equal((await new Client().get('/api/admin/blocked-numbers/refunded')).status, 401);
+});
+
+test('refunds by hand: Paystack is never asked, by any button; the customer sends a MoMo number; the owner marks it sent; a double payment too', async () => {
+  const st = (await owner.get('/api/admin/settings')).data.settings.policies; assert.equal((await owner.put('/api/admin/settings/policies', { ...st, refund_by_hand: true })).status, 200);
+  const g = new Client(); refuse = true; const o = await buy(g, '0241280050'); refuse = false; const paystack = async () => (await sql('SELECT count(*)::int AS n FROM refunds WHERE provider_refund_id IS NOT NULL'))[0].n; const before = await paystack();
+  assert.equal((await owner.post('/api/admin/orders/bulk', { references: [o.reference], action: 'cancel', note: 'Unverified number' })).data.ok, 1); assert.equal(await orderStatus(o.reference), 'failed');
+  assert.equal((await owner.post(`/api/admin/orders/${o.reference}/refund`, { reason: 'Send it please' })).status, 409); assert.equal(await paystack(), before);
+  const adm = (await owner.get(`/api/admin/orders/${o.reference}`)).data; const act = adm.actions; assert.equal(act.refund, false); assert.equal(act.refundByHand, true);
+  const url = `/api/orders/${o.reference}`; assert.equal((await g.get(`${url}?t=${o.accessToken}`)).data.order.refundOffer.numberNeeded, true);
+  assert.equal((await g.post(`${url}/refund-request?t=${o.accessToken}`, { momo: '0551234567', name: 'Ama Owusu', txn_id: 'MP261225' })).status, 200);
+  assert.equal((await owner.get(`/api/admin/orders/${o.reference}`)).data.refunds[0].payout_momo, '0551234567');
+  assert.equal((await owner.post(`/api/admin/orders/${o.reference}/mark-refunded`, { note: 'MoMo sent, ref 123' })).status, 200); assert.equal(await orderStatus(o.reference), 'refunded');
+  const l = (await new Client().post('/api/orders/lookup', { reference: o.reference })).data.orders[0]; assert.equal(l.statusLabel, 'Refunded'); assert.equal(l.refundSlow, false); assert.equal(l.refundReason, 'Unverified number');
+  const ok = await buy(new Client(), '0241280051'); const [d] = await sql(`INSERT INTO refunds (order_id, amount_minor, reason, status, requested_by_type) SELECT id, total_minor, 'Duplicate payment received', 'requested', 'admin' FROM orders WHERE reference = $1 RETURNING id`, [ok.reference]);
+  assert.equal((await owner.post(`/api/admin/orders/${ok.reference}/mark-refunded`, { note: 'Sent back by MoMo', refund_id: Number(d.id) })).status, 200); assert.equal(await orderStatus(ok.reference), 'successful'); assert.equal((await sql('SELECT status FROM refunds WHERE id = $1', [d.id]))[0].status, 'processed');
+  assert.equal((await owner.post(`/api/admin/orders/${ok.reference}/mark-refunded`, { note: 'Sent back by MoMo', refund_id: Number(d.id) })).status, 409); assert.equal(await paystack(), before);
+  await owner.put('/api/admin/settings/policies', { ...st, refund_by_hand: false });
+});

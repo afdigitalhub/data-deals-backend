@@ -309,7 +309,9 @@ export function registerAdminRoutes(r: Router) {
       one(`SELECT id, name, manual_fulfilment_allowed, supplier_id, supplier_product_code FROM products WHERE id = $1`, [o.product_id]),
     ]);
     const last = attempts[attempts.length - 1];
+    const byHand = o.payment_source !== 'wallet' && !!(await getSetting('policies')).refund_by_hand;
     const actions = {
+      refundByHand: byHand,
       recordDelivery: full && (['queued', 'needs_review', 'failed'].includes(o.status)) && !(last && last.status === 'sending') && (product!.manual_fulfilment_allowed || last?.status === 'unknown' || last?.status === 'pending'),
       markFailed: full && ['queued', 'needs_review'].includes(o.status) && !(last && last.status === 'sending'),
       setRegistering: full && ['paid', 'queued', 'processing'].includes(o.status),
@@ -317,7 +319,7 @@ export function registerAdminRoutes(r: Router) {
       openRequest: !!(last && ['sending', 'pending', 'unknown'].includes(last.status)),
       cancel: full && ['queued', 'needs_review'].includes(o.status) && !attempts.some((a: any) => ['sending', 'pending', 'unknown', 'success'].includes(a.status)),
       retry: full && o.status === 'failed' && (!last || last.status === 'failed') && !refunds.some((x: any) => ['requested', 'approved', 'processing', 'processed'].includes(x.status) && !x.reason.startsWith('Duplicate')),
-      refund: can(ctx.user, 'refunds.manage') && o.status === 'failed' && !attempts.some((a: any) => ['sending', 'pending', 'unknown'].includes(a.status)) && (o.payment_source !== 'wallet' || !!o.user_id),
+      refund: !byHand && can(ctx.user, 'refunds.manage') && o.status === 'failed' && !attempts.some((a: any) => ['sending', 'pending', 'unknown'].includes(a.status)) && (o.payment_source !== 'wallet' || !!o.user_id),
       refundToWallet: o.payment_source === 'wallet',
       refundNeeded: can(ctx.user, 'refunds.manage') && !o.free_code_id && (o.status === 'failed' || (['needs_review', 'queued'].includes(o.status) && !!o.paid_at && !(last && last.status === 'sending'))) && !refunds.some((x: any) => ['requested', 'approved', 'processing', 'processed'].includes(x.status)),
       investigate: can(ctx.user, 'orders.fulfil'),
@@ -359,8 +361,8 @@ export function registerAdminRoutes(r: Router) {
   r.post('/api/admin/orders/:ref/verify-payment', requirePerm('orders.fulfil'), async (ctx) => adminVerifyPayment(ctx, ctx.params.ref.toUpperCase()));
   r.post('/api/admin/orders/:ref/reconcile', requirePerm('orders.fulfil'), async (ctx) => ({ results: await adminReconcile(ctx, ctx.params.ref.toUpperCase()) }));
   r.post('/api/admin/orders/:ref/mark-refunded', requirePerm('refunds.manage'), async (ctx) => {
-    const b = z.object({ note: note }).parse(ctx.body);
-    await adminMarkRefunded(ctx, ctx.params.ref.toUpperCase(), { note: b.note });
+    const b = z.object({ note: note, refund_id: z.number().int().positive().optional() }).parse(ctx.body);
+    await adminMarkRefunded(ctx, ctx.params.ref.toUpperCase(), { note: b.note, refundId: b.refund_id });
     return { ok: true };
   });
   r.post('/api/admin/orders/:ref/refund-needed', requirePerm('refunds.manage'), async (ctx) => {
@@ -843,6 +845,21 @@ export function registerAdminRoutes(r: Router) {
       FROM blocked_numbers b LEFT JOIN agents a ON a.id = b.last_store_id
       WHERE ($1 = '' OR b.phone LIKE '%' || $1 || '%') ORDER BY b.last_seen DESC LIMIT 1000`, [term]);
     return { total: rows.length, items: rows.map((x: any) => ({ id: Number(x.id), phone: x.phone, network: x.network_code, attempts: Number(x.attempts), firstSeen: x.first_seen, lastSeen: x.last_seen, source: x.last_source, blocked: x.blocked !== false, state: x.state || null, store: x.store_name || null, verifiedSince: !!x.verified_since })) };
+  });
+
+  // Numbers that paid but could not receive data: kept for good, so the owner can call them back once the number is verified.
+  r.get('/api/admin/blocked-numbers/refunded', requirePerm('orders.view'), async (ctx) => {
+    const term = String(ctx.query?.get?.('q') ?? '').replace(/\D/g, '');
+    const rows = await q(`SELECT DISTINCT ON (o.recipient_phone) o.recipient_phone AS phone, o.network_code, o.reference, o.status, o.total_minor, o.contact_phone, o.created_at, o.product_snapshot->>'name' AS product, u.full_name, a.store_name,
+        (SELECT count(*)::int FROM orders x WHERE x.recipient_phone = o.recipient_phone AND x.paid_at IS NOT NULL AND x.status IN ('failed','refund_pending','refunded')) AS n,
+        (SELECT max(d.delivered_at) FROM orders d WHERE d.recipient_phone = o.recipient_phone AND d.status = 'successful' AND d.delivered_at > o.created_at) AS delivered_since,
+        EXISTS (SELECT 1 FROM verified_numbers v WHERE v.phone = o.recipient_phone) AS always_ok
+      FROM orders o LEFT JOIN users u ON u.id = o.user_id LEFT JOIN agents a ON a.id = o.agent_id AND o.via_store
+     WHERE o.kind = 'data' AND o.paid_at IS NOT NULL AND NOT o.is_test AND o.status IN ('failed','refund_pending','refunded') AND ($1 = '' OR o.recipient_phone LIKE '%' || $1 || '%')
+       AND (EXISTS (SELECT 1 FROM delivery_attempts t WHERE t.order_id = o.id AND t.error_message ~ '\\[number_(not_verified|not_eligible|check_unavailable)\\]') OR EXISTS (SELECT 1 FROM refunds r WHERE r.order_id = o.id AND r.reason ~* 'verif'))
+     ORDER BY o.recipient_phone, o.id DESC LIMIT 2000`, [term]);
+    rows.sort((x: any, y: any) => +new Date(y.created_at) - +new Date(x.created_at));
+    return { items: rows.map((x: any) => ({ phone: x.phone, network: x.network_code, reference: x.reference, status: x.status, amountMinor: Number(x.total_minor), product: x.product, contactPhone: x.contact_phone, name: x.full_name || null, store: x.store_name || null, orders: x.n, date: x.created_at, okNow: !!x.delivered_since || !!x.always_ok })) };
   });
 
   // ---------- Free data codes (platform) ----------

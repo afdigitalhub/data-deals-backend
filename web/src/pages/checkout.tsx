@@ -220,7 +220,7 @@ export function CheckoutPage() {
 interface Order {
   reference: string; status: string; statusLabel: string; kind: string; network: string; product: any; recipientPhone: string; faceValueMinor: number | null;
   priceMinor: number; feeMinor: number; totalMinor: number; currency: string; isTest: boolean; createdAt: string; paidAt: string | null; deliveredAt: string | null;
-  paymentChannel: string | null; contactEmail: string; timeline: { status: string; label: string; at: string }[]; refund: { status: string; amountMinor: number; toWallet?: boolean } | null;
+  paymentChannel: string | null; contactEmail: string; timeline: { status: string; label: string; at: string }[]; refund: { status: string; amountMinor: number; toWallet?: boolean; slow?: boolean } | null;
   refundNote: string | null; refundReason?: string | null; investigating?: boolean; refundState?: 'number' | 'waiting' | 'wallet' | null; refundOffer?: { canRequest: boolean; hoursLeft: number; needsMomo: boolean; numberNeeded?: boolean } | null; eta: { minutes: number; text: string } | null; paymentSource?: string; store?: { name: string; slug: string; whatsappGroup?: string | null } | null; discountMinor?: number; discounts?: { label: string; minor: number }[];
 }
 // Customer statuses: pending_payment, payment_failed, expired, then only sending, registering, delivered, failed.
@@ -397,7 +397,7 @@ function statusView(o: Order, justPaid: boolean) {
     case 'registering': return { ...wait, title: 'Reviewing your order', body: 'We are checking this order before it goes out. This mostly happens with a number that is new to us. Your payment is safe: we either deliver it or refund you in full.' };
     case 'failed':
       if (o.refundNote === 'Closed') return { ...wait, title: 'Not delivered', body: 'This was free data, so no money was paid. A prize from the wheel can be claimed again with another number.' };
-      if (o.refundNote === 'Refunded') return { ...ok, title: 'Refunded', body: `We could not deliver this order, so we refunded ${ghs(o.refund?.amountMinor ?? o.totalMinor)}${o.refund?.toWallet ? ' to your wallet' : '. It can take some working days to reach the Mobile Money or card that paid'}.` };
+      if (o.refundNote === 'Refunded') return { ...ok, title: 'Refunded', body: `We could not deliver this order, so we refunded ${ghs(o.refund?.amountMinor ?? o.totalMinor)}${o.refund?.toWallet ? ' to your wallet' : o.refund?.slow ? '. It can take some working days to reach the Mobile Money or card that paid' : ''}.` };
       if (o.refundNote) return { ...wait, title: 'Your refund is on the way', body: 'We could not deliver this order. Your refund is on the way. It can take a few working days to reach your Mobile Money or card.' };
       if (o.refundState === 'number') return { ...bad, title: 'Not delivered. You get your money back', body: `We could not deliver this order, so we are refunding ${ghs(o.refund?.amountMinor ?? o.totalMinor)}. Send us the Mobile Money number below and we will pay you.` };
       if (o.refundState) return { ...wait, title: 'Your refund is coming', body: `We could not deliver this order, so we are refunding ${ghs(o.refund?.amountMinor ?? o.totalMinor)}${o.refund?.toWallet ? ' to your wallet, because this order was paid from your wallet. No Mobile Money number is needed' : ''}. This page changes to Refunded when it is sent.` };

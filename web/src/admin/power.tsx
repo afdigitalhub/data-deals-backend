@@ -166,7 +166,7 @@ const ACTION_HELP: Record<BulkAction, string> = {
   registering: 'Use for new or unverified numbers. Customers see "Reviewing".',
   delivered: 'Only if the number really received the bundle. Customers see "Delivered".',
   failed: 'The bundle was not delivered. Customers see "Failed" and can be refunded.',
-  cancel: 'Held orders are cancelled. Wallet orders are refunded at once; card and MoMo refunds go to Refunds.',
+  cancel: 'The orders are cancelled. Wallet orders go back to the wallet now. For the others, Paystack sends the money back, or, if you send refunds yourself (Settings), the customer is asked for a MoMo number. The customer sees your note.',
 };
 export function OrderActionModal({ refs, action, suppliers, onClose, onDone }: { refs: string[]; action: BulkAction; suppliers?: any[]; onClose: () => void; onDone: (r: any) => void }) {
   const [sup, setSup] = useState<string>(suppliers?.[0]?.id ? String(suppliers[0].id) : '');
