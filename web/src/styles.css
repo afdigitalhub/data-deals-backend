@@ -3881,3 +3881,11 @@ html body .pnl .agent-tool .agent-tool-ic svg { color: #fff !important; }
 html body .pnl .agent-tool { background: color-mix(in srgb, var(--tc) 7%, var(--surface)); }
 .hi-ic { display: inline-grid; place-items: center; flex: none; } .hi-act:not(.is-main) .hi-ic { width: 28px; height: 28px; border-radius: 9px; background: linear-gradient(160deg, color-mix(in srgb, var(--tc) 84%, #fff), var(--tc)); } .hi-act:not(.is-main) .hi-ic svg { width: 16px; height: 16px; color: #fff; }
 html body .agent-tool .agent-tool-ic { opacity: 1; }
+/* Tracker words: always a dark, readable colour, for every speed (Fast, Steady, Busy, Slower, In line, Delayed) */
+html body .htrack.htrack, html body .dcard.dcard, html body .htrack.htrack .dcard.dcard { --acc: var(--cm-ok) !important; --acc2: var(--cm-line) !important; }
+html body .htrack.htrack:is(.t3, .t4, .t5, .t6), html body .dcard.dcard:is(.t3, .t4, .t5, .t6), html body .dcard.dcard.slow, html body .htrack.htrack .dcard.dcard:is(.t3, .t4, .t5, .t6, .slow) { --acc: var(--cm-warn) !important; }
+:root { --cm-warn: #7A4A0C; } :root[data-theme="dark"] { --cm-warn: #F0CF8E; } @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --cm-warn: #F0CF8E; } }
+html body .dcard .dcard-foot > span:empty { display: none; } html body .dcard .dcard-foot { padding-left: 0; } html body .dcard .dcard-spin { border-color: var(--cm-line); border-top-color: var(--acc); }
+/* Small words that were too pale */
+html body .bottom-nav a:not(.active) { color: var(--cm-mute); } html body .why-list .why-n, html body .demo-section .eyebrow, html body .site-footer .logo-tag { color: var(--cm-gold); } html body .wal-card .wal-cur { opacity: 1; }
+html body .dcard .dcard-live { opacity: 1; color: var(--cm-ok) !important; }
