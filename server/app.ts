@@ -12,6 +12,8 @@ import { registerChatRoutes } from './routes/chat.js';
 import { registerAgentRoutes } from './routes/agent.js';
 import { registerRewardRoutes } from './routes/rewards.js';
 import { enforceStaffTwoStep, registerControlRoutes } from './routes/control.js';
+import { registerGuardRoutes } from './routes/guard.js';
+import { enforceLockdown } from './services/guard.js';
 import { registerComplaintRoutes } from './routes/complaints.js';
 import { registerServiceRoutes } from './routes/services.js';
 import { registerCommandRoutes } from './routes/command.js';
@@ -37,6 +39,7 @@ export function buildRouter() {
   registerAgentRoutes(r);
   registerRewardRoutes(r);
   registerControlRoutes(r);
+  registerGuardRoutes(r);
   registerComplaintRoutes(r);
   registerServiceRoutes(r);
   registerCommandRoutes(r);
@@ -70,6 +73,7 @@ export function createApp() {
           await loadSession(ctx);
           enforceAdminIp(ctx);
           await enforceStaffTwoStep(ctx);
+          await enforceLockdown(ctx);
         }
         const m = router.match(ctx.method, ctx.path);
         if (m === null) { missedPage(ctx.ip); ctx.json(404, { error: { message: 'Not found', code: 'not_found' } }); return; }

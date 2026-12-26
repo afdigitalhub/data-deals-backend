@@ -5,6 +5,7 @@ import { log } from '../lib/log.js';
 import { formatGhs } from '../lib/util.js';
 import { paymentProvider, type TransferResult } from '../payments/provider.js';
 import { audit } from './audit.js';
+import { assertMoneyOut } from './guard.js';
 import { alertAdmins, notify } from './notify.js';
 import { queueUserPush } from './push.js';
 import { getSetting } from './settings.js';
@@ -23,6 +24,7 @@ export const isTransferReference = (ref: string) => /^rdcwd-\d+-[0-9a-f]{20}$/.t
 export const withdrawByPaystack = async () => (await getSetting('agents'))?.withdraw_by === 'paystack';
 
 export async function sendWithdrawal(ctx: Ctx, id: number) {
+  await assertMoneyOut();
   const provider = paymentProvider();
   if (!provider) throw new HttpError(503, 'Paystack is not connected', 'payments_unavailable');
   if (!(await withdrawByPaystack())) throw conflict('Withdrawals are set to be paid by hand. Change the switch to Paystack first.');

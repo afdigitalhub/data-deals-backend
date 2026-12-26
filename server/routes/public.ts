@@ -2,7 +2,7 @@ import { memo } from '../lib/memo.js';
 import { z } from 'zod';
 import { paymentsMode } from '../config.js';
 import { one, q, isUniqueViolation } from '../db/pool.js';
-import { accessToken, getDummyHash, hashPassword, humanCode, randomToken, safeEqual, sha256, verifyPassword } from '../lib/crypto.js';
+import { receiptCode, accessToken, getDummyHash, hashPassword, humanCode, randomToken, safeEqual, sha256, verifyPassword } from '../lib/crypto.js';
 import { log } from '../lib/log.js';
 import { maskPhone, normalizeGhPhone, page, zEmail, zId, zName, zNetwork, zPassword, zPhone, zText } from '../lib/util.js';
 import { HttpError, conflict, notFound, type Ctx, type Router } from '../http/core.js';
@@ -57,7 +57,7 @@ export async function publicOrder(o: any) {
       ...(Number(o.reward_discount_minor) > 0 ? [{ label: 'Referral reward', minor: Number(o.reward_discount_minor) }] : []),
       ...(Number(o.invite_credit_minor) > 0 ? [{ label: 'Invite credit', minor: Number(o.invite_credit_minor) }] : []),
     ],
-    isTest: o.is_test, createdAt: o.created_at, paidAt: o.paid_at, deliveredAt: o.delivered_at,
+    isTest: o.is_test, createdAt: o.created_at, paidAt: o.paid_at, deliveredAt: o.delivered_at, receiptCode: o.paid_at ? receiptCode(o.reference) : null,
     paymentChannel: o.payment_source === 'wallet' ? 'wallet' : payment?.channel ?? null, paymentSource: o.payment_source ?? 'paystack', contactEmail: o.contact_email,
     timeline: customerTimeline(events),
     investigating: !!o.investigating_at, refundState: o.status === 'failed' ? refundState : null,
@@ -111,7 +111,9 @@ export function registerPublicRoutes(r: Router) {
     const mode = paymentsMode();
     ctx.json(200, {
       business: { name: s.business.name, tagline: s.business.tagline, supportEmail: s.business.support_email, supportPhone: s.business.support_phone, whatsappNumber: s.business.whatsapp_number, whatsappChannel: channelOf(s.business), address: s.business.address, showFounders: s.business.show_founders, founders: s.business.show_founders ? foundersOf(s.business) : [] },
-      maintenance: s.maintenance,
+      maintenance: s.guard?.lockdown ? { enabled: true, message: 'Payments are paused for a short time. Your orders and your money are safe. Please check back soon.' } : s.maintenance,
+      payMethods: { mobile_money: s.guard?.pay_momo !== false, card: s.guard?.pay_card !== false, wallet: s.guard?.pay_wallet !== false },
+      confirmNumber: s.guard?.confirm_number !== false,
       notice: s.notice?.enabled && s.notice.message ? { enabled: true, message: s.notice.message } : { enabled: false, message: '' },
       noCharge: s.nocharge?.enabled !== false && s.nocharge?.message ? { enabled: true, message: s.nocharge.message } : { enabled: false, message: '' },
       networks,

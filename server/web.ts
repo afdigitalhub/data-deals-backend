@@ -47,7 +47,7 @@ const PAGES: Record<string, PageMeta> = {
   '/login': { title: 'Log in | RICHIE’S DATA CENTER', description: DEFAULT_DESC, index: false },
   '/register': { title: 'Create an account | RICHIE’S DATA CENTER', description: DEFAULT_DESC, index: false },
 };
-const PRIVATE_PREFIXES = ['/account', '/admin', '/checkout', '/order', '/ticket', '/reset-password', '/forgot-password', '/store', '/join', '/g', '/agent', '/rewards', '/bulk', '/i', '/notifications', '/refer', '/service'];
+const PRIVATE_PREFIXES = ['/account', '/admin', '/checkout', '/order', '/receipt', '/ticket', '/reset-password', '/forgot-password', '/store', '/join', '/g', '/agent', '/rewards', '/bulk', '/i', '/notifications', '/refer', '/service'];
 
 /**
  * The admin dashboard lives at a hidden path that is never linked from the public site. Set ADMIN_PATH in Render

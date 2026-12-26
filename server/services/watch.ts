@@ -4,6 +4,8 @@ import { formatGhs } from '../lib/util.js';
 import { alertAdmins } from './notify.js';
 
 const down = new Map<number, { since: number; fails: number; told: boolean }>();
+/** True once the owner was told this supplier does not answer, until it answers again. */
+export const supplierDown = (id: number) => !!down.get(id)?.told;
 const DOWN_FAILS = 3, DOWN_MS = 4 * 60_000;
 /** Called after every supplier connection check. Three misses in a row over at least 4 minutes means it is down; the owner also hears when it is back. */
 export async function supplierAnswered(id: number, name: string, ok: boolean, now = Date.now()) {

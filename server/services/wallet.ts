@@ -9,6 +9,7 @@ import { HttpError, conflict, notFound, type Ctx } from '../http/core.js';
 import { paymentProvider, PaymentUnavailable } from '../payments/provider.js';
 import { audit } from './audit.js';
 import { alertAdmins, notify } from './notify.js';
+import { assertPayOpen } from './guard.js';
 import { getSetting } from './settings.js';
 
 // Customer wallet. Money is an append-only ledger (wallet_ledger): balance = sum of rows.
@@ -64,6 +65,7 @@ export async function creditRefund(db: Queryable, userId: number, orderId: numbe
 export async function startDeposit(ctx: Ctx, amountMinor: number, method?: 'mobile_money' | 'card', callbackUrl?: string, payFrom?: { network: string; number: string } | null) {
   const s = await getSetting('wallet');
   if (!s?.enabled) throw new HttpError(503, 'Wallet top-ups are switched off right now.', 'wallet_disabled');
+  await assertPayOpen(method);
   const maintenance = await getSetting('maintenance');
   if (maintenance?.enabled && !can(ctx.user, 'settings.manage')) throw new HttpError(503, maintenance.message || 'Payments are paused for maintenance', 'maintenance');
   const provider = paymentProvider();

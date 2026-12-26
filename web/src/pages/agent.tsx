@@ -305,7 +305,9 @@ function ApplicationStatus({ agent }: { agent: MyAgent }) {
 }
 
 function PayMethodPicker({ value, onChange, walletLabel }: { value: string; onChange: (v: 'wallet' | 'mobile_money' | 'card') => void; walletLabel?: string }) {
-  const opts = [['wallet', 'Wallet', walletLabel || 'Pay from your wallet balance', <IcWallet key="w" />], ['mobile_money', 'Mobile Money', 'MTN MoMo, Telecel Cash or AT Money', <IcPhone key="m" />], ['card', 'Card', 'Visa or Mastercard', <IcCard key="c" />]] as const;
+  const { config } = useApp();
+  const opts = ([['wallet', 'Wallet', walletLabel || 'Pay from your wallet balance', <IcWallet key="w" />], ['mobile_money', 'Mobile Money', 'MTN MoMo, Telecel Cash or AT Money', <IcPhone key="m" />], ['card', 'Card', 'Visa or Mastercard', <IcCard key="c" />]] as const).filter(([m]) => config?.payMethods?.[m] !== false);
+  useEffect(() => { if (opts.length && !opts.some(([m]) => m === value)) onChange(opts[0]![0]); }, [config, value]);
   return (
     <div className="stack" role="radiogroup" aria-label="Pay with">
       {opts.map(([v, t, sub, ic]) => (

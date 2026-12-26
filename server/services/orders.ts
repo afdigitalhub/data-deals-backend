@@ -20,7 +20,8 @@ import { pollServiceOrders } from './serviceorders.js';
 import { TRIAL_MAX_MB, TRIAL_WARNING, trialEnabled, UNVERIFIED_BLOCK_TEXT, UNVERIFIED_PENDING_TEXT, PAY_WAIT_MS, checkNumber, numberBlocked, numberState, recordBlockedNumber, supplierUnverified } from './numbers.js';
 import { creditRefund, debitForOrder, reconcileDeposits } from './wallet.js';
 import { reconcileServicePayments } from './storeservices.js';
-import { supplierAnswered, watchActivity } from './watch.js';
+import { supplierAnswered, supplierDown, watchActivity } from './watch.js';
+import { assertMoneyOut, assertPayOpen, locked, watchBalances, watchPrices } from './guard.js';
 import { agentBySlug, agentByUser, creditStoreProfit, normalizeCode, promoUses, reconcileFeePayments, reverseStoreProfit, storeQuote, agentRenewalReminders } from './agents.js';
 import { availablePhoneCredits, reservePhoneCredit, voidSpinFromOrder } from './orderspin.js';
 import { availableInviteCredits, platformPromo, releaseInviteCredit, rewardDiscountBps, rewardsOnDelivered, rewardsOnRefund } from './rewards.js';
@@ -263,6 +264,7 @@ export async function assertNumberFree(phone: string, db: Queryable = pool) {
 }
 
 export async function createOrder(ctx: Ctx, input: CreateOrderInput) {
+  await assertPayOpen(input.paymentMethod as any);
   const maintenance = await getSetting('maintenance');
   if (maintenance?.enabled && !can(ctx.user, 'settings.manage')) throw new HttpError(503, maintenance.message || 'Purchases are paused for maintenance', 'maintenance');
   // Numbers the supplier says are not verified are not sold to (the owner can switch this off in Settings).
@@ -429,6 +431,7 @@ export async function startPayment(order: any, method?: 'mobile_money' | 'card')
 
 /** Customer asks to pay again for an unpaid order. Previous attempts are verified first so nobody pays twice. */
 export async function retryPayment(order: any, method?: 'mobile_money' | 'card') {
+  await assertPayOpen(method);
   const pending = await q(`SELECT provider_reference FROM payments WHERE order_id = $1 AND status = 'initialized'`, [order.id]);
   for (const p of pending) await confirmPayment(p.provider_reference, 'verify');
   const fresh = (await one('SELECT * FROM orders WHERE id = $1', [order.id]))!;
@@ -504,7 +507,7 @@ const RETRY_LATER_MAX_TRIES = 12;
 /** A new number the supplier is still checking: tried again every 5 minutes, about an hour in all. Then it is marked failed so it can be refunded or sent another way. */
 const NUMBER_CHECK_MAX_TRIES = 12;
 const NUMBER_CHECK_WAIT_MS = 5 * 60_000;
-function deliveryRequest(order: any, product: any, requestId: string): DeliveryRequest {
+export function deliveryRequest(order: any, product: any, requestId: string): DeliveryRequest {
   return { requestId, kind: order.kind, network: order.network_code, recipient: order.recipient_phone, productCode: product.supplier_product_code, faceValueMinor: order.face_value_minor, dataMb: product.data_mb ?? null };
 }
 
@@ -530,10 +533,38 @@ export async function resolveSupplier(db: Queryable, order: any, product: any) {
   const routing = await getSetting('routing').catch(() => null);
   const pick = pickSupplierId({ routeSupplierId: order.route_supplier_id ? Number(order.route_supplier_id) : null, productSupplierId: product.supplier_id ? Number(product.supplier_id) : null, network: order.network_code }, routing, product.kind === 'airtime' ? 'AIRTIME' : undefined);
   const supplier = pick.supplierId ? await one('SELECT * FROM suppliers WHERE id = $1', [pick.supplierId], db) : null;
+  // The first supplier is not answering at all: a new order goes straight to the second one.
+  if (supplier && pick.source !== 'admin' && supplierDown(Number(supplier.id))) {
+    const second = await secondSupplier(db, order, product, Number(supplier.id));
+    if (second) return { supplier: second, source: 'admin' as RouteSource };
+  }
   return { supplier, source: supplier ? pick.source : null };
 }
 
+/** The owner's second supplier for this network, when it is connected, sells this bundle and has not already tried this order. */
+async function secondSupplier(db: Queryable, order: any, product: any, firstId: number) {
+  if (product.kind !== 'data') return null;
+  const id = Number((await getSetting('routing').catch(() => null) as any)?.backup?.[order.network_code] ?? 0);
+  if (!id || id === firstId || supplierDown(id)) return null;
+  const s = await one('SELECT * FROM suppliers WHERE id = $1 AND is_enabled', [id], db);
+  if (!s || !isAdapterReady(s.adapter)) return null;
+  const a = adapterFor(s.adapter);
+  if (!a?.automated || (a.unsupported && a.unsupported(deliveryRequest(order, { ...product, supplier_product_code: null }, '')) !== null)) return null;
+  if (await one('SELECT 1 FROM delivery_attempts WHERE order_id = $1 AND supplier_id = $2', [order.id, id], db)) return null;
+  return s;
+}
+/** Hands a surely undelivered order to the second supplier. Never used when the first answer is unknown. */
+async function switchSupplier(db: Queryable, order: any, attempt: any, why: string) {
+  const product = await one('SELECT * FROM products WHERE id = $1', [order.product_id], db);
+  const second = product ? await secondSupplier(db, order, product, Number(attempt.supplier_id)) : null;
+  if (!second) return null;
+  await transition(db, order, 'queued', { type: 'system' }, 'auto_switch', `${attempt.supplier_name} did not deliver it (${why}). ${second.name} is sending it now.`, null, 'route_supplier_id = $4', [second.id]);
+  return { retryLater: true, orderId: Number(order.id), tryNo: Number(attempt.attempt_no), waitMs: 5_000 };
+}
+
 export async function fulfil(orderId: number, opts: { retry?: boolean } = {}) {
+  // The owner locked the website: paid orders wait safely and go out by themselves once it is open again.
+  if (await locked()) { await enqueue('fulfil', { orderId, ...opts }, { uniqueKey: `locked:${orderId}:${Math.floor(Date.now() / 120_000)}`, delayMs: 120_000 }); return; }
   const plan = await tx(async (db) => {
     const order = await one('SELECT * FROM orders WHERE id = $1 FOR UPDATE', [orderId], db);
     if (!order) return null;
@@ -651,6 +682,10 @@ export async function applyDeliveryResult(attemptId: number, result: DeliveryRes
       const limits = await getSetting('limits').catch(() => null);
       // Our wallet at the supplier is empty: nothing was sent. Hold the order and try again automatically after a top-up,
       // instead of telling the customer it failed.
+      if (result.lowBalance && order.status === 'processing') {
+        const next = await switchSupplier(db, order, attempt, 'its wallet is empty');
+        if (next) { alertAdmins(`${attempt.supplier_name} wallet is empty`, `Top up your ${attempt.supplier_name} wallet. Order ${order.reference} was given to your second supplier.`); return next; }
+      }
       if (result.lowBalance && order.status === 'processing' && Number(attempt.attempt_no) < LOW_BALANCE_MAX_TRIES) {
         await transition(db, order, 'queued', { type: 'system' }, 'delivery_delayed', `${attempt.supplier_name} wallet is empty. The order is waiting and will be sent automatically after a top-up (try ${attempt.attempt_no}).`);
         return { lowBalance: true, orderId: Number(order.id), tryNo: Number(attempt.attempt_no), reference: order.reference as string, supplier: attempt.supplier_name as string };
@@ -680,6 +715,7 @@ export async function applyDeliveryResult(attemptId: number, result: DeliveryRes
         return null;
       }
       // A plain failure (the supplier says it was not delivered): send it again by itself after 2 minutes, then after 10, before anyone is told it failed.
+      if (order.status === 'processing') { const next = await switchSupplier(db, order, attempt, result.message || 'no reason given'); if (next) return next; }
       const autoMax = Number(limits?.auto_retry_failed ?? 0);
       if (autoMax > 0 && order.status === 'processing') {
         const used = (await one<{ n: number }>(`SELECT count(*)::int AS n FROM order_events WHERE order_id = $1 AND event_type = 'auto_retry'`, [order.id], db))!.n;
@@ -690,6 +726,7 @@ export async function applyDeliveryResult(attemptId: number, result: DeliveryRes
         }
       }
       await transition(db, order, 'failed', actor, 'delivery_failed', `Supplier says the top-up was not delivered: ${result.message || 'no reason given'}`);
+      { const g = await getSetting('guard').catch(() => null); if (g?.auto_refund_failed && !order.free_code_id) await enqueue('auto_refund_failed', { orderId: Number(order.id) }, { uniqueKey: `autorefundfailed:${order.id}:${attempt.id}`, delayMs: Number(g.auto_refund_after_minutes ?? 60) * 60_000 }, db); }
       await notify({ userId: order.user_id, email: order.contact_email, orderId: order.id, type: 'order_failed', title: `Pending: order ${order.reference}`, body: `Your ${order.product_snapshot?.name} to ${order.recipient_phone} is pending. Your payment is safe. Our team will send it again or refund you in full. Reference: ${order.reference}` }, db);
       alertAdmins(`Order ${order.reference} FAILED`, `${orderLine(order)} failed at ${attempt.supplier_name}${/refund/i.test(String(result.message)) ? ' and the supplier refunded it' : ''}: ${result.message || 'no reason given'}. Placed ${accraTime(order.created_at)}, paid ${accraTime(order.paid_at)}, failed ${accraTime(new Date())}. Open the order and use Send again to try a different supplier, or refund the customer.`);
       return null;
@@ -838,6 +875,8 @@ export async function periodicTasks() {
   await pollServiceOrders().catch((e) => log.warn('service orders poll failed', { err: e }));
   await fillMissingCosts().catch((e) => log.warn('cost fill failed', { err: e }));
   await refreshAllSupplierBalances().catch((e) => log.warn('supplier balances failed', { err: e }));
+  await watchBalances().catch((e) => log.warn('balance watch failed', { err: e }));
+  await watchPrices().catch((e) => log.warn('price watch failed', { err: e }));
   // 6) Owners' daily report on their phones (yesterday's orders and sales), once each morning.
   await scheduleOwnerReport().catch((e) => log.warn('owner report schedule failed', { err: e }));
   await scheduleEndOfDayReport().catch((e) => log.warn('closing totals schedule failed', { err: e }));
@@ -1098,6 +1137,7 @@ export const refundByHand = async () => !!(await getSetting('policies')).refund_
 
 /** Starts a refund with Paystack. Blocked whenever the top-up may have been delivered. */
 export async function adminRefund(ctx: Ctx, reference: string, input: { reason: string; refundId?: number }) {
+  await assertMoneyOut();
   const src = await one<{ payment_source: string }>('SELECT payment_source FROM orders WHERE reference = $1', [reference]);
   if (src?.payment_source === 'wallet') return adminRefundToWallet(ctx, reference, input);
   if (await refundByHand()) throw conflict('Refunds are paid by hand here, so Paystack sends nothing. Send the money by Mobile Money, then tap I have sent the money.');

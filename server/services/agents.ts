@@ -12,6 +12,7 @@ import { HttpError, conflict, notFound, type Ctx } from '../http/core.js';
 import { paymentProvider, PaymentUnavailable } from '../payments/provider.js';
 import { audit } from './audit.js';
 import { alertAdmins, notify } from './notify.js';
+import { assertPayOpen } from './guard.js';
 import { getSetting } from './settings.js';
 import { insufficient, lockWallet } from './wallet.js';
 import { freeStoreProgress } from './rewards.js';
@@ -338,6 +339,7 @@ export async function payAgentFee(ctx: Ctx, agent: AgentRow, kind: 'signup' | 'r
     });
     return { reference: ref, authorizationUrl: null, paid: true };
   }
+  await assertPayOpen(null);
   const provider = paymentProvider();
   if (!provider) throw new HttpError(503, 'Online payments are not switched on yet. Pay from your wallet instead.', 'payments_unavailable');
   const pay = (await insertFeePayment(undefined, agent, kind, 'paystack', amount, payee, isTest))!;

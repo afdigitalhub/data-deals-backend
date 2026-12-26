@@ -214,6 +214,8 @@ export const settingSchemas = {
   routing: z.object({
     default_supplier_id: supplierRef,
     networks: z.object({ MTN: supplierRef, AT: supplierRef, TELECEL: supplierRef }),
+    // The second supplier: takes an order over when the first one surely failed, has no money, or does not answer.
+    backup: z.object({ MTN: supplierRef, AT: supplierRef, TELECEL: supplierRef }).optional(),
     // One supplier per service (Airtime, Express, AFA registration, Results checkers, Bills). Empty = follow the network rule.
     services: z.object({ AIRTIME: supplierRef, EXPRESS: supplierRef, AFA: supplierRef, CHECKER: supplierRef, BILLS: supplierRef, MASHUP: supplierRef }).default({ AIRTIME: null, EXPRESS: null, AFA: null, CHECKER: null, BILLS: null, MASHUP: null }),
   }),
@@ -262,6 +264,8 @@ export const settingSchemas = {
     sms_unit_cost_minor: z.number().int().min(0).max(1000),
   }),
   security: z.object({ require_staff_2fa: z.boolean() }),
+  guard: z.object({ lockdown: z.boolean(), lockdown_at: z.string().nullable(), pay_momo: z.boolean(), pay_card: z.boolean(), pay_wallet: z.boolean(), confirm_number: z.boolean(),
+    low_balance_minor: z.number().int().min(0).max(100_000_000), price_alerts: z.boolean(), auto_refund_failed: z.boolean(), auto_refund_after_minutes: z.number().int().min(15).max(2880) }),
   // Moving words strip (home page, dashboard, stores).
   marquee: z.object({
     enabled: z.boolean(),

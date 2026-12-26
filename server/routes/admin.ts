@@ -739,6 +739,7 @@ export function registerAdminRoutes(r: Router) {
       const cur = (await getSettings()).business;
       if (ctx.body.show_founders !== cur.show_founders) throw forbidden('Only owners can change whether founders are shown publicly');
     }
+    if (key === 'guard') throw forbidden('Use Admin → Emergency control to change it');
     if (key === 'agent_wheel') throw forbidden('Use Admin → Agents → Spin wheel to change it');
     if (key === 'security' || key === 'routing') throw forbidden(key === 'security' ? 'Use Admin → Security to change two-step settings' : 'Use Admin → Suppliers & routing to change routing');
     const value = schema.parse(ctx.body) as any;

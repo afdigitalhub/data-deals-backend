@@ -13,6 +13,7 @@ import { enqueue, registerJob } from './jobs.js';
 import { alertAdmins, notify } from './notify.js';
 import { checkNumber, numberBlocked, numberState, type NumberState } from './numbers.js';
 import { addEvent, openOrderForNumber, quote, transition } from './orders.js';
+import { assertPayOpen } from './guard.js';
 import { getSetting } from './settings.js';
 import { debitForOrder, startDeposit } from './wallet.js';
 
@@ -146,6 +147,7 @@ async function placeFromWallet(ctx: Ctx, batch: any) {
 export async function startBulk(ctx: Ctx, input: { text: string; network: string | null; pay: 'wallet' | 'mobile_money' | 'card'; expectedTotalMinor: number; idempotencyKey: string }) {
   if (!ctx.user) throw new HttpError(401, 'Log in to place bulk orders', 'unauthenticated');
   if (!(await getSetting('wallet'))?.enabled) throw new HttpError(503, 'Bulk orders use the wallet, which is switched off right now.', 'wallet_disabled');
+  await assertPayOpen(input.pay === undefined ? 'wallet' : (input.pay as any));
   const maintenance = await getSetting('maintenance');
   if (maintenance?.enabled && !can(ctx.user, 'settings.manage')) throw new HttpError(503, maintenance.message || 'Purchases are paused for maintenance', 'maintenance');
   const prev = await one('SELECT * FROM bulk_batches WHERE idempotency_key = $1', [input.idempotencyKey]);

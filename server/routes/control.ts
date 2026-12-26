@@ -107,12 +107,13 @@ export function registerControlRoutes(r: Router) {
 
   r.put('/api/admin/routing', requirePerm('suppliers.manage'), async (ctx) => {
     const ref = z.number().int().positive().nullable();
-    const b = z.object({ default_supplier_id: ref, networks: z.object({ MTN: ref, AT: ref, TELECEL: ref }), services: z.object({ AIRTIME: ref, EXPRESS: ref, AFA: ref, CHECKER: ref, BILLS: ref, MASHUP: ref }).default({ AIRTIME: null, EXPRESS: null, AFA: null, CHECKER: null, BILLS: null, MASHUP: null }) }).parse(ctx.body);
-    const ids = [b.default_supplier_id, b.networks.MTN, b.networks.AT, b.networks.TELECEL, ...Object.values(b.services)].filter((x): x is number => !!x);
+    const b = z.object({ default_supplier_id: ref, networks: z.object({ MTN: ref, AT: ref, TELECEL: ref }), backup: z.object({ MTN: ref, AT: ref, TELECEL: ref }).default({ MTN: null, AT: null, TELECEL: null }), services: z.object({ AIRTIME: ref, EXPRESS: ref, AFA: ref, CHECKER: ref, BILLS: ref, MASHUP: ref }).default({ AIRTIME: null, EXPRESS: null, AFA: null, CHECKER: null, BILLS: null, MASHUP: null }) }).parse(ctx.body);
+    const ids = [b.default_supplier_id, b.networks.MTN, b.networks.AT, b.networks.TELECEL, ...Object.values(b.backup), ...Object.values(b.services)].filter((x): x is number => !!x);
     if (ids.length) {
       const found = await q('SELECT id FROM suppliers WHERE id = ANY($1::int[])', [ids]);
       if (found.length !== new Set(ids).size) throw notFound('Supplier not found');
     }
+    for (const n of ['MTN', 'AT', 'TELECEL'] as const) if (b.backup[n] && b.backup[n] === (b.networks[n] ?? b.default_supplier_id)) throw new HttpError(400, 'The second supplier must be different from the first one.', 'same_supplier');
     const before = await putSetting('routing', b, ctx.user!.id);
     clearEtaCache(); clearMemo('delivery'); clearMemo('eta');
     await audit(ctx, 'routing.update', 'setting', 'routing', before, b);

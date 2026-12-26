@@ -24,6 +24,7 @@ import { RewardsAdminPage } from './rewards';
 import { PaymentsPage, SettingsPage, AuditPage } from './system';
 import { DailyReportCard } from './report';
 import { CommandCenter } from './command';
+import { EmergencyPage } from './emergency';
 
 const NAV: { to: string; label: string; icon: ReactNode; perm: string; group?: string }[] = [
   { to: '/admin', label: 'Command center', icon: <IcGauge />, perm: 'orders.view' },
@@ -64,6 +65,7 @@ const NAV: { to: string; label: string; icon: ReactNode; perm: string; group?: s
   { to: '/admin/site', label: 'Site & brand', icon: <IcGlobe />, perm: 'orders.view', group: 'Setup' },
   { to: '/admin/settings', label: 'Settings', icon: <IcSettings />, perm: 'orders.view' },
   { to: '/admin/security', label: 'Security', icon: <IcShield />, perm: 'orders.view' },
+  { to: '/admin/emergency', label: 'Emergency & alerts', icon: <IcAlert />, perm: 'orders.view' },
 ];
 
 export default function AdminApp() {
@@ -107,6 +109,7 @@ export default function AdminApp() {
   else if (path === '/admin/messages') page = <MessagesPage />;
   else if (path === '/admin/contacts') page = <ContactsPage />;
   else if (path === '/admin/site') page = <SiteBrandPage />;
+  else if (path === '/admin/emergency') page = <EmergencyPage />;
   else if (path === '/admin/security') page = <SecurityPage />;
   else if (path === '/admin/payments') page = <PaymentsPage />;
   else if (path === '/admin/reports') page = <Dashboard reports />;

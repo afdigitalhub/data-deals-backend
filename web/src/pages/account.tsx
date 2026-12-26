@@ -137,6 +137,7 @@ export function AccountDeposit() {
   const [balance, setBalance] = useState<number | null>(null);
   const [amount, setAmount] = useState('');
   const [method, setMethod] = useState<'mobile_money' | 'card'>('mobile_money');
+  useEffect(() => { const p = config?.payMethods; if (p && !p[method]) { if (p.mobile_money) setMethod('mobile_money'); else if (p.card) setMethod('card'); } }, [config, method]);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [momo, setMomo] = useState<any[]>([]);
@@ -169,7 +170,7 @@ export function AccountDeposit() {
           <p className="tiny muted" style={{ margin: '0 0 16px' }}>From {ghs(min)} up to {ghs(max)} per deposit.</p>
           <div className="step-label">Pay with</div>
           <div className="stack" role="radiogroup" aria-label="Pay with" style={{ marginBottom: 16 }}>
-            {([['mobile_money', 'Mobile Money', 'MTN MoMo, Telecel Cash or AT Money', <IcPhone key="m" />], ['card', 'Card', 'Visa or Mastercard', <IcCard key="c" />]] as const).map(([val, title, sub, icon]) => (
+            {([['mobile_money', 'Mobile Money', 'MTN MoMo, Telecel Cash or AT Money', <IcPhone key="m" />], ['card', 'Card', 'Visa or Mastercard', <IcCard key="c" />]] as const).filter(([m]) => config?.payMethods?.[m] !== false).map(([val, title, sub, icon]) => (
               <label key={val} className={`pay-opt ${method === val ? 'on' : ''}`}>
                 <span className="pay-opt-ic">{icon}</span>
                 <span className="pay-opt-text"><b>{title}</b><span className="small muted">{sub}</span></span>

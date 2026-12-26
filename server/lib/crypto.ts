@@ -50,6 +50,9 @@ export function accessToken(kind: 'order' | 'ticket' | 'service', reference: str
   return createHmac('sha256', config.appSecret).update(`${kind}:${reference}`).digest('base64url').slice(0, 32);
 }
 
+/** Short code printed on a receipt. It proves the receipt came from this website, and opens nothing else. */
+export const receiptCode = (reference: string) => createHmac('sha256', config.appSecret).update(`receipt:${reference}`).digest('hex').slice(0, 16).toUpperCase();
+
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export function humanCode(len: number): string {
   const bytes = randomBytes(len);

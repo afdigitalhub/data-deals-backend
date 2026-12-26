@@ -10,6 +10,7 @@ import { paymentProvider, PaymentUnavailable } from '../payments/provider.js';
 import { datamartMashupBuy, datasikaAfaRegister, datasikaBuyChecker } from '../suppliers/adapters.js';
 import { alertAdmins } from './notify.js';
 import { agentBySlug } from './agents.js';
+import { assertPayOpen } from './guard.js';
 import { getSetting } from './settings.js';
 import { present, servicesCatalog, settle, supplierFor, type Kind } from './serviceorders.js';
 
@@ -62,6 +63,7 @@ export type StoreBuy =
 
 /** Creates the order (not paid yet) with the price worked out here, and opens the payment. */
 export async function startStoreService(slug: string, b: StoreBuy, emailIn: string | null | undefined, contactPhone: string | null) {
+  await assertPayOpen('mobile_money');
   const maintenance = await getSetting('maintenance');
   if (maintenance?.enabled) throw new HttpError(503, maintenance.message || 'Payments are paused for maintenance', 'maintenance');
   const a = await openStore(slug);
@@ -150,6 +152,7 @@ export async function storeOrderPayAgain(reference: string, token: string) {
   if (!['awaiting_payment', 'payment_failed'].includes(fresh.status)) return { status: fresh.status, authorizationUrl: null };
   const store = await one<any>('SELECT slug FROM agents WHERE id = $1', [fresh.store_agent_id]);
   await q(`UPDATE service_orders SET status = 'awaiting_payment', updated_at = now() WHERE id = $1`, [fresh.id]);
+  await assertPayOpen('mobile_money');
   const pay = await startServicePayment(fresh, token, store?.slug || '');
   return { status: 'awaiting_payment', authorizationUrl: pay.authorizationUrl };
 }

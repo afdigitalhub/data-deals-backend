@@ -7,6 +7,8 @@ export interface PublicConfig {
   business: { name: string; tagline: string; supportEmail: string | null; supportPhone: string | null; whatsappNumber: string | null; whatsappChannel?: string | null; address: string | null; showFounders: boolean; founders?: Array<{ name: string; title: string }> };
   maintenance: { enabled: boolean; message: string };
   notice?: { enabled: boolean; message: string };
+  payMethods?: { mobile_money: boolean; card: boolean; wallet: boolean };
+  confirmNumber?: boolean;
   noCharge?: { enabled: boolean; message: string };
   hasAirtime?: boolean;
   pointsOn?: boolean;

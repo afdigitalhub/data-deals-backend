@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Suspense, lazy, Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ApiError, get, post, safeStorage } from '../lib/api';
 import { rememberOrder, useApp } from '../lib/app-state';
 import { validityText, NETWORK_META, dataSize, dateTime, ghs, normalizePhone, randomKey } from '../lib/format';
@@ -13,6 +13,7 @@ import { Burst } from '../components/Burst';
 import { EtaLine, NumberStatusNote } from '../components/delivery';
 import { InviteCard, OrderSpinCard, ReferHowCard } from './rewards';
 
+const Qr = lazy(() => import('../components/Qr'));
 type Method = 'wallet' | 'mobile_money' | 'card';
 
 interface Quote { productId: number; kind: 'data' | 'airtime'; network: string; name: string; faceValueMinor: number | null; priceMinor: number; feeMinor: number; totalMinor: number; currency: string; discountMinor?: number; discounts?: { label: string; minor: number }[] }
@@ -60,6 +61,10 @@ export function CheckoutPage() {
   }, [walletOn]);
   const walletCovers = walletOn && balance !== null && !!quote && balance >= quote.totalMinor;
   useEffect(() => { if (walletCovers && !methodTouched.current) setMethod('wallet'); }, [walletCovers]);
+  const payOn = (m: Method) => config?.payMethods?.[m] !== false;
+  useEffect(() => { if (!payOn(method)) { const next = (['mobile_money', ...(storeSlug ? [] : ['card'])] as Method[]).find(payOn); if (next) setMethod(next); } }, [config, method]);
+  const askNumber = config?.confirmNumber !== false;
+  const [numberOk, setNumberOk] = useState(false);
   const choose = (m: Method) => { methodTouched.current = true; setMethod(m); };
 
   // One idempotency key per checkout: refreshing or double-tapping reuses it, so the customer can never create two orders.
@@ -89,6 +94,7 @@ export function CheckoutPage() {
   const pay = async () => {
     if (submitted.current) return;
     setError(null);
+    if (askNumber && !numberOk) { setError(new ApiError(400, `Please tick the box to confirm that ${phone} is the right number.`)); document.getElementById('co-number-ok')?.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
     if (method === 'wallet' && !walletCovers) { setError(new ApiError(409, 'Your wallet balance is too low for this order. Top up or choose Mobile Money.')); return; }
     submitted.current = true; setBusy(true);
     try {
@@ -159,7 +165,7 @@ export function CheckoutPage() {
                   ['mobile_money', 'Mobile Money', 'MTN MoMo, Telecel Cash or AT Money', <IcPhone key="m" />, false],
                   ...(!storeSlug ? [['card', 'Card', 'Visa or Mastercard', <IcCard key="c" />, false]] : []),
                   ...(!storeSlug && walletOn && !walletCovers && balance !== null ? [['wallet', 'Pay from wallet', `Balance ${ghs(balance)}. Not enough for this order`, <IcWallet key="w" />, true]] : []),
-                ] as [Method, string, string, ReactNode, boolean][]).map(([val, title, sub, icon, disabled]) => (
+                ] as [Method, string, string, ReactNode, boolean][]).filter(([m]) => payOn(m)).map(([val, title, sub, icon, disabled]) => (
                   <label key={val} className={`pay-opt ${method === val ? 'on' : ''} ${disabled ? 'off' : ''}`}>
                     <span className="pay-opt-ic">{icon}</span>
                     <span className="pay-opt-text"><b>{title}</b><span className="small muted">{sub}</span></span>
@@ -201,6 +207,7 @@ export function CheckoutPage() {
             {config?.notice?.enabled && !config.maintenance.enabled && <Alert kind="warn">{config.notice.message}</Alert>}
             {config && !config.payments.enabled && method !== 'wallet' && <Alert kind="info">Online payments are being switched on. You'll be able to pay very soon.</Alert>}
             {config?.payments.enabled && config.payments.testMode && method !== 'wallet' && <Alert kind="info">Test mode: no real money will be taken and nothing will be delivered.</Alert>}
+            {askNumber && <label id="co-number-ok" className={`number-ok${numberOk ? ' on' : ''}`}><input type="checkbox" checked={numberOk} onChange={(e) => { setNumberOk(e.target.checked); if (e.target.checked) setError(null); }} /><span>Yes, <b>{phone}</b> is the right number</span></label>}
             {error ? <Alert>{errMsg(error)}</Alert> : null}
 
             <button className={`btn btn-yellow btn-block btn-lg${busy ? ' pay-wait' : ''}`} onClick={pay} disabled={busy || (trialMode ? !(trialOk && momoOk) : !!check?.blocked) || (method !== 'wallet' && !config?.payments.enabled) || (!!config?.maintenance.enabled && !user?.permissions?.includes('settings.manage'))}>
@@ -220,7 +227,7 @@ export function CheckoutPage() {
 interface Order {
   reference: string; status: string; statusLabel: string; kind: string; network: string; product: any; recipientPhone: string; faceValueMinor: number | null;
   priceMinor: number; feeMinor: number; totalMinor: number; currency: string; isTest: boolean; createdAt: string; paidAt: string | null; deliveredAt: string | null;
-  paymentChannel: string | null; contactEmail: string; timeline: { status: string; label: string; at: string }[]; refund: { status: string; amountMinor: number; toWallet?: boolean; slow?: boolean } | null;
+  receiptCode?: string | null; paymentChannel: string | null; contactEmail: string; timeline: { status: string; label: string; at: string }[]; refund: { status: string; amountMinor: number; toWallet?: boolean; slow?: boolean } | null;
   refundNote: string | null; refundReason?: string | null; investigating?: boolean; refundState?: 'number' | 'waiting' | 'wallet' | null; refundOffer?: { canRequest: boolean; hoursLeft: number; needsMomo: boolean; needsTxn?: boolean; numberNeeded?: boolean } | null; eta: { minutes: number; text: string } | null; paymentSource?: string; store?: { name: string; slug: string; whatsappGroup?: string | null } | null; discountMinor?: number; discounts?: { label: string; minor: number }[];
 }
 // Customer statuses: pending_payment, payment_failed, expired, then only sending, registering, delivered, failed.
@@ -335,6 +342,7 @@ export function OrderPage({ reference }: { reference: string }) {
             {order.deliveredAt && <><dt>Delivered</dt><dd>{dateTime(order.deliveredAt)}</dd></>}
             {order.refund && ['processing', 'processed'].includes(order.refund.status) && <><dt>Refund</dt><dd>{ghs(order.refund.amountMinor)} · {order.refundNote || 'Refund on the way'}{order.refund.toWallet ? ' (to your wallet)' : ''}</dd></>}
           </dl>
+          {order.receiptCode && <ReceiptProof reference={order.reference} code={order.receiptCode} />}
         </div>
 
         {order.timeline.length > 0 && (
@@ -353,6 +361,18 @@ export function OrderPage({ reference }: { reference: string }) {
         </div>
       </div>
     </SiteLayout>
+  );
+}
+
+/** The code and picture code that let anybody check this receipt on our website. */
+function ReceiptProof({ reference, code }: { reference: string; code: string }) {
+  const url = `${location.origin}/receipt/${reference}/${code}`;
+  return (
+    <div className="receipt-proof">
+      <Suspense fallback={<span className="qr" />}><Qr text={url} label="Picture code that opens the check page for this receipt" /></Suspense>
+      <div><b>Check this receipt</b><p className="small muted">Scan the picture code, or open the link, to see that this receipt is real. Your full number is not shown there.</p>
+        <div className="row"><Link to={`/receipt/${reference}/${code}`} className="btn btn-light btn-sm">Open check page</Link><CopyButton text={url} /></div></div>
+    </div>
   );
 }
 

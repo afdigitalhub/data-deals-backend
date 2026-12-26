@@ -77,6 +77,13 @@ export function SuppliersRoutingPage() {
             <Field key={code} label={`${label} orders`}><Select disabled={!manage} value={route.networks[code] ?? ''} onChange={(e) => setRoute({ ...route, networks: { ...route.networks, [code]: e.target.value ? Number(e.target.value) : null } })}><option value="">Use the default</option>{routable.map(opt)}</Select></Field>
           ))}
         </div>
+        <h3 style={{ fontSize: '1rem', margin: '16px 0 6px' }}>Second supplier</h3>
+        <p className="tiny muted" style={{ margin: '0 0 8px' }}>When the first supplier fails, has no money, or does not answer, the order goes to this one by itself. If it is not sure the first one failed, it does not send again, so nobody gets data twice.</p>
+        <div className="route-grid">
+          {NETS.map(([code, label]) => (
+            <Field key={code} label={`${label}: second supplier`}><Select disabled={!manage} value={route.backup?.[code] ?? ''} onChange={(e) => setRoute({ ...route, backup: { MTN: null, AT: null, TELECEL: null, ...route.backup, [code]: e.target.value ? Number(e.target.value) : null } })}><option value="">None</option>{routable.filter((s) => s.status !== 'manual').map(opt)}</Select></Field>
+          ))}
+        </div>
         <h3 style={{ fontSize: '1rem', margin: '16px 0 6px' }}>Who delivers each service</h3>
         <p className="tiny muted" style={{ margin: '0 0 8px' }}>Pick one supplier for a whole service, for example Airtime to DataSika and AFA to DataBoss. A bundle rule still wins over this.</p>
         <div className="route-grid">
