@@ -6,6 +6,7 @@ import { usePageTitle } from '../lib/router';
 import { Alert, Field, Input, Loading, Select, Spinner, errMsg } from '../components/ui';
 import { Panel, useLoad } from './common';
 import { RecordTable } from './RecordBox';
+import { useApp } from '../lib/app-state';
 
 const today = () => new Date().toISOString().slice(0, 10);
 const Row = ({ label, value, sub, strong, warn }: { label: string; value: string; sub?: string; strong?: boolean; warn?: boolean }) => (
@@ -14,6 +15,30 @@ const Row = ({ label, value, sub, strong, warn }: { label: string; value: string
     <b style={{ color: warn ? 'var(--danger)' : undefined, fontSize: strong ? '1.05rem' : undefined, whiteSpace: 'nowrap' }}>{value}</b>
   </div>
 );
+
+/** The owner's own copy of every record, as one file. */
+function BackupPanel() {
+  const { user } = useApp();
+  const [code, setCode] = useState(''); const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [ok, setOk] = useState('');
+  if (user?.role !== 'owner') return null;
+  const go = async () => {
+    setBusy(true); setErr(''); setOk('');
+    try {
+      const r = await fetch('/api/admin/backup', { method: 'POST', credentials: 'same-origin', headers: { 'X-Requested-With': 'datadeals', 'Content-Type': 'application/json' }, body: JSON.stringify({ code: code.trim() }) });
+      if (!r.ok) throw new Error((await r.json().catch(() => null))?.error?.message || 'The download did not work. Please try again.');
+      const file = await r.blob(); const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = `richies-backup-${today()}.jsonl.gz`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+      setOk(`Your backup is downloaded (${file.size > 1048576 ? `${(file.size / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(file.size / 1024))} KB`}). Keep it private: it has your customers’ numbers.`); setCode('');
+    } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); }
+  };
+  return (
+    <Panel title="Download a backup">
+      <p className="small muted" style={{ marginTop: 0 }}>One file with all your orders, customers, agents, prices and money records. Passwords are not in it.</p>
+      <Field label="Code from your Authenticator app"><Input inputMode="numeric" autoComplete="one-time-code" value={code} maxLength={20} onChange={(e) => setCode(e.target.value)} placeholder="6 numbers" /></Field>
+      {err && <div style={{ marginBottom: 10 }}><Alert>{err}</Alert></div>}{ok && <div style={{ marginBottom: 10 }}><Alert kind="success">{ok}</Alert></div>}
+      <button className="btn btn-dark btn-block" disabled={busy || code.trim().length < 6} onClick={go}>{busy ? <Spinner /> : 'Download backup'}</button>
+    </Panel>
+  );
+}
 
 export function BooksPage() {
   usePageTitle('Daily and weekly audit');
@@ -119,6 +144,7 @@ export function BooksPage() {
           </Panel>
         </>
       )}
+      <BackupPanel />
     </>
   );
 }

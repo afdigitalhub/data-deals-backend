@@ -175,7 +175,7 @@ export function registerPublicRoutes(r: Router) {
 
   // Number check before payment: "verified" (we have delivered to it before) or "not verified" (first delivery
   // can take longer while the network registers the number). Payment is allowed either way.
-  r.post('/api/checkout/recipient-check', rateLimit('recipient-check', 40, 10 * 60_000), async (ctx) => {
+  r.post('/api/checkout/recipient-check', rateLimit('recipient-check', 200, 10 * 60_000), async (ctx) => {
     const b = z.object({ phone: zPhone, network: zNetwork.optional() }).parse(ctx.body);
     const c = await checkNumber(b.phone, b.network ?? null);
     // The registered name is for signed-in people on the website only; guests and store links get the Verified badge alone.
@@ -191,7 +191,7 @@ export function registerPublicRoutes(r: Router) {
     ctx.json(200, { enabled: e.enabled, networks: Object.fromEntries(Object.entries(e.networks).map(([k, v]) => [k, { minutes: v!.minutes, text: v!.text, source: v!.source }])) }, { 'Cache-Control': 'public, max-age=30' });
   });
 
-  r.post('/api/checkout/orders', rateLimit('checkout', 20, 10 * 60_000), async (ctx) => {
+  r.post('/api/checkout/orders', rateLimit('checkout', 150, 10 * 60_000), async (ctx) => {
     const b = checkoutSchema.parse(ctx.body);
     if (ctx.user && ctx.user.status !== 'active') throw new HttpError(403, 'Your account is restricted. Please contact support.', 'restricted');
     const res = await createOrder(ctx, {
@@ -251,7 +251,7 @@ export function registerPublicRoutes(r: Router) {
     return { ok: true, order: await publicOrder((await one('SELECT * FROM orders WHERE id = $1', [o.id]))!) };
   });
 
-  r.post('/api/orders/:ref/pay', rateLimit('pay-again', 10, 10 * 60_000), async (ctx) => {
+  r.post('/api/orders/:ref/pay', rateLimit('pay-again', 60, 10 * 60_000), async (ctx) => {
     const o = await loadOrderForViewer(ctx, ctx.params.ref);
     if (!['pending_payment', 'payment_failed'].includes(o.status)) throw conflict('This order no longer needs payment');
     const m = z.object({ payment_method: z.enum(['mobile_money', 'card']).optional() }).parse(ctx.body || {});

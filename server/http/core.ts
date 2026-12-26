@@ -202,6 +202,12 @@ export function sendError(ctx: Ctx, e: unknown) {
   }
   // A phone that lost signal mid-request is not a server fault: nothing to log, nobody left to answer.
   if ((e as any)?.code === 'ECONNRESET' || (e as any)?.message === 'aborted') return;
+  if ((e as any)?.name === 'BusyError' || (e as any)?.message === 'timeout exceeded when trying to connect') {
+    log.warn('site very busy', { reqId: ctx.id, path: ctx.path });
+    ctx.res.setHeader('Retry-After', '10');
+    ctx.json(503, { error: { message: 'Many people are using the site right now. Please wait a moment and try again.', code: 'busy', requestId: ctx.id } });
+    return;
+  }
   log.error('unhandled error', { reqId: ctx.id, path: ctx.path, err: e });
   ctx.json(500, { error: { message: 'Something went wrong on our side. Please try again.', code: 'server_error', requestId: ctx.id } });
 }

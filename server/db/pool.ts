@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import pg, { type PoolConfig, type PoolClient } from 'pg';
 import { config } from '../config.js';
 import { log } from '../lib/log.js';
@@ -18,7 +19,7 @@ function buildPoolConfig(): PoolConfig {
     ssl: isLocal ? undefined : { rejectUnauthorized: true },
     max: Number(process.env.DB_POOL_MAX || 12),
     idleTimeoutMillis: 30_000,
-    connectionTimeoutMillis: 15_000,
+    connectionTimeoutMillis: 30_000,
   };
 }
 
@@ -37,8 +38,34 @@ export async function one<T = any>(text: string, params: unknown[] = [], db: Que
   return r.rows[0] as T | undefined;
 }
 
+/**
+ * A crowd of orders at the same second waits in line here, first come first served. Work inside a transaction also needs
+ * ordinary connections (settings, prices), so some are always kept free: without that, enough orders at once would each hold
+ * one connection while waiting for another, and all of them would fail.
+ */
+const TX_MAX = Math.max(1, Number(process.env.DB_POOL_MAX || 12) - 5);
+const TX_WAIT_MS = 45_000;
+let running = 0;
+const line: Array<() => void> = [];
+const inside = new AsyncLocalStorage<{ open: boolean }>();
+export class BusyError extends Error { constructor() { super('too many orders waiting'); this.name = 'BusyError'; } }
+async function turn(): Promise<() => void> {
+  if (running < TX_MAX) running++;
+  else await new Promise<void>((resolve, reject) => {
+    const go = () => { clearTimeout(t); resolve(); };
+    const t = setTimeout(() => { const i = line.indexOf(go); if (i >= 0) line.splice(i, 1); reject(new BusyError()); }, TX_WAIT_MS);
+    line.push(go);
+  });
+  return () => { const next = line.shift(); if (next) next(); else running--; };
+}
+
 /** Run fn inside a single database transaction. Rolls back on any error. */
 export async function tx<T>(fn: (db: PoolClient) => Promise<T>): Promise<T> {
+  if (inside.getStore()?.open) return run(fn); // already holding a place: waiting for a second one could never end
+  const leave = await turn(); const mine = { open: true };
+  try { return await inside.run(mine, () => run(fn)); } finally { mine.open = false; leave(); }
+}
+async function run<T>(fn: (db: PoolClient) => Promise<T>): Promise<T> {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
