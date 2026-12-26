@@ -53,7 +53,7 @@ export function registerCommandRoutes(r: Router) {
     const csv = toCsv(['Day', 'Orders', 'GB', 'Sales', 'Delivered', 'Failed orders', 'Failed money', 'Reviewing orders', 'Reviewing money', 'Hold orders', 'Hold money', 'Refunded money', 'Delivered sales', 'Supplier cost', 'Agents profit', 'Sub agents profit', 'Joining fees', 'Rewards', 'Paid through Paystack', 'Paystack fee', 'Paystack pays you', 'Paystack fee on delivered orders', 'My profit'],
       days.map((d) => [d.day, d.orders, +(d.dataMb / 1024).toFixed(2), m(d.salesMinor), d.delivered, d.failed, m(d.failedMinor), d.review, m(d.reviewMinor), d.hold, m(d.holdMinor), m(d.refundedMinor), m(d.doneSalesMinor), m(d.costMinor), m(d.agentsMinor), m(d.subAgentsMinor), m(d.joinFeesMinor), m(d.rewardsMinor), m(d.paystackInMinor), m(d.paystackFeeMinor), m(d.payoutMinor), m(d.feesMinor), Number(m(d.profitMinor))]));
     ctx.sent = true;
-    ctx.res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="aig-daily-records.csv"', 'Cache-Control': 'no-store' });
+    ctx.res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="richies-daily-records.csv"', 'Cache-Control': 'no-store' });
     ctx.res.end('\uFEFF' + csv);
   });
 
