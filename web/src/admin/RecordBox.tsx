@@ -25,12 +25,16 @@ export function RecordBox() {
     return () => { gone = true; clearInterval(t); document.removeEventListener('visibilitychange', load); };
   }, [range, day]);
 
+  const all0 = range === 'all';
   // Profit on orders still being sent counts now (Mohammed's rule). It leaves by itself when an order fails or is refunded.
   const way = d && d.to >= today && d.comingOrders > 0 ? Math.max(0, d.comingMinor) : 0;
+  // On "Total", every box also shows today, the same figures as the Daily tab.
+  const now = all0 && d?.range === 'all' ? d.days?.[d.days.length - 1] : null;
+  const Now = ({ children }: { children: ReactNode }) => (now ? <span className="rec-now"><em>Today</em>{children}</span> : null);
   const step = range === 'week' ? 7 : 1;
   const latest = d ? d.to >= today : true;
   const when = !d ? ' ' : range === 'all' ? `Since ${dayName(d.from)}` : range === 'week' ? `${dayName(d.from)} to ${dayName(d.to)}` : d.day === today ? `Today, ${dayName(d.day)}` : dayName(d.day, true);
-  const all = range === 'all';
+  const all = all0;
   const w = all ? 'so far' : range === 'week' ? 'this week' : 'today';
   const n = (v: ReactNode) => (d ? v : <span className="skeleton daybox-wait" style={{ width: 64 }} />);
   const Held = ({ to, tone, name, c, m }: { to: string; tone: string; name: string; c: number; m: number }) => (
@@ -51,10 +55,10 @@ export function RecordBox() {
           </div>
         </div>
         <div className="daybox-row">
-          <Link to="/admin/orders"><span className="daybox-l">Total orders</span><b>{n(d?.orders.toLocaleString('en-GH'))}</b></Link>
-          <div><span className="daybox-l">GB sold</span><b>{n(<>{d && (d.dataMb / 1024).toLocaleString('en-GH', { maximumFractionDigits: 1 })}<small className="after">GB</small></>)}</b></div>
-          <div><span className="daybox-l">Sales</span><b>{n(<Cash v={d?.salesMinor ?? 0} />)}</b></div>
-          <div className="rec-main"><span className="daybox-l">{all ? 'My total profit' : 'My profit'}</span><b>{n(<Cash v={(d?.profitMinor ?? 0) + way} />)}</b></div>
+          <Link to="/admin/orders"><span className="daybox-l">Total orders</span><b>{n(d?.orders.toLocaleString('en-GH'))}</b><Now>{now?.orders.toLocaleString('en-GH')}</Now></Link>
+          <div><span className="daybox-l">GB sold</span><b>{n(<>{d && (d.dataMb / 1024).toLocaleString('en-GH', { maximumFractionDigits: 1 })}<small className="after">GB</small></>)}</b><Now>{(now?.dataMb / 1024).toLocaleString('en-GH', { maximumFractionDigits: 1 })} GB</Now></div>
+          <div><span className="daybox-l">Sales</span><b>{n(<Cash v={d?.salesMinor ?? 0} />)}</b><Now>GHS {cedis(now?.salesMinor ?? 0)}</Now></div>
+          <div className="rec-main"><span className="daybox-l">{all ? 'My total profit' : 'My profit'}</span><b>{n(<Cash v={(d?.profitMinor ?? 0) + way} />)}</b><Now>{(now?.profitMinor ?? 0) + way < 0 ? '− ' : ''}GHS {cedis((now?.profitMinor ?? 0) + way)}</Now></div>
         </div>
         <div className="daybox-foot">
           {d && <span className="ok"><i />{d.delivered} delivered</span>}

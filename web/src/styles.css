@@ -3889,3 +3889,6 @@ html body .dcard .dcard-foot > span:empty { display: none; } html body .dcard .d
 /* Small words that were too pale */
 html body .bottom-nav a:not(.active) { color: var(--cm-mute); } html body .why-list .why-n, html body .demo-section .eyebrow, html body .site-footer .logo-tag { color: var(--cm-gold); } html body .wal-card .wal-cur { opacity: 1; }
 html body .dcard .dcard-live { opacity: 1; color: var(--cm-ok) !important; }
+/* Total box: today under each total */
+.rec-now { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px; margin-top: 8px; padding-top: 7px; border-top: 1px solid var(--cm-line); font-size: .86rem; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rec-now em { font-style: normal; font-weight: 600; font-size: .78rem; color: var(--cm-mute); } .rec-main .rec-now { border-top-color: rgba(255,255,255,.22); } .rec-main .rec-now em { color: #F1D08A; }
