@@ -27,7 +27,7 @@ export function TrackForm({ compact = false }: { compact?: boolean }) {
     e.preventDefault(); setErr(null); setFound(null);
     const ref = reference.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
     const hasPhone = phone.replace(/\D/g, '').length >= 9;
-    if (!ref && !phone.trim()) return setErr('Enter your order number or your phone number.');
+    if (!ref && !phone.trim()) return setErr('Enter the number that gets the data, or the order number.');
     if (ref && ref.length < 6) return setErr('That order number looks too short. It starts with AIG and is on your receipt.');
     if (phone.trim() && !hasPhone) return setErr('Enter a valid phone number, for example 0551234567.');
     setBusy(true);
@@ -46,11 +46,11 @@ export function TrackForm({ compact = false }: { compact?: boolean }) {
   return (
     <form className={compact ? '' : 'card-elev'} onSubmit={submit} noValidate>
       {!compact && <h2 style={{ fontSize: '1.3rem' }}>Find your order</h2>}
-      <Field label="Order number" hint="Starts with AIG, for example AIGK7M2Q9X. Use this OR your phone number.">
-        <Input value={reference} onChange={(e) => setReference(e.target.value)} placeholder="AIG…" autoCapitalize="characters" autoComplete="off" style={{ textTransform: 'uppercase' }} />
-      </Field>
-      <Field label="Phone number" hint="The number that received the bundle, or the one you gave at checkout. Use this OR the order number.">
+      <Field label="Number that gets the data" hint="The phone number the data was bought for.">
         <Input inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="e.g. 0551234567" />
+      </Field>
+      <Field label="Order number" hint="Starts with AIG, for example AIGK7M2Q9X. Use this if you do not have the number above.">
+        <Input value={reference} onChange={(e) => setReference(e.target.value)} placeholder="AIG…" autoCapitalize="characters" autoComplete="off" style={{ textTransform: 'uppercase' }} />
       </Field>
       {err && <div style={{ marginBottom: 12 }}><Alert>{err}</Alert></div>}
       <button className="btn btn-yellow btn-block btn-lg" disabled={busy}>{busy ? <Spinner /> : 'Track order'}</button>
@@ -61,8 +61,7 @@ export function TrackForm({ compact = false }: { compact?: boolean }) {
               <NetworkBadge code={o.network} size="sm" />
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontWeight: 700 }}>{o.product}</div>
-                <div className="tiny muted mono">{o.reference}</div>
-                {o.forOther && <div className="tiny"><b>For another number, {o.recipient}.</b> It was bought with the number you typed.</div>}
+                <div className="tiny muted mono">{o.reference}{o.recipient ? ` · to ${o.recipient}` : ''}</div>
                 <div className="tiny muted">Placed {dateTime(o.placedAt)}{o.deliveredAt ? <> · <b style={{ color: 'var(--success)' }}>Delivered {dateTime(o.deliveredAt)}</b></> : ''}</div>
               </div>
               <StatusPill status={o.status} label={o.statusLabel} />
@@ -106,7 +105,7 @@ export function TrackPage() {
       <div className="container" style={{ maxWidth: 560, padding: '24px 16px 48px' }}>
         <div className="eyebrow">Track order</div>
         <h1>Where is my bundle?</h1>
-        <p className="muted">Enter your order number and phone number to see where your order is: Sending, Reviewing, Delivered or Failed.</p>
+        <p className="muted">Type the number that gets the data to see where your order is: Sending, Reviewing, Delivered or Failed.</p>
         <TrackForm />
         <Link to="/hold-list" className="hold-link"><span><b>Is my number on hold?</b><span>Check if a bundle to your number is waiting or registering.</span></span><IcArrow width={18} height={18} /></Link>
         <div style={{ marginTop: 16 }}><DeliveryTimes /></div>

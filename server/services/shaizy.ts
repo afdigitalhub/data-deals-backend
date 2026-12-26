@@ -134,8 +134,8 @@ async function reportToOwner(ref: string, body: string) {
 
 async function ordersFor(v: Viewer, ref: string | null, phone: string | null): Promise<any[]> {
   if (ref) return q(`SELECT ${ORDER_COLS} FROM orders WHERE reference = $1`, [ref]);
-  // Same rule as the Track page: a number shows its orders of the last 60 days, never who bought them.
-  if (phone) return q(`SELECT ${ORDER_COLS} FROM orders WHERE (recipient_phone = $1 OR contact_phone = $1) AND paid_at IS NOT NULL AND created_at > now() - interval '60 days' ORDER BY created_at DESC LIMIT 200`, [phone]);
+  // The data bought FOR this number comes first, like the Track page. Only when there is none, the orders this number bought for others.
+  if (phone) { const by = (col: string) => q(`SELECT ${ORDER_COLS} FROM orders WHERE ${col} = $1 AND paid_at IS NOT NULL AND created_at > now() - interval '60 days' ORDER BY created_at DESC LIMIT 200`, [phone]); const mine = await by('recipient_phone'); return mine.length ? mine : by('contact_phone'); }
   if (v.userId) return q(`SELECT ${ORDER_COLS} FROM orders WHERE user_id = $1 AND paid_at IS NOT NULL AND created_at > now() - interval '60 days' ORDER BY created_at DESC LIMIT 200`, [v.userId]);
   return [];
 }

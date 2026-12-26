@@ -215,20 +215,20 @@ export function registerPublicRoutes(r: Router) {
     return { reference: o.reference, accessToken: accessToken('order', o.reference) };
   });
 
-  // Track with just the order number OR just the phone number. Shows status and times only (no receipt, no details).
+  // Track with just the order number OR just the number the data was bought for (never the buyer's own number). Shows status and times only (no receipt, no details).
   r.post('/api/orders/lookup', rateLimit('lookup', 15, 10 * 60_000), rateLimit('lookup-day', 80, 24 * 3600_000), async (ctx) => {
     const b = z.object({ reference: z.string().trim().max(20).optional().nullable(), phone: z.string().trim().max(20).optional().nullable() }).parse(ctx.body);
     const ref = (b.reference || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
     const phone = b.phone ? normalizeGhPhone(b.phone) : null;
-    if (!ref && !phone) throw new HttpError(400, 'Enter your order number or your phone number', 'need_one');
+    if (!ref && !phone) throw new HttpError(400, 'Type the number that gets the data, or the order number', 'need_one');
     if (ref && ref.length < 6) throw new HttpError(400, 'That order number looks too short. It starts with AIG.', 'bad_ref');
     if (b.phone && !phone) throw new HttpError(400, 'Enter a valid Ghana mobile number, e.g. 0241234567', 'bad_phone');
     const rows = await q(`SELECT reference, status, network_code, recipient_phone, total_minor, free_code_id, EXISTS (SELECT 1 FROM refunds r WHERE r.order_id = orders.id AND r.provider_refund_id IS NOT NULL) AS via_paystack, product_snapshot->>'name' AS product, created_at, paid_at, delivered_at FROM orders
-      WHERE status NOT IN ('pending_payment','expired','payment_failed') AND (($1::text IS NOT NULL AND reference = $1) OR ($1::text IS NULL AND (recipient_phone = $2 OR contact_phone = $2) AND created_at > now() - interval '60 days'))
+      WHERE status NOT IN ('pending_payment','expired','payment_failed') AND (($1::text IS NOT NULL AND reference = $1) OR ($1::text IS NULL AND recipient_phone = $2 AND created_at > now() - interval '60 days'))
       ORDER BY created_at DESC LIMIT 10`, [ref || null, phone]);
-    if (!rows.length) throw notFound(ref ? 'We could not find an order with that number.' : 'We could not find recent orders for that phone number.');
+    if (!rows.length) throw notFound(ref ? 'We could not find an order with that number.' : 'No data was ordered for that number in the last 60 days. Type the number that was to get the data, or the order number.');
     const words = await refundWordsFor(rows as any[]);
-    return { orders: (await withRefundState(rows as any[])).map((o: any) => { const s = customerStatus(o.status, o.refund_state, !!o.free_code_id); return { refundState: o.status === 'failed' ? o.refund_state ?? null : null, refundMinor: o.status === 'failed' && o.refund_state ? Number(o.total_minor) : null, reference: o.reference, status: s.status, statusLabel: s.label, refundNote: s.refundNote, refundReason: words.get(o.reference) ?? null, refundSlow: o.via_paystack === true, network: o.network_code, product: o.product, placedAt: o.created_at, paidAt: o.paid_at ?? null, forOther: !!phone && !ref && o.recipient_phone !== phone, deliveredAt: o.delivered_at ?? null, recipient: o.recipient_phone ? String(o.recipient_phone).replace(/^(\d{3})\d+(\d{3})$/, '$1****$2') : null }; }) };
+    return { orders: (await withRefundState(rows as any[])).map((o: any) => { const s = customerStatus(o.status, o.refund_state, !!o.free_code_id); return { refundState: o.status === 'failed' ? o.refund_state ?? null : null, refundMinor: o.status === 'failed' && o.refund_state ? Number(o.total_minor) : null, reference: o.reference, status: s.status, statusLabel: s.label, refundNote: s.refundNote, refundReason: words.get(o.reference) ?? null, refundSlow: o.via_paystack === true, network: o.network_code, product: o.product, placedAt: o.created_at, paidAt: o.paid_at ?? null, deliveredAt: o.delivered_at ?? null, recipient: o.recipient_phone ? String(o.recipient_phone).replace(/^(\d{3})\d+(\d{3})$/, '$1****$2') : null }; }) };
   });
 
   // A customer whose order stayed failed for 24 hours asks for their money back. It goes to the admin; nothing is paid automatically.

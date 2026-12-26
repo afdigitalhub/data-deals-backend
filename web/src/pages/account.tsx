@@ -379,7 +379,7 @@ export function GuestOrdersPage() {
     <SiteLayout>
       <div className="container" style={{ maxWidth: 560, padding: '24px 16px 48px' }}>
         <h1 style={{ fontSize: '1.8rem' }}>Track an order</h1>
-        <p className="muted">Enter your order number and phone number, or log in to see all your orders.</p>
+        <p className="muted">Type the number that gets the data, or log in to see all your orders.</p>
         <div className="card" style={{ marginBottom: 16 }}><TrackForm compact /></div>
         <div className="row" style={{ marginBottom: 16 }}><Link to="/login?next=/account/orders" className="btn btn-dark">Log in</Link><Link to="/register" className="btn btn-outline">Create account</Link></div>
         {guest.length > 0 ? (
