@@ -16,7 +16,7 @@ import { rememberStoreBrand, useStoreManifest } from '../lib/storebrand';
 import { useInstall } from '../components/InstallBanner';
 import { NotifyCard } from '../components/NotifyCard';
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
-import { get, patch, post, put, safeStorage } from '../lib/api';
+import { ApiError, get, patch, post, put, safeStorage } from '../lib/api';
 import { useApp, type MyAgent } from '../lib/app-state';
 import { NETWORK_META, dataSize, dateTime, ghs, normalizePhone } from '../lib/format';
 import { Link, navigate, useLocation, usePageTitle } from '../lib/router';
@@ -250,13 +250,13 @@ export function AgentHome() {
     load(); return () => { off = true; clearTimeout(t); };
   }, [feeRef, user, refreshAgent]);
   const isAgent = !!(userLoaded && user && agent && ['active', 'paused', 'suspended'].includes(agent.status));
-  usePageTitle(isAgent ? 'Agent dashboard' : 'Become a reseller');
+  usePageTitle(isAgent ? 'Agent dashboard' : 'Become an agent');
   if (isAgent) return <AgentDashboard />;
   return (
     <SiteLayout>
       <section className="agent-hero">
         <div className="container">
-          <p className="home-kicker">AIG Data resellers</p>
+          <p className="home-kicker">AIG Data agents</p>
           <h1>Sell data and earn from every bundle</h1>
           <p className="home-lead">Get your own store link, set your own prices and keep the difference. Your profit is paid to your Mobile Money.</p>
         </div>
@@ -267,8 +267,7 @@ export function AgentHome() {
           : agent?.status === 'pending' ? <ApplicationStatus agent={agent} />
             : agent?.status === 'rejected' ? <div className="card"><h2>Application not approved</h2><p className="muted">Please contact support if you think this is a mistake.</p></div>
               : agent?.status === 'pending_payment' ? <PayFee agent={agent} prog={prog} />
-                : user ? <ApplyForm prog={prog} />
-                  : <div className="card apply-card"><h2>Open your store</h2><p className="muted">Create a free account or log in first. It takes a minute.</p><div className="row"><Link to="/register?next=/agent" className="btn btn-yellow">Create account</Link><Link to="/login?next=/agent" className="btn btn-outline">Log in</Link></div></div>}
+                : <ApplyForm prog={prog} />}
         <HowItWorks prog={prog} />
       </div>
     </SiteLayout>
@@ -305,11 +304,11 @@ function ApplicationStatus({ agent }: { agent: MyAgent }) {
   );
 }
 
-function PayMethodPicker({ value, onChange, walletLabel }: { value: string; onChange: (v: 'wallet' | 'mobile_money' | 'card') => void; walletLabel?: string }) {
+function PayMethodPicker({ value, onChange, walletLabel, noWallet }: { noWallet?: boolean; value: string; onChange: (v: 'wallet' | 'mobile_money' | 'card') => void; walletLabel?: string }) {
   const opts = [['wallet', 'Wallet', walletLabel || 'Pay from your wallet balance', <IcWallet key="w" />], ['mobile_money', 'Mobile Money', 'MTN MoMo, Telecel Cash or AT Money', <IcPhone key="m" />], ['card', 'Card', 'Visa or Mastercard', <IcCard key="c" />]] as const;
   return (
     <div className="stack" role="radiogroup" aria-label="Pay with">
-      {opts.map(([v, t, sub, ic]) => (
+      {opts.filter((o) => !(noWallet && o[0] === 'wallet')).map(([v, t, sub, ic]) => (
         <label key={v} className={`pay-opt ${value === v ? 'on' : ''}`}><span className="pay-opt-ic">{ic}</span><span className="pay-opt-text"><b>{t}</b><span className="small muted">{sub}</span></span><input type="radio" name="fee-method" checked={value === v} onChange={() => onChange(v)} /></label>
       ))}
     </div>
@@ -337,7 +336,10 @@ function PayFee({ agent, prog }: { agent: MyAgent; prog: Programme }) {
 }
 
 export function ApplyForm({ prog, parentSlug, fee }: { prog: Programme | null; parentSlug?: string; fee?: number }) {
-  const { user, refreshAgent } = useApp();
+  const { user, refreshAgent, setUser } = useApp();
+  // Somebody without an account fills everything on this one form: the account is made first, then the store.
+  const [me, setMe] = useState({ full_name: '', email: '', password: '' });
+  const [agree, setAgree] = useState(false);
   const [f, setF] = useState({ store_name: user ? `${user.fullName.split(' ')[0]} Data` : '', whatsapp: user?.phone || '', slug: user ? `${user.fullName.split(' ')[0]} Data`.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) : '' });
   const [method, setMethod] = useState<'wallet' | 'mobile_money' | 'card'>('mobile_money');
   const [slugTouched, setSlugTouched] = useState(false);
@@ -354,8 +356,23 @@ export function ApplyForm({ prog, parentSlug, fee }: { prog: Programme | null; p
     return () => clearTimeout(t);
   }, [f.slug]);
   const submit = async (e: FormEvent) => {
-    e.preventDefault(); setErr(null); setBusy(true);
+    e.preventDefault(); setErr(null);
+    // Checked before the account is made, so nobody ends up with an account and no store because of a typing mistake.
+    const bad: Record<string, string> = {};
+    if (f.store_name.trim().length < 3) bad.store_name = 'Type your store name, at least 3 letters';
+    if (!normalizePhone(f.whatsapp)) bad.whatsapp = 'Enter a Ghana number like 0241234567';
+    if (f.slug.length < 3) bad.slug = 'Use 3 to 30 letters, numbers or dashes';
+    if (!user && me.full_name.trim().length < 2) bad.full_name = 'Type your full name';
+    if (!user && !/^\S+@\S+\.\S+$/.test(me.email.trim())) bad.email = 'Enter a valid email';
+    if (!user && me.password.length < 8) bad.password = 'At least 8 characters, with letters and a number';
+    if (Object.keys(bad).length) { setErr(new ApiError(400, 'Please check the boxes marked in red', 'validation', bad)); document.querySelector('.apply-card')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
+    if (!user && !agree) { setErr(new Error('Please accept the Terms and Privacy Policy')); return; }
+    setBusy(true);
     try {
+      if (!user) {
+        const a = await post<{ user: any }>('/api/auth/register', { ...me, phone: f.whatsapp, ref: safeStorage().get('dd_refer') || undefined });
+        safeStorage().remove('dd_refer'); setUser(a.user);
+      }
       const r = await post('/api/agent/apply', { ...f, parent_slug: parentSlug, group_slug: safeStorage().get('dd_grp') || undefined, pay_with: amount > 0 && !useCode ? method : undefined, code: useCode ? code : undefined });
       if (r.payment?.authorizationUrl) { location.href = r.payment.authorizationUrl; return; }
       await refreshAgent(); navigate('/agent');
@@ -363,9 +380,17 @@ export function ApplyForm({ prog, parentSlug, fee }: { prog: Programme | null; p
   };
   return (
     <form className="card apply-card" onSubmit={submit} noValidate>
-      <h2>{parentSlug ? 'Join as a reseller' : 'Open your store'}</h2>
+      <h2>{parentSlug ? 'Join as a reseller' : 'Become an agent'}</h2>
+      {!user && <>
+        <p className="small muted" style={{ margin: '0 0 14px' }}>Fill this once and your store is ready. Already have an account? <Link to={`/login?next=${encodeURIComponent(parentSlug ? `/join/${parentSlug}` : '/agent')}`} className="link">Log in</Link></p>
+        <Field label="Your full name" error={fieldErr(err, 'full_name')}><Input autoComplete="name" value={me.full_name} onChange={(e) => setMe({ ...me, full_name: e.target.value })} maxLength={80} /></Field>
+      </>}
       <Field label="Store name" error={fieldErr(err, 'store_name')} hint="Customers see this on your store"><Input value={f.store_name} onChange={(e) => { const v = e.target.value; setF((c) => ({ ...c, store_name: v, slug: slugTouched ? c.slug : v.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) })); }} maxLength={40} /></Field>
-      <Field label="WhatsApp number" error={fieldErr(err, 'whatsapp')} hint="Shown on your store so customers can reach you"><Input inputMode="tel" value={f.whatsapp} onChange={(e) => setF({ ...f, whatsapp: e.target.value })} placeholder="e.g. 0241234567" /></Field>
+      <Field label="WhatsApp number" error={fieldErr(err, 'whatsapp') || fieldErr(err, 'phone')} hint="Shown on your store so customers can reach you"><Input inputMode="tel" value={f.whatsapp} onChange={(e) => setF({ ...f, whatsapp: e.target.value })} placeholder="e.g. 0241234567" /></Field>
+      {!user && <>
+        <Field label="Email" error={fieldErr(err, 'email')}><Input type="email" inputMode="email" autoComplete="email" value={me.email} onChange={(e) => setMe({ ...me, email: e.target.value })} /></Field>
+        <Field label="Password" error={fieldErr(err, 'password')} hint="At least 8 characters, with letters and a number"><Input type="password" autoComplete="new-password" value={me.password} onChange={(e) => setMe({ ...me, password: e.target.value })} /></Field>
+      </>}
       <Field label="Store link" error={fieldErr(err, 'slug') || (slugMsg && !slugMsg.ok ? slugMsg.reason : null)} hint={slugMsg?.ok ? 'This link is free' : 'Letters, numbers and dashes'}>
         <div className="prefix-input slug-input"><span>/store/</span><input value={f.slug} onChange={(e) => { setSlugTouched(true); setF({ ...f, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '') }); }} placeholder="your-store-name" maxLength={30} autoCapitalize="none" autoComplete="off" /></div>
       </Field>
@@ -378,9 +403,10 @@ export function ApplyForm({ prog, parentSlug, fee }: { prog: Programme | null; p
             : <button type="button" className="btn btn-dark btn-block" onClick={() => setHasCode(true)}>Yes, I have a code</button>}
         </div>
       )}
-      {amount > 0 && !useCode && <><div className="step-label">Pay {ghs(amount)} with</div><PayMethodPicker value={method} onChange={setMethod} /></>}
-      {err && !fieldErr(err, 'slug') && !fieldErr(err, 'store_name') && !fieldErr(err, 'whatsapp') ? <div style={{ marginTop: 12 }}><Alert>{errMsg(err)}</Alert></div> : null}
-      <button className="btn btn-yellow btn-block btn-lg" style={{ marginTop: 16 }} disabled={busy || (slugMsg !== null && !slugMsg.ok)}>{busy ? <Spinner /> : useCode ? 'Use code and open my store' : amount > 0 ? `Pay ${ghs(amount)} and apply` : 'Apply now'}</button>
+      {amount > 0 && !useCode && <><div className="step-label" style={{ marginTop: 16 }}>Pay {ghs(amount)}{!parentSlug && prog?.plan === 'monthly' ? ' for one month' : ''} with</div><PayMethodPicker value={method} onChange={setMethod} noWallet={!user} /></>}
+      {!user && <label className="check" style={{ marginTop: 14 }}><input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} /><span>I agree to the <Link to="/terms" className="link" target="_blank">Terms</Link> and <Link to="/privacy" className="link" target="_blank">Privacy policy</Link></span></label>}
+      {err && !['slug', 'store_name', 'whatsapp', 'phone', 'full_name', 'email', 'password'].some((k) => fieldErr(err, k)) ? <div style={{ marginTop: 12 }}><Alert>{errMsg(err)}</Alert></div> : null}
+      <button className="btn btn-yellow btn-block btn-lg" style={{ marginTop: 16 }} disabled={busy || (slugMsg !== null && !slugMsg.ok)}>{busy ? <Spinner /> : useCode ? 'Use code and open my store' : amount > 0 ? `Pay ${ghs(amount)} and open my store` : 'Open my store'}</button>
     </form>
   );
 }
@@ -1505,7 +1531,7 @@ export function StorePage({ slug }: { slug: string }) {
 
 // ---------- Recruitment page ----------
 export function JoinPage({ slug }: { slug: string }) {
-  const { user, agent } = useApp();
+  const { agent } = useApp();
   const [d, setD] = useState<any>(null);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => { get(`/api/join/${encodeURIComponent(slug)}`).then((r) => setD(r.team)).catch((e) => setErr(errMsg(e))); }, [slug]);
@@ -1522,8 +1548,7 @@ export function JoinPage({ slug }: { slug: string }) {
       <div className="container agent-apply-wrap">
         {err ? <Empty icon={<IcTeam />} title="This link is not active">{err}</Empty> : !d ? <Loading /> : d.full ? <div className="card-soft">This team is full right now. Ask {d.storeName} to make room.</div>
           : agent ? <div className="card apply-card"><h2>You already have a store</h2><p className="muted">You are already an agent on AIG Data Solution.</p><Link to="/agent" className="btn btn-dark">Go to my store</Link></div>
-            : !user ? <div className="card apply-card"><h2>Create your account first</h2><p className="muted">It takes a minute. Then come back to this page to join.</p><div className="row"><Link to={`/register?next=/join/${slug}`} className="btn btn-yellow">Create account</Link><Link to={`/login?next=/join/${slug}`} className="btn btn-outline">Log in</Link></div></div>
-              : <ApplyForm prog={null} parentSlug={slug} fee={d.feeMinor} />}
+            : <ApplyForm prog={null} parentSlug={slug} fee={d.feeMinor} />}
         {d && <div className="join-facts">
           <div><IcCheckCircle /><span>{d.feeMinor ? `Registration fee ${ghs(d.feeMinor)}${', paid once'}` : 'Free to join'}</span></div>
           <div><IcCheckCircle /><span>{d.autoApprove ? 'You can start selling straight away' : `${d.storeName} approves new members`}</span></div>

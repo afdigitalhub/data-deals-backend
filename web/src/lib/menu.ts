@@ -26,7 +26,7 @@ export function buildMenu(v: MenuViewer): MenuGroup[] {
     ...(v.signedIn ? [{ to: '/account/orders', label: 'Orders', icon: 'list' as const }] : []),
     { to: '/track', label: 'Track an order', icon: 'truck' },
     ...(v.signedIn ? [{ to: '/account/transactions', label: 'Transactions', icon: 'receipt' as const }] : []),
-    { to: '/agent', label: v.isAgent ? 'Agent store' : 'Become a reseller', icon: 'store' },
+    { to: '/agent', label: v.isAgent ? 'Agent store' : 'Become an agent', icon: 'store' },
     { to: '/support', label: 'Support', icon: 'help' },
   ] });
   if (v.isAgent) g.push({ title: 'My business', items: [
@@ -65,6 +65,6 @@ export function quickActions(v: { isAgent: boolean; onAgentPortal?: boolean; slu
     { to: '/bulk', label: 'Bulk', icon: 'stack' },
     v.isAgent
       ? (v.onAgentPortal && v.slug ? { to: `/store/${v.slug}`, label: 'My store', icon: 'store' } : { to: '/agent', label: 'Agent store', icon: 'store' })
-      : { to: '/agent', label: 'Become a reseller', icon: 'store' },
+      : { to: '/agent', label: 'Become an agent', icon: 'store' },
   ] as { to: string; label: string; icon: 'deposit' | 'list' | 'receipt' | 'stack' | 'store' }[];
 }

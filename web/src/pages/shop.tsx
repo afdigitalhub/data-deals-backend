@@ -5,7 +5,7 @@ import { Link, navigate, useLocation, usePageTitle } from '../lib/router';
 import { SiteLayout } from '../components/layout';
 import { BuyWidget, PhoneInput, checkoutUrl, productLabel } from '../components/BuyWidget';
 import { Alert, Empty, Modal, NetText, NetworkBadge } from '../components/ui';
-import { IcArrow, IcBolt, IcGlobe, IcHeadset, IcList, IcPhone, IcSearch, IcShield, IcTag, IcWifi } from '../components/icons';
+import { IcArrow, IcBolt, IcGlobe, IcHeadset, IcList, IcPhone, IcSearch, IcShield, IcStore, IcTag, IcWifi } from '../components/icons';
 import { FreeDataButton } from '../components/FreeData';
 import { DeliveryCard, NumberCheckLink, SizeText, validityChip } from '../components/delivery';
 import { useDelivery } from '../lib/delivery';
@@ -75,7 +75,7 @@ function FacesStrip() {
 
 export function HomePage() {
   usePageTitle('AIG Data Solution | Cheap data for MTN, AirtelTigo and Telecel');
-  const { user, userLoaded, products, loadProducts, config } = useApp();
+  const { user, userLoaded, products, loadProducts, config, agent } = useApp();
   const hp = config?.homepage;
   useEffect(() => { loadProducts().catch(() => {}); }, [loadProducts]);
   // Premium depth: the network tiles and hero picture tilt toward the mouse, a finger on the screen, or the phone's own tilt.
@@ -121,6 +121,7 @@ export function HomePage() {
             <p className="home-kicker"><NetText tone="light">{hp?.kicker ?? 'MTN · AirtelTigo · Telecel'}</NetText></p>
             <h1 className="hero-h1"><HeadlineText text={hp?.headline || 'Buy cheap data in seconds'} /></h1>
             <p className="home-lead">{hp?.lead ?? 'Pay with MoMo or card. Data in minutes.'}</p>
+            {!agent && <AgentInvite />}
             <HeroTracker />
             <p className="hero-trust"><span>MoMo or card, secured by Paystack</span><span>Chat or WhatsApp support, every day</span></p>
             <FreeDataButton />
@@ -192,7 +193,7 @@ export function HomePage() {
               <p>Your own store, your own prices.</p>
             </div>
             <div className="agent-cta-actions">
-              <Link to="/agent" className="btn btn-yellow">Open my store</Link>
+              <Link to="/agent" className="btn btn-yellow">{agent ? 'Open my store' : 'Become an agent'}</Link>
               <Link to="/agent#how" className="btn btn-on-dark">How it works</Link>
               {config?.communityOn !== false && <Link to="/community" className="btn btn-on-dark">Agent community</Link>}
             </div>
@@ -208,6 +209,11 @@ export function HomePage() {
       </section>
     </SiteLayout>
   );
+}
+
+/** Straight from the home page to the one form that opens a store. */
+function AgentInvite() {
+  return <Link to="/agent" className="store-many home-agent"><IcStore width={22} height={22} /><span><b>Become an agent</b><small>Open your own store and keep the profit</small></span><em aria-hidden="true">›</em></Link>;
 }
 
 export function BundleCard({ p, onBuy }: { p: Product; onBuy?: () => void }) {

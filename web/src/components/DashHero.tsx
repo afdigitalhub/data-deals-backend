@@ -30,7 +30,7 @@ export function DashHero({ onAgentPortal = false }: { onAgentPortal?: boolean })
         <h1>{g.twi}, {user?.fullName || ''}!</h1>
         <p>{xmas ? 'Afehyia pa! ' : ''}{g.en}. Welcome to {config?.brand?.shortName || 'AIG Data'}</p>
         <nav className="hi-acts" aria-label="Quick actions">
-          {quickActions({ isAgent, onAgentPortal, slug: agent?.slug }).map((a) => <Link key={a.label} to={a.to} className={`hi-act${a.icon === 'deposit' ? ' is-main' : ''}`}><span className="hi-ic" style={{ ['--tc' as any]: QA_COLOR[a.icon] }}>{QA_ICON[a.icon]}</span>{a.label === 'Become a reseller' ? 'Be a reseller' : a.label}</Link>)}
+          {quickActions({ isAgent, onAgentPortal, slug: agent?.slug }).map((a) => <Link key={a.label} to={a.to} className={`hi-act${a.icon === 'deposit' ? ' is-main' : ''}`}><span className="hi-ic" style={{ ['--tc' as any]: QA_COLOR[a.icon] }}>{QA_ICON[a.icon]}</span>{a.label === 'Become an agent' ? 'Be a reseller' : a.label}</Link>)}
         </nav>
         {!online && <p className="hi-off" role="status">{config?.maintenance?.message || 'We will be back shortly.'}</p>}
         <div className="hi-foot">
