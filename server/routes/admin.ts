@@ -7,6 +7,7 @@ import { one, q, tx } from '../db/pool.js';
 import { randomToken, sha256 } from '../lib/crypto.js';
 import { dateRange, isNoEmail, maskEmail, maskPhone, page, zId, zNetwork, zPhone, zText, formatGhs } from '../lib/util.js';
 import { HttpError, conflict, forbidden, notFound, type Ctx, type Router } from '../http/core.js';
+import { TRANSFER_OPEN, checkTransfer, payoutOverview, sendWithdrawal } from '../services/payouts.js';
 import { can, requirePerm, requireStaff, revokeAllSessions } from '../auth/sessions.js';
 import { adapterFor } from '../suppliers/adapters.js';
 import { audit } from '../services/audit.js';
@@ -1030,6 +1031,7 @@ export function registerAdminRoutes(r: Router) {
       const w = await one('SELECT w.*, a.user_id AS agent_user_id FROM agent_withdrawals w JOIN agents a ON a.id = w.agent_id WHERE w.id = $1 FOR UPDATE OF w', [id], db);
       if (!w) throw notFound('Withdrawal not found');
       if (w.status === 'paid' || w.status === 'rejected') throw conflict('Already processed');
+      if (TRANSFER_OPEN.includes(w.transfer_state)) throw conflict('Paystack is sending this one. Wait for its answer, or tap Check.');
       if (b.action === 'processing' && w.status !== 'requested') throw conflict('Already being processed');
       agentUserId = w.agent_user_id ? Number(w.agent_user_id) : null; amount = Number(w.amount_minor); fee = Number(w.fee_minor || 0);
       if (b.action === 'processing') await db.query(`UPDATE agent_withdrawals SET status = 'processing', processed_by = $2 WHERE id = $1`, [id, ctx.user!.id]);
@@ -1043,6 +1045,25 @@ export function registerAdminRoutes(r: Router) {
         : ['Withdrawal not paid', `Your withdrawal of ${formatGhs(amount)} was returned to your profit.${b.note ? ` ${b.note}` : ''}`];
       if (text) notify({ userId: agentUserId, type: 'withdrawal', title: text[0], body: text[1] }).catch(() => {});
     }
+    return { ok: true };
+  });
+
+  // Approve one withdrawal and let Paystack send it; ask Paystack again; and the switch between Paystack and by hand.
+  r.get('/api/admin/withdrawals/overview', requirePerm('agents.manage'), async () => payoutOverview());
+  r.post('/api/admin/withdrawals/:id/send', requirePerm('agents.manage'), async (ctx) => {
+    if (!can(ctx.user, 'refunds.manage')) throw new HttpError(403, 'Only people who can send refunds can send withdrawals', 'forbidden');
+    return sendWithdrawal(ctx, zId.parse(ctx.params.id));
+  });
+  r.post('/api/admin/withdrawals/:id/check', requirePerm('agents.manage'), async (ctx) => {
+    const w = await one('SELECT transfer_ref FROM agent_withdrawals WHERE id = $1', [zId.parse(ctx.params.id)]);
+    if (!w?.transfer_ref) throw notFound('Paystack was not asked to send this one');
+    return { state: await checkTransfer(w.transfer_ref) };
+  });
+  r.post('/api/admin/pay-mode', requirePerm('settings.manage'), async (ctx) => {
+    const b = z.object({ what: z.enum(['refunds', 'withdrawals']), by: z.enum(['hand', 'paystack']) }).parse(ctx.body);
+    if (b.what === 'refunds') { const cur = await getSetting('policies'); await putSetting('policies', { ...cur, refund_by_hand: b.by === 'hand' } as any, ctx.user!.id); }
+    else { const cur = await getSetting('agents'); await putSetting('agents', { ...cur, withdraw_by: b.by } as any, ctx.user!.id); }
+    await audit(ctx, 'pay_mode', 'setting', b.what, null, b);
     return { ok: true };
   });
 

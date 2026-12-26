@@ -444,8 +444,8 @@ export async function confirmPayment(providerRef: string, source: 'webhook' | 'v
 
     if (v.found && v.status === 'success') {
       const matches = v.amountMinor === p.amount_minor && (v.currency || '').toUpperCase() === p.currency;
-      await db.query(`UPDATE payments SET status = 'success', channel = $2, gateway_response = $3, provider_fees_minor = $4, paid_at = COALESCE($5::timestamptz, now()), verified_at = now(), updated_at = now() WHERE id = $1`,
-        [p.id, v.channel, v.gatewayResponse, v.feesMinor, v.paidAt]);
+      await db.query(`UPDATE payments SET status = 'success', channel = $2, gateway_response = $3, provider_fees_minor = $4, paid_at = COALESCE($5::timestamptz, now()), payer = $6, verified_at = now(), updated_at = now() WHERE id = $1`,
+        [p.id, v.channel, v.gatewayResponse, v.feesMinor, v.paidAt, v.payer ?? null]);
       if (!matches) {
         await addEvent(db, order.id, 'payment_amount_mismatch', `Payment ${providerRef} verified with ${v.currency} ${v.amountMinor} but order expected ${p.currency} ${p.amount_minor}`, actor, { source });
         if (['pending_payment', 'payment_failed', 'expired'].includes(order.status)) {
@@ -784,6 +784,8 @@ export async function periodicTasks() {
   for (const a of stuck) await applyDeliveryResult(a.id, { outcome: 'unknown', message: 'No response recorded (server restarted during the request)' });
   // 4) Refunds being processed by Paystack: check their status.
   await reconcileRefunds();
+  await (await import('./payouts.js')).reconcileTransfers().catch((e) => log.warn('transfer reconcile failed', { err: e }));
+  await fillPayers().catch((e) => log.warn('payer lookup failed', { err: e }));
   // 5) Daily phone notification run (once per day after the configured hour).
   await scheduleDailyPush().catch((e) => log.warn('daily push schedule failed', { err: e }));
   // 7) Slow supplier: sent, accepted, but still not delivered after 15 minutes. One alert an hour per supplier.
@@ -856,6 +858,15 @@ export async function checkFasterSupplier() {
   if (!fast || !slow) return;
   lastSpeedAlert = Date.now();
   await alertAdmins(`${fn} is faster than ${sn}`, `In the last ${SPEED_WINDOW_HOURS} hours ${fn} delivered in ${m(fast.median)} on average (${fast.n} orders). ${sn} took ${m(slow.median)} (${slow.n} orders). ${fn} is running faster right now, so you can send more orders its way in Suppliers & routing.`);
+}
+
+/** Older refunds: asks Paystack once which number or card paid, so the record can say where the money went. Read only. */
+export async function fillPayers(max = 5) {
+  const provider = paymentProvider(); if (!provider) return;
+  for (const p of await q(`SELECT DISTINCT p.id, p.provider_reference FROM payments p JOIN refunds r ON r.order_id = p.order_id WHERE p.status = 'success' AND p.payer IS NULL ORDER BY p.id DESC LIMIT $1`, [max])) {
+    const v = await provider.verify(p.provider_reference).catch(() => null);
+    if (v?.found) await q('UPDATE payments SET payer = $2 WHERE id = $1 AND payer IS NULL', [p.id, v.payer ?? '']);
+  }
 }
 
 export async function reconcileRefunds() {

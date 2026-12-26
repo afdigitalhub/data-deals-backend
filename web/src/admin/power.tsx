@@ -11,6 +11,7 @@ import { Link, navigate, usePageTitle } from '../lib/router';
 import { Alert, CopyButton, Field, Input, Loading, Modal, NetworkBadge, Select, Spinner, StatusPill, Textarea, errMsg, fieldErr } from '../components/ui';
 import { IcCheck, IcWhatsApp } from '../components/icons';
 import { ReasonAction } from './orders';
+import { PayModeSwitch } from './payouts';
 import { Panel, useLoad } from './common';
 import { RichText } from '../components/RichText';
 
@@ -327,6 +328,7 @@ function RefundRequests({ items, byHand, canRefund, onDone }: { items: any[]; by
               <dt>We got the money</dt><dd>{x.paidAt ? dateTime(x.paidAt) : 'Not recorded'}</dd>
               {!wallet && <><dt>Transaction ID</dt><dd>{x.txnId ? <span className="row" style={{ gap: 6 }}><b className="mono">{x.txnId}</b><CopyButton text={x.txnId} /></span> : 'Not sent by the customer yet'}</dd></>}
               {x.paidTime && <><dt>Customer says paid</dt><dd>{x.paidTime}</dd></>}
+              {!wallet && !hand && x.payer && <><dt>Goes back to</dt><dd>{x.payer}</dd></>}
               {hand && x.momo && <><dt>Send to</dt><dd><b className="mono">{x.momo}</b> {x.momoName}</dd></>}
             </dl>
             {x.delivered ? <p className="small" style={{ margin: '8px 0' }}><b>This order was delivered,</b> so there is nothing to refund. You can reject the request.</p>
@@ -398,6 +400,7 @@ function RefundsTab() {
   return (
     <>
       {ok && <div style={{ marginBottom: 12 }}><Alert kind="success">{ok}</Alert></div>}
+      {data && <PayModeSwitch what="refunds" paystack={!data.byHand} onChanged={reload} />}
       {data && <RefundRequests items={waiting} byHand={!!data.byHand} canRefund={!!data.canRefund} onDone={(m) => { setOk(m); reload(); }} />}
       <div className="toolbar">
         <select className="select" value={f.status} onChange={set('status')} aria-label="Status"><option value="">All statuses</option>{['requested', 'processing', 'processed', 'rejected', 'failed'].map((s) => <option key={s} value={s}>{s[0].toUpperCase() + s.slice(1)}</option>)}</select>
@@ -410,9 +413,19 @@ function RefundsTab() {
       {!data ? <Loading /> : (
         <>
           <div className="hold-stats"><div><span>Refunds</span><b>{data.totals.count}</b></div><div><span>Total asked</span><b>{ghs(data.totals.amountMinor)}</b></div><div><span>Paid back</span><b>{ghs(data.totals.processedMinor)}</b></div></div>
-          {data.refunds.length === 0 ? <div className="panel empty">No refunds match.</div> : (
-            <div className="table-wrap"><table className="table">
-              <thead><tr><th>Order</th><th>Status</th><th>Method</th><th className="num">Amount</th><th>Reason</th><th>Supplier</th><th>Asked by</th><th>Asked</th><th>Sent</th></tr></thead>
+          {data.refunds.length === 0 ? <div className="panel empty">No refunds match.</div> : (<>
+            <div className="only-narrow ocard-list">{data.refunds.map((x: any) => (
+              <article key={x.id} className="ocard" onClick={() => navigate(`/admin/orders/${x.reference}`)}>
+                <header className="ocard-head"><NetworkBadge code={x.network} size="sm" /><div className="ocard-title"><b>{x.product} · {x.recipient}</b><StatusPill status={x.status === 'processed' ? 'success' : x.status === 'requested' ? 'pending' : x.status} label={x.status === 'processed' ? 'Paid back' : x.status === 'requested' ? 'To review' : undefined} /></div><b className="ocard-price">{ghs(x.amountMinor)}</b></header>
+                <div className="ocard-line"><span className="ocard-label">Order</span><span className="mono">{x.reference}</span></div>
+                <div className="ocard-line"><span className="ocard-label">Sent</span><span>{x.processedAt ? <b>{dateTime(x.processedAt)}</b> : x.status === 'processing' ? 'Paystack is sending it' : 'Not sent'}</span></div>
+                {x.sentTo && <div className="ocard-line"><span className="ocard-label">Sent to</span><span style={{ minWidth: 0, overflowWrap: 'anywhere' }}><b>{x.sentTo}</b></span></div>}
+                {x.sentRef && <div className="ocard-line"><span className="ocard-label">Paystack ref</span><span className="mono">{x.sentRef}</span></div>}
+                <div className="ocard-line"><span className="ocard-label">Reason</span><span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{x.reason}</span></div>
+              </article>
+            ))}</div>
+            <div className="table-wrap only-wide"><table className="table">
+              <thead><tr><th>Order</th><th>Status</th><th>Method</th><th className="num">Amount</th><th>Reason</th><th>Supplier</th><th>Asked by</th><th>Asked</th><th>Sent</th><th>Sent to</th></tr></thead>
               <tbody>{data.refunds.map((x: any) => (
                 <tr key={x.id} className="clickable" onClick={() => navigate(`/admin/orders/${x.reference}`)}>
                   <td className="mono nowrap">{x.reference}</td>
@@ -424,10 +437,11 @@ function RefundsTab() {
                   <td className="small">{x.requestedBy}</td>
                   <td className="small nowrap">{dateTime(x.createdAt)}</td>
                   <td className="small nowrap">{x.processedAt ? <><b>{dateTime(x.processedAt)}</b>{x.sentRef && <div className="tiny muted">Paystack ref {x.sentRef}</div>}</> : x.status === 'processing' ? 'Paystack is sending it' : '—'}</td>
+                  <td className="small" style={{ maxWidth: 220 }}>{x.sentTo || '—'}</td>
                 </tr>
               ))}</tbody>
             </table></div>
-          )}
+          </>)}
         </>
       )}
     </>

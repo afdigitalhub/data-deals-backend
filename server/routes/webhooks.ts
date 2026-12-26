@@ -4,6 +4,7 @@ import { log } from '../lib/log.js';
 import type { Router } from '../http/core.js';
 import { paymentProvider } from '../payments/provider.js';
 import { confirmPayment, finishRefund } from '../services/orders.js';
+import { checkTransfer, isTransferReference } from '../services/payouts.js';
 import { confirmDeposit, isDepositReference } from '../services/wallet.js';
 import { confirmFeePayment, isFeeReference } from '../services/agents.js';
 import { confirmServicePayment, isServicePayReference } from '../services/storeservices.js';
@@ -55,6 +56,9 @@ export function registerWebhookRoutes(r: Router) {
       if (s.event === 'charge.success' && s.reference) {
         // Both re-verify with Paystack's API before trusting anything. Wallet top-ups use their own "WD" references.
         result = isDepositReference(s.reference) ? await confirmDeposit(s.reference, 'webhook') : isFeeReference(s.reference) ? await confirmFeePayment(s.reference, 'webhook') : isServicePayReference(s.reference) ? await confirmServicePayment(s.reference, 'webhook') : await confirmPayment(s.reference, 'webhook');
+      } else if (/^transfer\./.test(String(s.event)) && s.reference) {
+        // Asked again from Paystack itself before anything changes.
+        result = isTransferReference(s.reference) ? await checkTransfer(s.reference) : 'not our transfer';
       } else if (s.event === 'refund.processed' || s.event === 'refund.failed') {
         const refund = await one(`SELECT r.id FROM refunds r LEFT JOIN payments p ON p.id = r.payment_id
             WHERE r.status = 'processing' AND (($1::text IS NOT NULL AND r.provider_refund_id = $1) OR ($2::text IS NOT NULL AND p.provider_reference = $2))

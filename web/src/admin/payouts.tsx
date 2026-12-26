@@ -1,0 +1,65 @@
+// How refunds and withdrawals are paid: through Paystack after the owner approves, or by hand with Mobile Money.
+import { useState } from 'react';
+import { post } from '../lib/api';
+import { dateTime, ghs } from '../lib/format';
+import { useApp } from '../lib/app-state';
+import { Alert, Spinner, StatusPill, errMsg } from '../components/ui';
+
+export function PayModeSwitch({ what, paystack, onChanged }: { what: 'refunds' | 'withdrawals'; paystack: boolean; onChanged: () => void }) {
+  const { user } = useApp(); const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null);
+  const may = user?.permissions?.includes('settings.manage') ?? false;
+  const set = async (by: 'hand' | 'paystack') => { if (busy || (by === 'paystack') === paystack) return; setBusy(true); setErr(null); try { await post('/api/admin/pay-mode', { what, by }); onChanged(); } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); } };
+  return (
+    <div className="paymode">
+      <b>{what === 'refunds' ? 'Refunds are paid' : 'Withdrawals are paid'}</b>
+      <div className="seg" role="radiogroup" aria-label={what === 'refunds' ? 'How refunds are paid' : 'How withdrawals are paid'}>
+        <button type="button" role="radio" aria-checked={paystack} disabled={!may || busy} className={paystack ? 'active' : ''} onClick={() => set('paystack')}>By Paystack</button>
+        <button type="button" role="radio" aria-checked={!paystack} disabled={!may || busy} className={!paystack ? 'active' : ''} onClick={() => set('hand')}>By me, with MoMo</button>
+      </div>
+      <p className="small muted">{paystack ? 'You approve each one, then Paystack sends the money. Nothing goes out without your tap.' : 'You send the Mobile Money yourself, then mark it as sent. Paystack sends nothing.'}</p>
+      {err && <Alert>{err}</Alert>}
+    </div>
+  );
+}
+
+export function PayoutSummary({ o }: { o: any }) {
+  return (
+    <>
+      <div className="hold-stats"><div><span>Your {o.feeBps / 100}% today</span><b>{ghs(o.keptTodayMinor)}</b></div><div><span>This month</span><b>{ghs(o.keptMonthMinor)}</b></div><div><span>All time</span><b>{ghs(o.keptTotalMinor)}</b></div></div>
+      <p className="small muted" style={{ marginTop: -4 }}>What you kept from agents and sub agents when their withdrawals were paid.{o.byPaystack ? ` Paystack takes ${ghs(o.transferFeeMinor)} for each transfer.` : ''}</p>
+      {o.byPaystack && <Alert kind="info"><b>Ready in your Paystack balance: {o.balanceMinor === null ? 'not known right now' : ghs(o.balanceMinor)}.</b> Withdrawals are paid from this balance. If it is low, top it up in Paystack first.</Alert>}
+    </>
+  );
+}
+
+/** The buttons for one withdrawal when Paystack sends the money. Returns nothing when the normal buttons should show. */
+export function SendByPaystack({ w, o, onDone, onHand, onReject }: { w: any; o: any; onDone: (m: string) => void; onHand: () => void; onReject: () => void }) {
+  const [ask, setAsk] = useState(false); const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null);
+  const net = w.amount_minor - (w.fee_minor || 0); const small = net < o.transferMinMinor; const open = ['sending', 'pending', 'otp', 'unknown'].includes(w.transfer_state);
+  const go = async (path: 'send' | 'check') => {
+    setBusy(true); setErr(null);
+    try {
+      const r = await post<{ state: string; message?: string }>(`/api/admin/withdrawals/${w.id}/${path}`, {}); setAsk(false);
+      onDone(r.state === 'success' ? `${ghs(net)} was sent to ${w.momo_number}.` : r.state === 'failed' ? `Not sent. ${r.message || 'See the reason on the list.'}` : 'Paystack has it. This page changes to Paid when the money is sent.');
+    } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); }
+  };
+  return (
+    <div style={{ flexBasis: '100%', marginTop: 8 }}>
+      {open ? <>
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}><StatusPill status="pending" label={w.transfer_state === 'otp' ? 'Waiting for your code' : 'Paystack is sending it'} /><button className="btn btn-light btn-sm" disabled={busy} onClick={() => go('check')}>{busy ? <Spinner /> : 'Check'}</button></div>
+        {w.transfer_error && <p className="small" style={{ margin: '6px 0 0' }}>{w.transfer_error}</p>}
+        {w.transfer_started_at && <p className="tiny muted" style={{ margin: '4px 0 0' }}>Approved {dateTime(w.transfer_started_at)}</p>}
+      </> : <>
+        {w.transfer_state === 'failed' && <div style={{ marginBottom: 8 }}><Alert kind="warn"><b>Not sent.</b> {w.transfer_error}</Alert></div>}
+        {small && <p className="small" style={{ margin: '0 0 8px' }}>Paystack sends {ghs(o.transferMinMinor)} or more. Pay this one by hand.</p>}
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+          {!small && (ask ? <><button className="btn btn-dark btn-sm" disabled={busy} onClick={() => go('send')}>{busy ? <Spinner /> : `Yes, send ${ghs(net)} to ${w.momo_number}`}</button><button className="btn btn-light btn-sm" disabled={busy} onClick={() => setAsk(false)}>No</button></>
+            : <button className="btn btn-dark btn-sm" onClick={() => { setErr(null); setAsk(true); }}>Approve and send</button>)}
+          {!ask && <button className="btn btn-light btn-sm" onClick={onHand}>Pay by hand</button>}
+          {!ask && <button className="btn btn-light btn-sm" onClick={onReject}>Reject</button>}
+        </div>
+      </>}
+      {err && <div style={{ marginTop: 8 }}><Alert>{err}</Alert></div>}
+    </div>
+  );
+}

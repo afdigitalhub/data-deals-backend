@@ -82,6 +82,8 @@ export const settingSchemas = {
     // Resellers can have their own limits. 0 or empty = same as agents.
     // Service charge kept on every agent and reseller withdrawal, in basis points (300 = 3%). Not set = 3%.
     withdraw_fee_bps: z.number().int().min(0).max(2000).optional(),
+    // Who sends the money of an approved withdrawal: the owner by hand (default), or Paystack.
+    withdraw_by: z.enum(['hand', 'paystack']).optional(),
     sub_min_withdrawal_minor: z.number().int().min(0).max(10_000_000).optional(),
     sub_max_withdrawal_minor: z.number().int().min(0).max(100_000_000).optional(),
     // Announcement banners the owner writes for agents and resellers (shown at the top of their dashboards).
