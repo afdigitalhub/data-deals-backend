@@ -69,22 +69,30 @@ export async function drainJobs(max = 100) {
 let timer: NodeJS.Timeout | null = null;
 let periodicTimer: NodeJS.Timeout | null = null;
 let fastTimer: NodeJS.Timeout | null = null;
-let busy = false;
+/** Orders sent side by side, so one slow supplier reply does not hold up everybody else. Each job is still claimed once. */
+const LANES = 3;
+/** An order or payment is still open, so the worker keeps going even when nobody is on the site. */
+let openWork = true;
+/** On a quiet site housekeeping runs once in each of these: every new hour, so the 7am report leaves at 7, and once more at 11:40pm for the closing totals. */
+export const timeSlot = (d: Date) => `${d.toISOString().slice(0, 13)}${d.getUTCHours() === 23 && d.getUTCMinutes() >= 40 ? 'b' : ''}`;
+export const hasOpenWork = () => openWork;
+let running = 0;
 
 export function startWorker(periodic: () => Promise<void>, fast?: () => Promise<void>) {
   const tick = async () => {
-    if (busy || !shouldLook()) return;
-    busy = true;
-    try { await drainJobs(50); await rememberNextDue(); } catch (e) { log.error('worker tick failed', { err: e }); } finally { busy = false; }
+    if (running >= LANES || !shouldLook()) return;
+    running++;
+    try { await drainJobs(50); await rememberNextDue(); } catch (e) { log.error('worker tick failed', { err: e }); } finally { running--; }
   };
   timer = setInterval(tick, 2000);
   // Jobs left "running" by a crashed process are released after 10 minutes. Fulfilment is safe to re-run
   // because it detects an in-flight supplier request and routes it to review instead of sending again.
-  let lastEvery = 0; let openWork = true;
+  let lastSlot = '';
   const every = async () => {
     // Housekeeping every 5 minutes while the site is used or an order or payment is open; once an hour when it is quiet.
-    if (!usedWithin(20 * 60_000) && !openWork && Date.now() - lastEvery < QUIET_CHECK_MS) return;
-    lastEvery = Date.now();
+    const slot = timeSlot(new Date());
+    if (!usedWithin(20 * 60_000) && !openWork && slot === lastSlot) return;
+    lastSlot = slot;
     try {
       await q(`UPDATE jobs SET status = 'pending', locked_at = NULL WHERE status = 'running' AND locked_at < now() - interval '10 minutes'`);
       await periodic();

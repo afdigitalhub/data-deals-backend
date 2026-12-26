@@ -21,6 +21,7 @@ import {
 import { adminAdjustWallet, confirmDeposit, walletBalance } from '../services/wallet.js';
 import { clearEtaCache } from '../services/eta.js';
 import { AGENT_LEVEL_LABEL, createAgentVouchers, adminAgentPlan, adminAgentStatus, agentBalance, leaderboard, storePrices, type AgentRow } from '../services/agents.js';
+import { morningReport, morningStatus } from '../services/morning.js';
 import { getSetting, getSettings, putSetting, settingSchemas, type SettingKey } from '../services/settings.js';
 import { smsStatus } from '../services/messaging.js';
 import { smsProvider } from '../services/sms.js';
@@ -334,7 +335,7 @@ export function registerAdminRoutes(r: Router) {
 
   const note = zText(500, 5);
   r.post('/api/admin/orders/:ref/record-delivery', requirePerm('orders.fulfil'), async (ctx) => {
-    const b = z.object({ confirmation_reference: z.string().trim().max(100).nullable().optional(), note, confirm: z.literal(true, { errorMap: () => ({ message: 'Tick the box to confirm the recipient actually received it' }) }) }).parse(ctx.body);
+    const b = z.object({ confirmation_reference: z.string().trim().max(100).nullable().optional(), note, confirm: z.literal(true, { error: 'Tick the box to confirm the recipient actually received it' }) }).parse(ctx.body);
     await adminRecordDelivery(ctx, ctx.params.ref.toUpperCase(), { confirmationReference: b.confirmation_reference, note: b.note });
     return { ok: true };
   });
@@ -720,6 +721,12 @@ export function registerAdminRoutes(r: Router) {
     };
   });
 
+  // The owner's morning report: how it is set, whether each copy really went out, and a look at it before morning.
+  r.get('/api/admin/morning-report', requirePerm('analytics.view'), async () => morningStatus());
+  r.get('/api/admin/morning-report/preview', requirePerm('analytics.view'), rateLimit('morning-preview', 20, 10 * 60_000), async () => morningReport(new Date(Date.now() - 86_400_000).toISOString().slice(0, 10)));
+  r.put('/api/admin/morning-report', requirePerm('settings.manage'), async (ctx) => {
+    const b = settingSchemas.morning_report.parse(ctx.body); const before = await putSetting('morning_report', b, ctx.user!.id); await audit(ctx, 'settings.update', 'setting', 'morning_report', before, b); return morningStatus();
+  });
   r.put('/api/admin/settings/:key', requirePerm('settings.manage'), async (ctx) => {
     const key = ctx.params.key as SettingKey;
     const schema = settingSchemas[key];
@@ -829,11 +836,11 @@ export function registerAdminRoutes(r: Router) {
   // ---------- Numbers we could not take payment for (not verified by the supplier) ----------
   r.get('/api/admin/blocked-numbers', requirePerm('orders.view'), async (ctx) => {
     const term = String(ctx.query?.get?.('q') ?? '').replace(/\D/g, '');
-    const rows = await q(`SELECT b.id, b.phone, b.network_code, b.attempts, b.first_seen, b.last_seen, b.last_source, b.blocked, a.store_name,
+    const rows = await q(`SELECT b.id, b.phone, b.network_code, b.attempts, b.first_seen, b.last_seen, b.last_source, b.blocked, b.state, a.store_name,
         EXISTS (SELECT 1 FROM orders o WHERE o.recipient_phone = b.phone AND o.status = 'successful' AND o.delivered_at > b.first_seen) AS verified_since
       FROM blocked_numbers b LEFT JOIN agents a ON a.id = b.last_store_id
       WHERE ($1 = '' OR b.phone LIKE '%' || $1 || '%') ORDER BY b.last_seen DESC LIMIT 1000`, [term]);
-    return { total: rows.length, items: rows.map((x: any) => ({ id: Number(x.id), phone: x.phone, network: x.network_code, attempts: Number(x.attempts), firstSeen: x.first_seen, lastSeen: x.last_seen, source: x.last_source, blocked: x.blocked !== false, store: x.store_name || null, verifiedSince: !!x.verified_since })) };
+    return { total: rows.length, items: rows.map((x: any) => ({ id: Number(x.id), phone: x.phone, network: x.network_code, attempts: Number(x.attempts), firstSeen: x.first_seen, lastSeen: x.last_seen, source: x.last_source, blocked: x.blocked !== false, state: x.state || null, store: x.store_name || null, verifiedSince: !!x.verified_since })) };
   });
 
   // ---------- Free data codes (platform) ----------

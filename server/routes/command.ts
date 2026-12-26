@@ -6,6 +6,8 @@ import { rateLimit } from '../http/security.js';
 import { can, requirePerm } from '../auth/sessions.js';
 import { audit } from '../services/audit.js';
 import { FEED_TYPES, exportRows, feed, health, people, presenceCounts, resolvePeriod, summary, visitorPing, type FeedType, type PeopleKind } from '../services/command.js';
+import { adminOpenOrders, todayTotals } from '../services/today.js';
+import { businessRecord, comingProfit, recordDays, supplierBalanceMinor } from '../services/records.js';
 import { toCsv } from './control.js';
 import { buildChannelPost } from '../services/channelpost.js';
 import { channelOf, getSetting } from '../services/settings.js';
@@ -24,6 +26,35 @@ export function registerCommandRoutes(r: Router) {
   r.get('/api/admin/command/summary', requirePerm('analytics.view'), async (ctx) => {
     const p = resolvePeriod(ctx.query.get('range') || 'today', ctx.query.get('from'), ctx.query.get('to'));
     return summary(p);
+  });
+
+  // The simple box at the top of the admin: today's orders, GB, money, and what waits for the admin.
+  r.get('/api/admin/command/today', requirePerm('orders.view'), async (ctx) => {
+    const seeMoney = can(ctx.user, 'analytics.view');
+    const [t, open] = await Promise.all([todayTotals({}), adminOpenOrders()]);
+    const base = { ...t, onTheWay: Math.max(0, t.onTheWay - open.failedToday), review: open.review, failed: open.failed };
+    if (!seeMoney) return { today: { ...base, revenueMinor: null, balanceMinor: null, profitMinor: null } };
+    const [s, balanceMinor, way] = await Promise.all([summary(resolvePeriod('today', null, null)), supplierBalanceMinor(), comingProfit()]);
+    return { today: { ...base, profitMinor: Number((s as any).current.platformProfitMinor ?? 0) + way.comingMinor, sendingProfitMinor: way.comingMinor, balanceMinor } };
+  });
+
+  // The owner's record: one day or one week, and the day-by-day list with a file to keep.
+  r.get('/api/admin/records', requirePerm('analytics.view'), async (ctx) => {
+    const [rec, bal, coming] = await Promise.all([businessRecord(ctx.query.get('range') === 'week' ? 'week' : 'day', ctx.query.get('day')), supplierBalanceMinor(), comingProfit()]);
+    return { record: { ...rec, ...coming, supplierBalanceMinor: bal } };
+  });
+  r.get('/api/admin/records/list', requirePerm('analytics.view'), async (ctx) => {
+    const now = new Date();
+    const all = await recordDays(new Date(now.getTime() - 59 * 86_400_000).toISOString().slice(0, 10), now.toISOString().slice(0, 10));
+    const first = all.findIndex((d) => d.orders || d.paystackInMinor || d.doneSalesMinor);
+    const days = first < 0 ? [] : all.slice(first).reverse();
+    if (ctx.query.get('format') !== 'csv') return { days };
+    const m = (v: number) => (v / 100).toFixed(2);
+    const csv = toCsv(['Day', 'Orders', 'GB', 'Sales', 'Delivered', 'Failed orders', 'Failed money', 'Reviewing orders', 'Reviewing money', 'Hold orders', 'Hold money', 'Refunded money', 'Delivered sales', 'Supplier cost', 'Agents profit', 'Sub agents profit', 'Joining fees', 'Rewards', 'Paid through Paystack', 'Paystack fee', 'Paystack pays you', 'Paystack fee on delivered orders', 'My profit'],
+      days.map((d) => [d.day, d.orders, +(d.dataMb / 1024).toFixed(2), m(d.salesMinor), d.delivered, d.failed, m(d.failedMinor), d.review, m(d.reviewMinor), d.hold, m(d.holdMinor), m(d.refundedMinor), m(d.doneSalesMinor), m(d.costMinor), m(d.agentsMinor), m(d.subAgentsMinor), m(d.joinFeesMinor), m(d.rewardsMinor), m(d.paystackInMinor), m(d.paystackFeeMinor), m(d.payoutMinor), m(d.feesMinor), Number(m(d.profitMinor))]));
+    ctx.sent = true;
+    ctx.res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="aig-daily-records.csv"', 'Cache-Control': 'no-store' });
+    ctx.res.end('\uFEFF' + csv);
   });
 
   r.get('/api/admin/command/health', requirePerm('orders.view'), async (ctx) => {

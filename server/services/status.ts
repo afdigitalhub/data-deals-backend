@@ -4,7 +4,7 @@
 export type CustomerStatus = 'pending_payment' | 'payment_failed' | 'expired' | 'sending' | 'registering' | 'delivered' | 'failed';
 
 export const CUSTOMER_STATUS_LABEL: Record<CustomerStatus, string> = {
-  pending_payment: 'Awaiting payment', payment_failed: 'Payment failed', expired: 'Expired (not paid)',
+  pending_payment: 'Awaiting payment', payment_failed: 'Payment failed', expired: 'Not paid',
   sending: 'Sending', registering: 'Reviewing', delivered: 'Delivered', failed: 'Failed',
 };
 
@@ -17,10 +17,15 @@ const MAP: Record<string, CustomerStatus> = {
   failed: 'failed', refund_pending: 'failed', refunded: 'failed',
 };
 
+/** An undelivered order whose money is going back: either we still need the customer's Mobile Money number, or the refund is being sent. */
+export type RefundState = 'number' | 'waiting' | 'wallet' | null;
+export const REFUND_LABEL = { number: 'Refund: send your number', waiting: 'Refund coming', wallet: 'Refund to wallet' } as const;
+
 /** Maps an internal order status to the word a customer sees. Unknown statuses fall back to "sending" (never leak internals). */
-export function customerStatus(internal: string): { status: CustomerStatus; label: string; refundNote: string | null } {
+export function customerStatus(internal: string, refund: RefundState = null): { status: CustomerStatus; label: string; refundNote: string | null } {
   const status = MAP[internal] ?? 'sending';
   const refundNote = internal === 'refunded' ? 'Refunded' : internal === 'refund_pending' ? 'Refund on the way' : null;
+  if (internal === 'failed' && refund) return { status, label: REFUND_LABEL[refund], refundNote };
   // Failed but not refunded yet: customers see "Pending" (payment is safe, we are sending it another way). Refunded orders still say Failed.
   return { status, label: internal === 'failed' ? 'Pending' : CUSTOMER_STATUS_LABEL[status], refundNote };
 }

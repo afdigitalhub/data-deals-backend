@@ -1,3 +1,5 @@
+import { type RefundState } from './status.js';
+import { smsProvider } from './sms.js';
 import { config, paymentsMode } from '../config.js';
 import { can } from '../auth/sessions.js';
 import { one, pool, q, tx, isUniqueViolation, type Queryable } from '../db/pool.js';
@@ -8,13 +10,14 @@ import { HttpError, conflict, notFound, type Ctx } from '../http/core.js';
 import { paymentProvider, PaymentUnavailable } from '../payments/provider.js';
 import { adapterFor, isAdapterReady, type DeliveryRequest, type DeliveryResult } from '../suppliers/adapters.js';
 import { enqueue, registerJob } from './jobs.js';
-import { alertAdmins, notify } from './notify.js';
+import { alertAdmins, notify, sendEmail } from './notify.js';
 import { queueUserPush, scheduleDailyPush } from './push.js';
+import { fillMissingCosts } from './costs.js';
 import { scheduleEndOfDayReport, scheduleOwnerReport } from './report.js';
 import { getSetting } from './settings.js';
 import { audit } from './audit.js';
 import { pollServiceOrders } from './serviceorders.js';
-import { TRIAL_MAX_MB, TRIAL_WARNING, trialEnabled, UNVERIFIED_BLOCK_TEXT, UNVERIFIED_PENDING_TEXT, checkNumber, numberBlocked, recordBlockedNumber, supplierUnverified } from './numbers.js';
+import { TRIAL_MAX_MB, TRIAL_WARNING, trialEnabled, UNVERIFIED_BLOCK_TEXT, UNVERIFIED_PENDING_TEXT, checkNumber, numberBlocked, numberState, recordBlockedNumber, supplierUnverified } from './numbers.js';
 import { creditRefund, debitForOrder, reconcileDeposits } from './wallet.js';
 import { reconcileServicePayments } from './storeservices.js';
 import { supplierAnswered, watchActivity } from './watch.js';
@@ -44,7 +47,7 @@ const ALLOWED: Record<OrderStatus, OrderStatus[]> = {
 };
 
 export const STATUS_LABEL: Record<OrderStatus, string> = {
-  pending_payment: 'Awaiting payment', payment_failed: 'Payment failed', expired: 'Expired (not paid)', paid: 'Paid',
+  pending_payment: 'Awaiting payment', payment_failed: 'Payment failed', expired: 'Not paid', paid: 'Paid',
   queued: 'Queued for delivery', processing: 'Delivering', successful: 'Delivered', failed: 'Delivery failed',
   needs_review: 'Being checked', refund_pending: 'Refund in progress', refunded: 'Refunded',
 };
@@ -267,7 +270,7 @@ export async function createOrder(ctx: Ctx, input: CreateOrderInput) {
   const numChk = prod?.kind === 'data' && input.recipientPhone ? await checkNumber(input.recipientPhone, input.networkCode) : null;
   const numBlocked = numChk ? await numberBlocked(numChk) : false;
   // Every number the supplier calls unverified is saved for the admin, whether we stop the sale or let it through.
-  if (numChk && supplierUnverified(numChk)) await recordBlockedNumber(input.recipientPhone!, input.networkCode, 'checkout', input.storeSlug, numBlocked);
+  if (numChk && supplierUnverified(numChk)) await recordBlockedNumber(input.recipientPhone!, input.networkCode, 'checkout', input.storeSlug, numBlocked, numberState(numChk));
   let trial: { accepted_at: string; refund_momo: string } | null = null;
   if (numBlocked) {
     const small = Number((await one('SELECT data_mb FROM products WHERE id = $1', [input.productId]))?.data_mb ?? 0);
@@ -623,19 +626,21 @@ export async function checkNewSuppliers() {
 const accraTime = (d: Date | string | null | undefined) => (d ? new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Africa/Accra' }) : 'not yet');
 const orderLine = (o: any) => `${o.reference} (${o.product_snapshot?.name ?? 'bundle'} to ${o.recipient_phone})`;
 
-export async function applyDeliveryResult(attemptId: number, result: DeliveryResult) {
+/** `late` = the supplier first said failed and now says delivered: the order is corrected to delivered. */
+export async function applyDeliveryResult(attemptId: number, result: DeliveryResult, late = false) {
   // The supplier's wallet changes whenever it takes or finishes an order: refresh the balance shown to the admin.
   void one('SELECT supplier_id FROM delivery_attempts WHERE id = $1', [attemptId]).then((r) => r && refreshSupplierBalance(Number(r.supplier_id))).catch(() => {});
   const followUp = await tx(async (db) => {
     const attempt = await one('SELECT a.*, s.adapter, s.name AS supplier_name FROM delivery_attempts a JOIN suppliers s ON s.id = a.supplier_id WHERE a.id = $1 FOR UPDATE OF a', [attemptId], db);
-    if (!attempt || !['sending', 'pending', 'unknown'].includes(attempt.status)) return null;
+    if (!attempt || !(['sending', 'pending', 'unknown'].includes(attempt.status) || (late && attempt.status === 'failed' && result.outcome === 'success'))) return null;
     const order = (await one('SELECT * FROM orders WHERE id = $1 FOR UPDATE', [attempt.order_id], db))!;
+    if (late && order.status !== 'failed') return null; // refunded, sent again or already corrected in the meantime
     const final = result.outcome === 'success' || result.outcome === 'failed';
     await db.query(`UPDATE delivery_attempts SET status = $2, supplier_reference = COALESCE($3, supplier_reference), response_summary = $4, error_message = $5, completed_at = CASE WHEN $6 THEN now() ELSE completed_at END WHERE id = $1`,
       [attemptId, result.outcome, result.supplierReference ?? null, { outcome: result.outcome, message: result.message ?? null }, result.outcome === 'success' ? null : result.message ?? null, final]);
     const actor: Actor = { type: 'supplier' };
     if (result.outcome === 'success') {
-      if (!['processing', 'needs_review', 'queued'].includes(order.status)) return null;
+      if (!['processing', 'needs_review', 'queued', ...(late ? ['failed'] : [])].includes(order.status)) return null;
       await transition(db, order, 'successful', actor, 'delivered', `Supplier confirmed delivery${result.supplierReference ? ` (ref ${result.supplierReference})` : ''}`, null,
         'delivered_at = LEAST(now(), GREATEST(COALESCE($6::timestamptz, now()), COALESCE(paid_at, created_at))), supplier_reference = $4, actual_cost_minor = COALESCE($5, expected_cost_minor)', [result.supplierReference ?? null, result.costMinor ?? null, result.deliveredAt ?? null]);
       await onDelivered(db, order);
@@ -685,7 +690,7 @@ export async function applyDeliveryResult(attemptId: number, result: DeliveryRes
         }
       }
       await transition(db, order, 'failed', actor, 'delivery_failed', `Supplier says the top-up was not delivered: ${result.message || 'no reason given'}`);
-      await notify({ userId: order.user_id, email: order.contact_email, orderId: order.id, type: 'order_failed', title: `Pending: order ${order.reference}`, body: `Your ${order.product_snapshot?.name} to ${order.recipient_phone} is pending. Your payment is safe and we are sending it another way. If we cannot deliver it, we refund you in full. Reference: ${order.reference}` }, db);
+      await notify({ userId: order.user_id, email: order.contact_email, orderId: order.id, type: 'order_failed', title: `Pending: order ${order.reference}`, body: `Your ${order.product_snapshot?.name} to ${order.recipient_phone} is pending. Your payment is safe. Our team will send it again or refund you in full. Reference: ${order.reference}` }, db);
       alertAdmins(`Order ${order.reference} FAILED`, `${orderLine(order)} failed at ${attempt.supplier_name}${/refund/i.test(String(result.message)) ? ' and the supplier refunded it' : ''}: ${result.message || 'no reason given'}. Placed ${accraTime(order.created_at)}, paid ${accraTime(order.paid_at)}, failed ${accraTime(new Date())}. Open the order and use Send again to try a different supplier, or refund the customer.`);
       return null;
     }
@@ -741,27 +746,57 @@ async function onDelivered(db: Queryable, order: any) {
 
 export async function checkDelivery(attemptId: number, n: number) {
   const a = await one('SELECT a.*, s.adapter FROM delivery_attempts a JOIN suppliers s ON s.id = a.supplier_id WHERE a.id = $1', [attemptId]);
-  if (!a || !['pending', 'unknown', 'sending'].includes(a.status)) return;
+  if (!a || !['pending', 'unknown', 'sending', 'failed'].includes(a.status)) return;
   const adapter = adapterFor(a.adapter);
   if (!adapter?.checkStatus) return;
   const order = (await one('SELECT * FROM orders WHERE id = $1', [a.order_id]))!;
+  const late = a.status === 'failed';
+  if (late && order.status !== 'failed') return;
   const product = (await one('SELECT * FROM products WHERE id = $1', [order.product_id]))!;
   let r: DeliveryResult;
   try { r = await adapter.checkStatus(deliveryRequest(order, product, a.request_id), a.supplier_reference); } catch (e) { r = { outcome: 'unknown', message: e instanceof Error ? e.message : 'status check failed' }; }
-  if (r.outcome === 'success' || r.outcome === 'failed') return applyDeliveryResult(attemptId, r);
+  if (r.outcome === 'success' || (r.outcome === 'failed' && !late)) return applyDeliveryResult(attemptId, r, late);
+  if (late) {
+    await q(`UPDATE delivery_attempts SET response_summary = COALESCE(response_summary, '{}'::jsonb) || jsonb_build_object('checkedAt', $2::text) WHERE id = $1`, [attemptId, new Date().toISOString()]);
+    return;
+  }
   // Keep the latest supplier answer visible to admins (e.g. "DataMart: waiting").
   await q(`UPDATE delivery_attempts SET response_summary = $2, supplier_reference = COALESCE(supplier_reference, $3) WHERE id = $1`,
     [attemptId, { outcome: r.outcome, message: r.message ?? null, checks: n, checkedAt: new Date().toISOString() }, r.supplierReference ?? null]);
-  // Check every 15-30s for the first half hour so the site shows "Delivered" within seconds of the supplier,
-  // then every 5 minutes, for up to about 8 hours (networks can run hours behind).
-  if (n < 160) {
-    await enqueue('check_delivery', { attemptId, n: n + 1 }, { uniqueKey: `check:${attemptId}:${n + 1}`, delayMs: n < 60 ? Math.min(30_000, 15_000 * 2 ** Math.min(n, 1)) : 5 * 60_000 });
-  } else if (order.status === 'processing') {
-    await tx(async (db) => {
-      const o = (await one('SELECT * FROM orders WHERE id = $1 FOR UPDATE', [order.id], db))!;
-      if (o.status === 'processing') await transition(db, o, 'needs_review', { type: 'system' }, 'review_required', 'Supplier has not confirmed delivery after many checks. Investigate with the supplier.');
-    });
+  // Every 15-30s for the first half hour, so the site shows "Delivered" within seconds of the supplier.
+  // After that recheckOpenDeliveries() keeps asking until the supplier gives a final answer.
+  if (n < QUICK_CHECKS) await enqueue('check_delivery', { attemptId, n: n + 1 }, { uniqueKey: `check:${attemptId}:${n + 1}`, delayMs: 30_000 });
+}
+const QUICK_CHECKS = 60;
+
+/**
+ * Runs every minute. Asks the supplier again about every order that has no final answer, for up to 14 days, wherever the
+ * order sits (sending or under review), so a late delivery always shows by itself: every 2 minutes for 6 hours, every 5
+ * minutes for the first day, then every 15 minutes. Orders the supplier called failed are asked about again for 3 days,
+ * in case the supplier delivered them after all. It only reads the supplier's status; it never sends or charges anything.
+ */
+export async function recheckOpenDeliveries(max = 20) {
+  const due = await q(`SELECT a.id, o.id AS order_id, o.status, a.status AS attempt_status, a.started_at < now() - interval '24 hours' AS day_old
+      FROM delivery_attempts a JOIN orders o ON o.id = a.order_id JOIN suppliers s ON s.id = a.supplier_id
+     WHERE a.started_at BETWEEN now() - interval '14 days' AND now() - interval '30 minutes'
+       AND (a.supplier_reference IS NOT NULL OR split_part(s.adapter, ':', 1) = 'datamart')
+       AND ((a.status IN ('pending','unknown') AND o.status IN ('processing','needs_review','queued')
+             AND COALESCE((a.response_summary->>'checkedAt')::timestamptz, a.started_at) < now() - CASE WHEN a.started_at > now() - interval '6 hours' THEN interval '2 minutes' WHEN a.started_at > now() - interval '24 hours' THEN interval '5 minutes' ELSE interval '15 minutes' END)
+         OR (a.status = 'failed' AND o.status = 'failed' AND a.supplier_reference IS NOT NULL AND a.started_at > now() - interval '3 days'
+             AND NOT EXISTS (SELECT 1 FROM delivery_attempts n WHERE n.order_id = a.order_id AND n.attempt_no > a.attempt_no)
+             AND COALESCE((a.response_summary->>'checkedAt')::timestamptz, a.completed_at, a.started_at) < now() - interval '15 minutes'))
+     ORDER BY COALESCE((a.response_summary->>'checkedAt')::timestamptz, a.started_at) LIMIT $1`, [max]);
+  for (const a of due) {
+    try {
+      await checkDelivery(Number(a.id), QUICK_CHECKS);
+      // A full day without a final answer: show it to the admin. It is still checked, and still turns Delivered by itself.
+      if (a.day_old && a.status === 'processing') await tx(async (db) => {
+        const o = (await one('SELECT * FROM orders WHERE id = $1 FOR UPDATE', [a.order_id], db))!;
+        if (o.status === 'processing') await transition(db, o, 'needs_review', { type: 'system' }, 'review_required', 'The supplier has not confirmed delivery after 24 hours. We keep checking, and it turns to Delivered by itself if they deliver it.');
+      });
+    } catch (e) { log.warn('delivery recheck failed', { attemptId: Number(a.id), err: e }); }
   }
+  return due.length;
 }
 
 // ---------- Periodic housekeeping ----------
@@ -799,6 +834,7 @@ export async function periodicTasks() {
   await birthdayGreetings().catch((e) => log.warn('birthday greetings failed', { err: e }));
   await unpaidOrderAlerts().catch((e) => log.warn('unpaid order alerts failed', { err: e }));
   await pollServiceOrders().catch((e) => log.warn('service orders poll failed', { err: e }));
+  await fillMissingCosts().catch((e) => log.warn('cost fill failed', { err: e }));
   await refreshAllSupplierBalances().catch((e) => log.warn('supplier balances failed', { err: e }));
   // 6) Owners' daily report on their phones (yesterday's orders and sales), once each morning.
   await scheduleOwnerReport().catch((e) => log.warn('owner report schedule failed', { err: e }));
@@ -821,9 +857,12 @@ export async function checkSlowSuppliers() {
     GROUP BY s.id, s.name`, [SLOW_AFTER_MINUTES]);
   for (const r of rows) {
     const last = lastSlowAlert.get(Number(r.id)) ?? 0;
-    if (Date.now() - last < 60 * 60_000) continue;
+    if (!slowSince.has(Number(r.id))) slowSince.set(Number(r.id), Date.now());
+    if (Date.now() - last < 4 * 3600_000) continue;
+    // One alert every 4 hours, never between 10pm and 6am, and an update of the website does not repeat it.
+    const hour = new Date().getUTCHours(); if (!config.isTest && (hour < 6 || hour >= 22)) continue;
+    if ((await q(`SELECT 1 FROM notifications WHERE type = 'admin_alert' AND title = $1 AND created_at > now() - interval '4 hours' LIMIT 1`, [`${r.name} is slow`])).length) continue;
     lastSlowAlert.set(Number(r.id), Date.now());
-    slowSince.set(Number(r.id), Date.now());
     await alertAdmins(`${r.name} is slow`, `${r.n} order${r.n === 1 ? '' : 's'} sent to ${r.name} ${r.n === 1 ? 'has' : 'have'} not been delivered for over ${SLOW_AFTER_MINUTES} minutes (oldest ${r.oldest} min). Check the supplier, or send new orders to another supplier in Suppliers & routing. You can also post a Delivery alert in Admin, Settings, so customers know.`);
   }
   // Back to fast: a supplier we flagged as slow, with nothing waiting too long, whose latest delivery came in quickly.
@@ -938,7 +977,7 @@ export async function adminMarkFailed(ctx: Ctx, reference: string, input: { reas
     }
     await transition(db, o, 'failed', { type: 'admin', userId: ctx.user!.id }, 'marked_failed', `Admin marked delivery as failed: ${input.reason}`);
     await audit(ctx, 'order.mark_failed', 'order', o.reference, { status: last?.status }, input, db);
-    await notify({ userId: o.user_id, email: o.contact_email, orderId: o.id, type: 'order_failed', title: `Pending: order ${o.reference}`, body: `Your order is pending. Your payment is safe and we are sending it another way. If we cannot deliver it, we refund you in full. Reference: ${o.reference}` }, db);
+    await notify({ userId: o.user_id, email: o.contact_email, orderId: o.id, type: 'order_failed', title: `Pending: order ${o.reference}`, body: `Your order is pending. Your payment is safe. Our team will send it again or refund you in full. Reference: ${o.reference}` }, db);
   });
 }
 
@@ -969,12 +1008,21 @@ export async function adminEscalate(ctx: Ctx, reference: string, note: string) {
 /** Asks Paystack about every payment that is still open after 90 seconds. If the money arrived (bad network, missed webhook) the order is marked paid and sending starts by itself. */
 export async function reconcileOpenPayments() {
   const stale = await q(`SELECT provider_reference FROM payments WHERE status = 'initialized' AND created_at < now() - interval '90 seconds' AND created_at > now() - interval '3 days' AND (verified_at IS NULL OR verified_at < now() - interval '60 seconds') ORDER BY id LIMIT 50`);
-  // A payment Paystack first called failed or abandoned can still be approved late on a slow network: look again every 30 minutes for a day.
-  const late = await q(`UPDATE payments SET verified_at = now() WHERE id IN (SELECT p.id FROM payments p JOIN orders o ON o.id = p.order_id
-      WHERE p.status IN ('failed','abandoned') AND o.status IN ('pending_payment','payment_failed','expired') AND p.created_at > now() - interval '24 hours' AND p.verified_at < now() - interval '30 minutes' ORDER BY p.id LIMIT 20)
-      RETURNING provider_reference`);
-  stale.push(...late);
   for (const p of stale) { try { await confirmPayment(p.provider_reference, 'reconcile'); } catch (e) { log.warn('reconcile failed', { ref: p.provider_reference, err: e }); } }
+  // An unpaid order never dies in silence: we ask Paystack again every 30 minutes on the first day, then every hour until day 3. If the money shows late, the order is paid and sent by itself.
+  const late = await q(`UPDATE payments SET verified_at = now() WHERE id IN (SELECT p.id FROM payments p JOIN orders o ON o.id = p.order_id WHERE p.status IN ('abandoned','failed') AND o.status IN ('pending_payment','payment_failed','expired')
+      AND p.created_at > now() - interval '3 days' AND p.verified_at < now() - CASE WHEN p.created_at > now() - interval '1 day' THEN interval '30 minutes' ELSE interval '1 hour' END ORDER BY p.verified_at LIMIT 15) RETURNING provider_reference`);
+  for (const p of late) { try { await confirmPayment(p.provider_reference, 'reconcile'); } catch (e) { log.warn('late payment check failed', { ref: p.provider_reference, err: e }); } }
+}
+
+/**
+ * Paid orders of the same amount close in time. When somebody shows a Mobile Money message for an order Paystack calls unpaid, the money
+ * is very often on one of these: they tried again, sometimes for another number.
+ */
+async function sameAmountPaid(o: any) {
+  return q(`SELECT o2.reference, o2.recipient_phone AS phone, o2.product_snapshot->>'name' AS product, o2.status, o2.paid_at, o2.delivered_at
+      FROM orders o2 WHERE o2.id <> $1 AND o2.payment_source = 'paystack' AND o2.total_minor = $2 AND o2.paid_at BETWEEN $3::timestamptz - interval '2 hours' AND $3::timestamptz + interval '6 hours'
+      ORDER BY abs(extract(epoch FROM o2.paid_at - $3::timestamptz)) LIMIT 4`, [o.id, o.total_minor, o.created_at]);
 }
 
 /** Store owner / reseller / parent agent presses "Check payment" on one of their own unpaid orders. */
@@ -989,8 +1037,9 @@ export async function adminVerifyPayment(ctx: Ctx, reference: string) {
   if (!o) throw notFound('Order not found');
   const r = await verifyOrderPayment(o);
   await audit(ctx, 'order.verify_payment', 'order', o.reference, { status: o.status }, r);
-  return r;
+  return UNPAID_STATES.includes(r.status) ? { ...r, amountMinor: Number(o.total_minor), similar: (await sameAmountPaid(o)).map((x: any) => ({ reference: x.reference, phone: x.phone, product: x.product, status: x.status, paidAt: x.paid_at, deliveredAt: x.delivered_at })) } : r;
 }
+const UNPAID_STATES = ['pending_payment', 'payment_failed', 'expired'];
 async function verifyOrderPayment(o: any) {
   if (!['pending_payment', 'payment_failed', 'expired'].includes(o.status)) return { status: o.status, result: 'already_paid' };
   const pays = await q(`SELECT provider_reference FROM payments WHERE order_id = $1 AND status IN ('initialized','abandoned','failed') ORDER BY id DESC LIMIT 5`, [o.id]);
@@ -1028,6 +1077,10 @@ export async function adminReconcile(ctx: Ctx, reference: string) {
 
 /** The staff member who pressed the button, or the system when a refund starts by itself. */
 const byStaff = (ctx: Ctx): Actor => (ctx.user ? { type: 'admin', userId: ctx.user.id } : { type: 'system' });
+/** A refund that was asked for ("Refund needed", or by the customer) and is still waiting. The Refund button pays that one, it does not open a second. */
+async function waitingRefund(db: Queryable, orderId: number) {
+  return one(`SELECT * FROM refunds WHERE order_id = $1 AND status IN ('requested','approved') AND reason NOT LIKE 'Duplicate payment%' ORDER BY id DESC LIMIT 1 FOR UPDATE`, [orderId], db);
+}
 
 /** Starts a refund with Paystack. Blocked whenever the top-up may have been delivered. */
 export async function adminRefund(ctx: Ctx, reference: string, input: { reason: string; refundId?: number }) {
@@ -1037,7 +1090,7 @@ export async function adminRefund(ctx: Ctx, reference: string, input: { reason: 
   if (!provider) throw new HttpError(503, 'Payments are not configured', 'payments_unavailable');
   const prep = await tx(async (db) => {
     const o = await loadForUpdate(db, reference);
-    let refund = input.refundId ? await one('SELECT * FROM refunds WHERE id = $1 AND order_id = $2 FOR UPDATE', [input.refundId, o.id], db) : null;
+    let refund = input.refundId ? await one('SELECT * FROM refunds WHERE id = $1 AND order_id = $2 FOR UPDATE', [input.refundId, o.id], db) : await waitingRefund(db, o.id);
     if (input.refundId && !refund) throw notFound('Refund request not found');
     const isDuplicate = refund?.payment_id && refund.reason?.startsWith('Duplicate payment');
     if (!isDuplicate) {
@@ -1055,7 +1108,7 @@ export async function adminRefund(ctx: Ctx, reference: string, input: { reason: 
         refund = await one(`INSERT INTO refunds (order_id, payment_id, amount_minor, reason, status, requested_by_type, requested_by_user_id, reviewed_by_user_id, reviewed_at)
             VALUES ($1,$2,$3,$4,'processing','admin',$5,$5,now()) RETURNING *`, [o.id, payment.id, payment.amount_minor, input.reason, ctx.user?.id ?? null], db);
       } catch (e) {
-        if (isUniqueViolation(e)) throw conflict('There is already an open refund for this order');
+        if (isUniqueViolation(e)) throw conflict('A refund for this order is already being sent. Check the Refunds box on this order.');
         throw e;
       }
     }
@@ -1086,7 +1139,7 @@ async function adminRefundToWallet(ctx: Ctx, reference: string, input: { reason:
     const unresolved = await one(`SELECT 1 FROM delivery_attempts WHERE order_id = $1 AND status IN ('sending','pending','unknown')`, [o.id], db);
     if (unresolved) throw conflict('A supplier request has no final result — it may have been delivered. Resolve it first.');
     if (!o.user_id) throw conflict('This wallet order has no customer account to refund to');
-    let refund = input.refundId ? await one('SELECT * FROM refunds WHERE id = $1 AND order_id = $2 FOR UPDATE', [input.refundId, o.id], db) : null;
+    let refund = input.refundId ? await one('SELECT * FROM refunds WHERE id = $1 AND order_id = $2 FOR UPDATE', [input.refundId, o.id], db) : await waitingRefund(db, o.id);
     if (input.refundId && !refund) throw notFound('Refund request not found');
     if (refund) {
       if (!['requested', 'approved'].includes(refund.status)) throw conflict('This refund was already handled');
@@ -1096,7 +1149,7 @@ async function adminRefundToWallet(ctx: Ctx, reference: string, input: { reason:
         refund = await one(`INSERT INTO refunds (order_id, amount_minor, reason, status, requested_by_type, requested_by_user_id, reviewed_by_user_id, reviewed_at, processed_at, notes)
             VALUES ($1,$2,$3,'processed','admin',$4,$4,now(),now(),'Refunded to wallet') RETURNING *`, [o.id, o.total_minor, input.reason, ctx.user?.id ?? null], db);
       } catch (e) {
-        if (isUniqueViolation(e)) throw conflict('There is already an open refund for this order');
+        if (isUniqueViolation(e)) throw conflict('A refund for this order is already being sent. Check the Refunds box on this order.');
         throw e;
       }
     }
@@ -1328,9 +1381,20 @@ async function numberRefused(o: any, db: Queryable = pool): Promise<boolean> {
   const last = await one<{ event_type: string }>(`SELECT event_type FROM order_events WHERE order_id = $1 AND to_status = 'needs_review' ORDER BY id DESC LIMIT 1`, [o.id], db);
   return last?.event_type === 'number_refused';
 }
-export async function refundOffer(o: any, db: Queryable = pool): Promise<{ canRequest: boolean; hoursLeft: number; needsMomo: boolean }> {
+const REFUND_STATE = `CASE WHEN o.payment_source = 'wallet' THEN 'wallet' WHEN r.status = 'requested' AND r.payout_momo IS NULL THEN 'number' ELSE 'waiting' END`;
+/** For lists: marks each failed order that has an open refund (o.refund_state), so its status says Refund and not Pending. */
+export async function withRefundState<T extends { reference: string; status: string }>(rows: T[]): Promise<(T & { refund_state?: RefundState })[]> {
+  const refs = rows.filter((o) => o.status === 'failed').map((o) => o.reference);
+  if (!refs.length) return rows;
+  const found = await q(`SELECT DISTINCT ON (o.id) o.reference, ${REFUND_STATE} AS s FROM refunds r JOIN orders o ON o.id = r.order_id WHERE o.reference = ANY($1::text[]) AND r.status IN ('requested','approved','processing') ORDER BY o.id, r.id DESC`, [refs]);
+  const m = new Map(found.map((r: any) => [r.reference, r.s as RefundState]));
+  return rows.map((o) => (m.has(o.reference) ? { ...o, refund_state: m.get(o.reference) } : o));
+}
+export async function refundOffer(o: any, db: Queryable = pool): Promise<{ canRequest: boolean; hoursLeft: number; needsMomo: boolean; numberNeeded?: boolean }> {
   if ((o.status !== 'failed' && !(await numberRefused(o, db))) || !o.paid_at) return { canRequest: false, hoursLeft: 0, needsMomo: false };
-  const open = await one(`SELECT 1 FROM refunds WHERE order_id = $1 AND status NOT IN ('rejected','failed')`, [o.id], db);
+  const open = await one(`SELECT status, payout_momo FROM refunds WHERE order_id = $1 AND status NOT IN ('rejected','failed') ORDER BY id DESC LIMIT 1`, [o.id], db);
+  // The admin already decided to refund: no 24 hour wait, we only need to know where to send the money.
+  if (open?.status === 'requested' && !open.payout_momo && o.payment_source !== 'wallet' && o.status === 'failed') return { canRequest: true, hoursLeft: 0, needsMomo: true, numberNeeded: true };
   if (open) return { canRequest: false, hoursLeft: 0, needsMomo: false };
   const since = await failedSince(Number(o.id), db);
   const left = since ? Math.max(0, Math.ceil(REFUND_WAIT_HOURS - (Date.now() - since.getTime()) / 3_600_000)) : REFUND_WAIT_HOURS;
@@ -1347,14 +1411,17 @@ export async function customerRequestRefund(ctx: Ctx, reference: string, input: 
     const unresolved = await one(`SELECT 1 FROM delivery_attempts WHERE order_id = $1 AND status IN ('sending','pending','unknown')`, [o.id], db);
     if (unresolved) throw conflict('We are still checking this order with the supplier. Please try again later.');
     if (offer.needsMomo && (!input.momo || !input.name)) throw new HttpError(400, 'Enter the Mobile Money number and the name on it', 'momo_required');
-    if (offer.needsMomo && !input.paidTime && !input.txnId) throw new HttpError(400, 'Enter the time you paid, or the transaction ID from your Mobile Money message', 'proof_required');
+    if (offer.needsMomo && !input.txnId) throw new HttpError(400, 'Enter the transaction ID from your Mobile Money message, so we know you are the one who paid', 'proof_required');
     if (o.status === 'needs_review') {
       await transition(db, o, 'failed', { type: 'customer', userId: ctx.user?.id ?? null }, 'marked_failed', 'The number was not accepted and the customer asked for the money back');
       o = await loadForUpdate(db, reference);
     }
     const payment = await one(`SELECT id, amount_minor FROM payments WHERE order_id = $1 AND status = 'success' ORDER BY id LIMIT 1`, [o.id], db);
     const amount = Number(payment?.amount_minor ?? o.total_minor);
-    try {
+    if (offer.numberNeeded) {
+      await db.query(`UPDATE refunds SET payout_momo = $2, payout_name = $3, proof_time = $4, proof_txn = $5, updated_at = now() WHERE id = (SELECT id FROM refunds WHERE order_id = $1 AND status = 'requested' AND payout_momo IS NULL ORDER BY id DESC LIMIT 1)`,
+        [o.id, input.momo ?? null, input.name ?? null, input.paidTime ?? null, input.txnId ?? null]);
+    } else try {
       await db.query(`INSERT INTO refunds (order_id, payment_id, amount_minor, reason, status, requested_by_type, requested_by_user_id, payout_momo, payout_name, proof_time, proof_txn)
         VALUES ($1,$2,$3,$4,'requested','customer',$5,$6,$7,$8,$9)`, [o.id, payment?.id ?? null, amount, `Customer asked for a refund (failed for ${REFUND_WAIT_HOURS}+ hours)`, ctx.user?.id ?? null, input.momo ?? null, input.name ?? null, input.paidTime ?? null, input.txnId ?? null]);
     } catch (e) {
@@ -1362,13 +1429,13 @@ export async function customerRequestRefund(ctx: Ctx, reference: string, input: 
       throw e;
     }
     await addEvent(db, o.id, 'refund_requested', offer.needsMomo ? `Customer asked for a refund to MoMo ${input.momo} (${input.name})${input.paidTime ? `, says they paid at ${input.paidTime}` : ''}${input.txnId ? `, MoMo ID ${input.txnId}` : ''}` : 'Customer asked for a refund to their wallet', { type: 'customer', userId: ctx.user?.id ?? null });
-    await alertAdmins(`Refund asked: ${o.reference}`, `A customer asked for a refund of ${formatGhs(amount)} on ${o.reference}${offer.needsMomo ? ` to MoMo ${input.momo} (${input.name})` : ''}.`).catch(() => {});
+    await alertAdmins(offer.numberNeeded ? `Refund number received: ${o.reference}` : `Refund asked: ${o.reference}`, `${offer.numberNeeded ? 'Send' : 'A customer asked for'} a refund of ${formatGhs(amount)} on ${o.reference}${offer.needsMomo ? ` to MoMo ${input.momo} (${input.name})` : ''}.${offer.numberNeeded ? ' After you send it, open the order and tap Mark refunded.' : ''}`).catch(() => {});
   });
 }
 
 /** The admin marks a failed order as needing a refund before the customer can ask (for example inside the first 24 hours). */
 export async function adminRefundNeeded(ctx: Ctx, reference: string, input: { note: string; momo?: string | null; name?: string | null; supplierChecked?: boolean }) {
-  await tx(async (db) => {
+  const told = await tx(async (db) => {
     let o = await loadForUpdate(db, reference);
     if (o.status === 'needs_review' || o.status === 'queued') {
       // Orders "Being checked": the admin says it was not delivered. Close the open supplier request, then mark it failed.
@@ -1395,7 +1462,33 @@ export async function adminRefundNeeded(ctx: Ctx, reference: string, input: { no
     }
     await addEvent(db, o.id, 'refund_needed', `Admin marked a refund as needed: ${input.note}`, { type: 'admin', userId: ctx.user!.id });
     await audit(ctx, 'order.refund_needed', 'order', o.reference, null, input, db);
+    return { o, amount, needNumber: o.payment_source !== 'wallet' && !input.momo };
   });
+  await tellRefundNeeded(told.o, told.amount, told.needNumber).catch((e) => log.warn('refund notice failed', { err: e }));
+}
+
+/** Tells the buyer (in the app, on their phone, by email and by SMS) and the agent and sub agent of the store that the money is going back, and what to do. */
+async function tellRefundNeeded(o: any, amount: number, needNumber: boolean) {
+  const what = `${o.product_snapshot?.name ?? 'bundle'} to ${o.recipient_phone}`;
+  const link = `${config.publicBaseUrl}/track?ref=${o.reference}`;
+  const todo = needNumber ? 'Send us the Mobile Money number for your refund' : o.payment_source === 'wallet' ? 'The money goes back to your wallet' : 'The money will be sent to your Mobile Money number';
+  const title = `Refund for order ${o.reference}`;
+  const body = `Your ${what} was not delivered, so we are giving you back ${formatGhs(amount)}. ${todo}${needNumber ? `: ${link}` : '.'}`;
+  await notify({ userId: o.user_id, orderId: o.id, type: 'order_refund', title, body });
+  if (o.contact_email) void sendEmail(String(o.contact_email), title, body);
+  const u = o.user_id ? await one('SELECT phone FROM users WHERE id = $1', [o.user_id]) : null;
+  const phone = o.contact_phone || u?.phone || o.recipient_phone;
+  const ms = await getSetting('messaging'); const sms = smsProvider(ms.sms_provider);
+  if (phone && sms.connected()) void sms.send([String(phone)], `RICHIE’S DATA CENTER: your ${what} was not delivered. We are refunding ${formatGhs(amount)}. ${needNumber ? `Send your MoMo number here: ${link}` : `${todo}.`}`, ms.sender_id || 'AIG').then((r) => { if (!r.ok) log.warn('refund sms not sent', { message: r.message }); });
+  if (!o.via_store) return;
+  for (const id of [o.agent_id, o.parent_agent_id].filter(Boolean)) {
+    const ag = await one('SELECT user_id FROM agents WHERE id = $1', [id]);
+    if (!ag || Number(ag.user_id) === Number(o.user_id)) continue;
+    const t = `Refund needed: order ${o.reference}`;
+    const b = `${what}, sold ${Number(id) === Number(o.agent_id) ? 'in your store' : 'by your sub agent'}, was not delivered. The customer gets ${formatGhs(amount)} back.${needNumber ? ` Ask them to open ${link} and send their Mobile Money number.` : ''}`;
+    await notify({ userId: Number(ag.user_id), type: 'store_refund', title: t, body: b });
+    await queueUserPush([Number(ag.user_id)], { title: '💸 ' + t, body: b, url: '/agent/orders', tag: `store-refund-${o.reference}` }, `push-store-refund:${o.id}:${id}`);
+  }
 }
 
 /** Automatic refund, step one: only an order the supplier refused because of its number, with nothing open at the supplier, becomes "failed" so it can be refunded. */

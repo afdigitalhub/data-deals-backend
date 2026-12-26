@@ -103,7 +103,7 @@ const PILL: Record<string, string> = {
 const LABEL: Record<string, string> = {
   pending_payment: 'Awaiting payment', payment_failed: 'Payment failed', needs_review: 'Needs review', refund_pending: 'Refund pending', awaiting_customer: 'Awaiting customer',
   successful: 'Delivered', not_connected: 'Not connected', check_failed: 'Check failed', initialized: 'Started', queued: 'Queued',
-  sending: 'Sending', registering: 'Reviewing', delivered: 'Delivered', wallet: 'Wallet', verified: 'Verified', not_verified: 'Reviewing',
+  sending: 'Sending', registering: 'Reviewing', delivered: 'Delivered', wallet: 'Wallet', verified: 'Verified', not_verified: 'Unverified', abandoned: 'Not paid (abandoned)',
 };
 export function StatusPill({ status: st, label }: { status: string; label?: string }) {
   // A customer's failed-but-not-refunded order reads "Pending" and gets the calm colour, not red.

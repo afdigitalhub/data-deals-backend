@@ -63,6 +63,7 @@ export const settingSchemas = {
     auto_refund_number: z.boolean().optional(),
   }),
   community: z.object({ enabled: z.boolean() }),
+  morning_report: z.object({ enabled: z.boolean(), hour: z.number().int().min(4).max(11), email: z.boolean(), phone: z.boolean() }),
   maintenance: z.object({ enabled: z.boolean(), message: z.string().trim().max(300) }),
   notice: z.object({ enabled: z.boolean(), message: z.string().trim().max(240) }),
   nocharge: z.object({ enabled: z.boolean(), message: z.string().trim().max(160) }),

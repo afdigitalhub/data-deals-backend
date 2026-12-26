@@ -61,7 +61,7 @@ test('gives up after about an hour; a "weeks" answer goes to review at once; the
   assert.equal(rn.status, 200, JSON.stringify(rn.data)); assert.equal(await orderStatus(ref), 'failed');
   assert.equal((await sql(`SELECT count(*)::int AS n FROM refunds r JOIN orders o ON o.id = r.order_id WHERE o.reference = $1 AND r.status = 'requested'`, [ref]))[0].n, 1);
   // the customer can ask too, once 24 hours have passed
-  const body = { momo: '0551234567', name: 'Kofi Mensah', paid_time: 'about 11 am' };
+  const body = { momo: '0551234567', name: 'Kofi Mensah', paid_time: 'about 11 am', txn_id: 'MP2612251100' };
   assert.equal((await g.post(`/api/orders/${w}/refund-request?t=${encodeURIComponent(t)}`, body)).status, 409);
   await sql('ALTER TABLE order_events DISABLE TRIGGER USER'); await sql(`UPDATE order_events SET created_at = now() - interval '30 hours' WHERE order_id = (SELECT id FROM orders WHERE reference = $1)`, [w]); await sql('ALTER TABLE order_events ENABLE TRIGGER USER');
   const ask = await g.post(`/api/orders/${w}/refund-request?t=${encodeURIComponent(t)}`, body);

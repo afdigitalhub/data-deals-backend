@@ -1,9 +1,10 @@
 import { NotifyCard } from '../components/NotifyCard';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { get, post } from '../lib/api';
 import { rememberOrder, rememberedOrders, useApp } from '../lib/app-state';
-import { dateOnly, dateTime, normalizePhone } from '../lib/format';
+import { dateOnly, dateTime, ghs, normalizePhone } from '../lib/format';
 import { Link, navigate, useLocation, usePageTitle } from '../lib/router';
+import { OpenOrder } from '../components/OpenOrder';
 import { SiteLayout } from '../components/layout';
 import { Alert, Field, Input, NetworkBadge, Spinner, StatusPill, errMsg } from '../components/ui';
 import { IcArrow } from '../components/icons';
@@ -18,6 +19,10 @@ export function TrackForm({ compact = false }: { compact?: boolean }) {
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [found, setFound] = useState<any[] | null>(null);
+  const [byPhone, setByPhone] = useState('');
+  // A link with an order number (from a message or another page) shows that order at once.
+  const linked = search.get('ref') || '';
+  useEffect(() => { if (!linked) return; let gone = false; setReference(linked); post<{ orders: any[] }>('/api/orders/lookup', { reference: linked, phone: null }).then((r) => { if (!gone) { setByPhone(''); setFound(r.orders); } }).catch(() => {}); return () => { gone = true; }; }, [linked]);
   const submit = async (e: FormEvent) => {
     e.preventDefault(); setErr(null); setFound(null);
     const ref = reference.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -34,7 +39,7 @@ export function TrackForm({ compact = false }: { compact?: boolean }) {
         navigate(`/order/${r.reference}?t=${r.accessToken}`);
       } else {
         const r = await post<{ orders: any[] }>('/api/orders/lookup', { reference: ref || null, phone: ref ? null : phone });
-        setFound(r.orders); setBusy(false);
+        setByPhone(ref ? '' : phone); setFound(r.orders); setBusy(false);
       }
     } catch (e2) { setErr(errMsg(e2)); setBusy(false); }
   };
@@ -52,7 +57,7 @@ export function TrackForm({ compact = false }: { compact?: boolean }) {
       {found && (
         <div style={{ marginTop: 14 }}>
           {found.map((o) => (
-            <div key={o.reference} className="list-row" style={{ alignItems: 'flex-start' }}>
+            <div key={o.reference} className="list-row" style={{ alignItems: 'flex-start', flexWrap: 'wrap' }}>
               <NetworkBadge code={o.network} size="sm" />
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontWeight: 700 }}>{o.product}</div>
@@ -60,6 +65,10 @@ export function TrackForm({ compact = false }: { compact?: boolean }) {
                 <div className="tiny muted">Placed {dateTime(o.placedAt)}{o.deliveredAt ? <> · <b style={{ color: 'var(--success)' }}>Delivered {dateTime(o.deliveredAt)}</b></> : ''}</div>
               </div>
               <StatusPill status={o.status} label={o.statusLabel} />
+                {o.refundState === 'number' && <div className="small" style={{ flexBasis: '100%', marginTop: 4 }}><b>Not delivered. You get your money back.</b> Tap below and send us your Mobile Money number.</div>}
+                {o.refundState === 'waiting' && <div className="small" style={{ flexBasis: '100%', marginTop: 4 }}><b>Not delivered.</b> We have your Mobile Money number and will send your money.</div>}
+                {o.refundState === 'wallet' && <div className="small" style={{ flexBasis: '100%', marginTop: 4 }}><b>Not delivered. {ghs(o.refundMinor)} goes back to your wallet.</b> This order was paid from the wallet on this site, so we do not need a Mobile Money number. Log in and open Wallet to see it.</div>}
+                <div style={{ flexBasis: '100%', marginTop: 6 }}><OpenOrder reference={o.reference} phone={byPhone} refund={o.refundState === 'number'} linkClass={`btn ${o.refundState === 'number' ? 'btn-yellow' : 'btn-light'} btn-sm`} /></div>
             </div>
           ))}
         </div>

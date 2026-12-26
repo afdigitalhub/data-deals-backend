@@ -1,0 +1,128 @@
+// The owner's record at the top of the admin: orders, GB, profit, money to put aside, held money, and what Paystack pays. Day or week.
+import { useEffect, useState, type ReactNode } from 'react';
+import { get } from '../lib/api';
+import { Link } from '../lib/router';
+import { IcArrow } from '../components/icons';
+
+const cedis = (m: number) => (Math.abs(m) / 100).toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const Cash = ({ v, minus }: { v: number; minus?: boolean }) => <span className="rec-cash">{(minus ? v > 0 : v < 0) ? '− ' : ''}<small>GHS</small>{cedis(v)}</span>;
+const iso = (d: Date) => d.toISOString().slice(0, 10);
+const shift = (day: string, n: number) => iso(new Date(Date.parse(day + 'T00:00:00Z') + n * 86400000));
+export const dayName = (d: string, long = false) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: long ? 'long' : 'short', day: 'numeric', month: long ? 'long' : 'short', timeZone: 'UTC' });
+
+export function RecordBox() {
+  const [range, setRange] = useState<'day' | 'week'>('day');
+  const [day, setDay] = useState(() => iso(new Date()));
+  const [d, setD] = useState<any>(null);
+  const [off, setOff] = useState(false);
+  const today = iso(new Date());
+  useEffect(() => {
+    let gone = false;
+    const load = () => { if (document.visibilityState === 'visible') get(`/api/admin/records?range=${range}&day=${day}`).then((r) => { if (!gone) { setD(r.record); setOff(false); } }).catch(() => { if (!gone) setOff(true); }); };
+    load();
+    const t = window.setInterval(load, 30_000);
+    document.addEventListener('visibilitychange', load);
+    return () => { gone = true; clearInterval(t); document.removeEventListener('visibilitychange', load); };
+  }, [range, day]);
+
+  // Profit on orders still being sent counts now (Mohammed's rule). It leaves by itself when an order fails or is refunded.
+  const way = d && d.to >= today && d.comingOrders > 0 ? Math.max(0, d.comingMinor) : 0;
+  const step = range === 'week' ? 7 : 1;
+  const latest = d ? d.to >= today : true;
+  const when = !d ? ' ' : range === 'week' ? `${dayName(d.from)} to ${dayName(d.to)}` : d.day === today ? `Today, ${dayName(d.day)}` : dayName(d.day, true);
+  const w = range === 'week' ? 'this week' : 'today';
+  const n = (v: ReactNode) => (d ? v : <span className="skeleton daybox-wait" style={{ width: 64 }} />);
+  const Held = ({ to, tone, name, c, m }: { to: string; tone: string; name: string; c: number; m: number }) => (
+    <Link to={to} className={`rec-held is-${tone}`}><span><i />{name}</span><b>{n(<Cash v={m} />)}</b><em>{d ? `${c} order${c === 1 ? '' : 's'}` : ' '}</em></Link>
+  );
+  const Line = ({ name, v, minus, sum }: { name: string; v: number; minus?: boolean; sum?: boolean }) => <li className={sum ? 'is-sum' : ''}><span>{name}</span><b>{n(<Cash v={v} minus={minus} />)}</b></li>;
+  return (
+    <section className="rec" aria-label="Your business record">
+      <div className="daybox rec-top">
+        <div className="rec-bar">
+          <div className="rec-tabs" role="tablist" aria-label="Period">
+            {([['day', 'Daily'], ['week', 'Weekly']] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={range === k} className={range === k ? 'on' : ''} onClick={() => { setRange(k); setDay(today); }}>{l}</button>)}
+          </div>
+          <div className="rec-when">
+            <button type="button" aria-label={range === 'week' ? 'Week before' : 'Day before'} onClick={() => setDay(shift(day, -step))}><IcArrow width={18} height={18} style={{ transform: 'rotate(180deg)' }} /></button>
+            <span aria-live="polite">{when}</span>
+            <button type="button" aria-label={range === 'week' ? 'Week after' : 'Day after'} disabled={latest} onClick={() => setDay(shift(day, step) > today ? today : shift(day, step))}><IcArrow width={18} height={18} /></button>
+          </div>
+        </div>
+        <div className="daybox-row">
+          <Link to="/admin/orders"><span className="daybox-l">Total orders</span><b>{n(d?.orders.toLocaleString('en-GH'))}</b></Link>
+          <div><span className="daybox-l">GB sold</span><b>{n(<>{d && (d.dataMb / 1024).toLocaleString('en-GH', { maximumFractionDigits: 1 })}<small className="after">GB</small></>)}</b></div>
+          <div><span className="daybox-l">Sales</span><b>{n(<Cash v={d?.salesMinor ?? 0} />)}</b></div>
+          <div className="rec-main"><span className="daybox-l">My profit</span><b>{n(<Cash v={(d?.profitMinor ?? 0) + way} />)}</b></div>
+        </div>
+        <div className="daybox-foot">
+          {d && <span className="ok"><i />{d.delivered} delivered</span>}
+          {d?.onWay > 0 && <span className="go"><i />{d.onWay} on the way</span>}
+          {way > 0 && <span className="go rec-coming"><i />Profit: GHS {cedis(d.profitMinor)} delivered, about GHS {cedis(way)} still being sent</span>}
+          {d?.refunded > 0 && <span className="bad"><i />{d.refunded} refunded</span>}
+          <Link to="/admin/suppliers">Supplier balance {d ? d.supplierBalanceMinor === null ? 'not reported' : `GHS ${cedis(d.supplierBalanceMinor)}` : ''}</Link>
+        </div>
+        {off && <p className="daybox-off">Could not load the record. Check your connection.</p>}
+      </div>
+
+      <div className="rec-grid">
+        <div className="rec-card">
+          <h2>Money to put aside</h2>
+          <ul className="rec-list">
+            <Line name="Agents' profit" v={d?.agentsMinor ?? 0} /><Line name="Sub agents' profit" v={d?.subAgentsMinor ?? 0} />
+            <Line sum name={`Put aside ${latest ? w : ''}`} v={(d?.agentsMinor ?? 0) + (d?.subAgentsMinor ?? 0)} />
+          </ul>
+        </div>
+        <div className="rec-card">
+          <h2>Paystack will pay you</h2>
+          <ul className="rec-list">
+            <Line name="Customers paid" v={d?.paystackInMinor ?? 0} /><Line minus name="Paystack fee (about 2%)" v={d?.paystackFeeMinor ?? 0} />
+            {d?.paystackRefundMinor > 0 && <Line minus name="Refunded by Paystack" v={d.paystackRefundMinor} />}
+            <Line sum name="You will receive" v={d?.payoutMinor ?? 0} />
+          </ul>
+        </div>
+        <div className="rec-card rec-wide">
+          <h2>Orders not delivered</h2>
+          <div className="rec-helds">
+            <Held to="/admin/failed" tone="bad" name="Failed" c={d?.failed} m={d?.failedMinor ?? 0} />
+            <Held to="/admin/review" tone="look" name="Reviewing" c={d?.review} m={d?.reviewMinor ?? 0} />
+            <Held to="/admin/holds" tone="hold" name="On hold" c={d?.hold} m={d?.holdMinor ?? 0} />
+          </div>
+        </div>
+        <div className="rec-card rec-wide rec-dark">
+          <h2>How your profit is counted</h2>
+          <ul className="rec-list">
+            <Line name="Delivered sales" v={d?.doneSalesMinor ?? 0} />
+            {d?.joinFeesMinor > 0 && <Line name="Agent joining fees" v={d.joinFeesMinor} />}
+            <Line minus name="Supplier cost" v={d?.costMinor ?? 0} /><Line minus name="Agents and sub agents" v={(d?.agentsMinor ?? 0) + (d?.subAgentsMinor ?? 0)} /><Line minus name="Paystack fee on these orders" v={d?.feesMinor ?? 0} />
+            {d?.rewardsMinor > 0 && <Line minus name="Rewards given to customers" v={d.rewardsMinor} />}
+            {way > 0 && <><Line sum name="Profit from delivered orders" v={d?.profitMinor ?? 0} /><Line name={`Orders still being sent (${d.comingOrders})`} v={way} /></>}
+            <Line sum name="My profit" v={(d?.profitMinor ?? 0) + way} />
+          </ul>
+          <p className="rec-note">An order adds its profit as soon as it is paid and sending. If it fails or you refund it, its profit is taken away by itself. The part still being sent is worked out from the last supplier price, so it can move a little.</p>
+          {d?.noCost > 0 && <p className="rec-note">{d.noCost} delivered order{d.noCost === 1 ? ' has' : 's have'} no supplier cost yet, so this may be a little high.</p>}
+          <Link to="/admin/books" className="rec-all">See all my records <IcArrow width={16} height={16} /></Link>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** Every day on its own line, newest first, with a file to download. Shown on the Daily & weekly audit page. */
+export function RecordTable() {
+  const [rows, setRows] = useState<any[] | null>(null);
+  const [bad, setBad] = useState(false);
+  useEffect(() => { get('/api/admin/records/list').then((r) => setRows(r.days)).catch(() => setBad(true)); }, []);
+  const c = (v: number) => `${v < 0 ? '−' : ''}${cedis(v)}`;
+  return (
+    <section className="cc-card rec-table">
+      <header className="cc-card-head"><div><h2>My records</h2><p>Last 60 days, amounts in GHS. My profit is after supplier cost, agents and Paystack.</p></div><a className="btn btn-dark btn-sm" href="/api/admin/records/list?format=csv" download>Download</a></header>
+      {bad ? <p className="small muted">Could not load the records. Refresh the page.</p> : !rows ? <div className="skeleton" style={{ height: 120, borderRadius: 12 }} /> : rows.length === 0 ? <p className="small muted">No records yet.</p> : (
+        <div className="table-wrap"><table className="table">
+          <thead><tr><th>Day</th><th className="num">My profit</th><th className="num">Orders</th><th className="num">GB</th><th className="num">Sales</th><th className="num">Agents</th><th className="num">Sub agents</th><th className="num">Failed</th><th className="num">Reviewing</th><th className="num">On hold</th><th className="num">Paystack pays</th></tr></thead>
+          <tbody>{rows.map((r) => <tr key={r.day}><td style={{ whiteSpace: 'nowrap' }}>{dayName(r.day)}</td><td className="num"><b>{c(r.profitMinor)}</b></td><td className="num">{r.orders}</td><td className="num">{+(r.dataMb / 1024).toFixed(1)}</td><td className="num">{c(r.salesMinor)}</td><td className="num">{c(r.agentsMinor)}</td><td className="num">{c(r.subAgentsMinor)}</td><td className="num">{c(r.failedMinor)}</td><td className="num">{c(r.reviewMinor)}</td><td className="num">{c(r.holdMinor)}</td><td className="num">{c(r.payoutMinor)}</td></tr>)}</tbody>
+        </table></div>
+      )}
+    </section>
+  );
+}

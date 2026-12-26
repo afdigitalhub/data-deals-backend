@@ -12,7 +12,7 @@ import { ReportToSupplierModal } from './complaints';
 
 // What the customer sees for each internal status (the four delivery words once paid).
 const CUSTOMER_WORD: Record<string, [string, string]> = {
-  pending_payment: ['pending_payment', 'Awaiting payment'], payment_failed: ['payment_failed', 'Payment failed'], expired: ['expired', 'Expired'],
+  pending_payment: ['pending_payment', 'Awaiting payment'], payment_failed: ['payment_failed', 'Payment failed'], expired: ['expired', 'Not paid'],
   paid: ['sending', 'Sending'], queued: ['sending', 'Sending'], processing: ['sending', 'Sending'], needs_review: ['registering', 'Reviewing'],
   successful: ['delivered', 'Delivered'], failed: ['sending', 'Pending'], refund_pending: ['failed', 'Failed · refund on the way'], refunded: ['failed', 'Failed · refunded'],
 };
@@ -23,24 +23,28 @@ const UNPAID = ['pending_payment', 'payment_failed', 'expired'];
 /** "I paid but it does not show": asks Paystack about this order. It is only marked paid when Paystack confirms it. */
 function VerifyPayment({ reference, onDone }: { reference: string; onDone: () => void }) {
   const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const [note, setNote] = useState<{ ok: boolean; text: string; similar?: any[]; amount?: number } | null>(null);
   const check = async (e: { stopPropagation: () => void }) => {
     e.stopPropagation(); setBusy(true); setNote(null);
     try {
-      const r = await post<{ result: string }>(`/api/admin/orders/${reference}/verify-payment`, {});
+      const r = await post<{ result: string; similar?: any[]; amountMinor?: number }>(`/api/admin/orders/${reference}/verify-payment`, {});
       const paid = ['confirmed', 'already_paid', 'already_confirmed'].includes(r.result);
       setNote(paid ? { ok: true, text: 'Paystack confirms the payment. The order is being sent now.' }
         : r.result === 'amount_mismatch' ? { ok: false, text: 'Paystack has a payment, but the amount is different. The order was put in review.' }
           : r.result === 'no_payment_started' ? { ok: false, text: 'Not paid: the customer never started a payment for this order.' }
             : r.result === 'still_pending' ? { ok: false, text: 'Not paid yet: Paystack is still waiting for the customer to approve it.' }
-              : { ok: false, text: 'Not paid: Paystack has no successful payment for this order.' });
+              : { ok: false, text: 'NOT PAID. Paystack says the customer did not finish this payment (it shows as Abandoned or Failed there). No money reached you, so do not refund it. We keep asking Paystack for 3 days: if the money shows, the order is sent by itself.', similar: r.similar, amount: r.amountMinor });
       if (paid || r.result === 'amount_mismatch') setTimeout(onDone, 1800);
     } catch (x) { setNote({ ok: false, text: errMsg(x) }); } finally { setBusy(false); }
   };
   return (
     <div style={{ marginTop: 8 }} onClick={(e) => e.stopPropagation()}>
       <button type="button" className="btn btn-dark btn-sm" disabled={busy} onClick={check}>{busy ? <Spinner /> : 'Verify payment'}</button>
-      {note && <div style={{ marginTop: 8 }}><Alert kind={note.ok ? 'success' : 'info'}>{note.text}</Alert></div>}
+      {note && <div style={{ marginTop: 8 }}><Alert kind={note.ok ? 'success' : 'info'}>{note.text}</Alert>
+        {!!note.similar?.length && <div className="card-soft" style={{ marginTop: 8 }}><b className="small">Customer shows you a MoMo message for {ghs(note.amount ?? 0)}?</b>
+          <p className="small muted" style={{ margin: '4px 0 8px' }}>These orders of the same amount were paid near that time. The message may be for one of them. Compare the time, and ask the customer about the number.</p>
+          {note.similar.map((x) => <div key={x.reference} className="small" style={{ padding: '6px 0', borderTop: '1px solid var(--line)' }}><Link to={`/admin/orders/${x.reference}`} className="link mono">{x.reference}</Link> · {x.product} to <b className="mono">{x.phone}</b><br />Paid {dateTime(x.paidAt)} · {x.deliveredAt ? `Delivered ${dateTime(x.deliveredAt)}` : 'Not delivered yet'}</div>)}
+        </div>}</div>}
     </div>
   );
 }
@@ -121,7 +125,7 @@ export function OrdersPage({ queue }: { queue?: 'manual' | 'review' | 'failed' |
                 <td className="small">{o.store ? <><b>{o.store}</b><div className="tiny muted">{o.sellerRole}{o.parentStore ? ` of ${o.parentStore}` : ''}</div></> : <span className="muted">Main site</span>}</td>
                 <td className="num nowrap">{ghs(o.totalMinor)}</td>
                 <td><StatusPill status={o.paymentStatus === 'none' ? 'initialized' : o.paymentStatus} label={o.paymentStatus === 'none' ? 'None' : o.paymentStatus === 'wallet' ? 'Wallet' : undefined} /></td>
-                <td><StatusPill status={o.status} /></td>
+                <td><StatusPill status={o.status} label={o.status === 'expired' ? 'Not paid' : undefined} /></td>
                 <td className="mono tiny">{o.supplierReference || '—'}</td>
                 <td className="nowrap small">{dateTime(o.createdAt)}</td>
                 <td className="nowrap small">{o.deliveredAt ? dateTime(o.deliveredAt) : <span className="muted">—</span>}</td>
@@ -169,6 +173,7 @@ export function OrderDetailPage({ reference }: { reference: string }) {
   if (error) return <Alert>{error}</Alert>;
   if (!data) return <Loading />;
   const o = data.order; const a = data.actions;
+  const openRefund = data.refunds.find((r: any) => ['requested', 'approved', 'processing'].includes(r.status));
   const done = (msg: string) => { setAction(null); setFlash(msg); reload(); };
   return (
     <>
@@ -198,7 +203,7 @@ export function OrderDetailPage({ reference }: { reference: string }) {
       </div>
       {flash && <div style={{ marginBottom: 12 }}><Alert kind="success">{flash}</Alert></div>}
       {ctl && <OrderActionModal refs={[o.reference]} action={ctl} suppliers={sups.data?.suppliers} onClose={() => setCtl(null)} onDone={(r) => { setCtl(null); done('Done. The customer sees the change now.'); }} />}
-      <div className="cust-sees small"><span className="muted">Customer sees:</span> <StatusPill status={CUSTOMER_WORD[o.status]?.[0] || 'neutral'} label={CUSTOMER_WORD[o.status]?.[1] || o.statusLabel} /></div>
+      <div className="cust-sees small"><span className="muted">Customer sees:</span> <StatusPill status={CUSTOMER_WORD[o.status]?.[0] || 'neutral'} label={o.status === 'failed' && openRefund ? (o.payment_source !== 'wallet' && !openRefund.payout_momo ? 'Refund: send your number' : o.payment_source === 'wallet' ? 'Refund to wallet' : 'Refund coming') : CUSTOMER_WORD[o.status]?.[1] || o.statusLabel} /></div>
       {o.status === 'needs_review' && <div style={{ marginBottom: 12 }}><Alert kind="warn">This order needs investigation. {a.supplierCheckRequired ? 'The last supplier request has an unknown result — it may have been delivered. Check the supplier portal for the request ID below before choosing “Confirm delivered” or “Mark failed”.' : 'Read the history below to see why.'}</Alert></div>}
 
       <div className="grid-2" style={{ gap: 16, alignItems: 'start' }}>
@@ -255,9 +260,9 @@ export function OrderDetailPage({ reference }: { reference: string }) {
             <Panel title="Refunds">
               {data.refunds.map((r: any) => (
                 <div key={r.id} className="list-row" style={{ alignItems: 'flex-start' }}>
-                  <div style={{ flex: 1 }}><div className="small">{r.reason}</div>{(r.payout_momo || r.payout_name) && <div className="small" style={{ marginTop: 2 }}>Send to: <b className="mono">{r.payout_momo}</b> · {r.payout_name}</div>}{(r.proof_time || r.proof_txn) && <div className="small" style={{ marginTop: 2 }}>Customer says they paid{r.proof_time ? <> at <b>{r.proof_time}</b></> : ''}{r.proof_txn ? <> · MoMo ID <b className="mono">{r.proof_txn}</b></> : ''}. We recorded the payment at <b>{o.paid_at ? dateTime(o.paid_at) : 'unknown'}</b>. Compare with your Paystack dashboard before sending money.</div>}
+                  <div style={{ flex: 1 }}><div className="small">{r.reason}</div>{r.status === 'requested' && !r.payout_momo && o.status === 'failed' && o.payment_source !== 'wallet' && <div className="small" style={{ marginTop: 2 }}>Waiting for the customer to send their Mobile Money number.</div>}{(r.payout_momo || r.payout_name) && <div className="small" style={{ marginTop: 2 }}>Send to: <b className="mono">{r.payout_momo}</b> · {r.payout_name}</div>}{(r.proof_time || r.proof_txn) && <div className="small" style={{ marginTop: 2 }}>Customer says they paid{r.proof_time ? <> at <b>{r.proof_time}</b></> : ''}{r.proof_txn ? <> · MoMo ID <b className="mono">{r.proof_txn}</b></> : ''}. We recorded the payment at <b>{o.paid_at ? dateTime(o.paid_at) : 'unknown'}</b>. Compare with your Paystack dashboard before sending money.</div>}
                   <div className="tiny muted">{r.requested_by_type} request · {dateTime(r.created_at)}{r.reviewed_by ? ` · by ${r.reviewed_by}` : ''}{r.notes ? ` · ${r.notes}` : ''}</div>
-                    {r.status === 'requested' && a.refund !== undefined && (r.reason.startsWith('Duplicate') || o.status === 'failed') && <RefundApprove reference={o.reference} refundId={r.id} onDone={done} />}
+                    {r.status === 'requested' && a.refund !== undefined && (r.reason.startsWith('Duplicate') || o.status === 'failed') && <RefundApprove reference={o.reference} refundId={r.id} wallet={o.payment_source === 'wallet'} onDone={done} />}
                   </div>
                   <div style={{ textAlign: 'right' }}><b>{ghs(r.amount_minor)}</b><div><StatusPill status={r.status} /></div></div>
                 </div>
@@ -282,7 +287,7 @@ export function OrderDetailPage({ reference }: { reference: string }) {
       {action === 'deliver' && <DeliverModal o={o} unknown={a.supplierCheckRequired} onClose={() => setAction(null)} onDone={() => done('Delivery recorded.')} />}
       {action === 'fail' && <FailModal o={o} unknown={a.supplierCheckRequired} onClose={() => setAction(null)} onDone={() => done('Order marked as failed.')} />}
       {action === 'markrefund' && <ReasonAction title="Mark as refunded" label="How you refunded (for example: MoMo to 0551234567, ref 123)" confirmLabel="Mark refunded" onClose={() => setAction(null)} body={<Alert kind="warn">Only tap this after you have really sent {ghs(o.total_minor)} back to the customer. The order will show as Refunded.</Alert>} run={(note) => post(`/api/admin/orders/${o.reference}/mark-refunded`, { note })} onDone={() => done('Order marked as refunded.')} />}
-      {action === 'refundneeded' && <ReasonAction title="Refund needed" label="Why a refund is needed (and the MoMo number if you have it)" confirmLabel="Mark refund needed" onClose={() => setAction(null)} body={<Alert kind="info">{o.status === 'failed' ? '' : <><b>Only tap this if the order was NOT delivered. Check with the supplier first.</b> The order will be marked failed. </>}This puts the order on the Refunds list as waiting and the customer sees "Refund request received". Nothing is paid. When you have sent the money, tap <b>Mark refunded (sent by hand)</b>.</Alert>} run={(note) => post(`/api/admin/orders/${o.reference}/refund-needed`, { note, supplierChecked: true })} onDone={() => done('Marked as refund needed.')} />}
+      {action === 'refundneeded' && <ReasonAction title="Refund needed" label="Why a refund is needed" confirmLabel="Mark refund needed" onClose={() => setAction(null)} body={<Alert kind="info">{o.status === 'failed' ? '' : <><b>Only tap this if the order was NOT delivered. Check with the supplier first.</b> The order will be marked failed. </>}{o.payment_source === 'wallet' ? 'The customer is told now. To pay, open the refund on this page and tap Approve: the money goes to their wallet.' : 'The customer is told now and asked for their Mobile Money number. You get an alert when they send it.'} Their agent is told too. Nothing is paid yet.{o.payment_source === 'wallet' ? '' : <> When you have sent the money, tap <b>Mark refunded (sent by hand)</b>.</>}</Alert>} run={(note) => post(`/api/admin/orders/${o.reference}/refund-needed`, { note, supplierChecked: true })} onDone={() => done('Done. The customer has been told.')} />}
       {action === 'investigate' && <ReasonAction title="Under investigation" label="What are you checking?" confirmLabel="Mark under investigation" onClose={() => setAction(null)} body={<p className="small" style={{ margin: 0 }}>The customer will see <b>Under investigation</b> on their order page.</p>} run={(note) => post(`/api/admin/orders/${o.reference}/investigate`, { on: true, note })} onDone={() => done('Order is now under investigation.')} />}
       {action === 'endinvestigate' && <ReasonAction title="End investigation" label="What did you find?" confirmLabel="End investigation" onClose={() => setAction(null)} run={(note) => post(`/api/admin/orders/${o.reference}/investigate`, { on: false, note })} onDone={() => done('Investigation ended.')} />}
       {action === 'verifyalways' && <ReasonAction title="Always verify this number" label="Note (why)" confirmLabel="Verify always" onClose={() => setAction(null)} body={<p className="small">{o.recipient_phone} will always be treated as verified and customers can buy for it without the warning.</p>} run={(note) => post('/api/admin/numbers/verified', { phone: o.recipient_phone, note })} onDone={() => done('Number is verified always.')} />}
@@ -299,12 +304,12 @@ export function OrderDetailPage({ reference }: { reference: string }) {
   );
 }
 
-function RefundApprove({ reference, refundId, onDone }: { reference: string; refundId: number; onDone: (m: string) => void }) {
+function RefundApprove({ reference, refundId, wallet, onDone }: { reference: string; refundId: number; wallet: boolean; onDone: (m: string) => void }) {
   const [mode, setMode] = useState<null | 'approve' | 'reject'>(null);
   return (
     <>
       <div className="row" style={{ marginTop: 8 }}><button className="btn btn-dark btn-sm" onClick={() => setMode('approve')}>Approve & refund</button><button className="btn btn-light btn-sm" onClick={() => setMode('reject')}>Reject</button></div>
-      {mode === 'approve' && <ReasonAction title="Approve refund" label="Note" confirmLabel="Refund via Paystack" onClose={() => setMode(null)} run={(reason) => post(`/api/admin/orders/${reference}/refund`, { reason, refund_id: refundId })} onDone={() => onDone('Refund submitted to Paystack.')} />}
+      {mode === 'approve' && <ReasonAction title="Approve refund" label="Note" confirmLabel={wallet ? 'Refund to wallet' : 'Refund via Paystack'} onClose={() => setMode(null)} run={(reason) => post(`/api/admin/orders/${reference}/refund`, { reason, refund_id: refundId })} onDone={() => onDone(wallet ? 'Refunded to the customer’s wallet.' : 'Refund submitted to Paystack.')} />}
       {mode === 'reject' && <ReasonAction title="Reject refund request" label="Reason (shown in history)" confirmLabel="Reject request" onClose={() => setMode(null)} run={(note) => post(`/api/admin/refunds/${refundId}/reject`, { note })} onDone={() => onDone('Refund request rejected.')} />}
     </>
   );

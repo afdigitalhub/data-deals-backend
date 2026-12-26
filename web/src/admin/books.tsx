@@ -5,6 +5,7 @@ import { dateOnly, ghs, timeAgo } from '../lib/format';
 import { usePageTitle } from '../lib/router';
 import { Alert, Field, Input, Loading, Select, Spinner, errMsg } from '../components/ui';
 import { Panel, useLoad } from './common';
+import { RecordTable } from './RecordBox';
 
 const today = () => new Date().toISOString().slice(0, 10);
 const Row = ({ label, value, sub, strong, warn }: { label: string; value: string; sub?: string; strong?: boolean; warn?: boolean }) => (
@@ -39,6 +40,7 @@ export function BooksPage() {
   return (
     <>
       <div className="admin-head"><h1>Daily and weekly audit</h1><button className="btn btn-light btn-sm" onClick={() => { setLive(live + 1); }}>{loading ? <Spinner /> : 'Check balances now'}</button></div>
+      <RecordTable />
       <div className="row" style={{ marginBottom: 12, gap: 8, flexWrap: 'wrap' }}>
         <button className={`btn btn-sm ${range === 'day' ? 'btn-dark' : 'btn-light'}`} onClick={() => setRange('day')}>One day</button>
         <button className={`btn btn-sm ${range === 'week' ? 'btn-dark' : 'btn-light'}`} onClick={() => setRange('week')}>Week (7 days)</button>
@@ -55,10 +57,10 @@ export function BooksPage() {
             <Row strong label="Total deposited" value={ghs(data.supplierTotals.depositedMinor)} />
             <p className="tiny muted" style={{ margin: '12px 0 6px' }}>Profit from each supplier</p>
             {data.suppliers.map((x: any) => <Row key={x.id} label={x.name} value={ghs(x.profitMinor)} sub={`${x.deliveredCount} delivered`} />)}
-            <Row strong label="Total profit" value={ghs(s.profitMinor)} sub="Sales minus supplier cost" />
+            <Row strong label="Profit before agents and Paystack" value={ghs(s.profitMinor)} sub="Sales minus supplier cost. Your final profit is in My records above." />
             <p className="tiny muted" style={{ margin: '12px 0 6px' }}>Money received in payment</p>
             <Row strong label="Total received" value={ghs(r.totalMinor)} sub={`${r.count} payment${r.count === 1 ? '' : 's'} through Paystack`} />
-            <p className="tiny muted" style={{ margin: '10px 0 0' }}>The daily audit is sent to you at about 11:45pm, and the weekly one every Sunday night, by notification and email.</p>
+            <p className="tiny muted" style={{ margin: '10px 0 0' }}>Your record is emailed every night at about 11:45pm, the final one every morning after 7am, and the full week every Sunday night and Monday morning.</p>
           </Panel>
 
           <Panel title="1. Money the system received">

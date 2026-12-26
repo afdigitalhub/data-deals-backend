@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { post } from '../lib/api';
-import { dateTime } from '../lib/format';
-import { Link } from '../lib/router';
+import { dateTime, ghs } from '../lib/format';
+import { OpenOrder } from './OpenOrder';
 import { NetworkBadge, StatusPill, errMsg } from './ui';
 
 const took = (from: string, to: string) => {
@@ -12,6 +12,7 @@ const took = (from: string, to: string) => {
 /** "Order number or phone number" + Track button. Answers right where it sits. */
 export function TrackLookup() {
   const [text, setText] = useState('');
+  const [byPhone, setByPhone] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [found, setFound] = useState<any[] | null>(null);
@@ -24,7 +25,7 @@ export function TrackLookup() {
     setBusy(true);
     try {
       const r = await post<{ orders: any[] }>('/api/orders/lookup', isPhone ? { phone: raw } : { reference: raw });
-      setFound(r.orders);
+      setByPhone(isPhone ? raw : ''); setFound(r.orders);
     } catch (e2) { setErr(errMsg(e2)); } finally { setBusy(false); }
   };
   return (
@@ -41,8 +42,8 @@ export function TrackLookup() {
               <div className="htrack-res-top"><NetworkBadge code={o.network} size="sm" /><b>{o.product}</b><StatusPill status={o.status} label={o.statusLabel} /></div>
               <div className="htrack-res-line">Order <span className="mono">{o.reference}</span>{o.recipient ? <> · to {o.recipient}</> : null}</div>
               <div className="htrack-res-line">Placed {dateTime(o.placedAt)}</div>
-              {o.deliveredAt ? <div className="htrack-res-line ok">Delivered {dateTime(o.deliveredAt)} · took {took(o.placedAt, o.deliveredAt)}</div> : <div className="htrack-res-line">Not delivered yet. We are working on it.</div>}
-              <Link to={`/track?ref=${o.reference}`} className="htrack-res-more">Full details</Link>
+              {o.deliveredAt ? <div className="htrack-res-line ok">Delivered {dateTime(o.deliveredAt)} · took {took(o.placedAt, o.deliveredAt)}</div> : <div className="htrack-res-line">{o.refundState === 'number' ? 'Not delivered. You get your money back. Tap below and send us your Mobile Money number.' : o.refundState === 'wallet' ? `Not delivered. It was paid from the wallet, so ${ghs(o.refundMinor)} goes back to that wallet. No Mobile Money number is needed.` : o.refundState ? 'Not delivered. We have the Mobile Money number and will send the money.' : 'Not delivered yet. We are working on it.'}</div>}
+              <OpenOrder reference={o.reference} phone={byPhone} refund={o.refundState === 'number'} linkClass={o.refundState === 'number' ? 'btn btn-yellow btn-sm oo-btn' : 'htrack-res-more'} />
             </li>
           ))}
         </ul>

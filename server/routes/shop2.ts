@@ -8,7 +8,7 @@ import { HttpError, type Router } from '../http/core.js';
 import { rateLimit } from '../http/security.js';
 import { requireUser } from '../auth/sessions.js';
 import { liveDelivery, type EtaNetwork } from '../services/eta.js';
-import { checkNumber } from '../services/numbers.js';
+import { checkNumber, numberBlocked, numberState } from '../services/numbers.js';
 import { customerStatus } from '../services/status.js';
 import { getSetting } from '../services/settings.js';
 import { checkBulk, detectNetwork, getBatch, startBulk, zBulkText } from '../services/bulk.js';
@@ -43,7 +43,7 @@ export function registerShopRoutes(r: Router) {
     return {
       phone: maskPhone(b.phone), detectedNetwork: detected, chosenNetwork: b.network ?? null,
       networkMatches: !b.network || !detected ? null : b.network === detected,
-      status: c.status, verified: c.status === 'verified',
+      state: numberState(c), blocked: await numberBlocked(c), status: c.status, verified: c.status === 'verified',
       onHold: held.length > 0, held: held.map((o) => { const s = customerStatus(o.status); return { network: o.network_code, product: o.product, status: s.status, label: s.label, since: o.paid_at }; }),
     };
   });

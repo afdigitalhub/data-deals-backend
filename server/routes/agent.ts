@@ -1,3 +1,5 @@
+import { withRefundState } from '../services/orders.js';
+import { todayTotals } from '../services/today.js';
 import { z } from 'zod';
 import { EXPIRY_MINUTES, batchCodes, freeAvailable, generateCodes, listBatches } from '../services/freecodes.js';
 import { promoOverview, startPromo, stopPromo } from '../services/orderspin.js';
@@ -166,6 +168,15 @@ export function registerAgentRoutes(r: Router) {
   });
 
   // ---------- Portal: dashboard ----------
+  r.get('/api/agent/today', requireUser, async (ctx) => {
+    const a = await requireAgent(ctx);
+    const [t, balanceMinor, p] = await Promise.all([todayTotals({ userId: Number(ctx.user!.id), agentId: Number(a.id) }), walletBalance(ctx.user!.id),
+      one(`SELECT COALESCE(sum(amount_minor), 0)::bigint AS profit FROM agent_ledger WHERE agent_id = $1 AND type IN ('sale_profit','sub_profit','profit_reversal','sub_fee')
+        AND created_at >= date_trunc('day', now() AT TIME ZONE 'Africa/Accra') AT TIME ZONE 'Africa/Accra'`, [a.id])]);
+    const way = await sendingProfit(Number(a.id), `date_trunc('day', now() AT TIME ZONE 'Africa/Accra') AT TIME ZONE 'Africa/Accra'`);
+    return { today: { ...t, balanceMinor, profitMinor: Number(p!.profit) + way, sendingProfitMinor: way } };
+  });
+
   r.get('/api/agent/dashboard', requireUser, async (ctx) => {
     const a = await requireAgent(ctx);
     const includeTest = paymentsMode() !== 'live';
@@ -177,7 +188,7 @@ export function registerAgentRoutes(r: Router) {
           count(DISTINCT lower(contact_email)) FILTER (WHERE status IN ('paid','queued','processing','needs_review','successful'))::int AS customers
         FROM orders WHERE agent_id = $1 AND via_store AND created_at >= ${since} AND ($2 OR NOT is_test)`, [a.id, includeTest]);
       const p = await one(`SELECT COALESCE(sum(amount_minor), 0)::bigint AS profit FROM agent_ledger WHERE agent_id = $1 AND type IN ('sale_profit','sub_profit','profit_reversal','sub_fee') AND created_at >= ${since}`, [a.id]);
-      stats[k] = { revenueMinor: Number(o.revenue), orders: o.orders, customers: o.customers, profitMinor: Number(p.profit) };
+      stats[k] = { revenueMinor: Number(o.revenue), orders: o.orders, customers: o.customers, profitMinor: Number(p.profit) + await sendingProfit(Number(a.id), since) };
     }
     const money = await one(`SELECT
         COALESCE(sum(amount_minor) FILTER (WHERE type IN ('sale_profit','sub_profit','profit_reversal','sub_fee','commission')), 0)::bigint AS earned,
@@ -195,7 +206,7 @@ export function registerAgentRoutes(r: Router) {
       agent: agentView(a), stats,
       money: { availableMinor: await agentBalance(Number(a.id)), walletMinor: await walletBalance(ctx.user!.id), pendingMinor: Number(pending.p), totalEarnedMinor: Number(money.earned), withdrawnMinor: Number(money.withdrawn), subProfitMinor: Number(money.sub_profit) },
       subAgents: { active: subs.active, pending: subs.pending, salesMinor: Number(subs.sub_sales) },
-      recentOrders: recent.map(agentOrderRow), rank: lb.you,
+      recentOrders: (await withRefundState(recent as any[])).map(agentOrderRow), rank: lb.you,
     };
   });
 
@@ -285,7 +296,7 @@ export function registerAgentRoutes(r: Router) {
         AND ($5::text IS NULL OR o.reference LIKE '%' || $5 || '%')
         AND ($6::text IS NULL OR o.network_code = $6)
       ORDER BY o.created_at DESC LIMIT $3 OFFSET $4`, [a.id, search, limit, offset, byRef, ['MTN', 'AT', 'TELECEL'].includes(ctx.query.get('network') || '') ? ctx.query.get('network') : null, f === '' || f === 'unpaid']);
-    return { orders: rows.map(agentOrderRow), page: pg, pageSize, total: rows[0]?.total ?? 0 };
+    return { orders: (await withRefundState(rows as any[])).map(agentOrderRow), page: pg, pageSize, total: rows[0]?.total ?? 0 };
   });
 
   r.post('/api/agent/orders/:ref/cancel', requireUser, rateLimit('agent-cancel', 20, 60 * 60_000), async (ctx) => {
@@ -545,7 +556,7 @@ export function registerAgentRoutes(r: Router) {
       q(`SELECT o.* FROM orders o WHERE o.agent_id = $1 AND o.via_store ORDER BY o.id DESC LIMIT 25`, [id]),
       q(`SELECT l.type, l.amount_minor, l.created_at, l.note FROM agent_ledger l LEFT JOIN orders o ON o.id = l.order_id WHERE l.agent_id = $1 AND l.type IN ('sub_profit','sub_fee') AND (o.agent_id = $2 OR l.type = 'sub_fee') ORDER BY l.id DESC LIMIT 15`, [a.id, id]),
     ]);
-    return { sub: { id: Number(s.id), storeName: s.store_name, slug: s.slug, status: s.status, name: s.full_name, phone: s.phone, email: s.email, joinedAt: s.created_at }, orders: orders.map(agentOrderRow), earned: earned.map((e: any) => ({ type: e.type, amountMinor: Number(e.amount_minor), createdAt: e.created_at, note: e.note })) };
+    return { sub: { id: Number(s.id), storeName: s.store_name, slug: s.slug, status: s.status, name: s.full_name, phone: s.phone, email: s.email, joinedAt: s.created_at }, orders: (await withRefundState(orders as any[])).map(agentOrderRow), earned: earned.map((e: any) => ({ type: e.type, amountMinor: Number(e.amount_minor), createdAt: e.created_at, note: e.note })) };
   });
   r.post('/api/agent/subagents/:id/:action', requireUser, rateLimit('subagent-action', 60, 10 * 60_000), async (ctx) => {
     const a = await requireRecruiter(ctx);
@@ -651,8 +662,14 @@ export function registerAgentRoutes(r: Router) {
   });
 }
 
+/** Profit on paid orders that are still being sent. It shows in the agent's profit at once, and leaves by itself when an order fails or is refunded. */
+async function sendingProfit(agentId: number, since: string): Promise<number> {
+  const x = await one(`SELECT COALESCE(sum(CASE WHEN agent_id = $1 THEN agent_profit_minor ELSE 0 END + CASE WHEN parent_agent_id = $1 THEN parent_profit_minor ELSE 0 END), 0)::bigint AS p
+    FROM orders WHERE (agent_id = $1 OR parent_agent_id = $1) AND via_store AND status IN ('paid','queued','processing','needs_review') AND paid_at >= ${since} AND ($2 OR NOT is_test)`, [agentId, paymentsMode() !== 'live']);
+  return Number(x?.p ?? 0);
+}
 function agentOrderRow(o: any) {
-  const cs = customerStatus(o.status);
+  const cs = customerStatus(o.status, o.refund_state);
   return {
     reference: o.reference, status: cs.status, statusLabel: cs.label, refundNote: cs.refundNote, network: o.network_code, product: o.product_snapshot?.name, dataMb: o.product_snapshot?.data_mb ?? null,
     recipientPhone: o.recipient_phone, totalMinor: Number(o.total_minor), profitMinor: Number(o.agent_profit_minor), createdAt: o.created_at, deliveredAt: o.delivered_at ?? null, paidAt: o.paid_at ?? null,

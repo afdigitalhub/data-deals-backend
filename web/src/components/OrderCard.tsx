@@ -66,7 +66,7 @@ export function OrderCard({ o, children, check, onOpen, hl }: { o: OrderCardData
       <header className="ocard-head" onClick={onOpen} style={onOpen ? { cursor: 'pointer' } : undefined}>
         {check && <input type="checkbox" aria-label={`Select ${o.reference}`} checked={check.checked} onClick={(e) => e.stopPropagation()} onChange={(e) => check.onChange(e.target.checked)} />}
         <NetworkBadge code={o.network} size="sm" />
-        <div className="ocard-title"><b>{o.product}</b><StatusPill status={o.status} label={o.statusLabel} /></div>
+        <div className="ocard-title"><b>{o.product}</b><StatusPill status={o.status} label={o.statusLabel ?? (o.status === 'expired' ? 'Not paid' : undefined)} /></div>
         {o.totalMinor != null && <b className="ocard-price">{ghs(o.totalMinor)}</b>}
       </header>
       <CopyRow label="Phone" value={o.phone} hl={hl} />

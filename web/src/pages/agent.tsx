@@ -1,3 +1,4 @@
+import { DayBox } from '../components/DayBox';
 import { ClaimNudge } from '../components/Claim';
 import { DashHero, OrderTiles } from '../components/DashHero';
 import { Marquee } from '../components/Marquee';
@@ -391,21 +392,16 @@ const AGENT_PHOTO = 'photo-1611432579402-7037e3e2c1e4';
 const RESELLER_PHOTO = 'photo-1584713945776-55f3daca7a5b';
 
 /** Top band of the agent and sub agent dashboards: the business name, the role, today's numbers and a real photo. */
-function AgentBand({ agent, d }: { agent: MyAgent | null; d: any }) {
+function AgentBand({ agent }: { agent: MyAgent | null }) {
   const sub = !!agent?.isSubAgent;
   const [bad, setBad] = useState(false);
   const photo = sub ? RESELLER_PHOTO : AGENT_PHOTO;
-  const today = d?.stats?.today;
   return (
     <section className={`abnd ${sub ? 'is-reseller' : 'is-agent-role'}`} aria-label={sub ? 'Reseller dashboard' : 'Agent dashboard'}>
       <div className="abnd-copy">
         <span className="abnd-role">{sub ? 'Reseller' : 'Agent'}</span>
         <h1>{agent?.storeName || 'Your store'}</h1>
         <p>{sub ? `You sell under ${agent?.parentName || 'your agent'}. Set your prices and keep the profit.` : 'You earn on your own sales and on every sale your sub agents make.'}</p>
-        <div className="abnd-stats">
-          <div><span>Profit today</span><b>{today ? ghs(today.profitMinor) : '—'}</b></div>
-          <div><span>Orders today</span><b>{today ? today.orders : '—'}</b></div>
-        </div>
       </div>
       {!bad && <img className="abnd-photo" src={`https://images.unsplash.com/${photo}?auto=format&fit=crop&crop=faces&w=420&h=520&q=75`} alt={sub ? 'A man in a white shirt' : 'A woman with a tablet'} width={210} height={260} loading="eager" onError={() => setBad(true)} />}
     </section>
@@ -421,7 +417,8 @@ export function AgentDashboard() {
   const link = storeUrl(agent?.slug ?? '');
   return (
     <AgentShell title={agent?.isSubAgent ? "Reseller dashboard" : "Agent dashboard"}>
-      <AgentBand agent={agent} d={d} />
+      <DayBox role="agent" />
+      <AgentBand agent={agent} />
       <DashHero onAgentPortal />
       <AgentAnnouncements />
       <CommunityCard />
@@ -458,10 +455,11 @@ export function AgentDashboard() {
         ] as [string, string, string, any][]).filter(([to]) => to !== '/agent/spin' || config?.spinOn !== false).map(([to, t, sub, Ic]) => <Link key={to} to={to} className="agent-tool" style={{ ['--tc' as any]: TOOL_COLOR[to] || '#1B3DD6' }}><span className="agent-tool-ic"><Ic width={22} height={22} /></span><b>{t}</b><span>{sub}</span></Link>)}
       </section>
       <section className="wal-card agent-earn">
-        <p className="wal-label">Profit ready to withdraw</p>
-        <p className="wal-amount">{d ? <><span className="wal-cur">GHS</span>{(d.money.availableMinor / 100).toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</> : <span className="skeleton wal-skel" />}</p>
+        <p className="wal-label">My profit</p>
+        <p className="wal-amount">{d ? <><span className="wal-cur">GHS</span>{((d.money.availableMinor + d.money.pendingMinor) / 100).toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</> : <span className="skeleton wal-skel" />}</p>
         <div className="earn-row">
-          <div><span>Coming (not delivered yet)</span><b>{d ? ghs(d.money.pendingMinor) : '—'}</b></div>
+          <div><span>Ready to withdraw</span><b>{d ? ghs(d.money.availableMinor) : '—'}</b></div>
+          <div><span>Still being sent</span><b>{d ? ghs(d.money.pendingMinor) : '—'}</b></div>
           <div><span>My wallet</span><b>{d ? ghs(d.money.walletMinor ?? 0) : '—'}</b></div>
         </div>
         <div className="wal-quick">
@@ -524,6 +522,8 @@ function Stat({ label, value, icon, note }: { label: string; value: string | num
   );
 }
 
+/** An order shows its profit once it is paid. A failed or refunded one shows none. */
+const PROFIT_ON = ['delivered', 'sending', 'registering'];
 function VerifyPay({ order, onDone }: { order: any; onDone?: () => void }) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -535,7 +535,7 @@ function VerifyPay({ order, onDone }: { order: any; onDone?: () => void }) {
         setBusy(true); setNote(null);
         try {
           const r: any = await post(`/api/agent/orders/${order.reference}/verify-payment`, {});
-          setNote(r.result === 'confirmed' || r.result === 'already_paid' ? 'Payment found. Sending now.' : r.result === 'no_payment_started' ? 'Customer did not start a payment.' : 'Paystack has no payment yet.');
+          setNote(r.result === 'confirmed' || r.result === 'already_paid' ? 'Payment found. Sending now.' : r.result === 'no_payment_started' ? 'Customer did not start a payment.' : 'Not paid: Paystack has no money for this order. Please do not refund it.');
           onDone?.();
         } catch (e) { setNote(errMsg(e)); } finally { setBusy(false); }
       }}>{busy ? <Spinner /> : 'Check payment'}</button>
@@ -557,7 +557,7 @@ function AgentOrderTable({ orders, onCancel, onVerified }: { orders: any[]; onCa
             <td>{o.dataMb ? dataSize(o.dataMb) : o.product}</td>
             <td className="num nowrap">{ghs(o.totalMinor)}</td>
             <td><StatusPill status={o.status} label={o.statusLabel} />{o.refundNote && <div className="tiny muted">{o.refundNote}</div>}<VerifyPay order={o} onDone={onVerified} /></td>
-            <td className="num nowrap">{o.status === 'delivered' && o.profitMinor > 0 ? <b style={{ color: 'var(--success)' }}>+{ghs(o.profitMinor)}</b> : <span className="muted">—</span>}</td>
+            <td className="num nowrap">{PROFIT_ON.includes(o.status) && o.profitMinor > 0 ? <b style={{ color: 'var(--success)' }}>+{ghs(o.profitMinor)}</b> : <span className="muted">—</span>}</td>
             <td className="nowrap small">{dateTime(o.createdAt)}{o.deliveredAt && <div className="tiny" style={{ color: 'var(--success)' }}>Delivered {dateTime(o.deliveredAt)}</div>}</td>
             {onCancel && <td>{o.canCancel && <button className="btn btn-light btn-sm" onClick={() => onCancel(o)}>Cancel for refund</button>}</td>}
           </tr>
@@ -572,7 +572,7 @@ function AgentOrderCards({ orders, onCancel, onVerified }: { orders: any[]; onCa
   return (
     <div className="ocard-list">{orders.map((o) => (
       <OrderCard key={o.reference} o={{ reference: o.reference, network: o.network, product: o.dataMb ? dataSize(o.dataMb) : o.product, status: o.status, statusLabel: o.statusLabel, totalMinor: o.totalMinor, phone: o.recipientPhone, createdAt: o.createdAt, deliveredAt: o.deliveredAt, paidAt: o.paidAt, note: [o.cancelled ? 'Cancelled by you' : '', o.refundNote || ''].filter(Boolean).join(' · ') || null } as OrderCardData}>
-        {o.status === 'delivered' && o.profitMinor > 0 && <div className="ocard-line"><span className="ocard-label">Profit</span><b style={{ color: 'var(--success)' }}>+{ghs(o.profitMinor)}</b></div>}
+        {PROFIT_ON.includes(o.status) && o.profitMinor > 0 && <div className="ocard-line"><span className="ocard-label">Profit</span><b style={{ color: 'var(--success)' }}>+{ghs(o.profitMinor)}</b></div>}
         <VerifyPay order={o} onDone={onVerified} />
         {onCancel && o.canCancel && <button className="btn btn-light btn-sm" onClick={() => onCancel(o)}>Cancel for refund</button>}
       </OrderCard>
@@ -594,7 +594,7 @@ function AgentOrderList({ orders, onCancel, onVerified }: { orders: any[]; onCan
         <div style={{ textAlign: 'right' }}>
           <div style={{ fontWeight: 800 }}>{ghs(o.totalMinor)}</div>
           <StatusPill status={o.status} label={o.statusLabel} />
-          {o.status === 'delivered' && o.profitMinor > 0 && <div className="tiny" style={{ color: 'var(--success)', fontWeight: 700, marginTop: 2 }}>+{ghs(o.profitMinor)} profit</div>}
+          {PROFIT_ON.includes(o.status) && o.profitMinor > 0 && <div className="tiny" style={{ color: 'var(--success)', fontWeight: 700, marginTop: 2 }}>+{ghs(o.profitMinor)} profit</div>}
           {o.refundNote && <div className="tiny muted">{o.refundNote}</div>}
           <VerifyPay order={o} onDone={onVerified} />
         </div>
@@ -798,9 +798,9 @@ export function AgentMoneyBody() {
           <div className="tiny muted">Used to buy data for yourself or your customers. <Link to="/account/deposit" className="link">Add money</Link></div>
         </div>
         <div className="wal-card">
-          <div className="small muted">Profit ready to withdraw</div>
-          <div style={{ fontWeight: 800, fontSize: '1.8rem' }}>{p ? ghs(p.availableMinor) : '—'}</div>
-          <div className="tiny muted">{p && p.pendingMinor > 0 ? <><b>{ghs(p.pendingMinor)}</b> more is coming. It is added when those orders are delivered. If an order fails and is refunded, its profit is cancelled.</> : 'Withdraw it, or move it to your wallet.'}</div>
+          <div className="small muted">My profit</div>
+          <div style={{ fontWeight: 800, fontSize: '1.8rem' }}>{p ? ghs(p.availableMinor + p.pendingMinor) : '—'}</div>
+          <div className="tiny muted">{p && p.pendingMinor > 0 ? <><b>{ghs(p.availableMinor)}</b> is ready to withdraw. <b>{ghs(p.pendingMinor)}</b> is on orders still being sent: you can withdraw it once they are delivered. If an order fails or is refunded, its profit is taken away.</> : 'Withdraw it, or move it to your wallet.'}</div>
         </div>
       </div>
       <a href="#withdraw" className="withdraw-cta" onClick={(e) => { const el = document.getElementById('withdraw'); if (el) { e.preventDefault(); el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }}>
@@ -821,7 +821,7 @@ export function AgentMoneyBody() {
         <button className="btn btn-yellow btn-block" disabled={tBusy || !tAmt}>{tBusy ? 'Moving…' : 'Move to wallet'}</button>
       </form>
       <div className="stat-grid four">
-        <Stat label="Total profit earned" value={p ? ghs(p.ownProfitMinor + p.teamProfitMinor + p.feesMinor) : null} icon={<IcWallet />} note={p && !p.isSubAgent && p.feesMinor > 0 ? `Includes ${ghs(p.feesMinor)} from sub agent joining fees` : undefined} />
+        <Stat label="Total profit earned" value={p ? ghs(p.ownProfitMinor + p.teamProfitMinor + p.feesMinor + p.pendingMinor) : null} icon={<IcWallet />} note={p && !p.isSubAgent && p.feesMinor > 0 ? `Includes ${ghs(p.feesMinor)} from sub agent joining fees` : undefined} />
         <Stat label="Profit from my customers" value={p ? ghs(p.ownProfitMinor) : null} icon={<IcChart />} />
         {p && !p.isSubAgent && <Stat label="Profit from my sub agents' sales" value={ghs(p.teamProfitMinor)} icon={<IcTeam />} />}
         {p && !p.isSubAgent && <Stat label="Sub agent joining fees (your share)" value={ghs(p.feesMinor)} icon={<IcUsers />} note="Added to your profit" />}
@@ -829,7 +829,7 @@ export function AgentMoneyBody() {
       </div>
       {p && p.waiting?.length > 0 && (
         <>
-          <h3 style={{ margin: '18px 0 6px' }}>Waiting for delivery</h3>
+          <h3 style={{ margin: '18px 0 6px' }}>Profit on orders still being sent</h3>
           <div className="card" style={{ paddingTop: 4, paddingBottom: 4 }}>
             {p.waiting.map((w: any) => (
               <div key={w.reference} className="list-row">

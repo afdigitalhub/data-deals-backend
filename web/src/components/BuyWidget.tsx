@@ -83,7 +83,7 @@ export function PhoneInput({ value, onChange, id = 'phone', network }: { value: 
         {status && <><span className="phone-check-ic" aria-hidden="true">{status.tone === 'ok' ? '✓' : status.tone === 'bad' ? '✕' : status.tone === 'warn' ? '!' : '…'}</span>{status.text}</>}
       </div>
       {normal && check?.name && <div className="phone-name" role="status"><span aria-hidden="true">✓</span>Registered as <b>{check.name}</b></div>}
-      {normal && check && <NumberStatusNote short status={check.status} blocked={check.blocked} pending={check.pending} network={network} />}
+      {normal && check && <NumberStatusNote short status={check.status} state={check.state} blocked={check.blocked} pending={check.pending} network={network} />}
       {saved.length > 0 && (
         <div className="amount-chips" aria-label="Saved numbers">
           {saved.slice(0, 6).map((s) => <button key={s.id} type="button" className={`chip ${normalizePhone(value) === s.phone ? 'active' : ''}`} onClick={() => onChange(s.phone)}>{s.label}</button>)}

@@ -4,7 +4,11 @@ import { getSetting } from './settings.js';
 import { activeSupplierId } from './eta.js';
 
 export type NumberStatus = 'verified' | 'not_verified';
-export interface NumberCheck { phone: string; status: NumberStatus; source: 'history' | 'supplier'; /** DataSika is still checking this number: try again in a minute or two. */ pending?: boolean; /** DataSika did not answer in time. Its answer is still being fetched and is used on the next check. */ slow?: boolean }
+export interface NumberCheck { phone: string; status: NumberStatus; source: 'history' | 'supplier'; /** DataSika is still checking this number: try again in a minute or two. */ pending?: boolean; /** DataSika did not answer in time. Its answer is still being fetched and is used on the next check. */ slow?: boolean; /** Still being checked after two minutes: the customer may go on, but the number is NOT called verified. */ letIn?: boolean }
+
+/** The one word every page uses for a number. 'unverified' is the network's final no; 'checking' means it has not answered yet; 'new' means nobody could tell us. */
+export type NumberState = 'verified' | 'checking' | 'unverified' | 'new';
+export const numberState = (c: NumberCheck): NumberState => (c.status === 'verified' ? 'verified' : c.pending ? 'checking' : c.source === 'supplier' ? 'unverified' : 'new');
 
 /**
  * Optional supplier number check (e.g. a supplier API that says whether a number is registered for data).
@@ -71,9 +75,9 @@ export async function checkNumber(phone: string, network: string | null = null):
       if (d.pending) {
         const first = stillChecking.get(phone);
         if (!first || Date.now() - first > 6 * 3600_000) stillChecking.set(phone, Date.now());
-        else if (Date.now() - first >= 2 * 60_000) return { phone, status: 'verified', source: 'supplier', pending: false };
+        else if (Date.now() - first >= 2 * 60_000) return { phone, status: 'not_verified', source: 'supplier', pending: true, letIn: true };
       } else stillChecking.delete(phone);
-    } else if (d && d.pending && Date.now() - (stillChecking.get(phone) ?? Date.now()) >= 2 * 60_000) return { phone, status: 'verified', source: 'supplier', pending: false };
+    } else if (d && d.pending && Date.now() - (stillChecking.get(phone) ?? Date.now()) >= 2 * 60_000) return { phone, status: 'not_verified', source: 'supplier', pending: true, letIn: true };
     // While DataMart (or another supplier) delivers, DataSika can only confirm a number is fine. It never blocks or counts against one.
     if (d && (mode === 'active' || d.status === 'verified')) return { phone, status: d.status, source: 'supplier', pending: d.pending };
   }
@@ -116,13 +120,13 @@ export async function registeredName(phone: string, network: string | null): Pro
 export const supplierUnverified = (c: NumberCheck) => c.status === 'not_verified' && c.source === 'supplier';
 
 export const UNVERIFIED_PENDING_TEXT = 'We are still verifying this number with the network. This takes a few minutes. You have not been charged. Please try again within 15 minutes.';
-export const UNVERIFIED_BLOCK_TEXT = 'This number is not verified for data bundles yet, so we cannot take payment for it. Please check the number, or try again later.';
+export const UNVERIFIED_BLOCK_TEXT = 'This number is not verified. The network does not accept data for it right now, mostly because the SIM is new or was registered again. We cannot take payment for it, so you lose no money. Use another number, or try again later.';
 /** True when the supplier says the number is not verified and the owner has not switched the block off (default on). */
 export async function numberBlocked(c: NumberCheck): Promise<boolean> {
   if (c.status !== 'not_verified' || c.source !== 'supplier') return false;
   const l: any = await getSetting('limits').catch(() => null);
   // Default: while the supplier is still checking, the customer may place the order. The owner can switch on "stop Checking numbers too".
-  if (c.pending) return l?.block_checking === true && l?.block_unverified !== false;
+  if (c.pending) return !c.letIn && l?.block_checking === true && l?.block_unverified !== false;
   return l?.block_unverified !== false;
 }
 
@@ -138,13 +142,13 @@ export const TRIAL_WARNING = 'We could not confirm this number yet. You can try 
  * Keeps a record of a number we could not take payment for (not verified by the supplier), so the admin can see every one.
  * A number typed again within two minutes counts once. Never throws: a failed note must not stop a customer.
  */
-export async function recordBlockedNumber(phone: string, network: string | null, source: 'check' | 'checkout' | 'held', storeSlug?: string | null, blocked = true) {
+export async function recordBlockedNumber(phone: string, network: string | null, source: 'check' | 'checkout' | 'held', storeSlug?: string | null, blocked = true, state: NumberState = 'unverified') {
   try {
-    await q(`INSERT INTO blocked_numbers (phone, network_code, last_store_id, last_source, blocked)
-        VALUES ($1, $2, (SELECT id FROM agents WHERE slug = $3), $4, $5)
+    await q(`INSERT INTO blocked_numbers (phone, network_code, last_store_id, last_source, blocked, state)
+        VALUES ($1, $2, (SELECT id FROM agents WHERE slug = $3), $4, $5, $6)
         ON CONFLICT (phone, network_code) DO UPDATE SET
           attempts = blocked_numbers.attempts + CASE WHEN blocked_numbers.last_seen < now() - interval '2 minutes' THEN 1 ELSE 0 END,
-          last_seen = now(), last_source = EXCLUDED.last_source, blocked = EXCLUDED.blocked, last_store_id = COALESCE(EXCLUDED.last_store_id, blocked_numbers.last_store_id)`,
-      [phone, network || 'MTN', storeSlug ? storeSlug.toLowerCase() : null, source, blocked]);
+          last_seen = now(), last_source = EXCLUDED.last_source, blocked = EXCLUDED.blocked, state = EXCLUDED.state, last_store_id = COALESCE(EXCLUDED.last_store_id, blocked_numbers.last_store_id)`,
+      [phone, network || 'MTN', storeSlug ? storeSlug.toLowerCase() : null, source, blocked, state]);
   } catch { /* best effort */ }
 }

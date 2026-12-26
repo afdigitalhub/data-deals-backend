@@ -1,6 +1,20 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { randomUUID } from 'node:crypto';
-import { ZodError } from 'zod';
+import { ZodError, z } from 'zod';
+
+/** What a person reads when a form is filled wrongly and the field has no message of its own. Plain words, never code words. */
+z.config({ customError: (i: any) => {
+  const n = (v: unknown) => Number(v).toLocaleString('en-GB'); const s = (v: unknown) => (Number(v) === 1 ? '' : 's');
+  switch (i.code) {
+    case 'invalid_type': return i.input === undefined || i.input === null ? 'This is needed' : i.expected === 'number' || i.expected === 'int' ? 'Enter a number' : i.expected === 'boolean' ? 'Choose yes or no' : 'This is not filled in correctly';
+    case 'too_small': return i.origin === 'string' ? (Number(i.minimum) === 1 ? 'This is needed' : `Use at least ${n(i.minimum)} character${s(i.minimum)}`) : i.origin === 'array' ? (Number(i.minimum) === 1 ? 'Choose at least one' : `Choose at least ${n(i.minimum)}`) : `Must be ${i.inclusive === false ? 'more than' : 'at least'} ${n(i.minimum)}`;
+    case 'too_big': return i.origin === 'string' ? `Use at most ${n(i.maximum)} character${s(i.maximum)}` : i.origin === 'array' ? `Choose at most ${n(i.maximum)}` : `Must be ${i.inclusive === false ? 'less than' : 'at most'} ${n(i.maximum)}`;
+    case 'invalid_format': return i.format === 'email' ? 'Enter a valid email address' : i.format === 'url' ? 'Enter a valid link' : i.format === 'datetime' ? 'Enter a valid date and time' : 'This is not in the right format';
+    case 'invalid_value': return i.values?.length === 1 && typeof i.values[0] === 'string' ? `Type ${i.values[0]}` : 'Choose one of the options';
+    case 'invalid_union': return 'Choose one of the options';
+    default: return 'This is not filled in correctly';
+  }
+} });
 import { log } from '../lib/log.js';
 import type { SessionUser } from '../auth/sessions.js';
 

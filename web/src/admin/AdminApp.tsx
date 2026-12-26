@@ -14,6 +14,7 @@ import { SupplierComplaintsPage } from './complaints';
 import { ServicesAdminPage } from './services';
 import { BooksPage } from './books';
 import { InsightsPage } from './insights';
+import { MorningPage } from './morning';
 import { CommunityFeed, CommunityPost, useCommunityUnread } from '../pages/community';
 import { CancelledRefundsPage, ContactsPage, HoldsPage, MessagesPage, SecurityPage, SendFromSupplierPage, SiteBrandPage, SuppliersRoutingPage, TwoStepSetup } from './power';
 import { LoginForm } from '../pages/auth';
@@ -43,6 +44,7 @@ const NAV: { to: string; label: string; icon: ReactNode; perm: string; group?: s
   { to: '/admin/suppliers', label: 'Suppliers & routing', icon: <IcPlug />, perm: 'orders.view' },
   { to: '/admin/payments', label: 'Payments & refunds', icon: <IcRefund />, perm: 'payments.view', group: 'Money' },
   { to: '/admin/books', label: 'Daily & weekly audit', icon: <IcChart />, perm: 'analytics.view' },
+  { to: '/admin/morning', label: 'Morning report', icon: <IcBell />, perm: 'analytics.view' },
   { to: '/admin/insights', label: 'Insights', icon: <IcChart />, perm: 'analytics.view' },
   { to: '/admin/reports', label: 'Reports', icon: <IcChart />, perm: 'analytics.view' },
   { to: '/admin/agents', label: 'Agents', icon: <IcShare />, perm: 'agents.manage' },
@@ -124,6 +126,7 @@ export default function AdminApp() {
   else if (m('/admin/agents/:id')) page = <AgentDetailPage id={m('/admin/agents/:id')!.id} />;
   else if (path === '/admin/cancelled') page = <CancelledRefundsPage />;
   else if (path === '/admin/audit') page = <AuditPage />;
+  else if (path === '/admin/morning') page = <MorningPage />;
   else if (path === '/admin/settings') page = <SettingsPage />;
 
   const badge = (to: string) => {
@@ -200,7 +203,7 @@ function Dashboard({ reports = false }: { reports?: boolean }) {
           )}
           {!reports && <DailyReportCard />}
           <div className="kpis" style={{ opacity: loading ? 0.6 : 1 }}>
-            <Kpi label="Total orders" value={t.orders.toLocaleString()} sub={`${t.awaiting_payment} awaiting payment`} icon={<IcCart />} tint="#E8F0FE" />
+            <Kpi label={range === '1' ? 'Paid orders today' : `Paid orders, last ${range} days`} value={(t.successful + t.failed + t.needs_review + t.pending_delivery).toLocaleString()} sub={`${t.awaiting_payment} more not paid yet`} icon={<IcCart />} tint="#E8F0FE" />
             <Kpi label="Gross sales" value={ghs(t.gross_sales)} sub={`Refunded ${ghs(data.refunds.refunded)}`} icon={<IcChart />} tint="#E6F5EC" />
             <Kpi label="Delivered" value={t.successful.toLocaleString()} sub={successRate !== null ? `${successRate}% of paid orders` : '—'} icon={<IcCheckCircle />} tint="#E6F5EC" subColor="var(--success)" />
             <Kpi label="Pending / failed" value={`${t.pending_delivery + t.needs_review} / ${t.failed}`} sub={`${t.needs_review} need review`} icon={<IcClock />} tint="#FFF1DC" subColor="var(--warn)" />
