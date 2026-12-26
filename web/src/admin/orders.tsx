@@ -296,7 +296,7 @@ export function OrderDetailPage({ reference }: { reference: string }) {
       {action === 'endinvestigate' && <ReasonAction title="End investigation" label="What did you find?" confirmLabel="End investigation" onClose={() => setAction(null)} run={(note) => post(`/api/admin/orders/${o.reference}/investigate`, { on: false, note })} onDone={() => done('Investigation ended.')} />}
       {action === 'verifyalways' && <ReasonAction title="Always verify this number" label="Note (why)" confirmLabel="Verify always" onClose={() => setAction(null)} body={<p className="small">{o.recipient_phone} will always be treated as verified and customers can buy for it without the warning.</p>} run={(note) => post('/api/admin/numbers/verified', { phone: o.recipient_phone, note })} onDone={() => done('Number is verified always.')} />}
       {action === 'message' && <MessageCustomer reference={o.reference} onClose={() => setAction(null)} />}
-      {action === 'sending' && <SendingAction o={o} supplier={data.attempts[data.attempts.length - 1]?.supplier_name} onClose={() => setAction(null)} onDone={(t) => done(t ? 'Moved to Sending. It turns to Delivered by itself.' : 'Moved to Sending. When it is delivered, tap Confirm delivered.')} />}
+      {action === 'sending' && <SendingAction o={o} supplier={data.attempts[data.attempts.length - 1]?.supplier_name} known={data.attempts[data.attempts.length - 1]?.supplier_reference} onClose={() => setAction(null)} onDone={(t) => done(t ? 'Moved to Sending. It turns to Delivered by itself.' : 'Moved to Sending. When it is delivered, tap Confirm delivered.')} />}
       {action === 'retry' && <SimpleAction title="Retry delivery" onClose={() => setAction(null)} confirmLabel="Retry now" body={<p>The previous supplier request was a confirmed failure, so it is safe to try again. A new request will be created (or it goes to the manual queue if no supplier is connected).</p>} run={() => post(`/api/admin/orders/${o.reference}/retry`)} onDone={() => done('Retry queued.')} />}
       {action === 'refund' && (a.refundToWallet
         ? <ReasonAction title="Refund to the customer's wallet" label="Reason for refund (the customer sees this)" confirmLabel={`Refund ${ghs(o.total_minor)} to wallet`} onClose={() => setAction(null)} body={<Alert kind="warn">Only refund if you are sure the top-up was NOT delivered. This order was paid from the wallet, so the money goes straight back into the customer's wallet.</Alert>} run={(reason) => post(`/api/admin/orders/${o.reference}/refund`, { reason })} onDone={() => done('Refunded to the customer\'s wallet.')} />
@@ -355,12 +355,13 @@ function FailModal({ o, unknown, onClose, onDone }: { o: any; unknown: boolean; 
 }
 
 /** The supplier shows the order as processing while we show Reviewing: one tap puts it right. */
-function SendingAction({ o, supplier, onClose, onDone }: { o: any; supplier?: string; onClose: () => void; onDone: (tracked: boolean) => void }) {
+function SendingAction({ o, supplier, known, onClose, onDone }: { o: any; supplier?: string; known?: string | null; onClose: () => void; onDone: (tracked: boolean) => void }) {
   const [sref, setSref] = useState(''); const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false); const name = supplier || 'the supplier';
   return (
     <Modal title="It is sending" onClose={onClose}>
       <p>Use this when you can see <b>{o.recipient_phone}</b> on {name}’s website and it says processing. The customer will see Sending.</p>
-      <Field label={`${name} order number (if you can see it)`} hint="It often starts with API-. With it, the order turns to Delivered by itself."><Input value={sref} onChange={(e) => setSref(e.target.value)} placeholder="API-…" autoCapitalize="characters" autoComplete="off" /></Field>
+      {known ? <p>We already have {name}’s reference: <b className="mono">{known}</b>. You do not need to type anything. It turns to Delivered by itself.</p>
+        : <Field label={`${name} order number (if you can see it)`} hint="It often starts with API-. With it, the order turns to Delivered by itself."><Input value={sref} onChange={(e) => setSref(e.target.value)} placeholder="API-…" autoCapitalize="characters" autoComplete="off" /></Field>}
       {err && <div style={{ marginBottom: 12 }}><Alert>{err}</Alert></div>}
       <button className="btn btn-dark btn-block" disabled={busy} onClick={async () => { setBusy(true); setErr(null); try { const r = await post(`/api/admin/orders/${o.reference}/sending`, { supplier_reference: sref.trim() || null }); onDone(!!r.tracked); } catch (e) { setErr(errMsg(e)); setBusy(false); } }}>{busy ? <Spinner /> : 'Move to Sending'}</button>
     </Modal>

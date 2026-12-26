@@ -45,6 +45,14 @@ test('after 24 hours it goes under review, and still turns Delivered by itself',
   status[o.ds] = 'delivered'; await age(o.ref, 50); await recheckOpenDeliveries();
   assert.equal(await orderStatus(o.ref), 'successful');
 });
+test('an old order the admin moves to Sending stays there for a day, keeps its reference, and still finishes by itself', async () => {
+  const o = await buy('0241280092'); await age(o.ref, 54); await recheckOpenDeliveries(); assert.equal(await orderStatus(o.ref), 'needs_review');
+  const ref = async () => (await sql(`SELECT supplier_reference AS r FROM delivery_attempts WHERE order_id = (SELECT id FROM orders WHERE reference = $1)`, [o.ref]))[0].r; const was = await ref(); assert.ok(was);
+  const r = await owner.post(`/api/admin/orders/${o.ref}/sending`, {}); assert.equal(r.status, 200, JSON.stringify(r.data)); assert.equal(r.data.tracked, true); await mod.jobs.drainJobs(); await age(o.ref, 54); await recheckOpenDeliveries();
+  assert.equal(await orderStatus(o.ref), 'processing', 'not put back under review'); assert.equal(await ref(), was);
+  await sql('ALTER TABLE order_events DISABLE TRIGGER USER'); await sql(`UPDATE order_events SET created_at = now() - interval '25 hours' WHERE event_type = 'admin_sending'`); await sql('ALTER TABLE order_events ENABLE TRIGGER USER'); await age(o.ref, 80); await recheckOpenDeliveries(); assert.equal(await orderStatus(o.ref), 'needs_review', 'a day later he is asked again');
+  status[o.ds] = 'delivered'; await age(o.ref, 81); await recheckOpenDeliveries(); assert.equal(await orderStatus(o.ref), 'successful');
+});
 test('called failed first, delivered later: corrected once, and a refunded order is left alone', async () => {
   const a = await buy('0241280003'); const b = await buy('0241280004');
   status[a.ds] = status[b.ds] = 'failed'; await age(a.ref, 2); await age(b.ref, 2); await recheckOpenDeliveries();
@@ -55,5 +63,5 @@ test('called failed first, delivered later: corrected once, and a refunded order
   assert.equal(await orderStatus(a.ref), 'successful'); assert.equal(await orderStatus(b.ref), 'refunded');
   const ev = await sql(`SELECT count(*)::int AS n FROM order_events e JOIN orders o ON o.id = e.order_id WHERE o.reference = $1 AND e.event_type = 'delivered'`, [a.ref]).catch(() => null);
   if (ev) assert.equal(ev[0].n, 1);
-  assert.equal(buys, 4, 'nothing was sent a second time');
+  assert.equal(buys, 5, 'nothing was sent a second time');
 });
