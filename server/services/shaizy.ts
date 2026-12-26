@@ -13,6 +13,7 @@ import { getSetting } from './settings.js';
 import { detectNetwork } from './bulk.js';
 import { checkNumber, numberBlocked, numberState } from './numbers.js';
 import { topics, type Topic } from './shaizyknow.js';
+import { ownerReport } from './shaizyowner.js';
 import { todayTotals } from './today.js';
 import { walletBalance } from './wallet.js';
 
@@ -213,7 +214,7 @@ async function ownerAnswer(t: string, raw: string): Promise<ShaizyReply | null> 
     const good = rows.filter((r) => r.n >= 3).sort((a, b) => Number(a.median) - Number(b.median))[0];
     return out(`${o ? `${o.reference} is ${STATUS_WORD[o.status] ?? o.status}. ` : ''}Your connected suppliers${net || o ? ` for ${netName(o?.network_code ?? net!)}` : ''}:\n${rows.map(line).join('\n')}\n\n${good ? `${good.name} is the fastest right now.` : 'There are too few deliveries to name the fastest one.'}${o ? ' Before you send it again, check on the first supplier that it was not delivered, so nobody gets data twice.' : ''}`, [...(o ? [{ label: `Open ${o.reference}`, to: `/admin/orders/${o.reference}` }] : []), { label: 'Suppliers & routing', to: '/admin/suppliers' }]);
   }
-  if (/\b(needs? me|attention|to do|waiting|pending|withdraw|refund|problems?|stuck|failed|review(ing)?|urgent)\b/.test(t)) {
+  if (/\b(needs? me|attention|alerts?|to do|waiting|pending|withdraw|refund|problems?|stuck|failed|review(ing)?|urgent)\b/.test(t)) {
     const c = (await one(`SELECT (SELECT count(*)::int FROM orders WHERE status = 'failed' AND NOT is_test) AS failed, (SELECT count(*)::int FROM orders WHERE status = 'needs_review' AND NOT is_test) AS review,
         (SELECT count(*)::int FROM orders WHERE status = 'processing' AND NOT is_test AND paid_at < now() - interval '2 hours') AS slow, (SELECT count(*)::int FROM chat_conversations WHERE status = 'open' AND needs_team AND last_message_at > now() - interval '3 days') AS chats`))!;
     const w = await q(`SELECT a.store_name, w.amount_minor, w.fee_minor FROM agent_withdrawals w JOIN agents a ON a.id = w.agent_id WHERE w.status IN ('requested','processing') ORDER BY w.id LIMIT 6`);
@@ -346,7 +347,8 @@ async function think(history: Turn[], v: Viewer, full: string, angry: boolean): 
 
   const all = await topics(); const pick = (f: (x: Topic) => boolean) => all.find((x) => f(x) && x.on.test(t));
   const tell = (x: Topic) => say(`know:${x.id}`, x.text, x.links ?? [], !!x.team);
-  if (v.owner) { const how = pick((x) => x.who === 'owner'); if (how) return tell(how); const o = await ownerAnswer(t, raw); if (o) return o; }
+  if (v.owner) { const rep = /\bhow (do|can|to) i?\b/.test(t) ? null : await ownerReport(t, raw); if (rep) return { ...say('owner', rep.reply, rep.links), chips: ['Sales this week', 'Sales this month', 'Best agents', 'What needs me now?'] };
+    const how = pick((x) => x.who === 'owner'); if (how) return tell(how); const o = await ownerAnswer(t, raw); if (o) return o; }
   if (!/\bare you\b/.test(t) && /\b(talk|speak|chat|connect|call)\b.*\b(person|human|someone|team|agent|owner|admin|boss|manager|mohammed|support)\b|\b(real|live) (person|human|agent)\b|\bcall me\b|\bhuman\b|\bcustomer (care|service)\b/.test(t))
     return say('person', v.inChat ? 'Okay, I have called the team. Someone will reply here. While you wait, you can type the order number or the phone number and what happened, so they can help you faster.' : 'Okay. Tap the button below to chat with our team. Tell them the order number or the phone number, so they can help you faster.', [], true);
 

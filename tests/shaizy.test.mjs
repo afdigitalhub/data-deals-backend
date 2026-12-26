@@ -61,9 +61,9 @@ test('it says so when it does not know, then learns the answer from the owner', 
   assert.equal((await new Client().get('/api/admin/shaizy')).status, 401);
 });
 test('the owner asks about money, suppliers and what needs him; a customer never gets it', async () => {
-  const r = await ask('how much profit did i make today', { as: owner }); assert.match(r.reply, /your profit is/); assert.match(r.reply, /For your agents/); assert.match((await ask('profit this week', { as: owner })).reply, /This week/);
+  const r = await ask('how much profit did i make today', { as: owner }); assert.match(r.reply, /your profit(:| is)/i); assert.match(r.reply, /Agents’ profit/); assert.match((await ask('profit this week', { as: owner })).reply, /This week/);
   assert.match((await ask('which supplier is fast', { as: owner })).reply, /connected suppliers|No supplier/); assert.match((await ask('what needs me now?', { as: owner })).reply, /Failed orders/);
-  assert.doesNotMatch((await ask('how much profit did you make today')).reply, /your profit is|For your agents/);
+  assert.doesNotMatch((await ask('how much profit did you make today')).reply, /your profit(:| is)|Agents’ profit:|For your agents/i);
 });
 test('live chat: Shaizy answers at once, calls the team only when needed, and is quiet when a person is there', async () => {
   await order({ phone: '0241110008', mins: 15 }); const g = new Client(); const s = await g.post('/api/chat/start', { name: 'Ama', phone: '0241110008', message: 'My data has not arrived' }); assert.equal(s.status, 200, JSON.stringify(s.data)); const H = { 'X-Chat-Token': s.data.token };

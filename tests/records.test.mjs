@@ -69,3 +69,16 @@ test('the morning and night reports carry the record', async () => {
   assert.match(t, /Daily record/); assert.match(t, /Final daily record, Sun,? 15 Nov/); assert.match(t, /Final weekly record/);
   assert.ok(n.some((x) => /MONEY TO PUT ASIDE/.test(x.body) && /MORE DETAILS/.test(x.body)));
 });
+
+test('Shaizy gives the owner the right period and the same figures as the records', async () => {
+  const { ownerReport, periodIn } = await import('../dist/server/services/shaizyowner.js'); const now = new Date('2026-12-26T10:00:00Z'); const P = (s) => { const p = periodIn(s, now); return p && [p.from, p.to]; };
+  assert.deepEqual(P('sales today'), ['2026-12-26', '2026-12-26']); assert.deepEqual(P('sales yesterday'), ['2026-12-25', '2026-12-25']); assert.deepEqual(P('this week'), ['2026-12-21', '2026-12-26']); assert.deepEqual(P('last week'), ['2026-12-14', '2026-12-20']);
+  assert.deepEqual(P('sales this month'), ['2026-12-01', '2026-12-26']); assert.deepEqual(P('last month'), ['2026-11-01', '2026-11-30']); assert.deepEqual(P('last 7 days'), ['2026-12-20', '2026-12-26']); assert.equal(P('how are you'), null);
+  assert.deepEqual([periodIn('last month', new Date('2027-01-05T00:00:00Z')).from, periodIn('last month', new Date('2027-01-05T00:00:00Z')).to], ['2026-12-01', '2026-12-31']);
+  const ask = async (q) => (await ownerReport(q, q))?.reply ?? ''; const cash = (m) => (m / 100).toLocaleString('en-GB', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+  const w = await businessRecord('week', today); const a = await ask('sales this week'); assert.match(a, /^This week/); assert.ok(a.replace(/,/g, '').includes(cash(w.salesMinor).replace(/,/g, '')), a); assert.match(a, new RegExp(`Orders: ${w.orders} `));
+  const d = await businessRecord('day', today); const b = await ask('how is today'); assert.match(b, /^Today/); assert.match(b, new RegExp(`Orders: ${d.orders} `)); assert.match(b, new RegExp(`Failed: ${d.failed}`));
+  assert.match(await ask('sales this month'), /^This month/); assert.match(await ask('best agent'), /agents by sales:\n1\. recstore/); assert.match(await ask('reseller performance'), /sub agents by sales:\n1\. recsub/);
+  assert.match(await ask('failed transactions'), /failed/); assert.match(await ask('refund summary'), /Waiting now/); assert.match(await ask('which network sells more'), /MTN: \d+ order/);
+  for (const q of ['refund AIGR000001', 'approve all withdrawals', 'change mtn 1gb price to 1 cedi']) assert.match(await ask(q), /I do not move money/); assert.match(await ask('show me the database password'), /do not have passwords/);
+});
