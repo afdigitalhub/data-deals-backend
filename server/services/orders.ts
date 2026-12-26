@@ -1039,10 +1039,14 @@ async function waitingRefund(db: Queryable, orderId: number) {
   return one(`SELECT * FROM refunds WHERE order_id = $1 AND status IN ('requested','approved') AND reason NOT LIKE 'Duplicate payment%' ORDER BY id DESC LIMIT 1 FOR UPDATE`, [orderId], db);
 }
 
+/** The owner pays refunds himself by Mobile Money: Paystack must never send any (Settings, Refund policy). Wallet orders still go back to the wallet. */
+export const refundByHand = async () => !!(await getSetting('policies')).refund_by_hand;
+
 /** Starts a refund with Paystack. Blocked whenever the top-up may have been delivered. */
 export async function adminRefund(ctx: Ctx, reference: string, input: { reason: string; refundId?: number }) {
   const src = await one<{ payment_source: string }>('SELECT payment_source FROM orders WHERE reference = $1', [reference]);
   if (src?.payment_source === 'wallet') return adminRefundToWallet(ctx, reference, input);
+  if (await refundByHand()) throw conflict('Refunds are paid by hand here, so Paystack sends nothing. Send the money by Mobile Money, then tap I have sent the money.');
   const provider = paymentProvider();
   if (!provider) throw new HttpError(503, 'Payments are not configured', 'payments_unavailable');
   const prep = await tx(async (db) => {
@@ -1160,7 +1164,7 @@ async function cancelHeld(ctx: Ctx, reference: string, role: CancelRole, who: st
       [o.id, pay?.id ?? null, o.total_minor, `Cancelled by ${who}: ${reason}`, role === 'admin' ? 'admin' : 'customer', ctx.user!.id], db);
     await audit(ctx, `order.${role}_cancel`, 'order', o.reference, { status: heldStatus }, { status: 'failed', reason, role }, db);
     await notify({ userId: o.user_id, email: o.contact_email, orderId: o.id, type: 'order_failed', title: `Cancelled: order ${o.reference}`, body: `This order was cancelled while it was held, so a refund has been requested. Reference: ${o.reference}` }, db);
-    return { refundId: refund?.id ? Number(refund.id) : null, wallet: o.payment_source === 'wallet' && !!o.user_id };
+    return { refundId: refund?.id ? Number(refund.id) : null, wallet: o.payment_source === 'wallet' && !!o.user_id, paid: !!pay };
   });
   alertAdmins('Order cancelled', `${who} cancelled held order ${reference} and asked for a refund.`);
   return res;
@@ -1180,10 +1184,20 @@ export async function customerCancelOrder(ctx: Ctx, reference: string, reason: s
   await cancelHeld(ctx, reference, 'customer', `customer ${ctx.user!.full_name}`, reason, (o) => Number(o.user_id) === Number(ctx.user!.id));
 }
 
-/** Admin cancels a held order. Wallet orders go straight back to the wallet; card/MoMo refunds go to Refunds. */
-export async function adminCancelOrder(ctx: Ctx, reference: string, reason: string) {
+/** Admin cancels a held order and the money goes back at once: to the wallet, or through Paystack to the Mobile Money or card that paid. */
+export async function adminCancelOrder(ctx: Ctx, reference: string, reason: string, sendMoney = true) {
   const r = await cancelHeld(ctx, reference, 'admin', `admin ${ctx.user!.full_name}`, reason, () => true);
   if (r.wallet && r.refundId) await adminRefundToWallet(ctx, reference, { reason, refundId: r.refundId });
+  else if (r.refundId && r.paid && (!sendMoney || await refundByHand())) {
+    // Paid by hand: tell the customer now and ask for the Mobile Money number. No money moves.
+    const o = await one('SELECT * FROM orders WHERE reference = $1', [reference]);
+    await tellRefundNeeded(o, Number(o!.total_minor), true).catch((e) => log.warn('refund notice failed', { err: e }));
+  } else if (r.refundId && r.paid) {
+    try { await adminRefund(ctx, reference, { reason, refundId: r.refundId }); } catch (e) {
+      const why = e instanceof HttpError ? e.message : 'Paystack did not answer.';
+      throw new HttpError(502, `The order is cancelled, but the money was NOT sent. ${why} Open the order and tap Refund (send the money).`, 'refund_not_sent');
+    }
+  }
 }
 
 /**
@@ -1317,9 +1331,18 @@ export async function unpaidOrderAlerts() {
 
 
 /** The admin sent the refund by hand (for example to the customer's Mobile Money) and marks the failed order as refunded. */
-export async function adminMarkRefunded(ctx: Ctx, reference: string, input: { note: string }) {
+export async function adminMarkRefunded(ctx: Ctx, reference: string, input: { note: string; refundId?: number }) {
   await tx(async (db) => {
     const o = await loadForUpdate(db, reference);
+    // The customer paid twice for one order: only the second payment goes back, and the order itself stays as it is.
+    const twice = input.refundId ? await one(`SELECT * FROM refunds WHERE id = $1 AND order_id = $2 AND reason LIKE 'Duplicate payment%' FOR UPDATE`, [input.refundId, o.id], db) : null;
+    if (twice) {
+      if (!['requested', 'approved'].includes(twice.status)) throw conflict('This refund was already handled');
+      await db.query(`UPDATE refunds SET status = 'processed', reviewed_by_user_id = $2, reviewed_at = now(), processed_at = now(), notes = $3, updated_at = now() WHERE id = $1`, [twice.id, ctx.user!.id, `Refunded by hand: ${input.note}`]);
+      await addEvent(db, o.id, 'refund_processed', `Admin sent back the second payment (${formatGhs(twice.amount_minor)}) by hand: ${input.note}`, { type: 'admin', userId: ctx.user!.id });
+      await audit(ctx, 'order.mark_refunded', 'order', o.reference, null, input, db);
+      return;
+    }
     if (o.status !== 'failed') throw conflict(o.status === 'refunded' ? 'This order is already marked as refunded.' : 'Only a failed order can be marked as refunded. Mark the delivery as failed first.');
     const unresolved = await one(`SELECT 1 FROM delivery_attempts WHERE order_id = $1 AND status IN ('sending','pending','unknown')`, [o.id], db);
     if (unresolved) throw conflict('A supplier request has no final result. It may have been delivered. Resolve it first.');

@@ -283,7 +283,10 @@ export function SettingsPage() {
         </>
       )} />}
       <SettingForm k="policies" title="Refund policy" value={s.policies} canEdit={canEdit} onSaved={reload} render={(v, set) => (
-        <Field label="Customers can request a refund within (days)" hint="Shown on the Refund Policy page"><Input inputMode="numeric" value={String(v.refund_window_days)} onChange={(e) => set({ ...v, refund_window_days: Number(e.target.value) || 0 })} /></Field>
+        <>
+          <Field label="Customers can request a refund within (days)" hint="Shown on the Refund Policy page"><Input inputMode="numeric" value={String(v.refund_window_days)} onChange={(e) => set({ ...v, refund_window_days: Number(e.target.value) || 0 })} /></Field>
+          <label className="check"><input type="checkbox" checked={v.refund_by_hand === true} onChange={(e) => set({ ...v, refund_by_hand: e.target.checked })} /><span><b>I send refunds myself by Mobile Money.</b> Paystack never sends any. The customer is asked for a MoMo number, you send the money, then tap I have sent the money. Orders paid from the wallet still go back to the wallet.</span></label>
+        </>
       )} />
       <div id="jump-notify" className="jump-target" />
       <SettingForm k="notifications" title="Notifications" value={s.notifications} canEdit={canEdit} onSaved={reload} render={(v, set) => (

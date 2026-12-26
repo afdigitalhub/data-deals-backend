@@ -41,7 +41,7 @@ function publicProduct(p: any) {
 export async function publicOrder(o: any) {
   const events = await q(`SELECT event_type, to_status, created_at FROM order_events WHERE order_id = $1 AND to_status IS NOT NULL ORDER BY id`, [o.id]);
   const payment = await one(`SELECT channel, status, paid_at FROM payments WHERE order_id = $1 AND status = 'success' ORDER BY id LIMIT 1`, [o.id]);
-  const refund = await one(`SELECT status, amount_minor, created_at, notes FROM refunds WHERE order_id = $1 ORDER BY id DESC LIMIT 1`, [o.id]);
+  const refund = await one(`SELECT status, amount_minor, created_at, notes, provider_refund_id FROM refunds WHERE order_id = $1 ORDER BY id DESC LIMIT 1`, [o.id]);
   const offer = await refundOffer(o);
   const refundState = (await withRefundState([o]))[0]!.refund_state ?? null;
   const cs = customerStatus(o.status, refundState, !!o.free_code_id);
@@ -63,7 +63,7 @@ export async function publicOrder(o: any) {
     investigating: !!o.investigating_at, refundState: o.status === 'failed' ? refundState : null,
     refundReason: (await refundWordsFor([o])).get(o.reference) ?? null,
     refundOffer: o.status === 'failed' || offer.canRequest || offer.hoursLeft > 0 ? offer : null,
-    refund: refund ? { status: refund.status, amountMinor: refund.amount_minor, requestedAt: refund.created_at, toWallet: o.payment_source === 'wallet' } : null,
+    refund: refund ? { slow: !!refund.provider_refund_id, status: refund.status, amountMinor: refund.amount_minor, requestedAt: refund.created_at, toWallet: o.payment_source === 'wallet' } : null,
     eta: eta ? { minutes: eta.minutes, text: eta.text, source: eta.source } : null,
     store: store ? { name: store.store_name, slug: store.slug, whatsappGroup: store.whatsapp_group || null } : null,
   };
@@ -222,12 +222,12 @@ export function registerPublicRoutes(r: Router) {
     if (!ref && !phone) throw new HttpError(400, 'Enter your order number or your phone number', 'need_one');
     if (ref && ref.length < 6) throw new HttpError(400, 'That order number looks too short. It starts with AIG.', 'bad_ref');
     if (b.phone && !phone) throw new HttpError(400, 'Enter a valid Ghana mobile number, e.g. 0241234567', 'bad_phone');
-    const rows = await q(`SELECT reference, status, network_code, recipient_phone, total_minor, free_code_id, product_snapshot->>'name' AS product, created_at, paid_at, delivered_at FROM orders
+    const rows = await q(`SELECT reference, status, network_code, recipient_phone, total_minor, free_code_id, EXISTS (SELECT 1 FROM refunds r WHERE r.order_id = orders.id AND r.provider_refund_id IS NOT NULL) AS via_paystack, product_snapshot->>'name' AS product, created_at, paid_at, delivered_at FROM orders
       WHERE status NOT IN ('pending_payment','expired','payment_failed') AND (($1::text IS NOT NULL AND reference = $1) OR ($1::text IS NULL AND (recipient_phone = $2 OR contact_phone = $2) AND created_at > now() - interval '60 days'))
       ORDER BY created_at DESC LIMIT 10`, [ref || null, phone]);
     if (!rows.length) throw notFound(ref ? 'We could not find an order with that number.' : 'We could not find recent orders for that phone number.');
     const words = await refundWordsFor(rows as any[]);
-    return { orders: (await withRefundState(rows as any[])).map((o: any) => { const s = customerStatus(o.status, o.refund_state, !!o.free_code_id); return { refundState: o.status === 'failed' ? o.refund_state ?? null : null, refundMinor: o.status === 'failed' && o.refund_state ? Number(o.total_minor) : null, reference: o.reference, status: s.status, statusLabel: s.label, refundNote: s.refundNote, refundReason: words.get(o.reference) ?? null, network: o.network_code, product: o.product, placedAt: o.paid_at ?? o.created_at, deliveredAt: o.delivered_at ?? null, recipient: o.recipient_phone ? String(o.recipient_phone).replace(/^(\d{3})\d+(\d{3})$/, '$1****$2') : null }; }) };
+    return { orders: (await withRefundState(rows as any[])).map((o: any) => { const s = customerStatus(o.status, o.refund_state, !!o.free_code_id); return { refundState: o.status === 'failed' ? o.refund_state ?? null : null, refundMinor: o.status === 'failed' && o.refund_state ? Number(o.total_minor) : null, reference: o.reference, status: s.status, statusLabel: s.label, refundNote: s.refundNote, refundReason: words.get(o.reference) ?? null, refundSlow: o.via_paystack === true, network: o.network_code, product: o.product, placedAt: o.paid_at ?? o.created_at, deliveredAt: o.delivered_at ?? null, recipient: o.recipient_phone ? String(o.recipient_phone).replace(/^(\d{3})\d+(\d{3})$/, '$1****$2') : null }; }) };
   });
 
   // A customer whose order stayed failed for 24 hours asks for their money back. It goes to the admin; nothing is paid automatically.

@@ -64,7 +64,7 @@ export const settingSchemas = {
   maintenance: z.object({ enabled: z.boolean(), message: z.string().trim().max(300) }),
   notice: z.object({ enabled: z.boolean(), message: z.string().trim().max(240) }),
   nocharge: z.object({ enabled: z.boolean(), message: z.string().trim().max(160) }),
-  policies: z.object({ refund_window_days: z.number().int().min(0).max(90) }),
+  policies: z.object({ refund_window_days: z.number().int().min(0).max(90), refund_by_hand: z.boolean().optional() }),
   notifications: z.object({ email_enabled: z.boolean(), sms_enabled: z.boolean(), admin_alert_email: optStr(400) }),
   push: z.object({
     daily_enabled: z.boolean(),

@@ -7,7 +7,7 @@ import { verifyPassword } from '../lib/crypto.js';
 import { maskPhone, zId, zText } from '../lib/util.js';
 import { HttpError, conflict, forbidden, notFound, type Ctx, type Router } from '../http/core.js';
 import { rateLimit } from '../http/security.js';
-import { requirePerm, requireStaff, requireUser, revokeAllSessions } from '../auth/sessions.js';
+import { can, requirePerm, requireStaff, requireUser, revokeAllSessions } from '../auth/sessions.js';
 import { ADAPTER_TYPES, MAX_API_SUPPLIERS, adapterFor, isAdapterReady, isApiAdapter } from '../suppliers/adapters.js';
 import { audit } from '../services/audit.js';
 import { adminSend, adminSendOptions } from '../services/adminsend.js';
@@ -195,7 +195,7 @@ export function registerControlRoutes(r: Router) {
     const results: { reference: string; ok: boolean; error?: string }[] = [];
     for (const ref of [...new Set(b.references)]) {
       try {
-        if (b.action === 'cancel') await adminCancelOrder(ctx, ref, b.note);
+        if (b.action === 'cancel') await adminCancelOrder(ctx, ref, b.note, can(ctx.user, 'refunds.manage'));
         else await adminSetState(ctx, ref, b.action === 'send_to' ? 'sending' : b.action, { note: b.note, supplierChecked: b.supplier_checked, confirmationReference: b.confirmation_reference ?? null, supplierId: b.action === 'send_to' ? b.supplier_id : null });
         results.push({ reference: ref, ok: true });
       } catch (e) {
