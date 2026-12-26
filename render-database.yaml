@@ -3,7 +3,6 @@ databases:
   - name: richies-database
     databaseName: richies_database
     user: richies_database_user
-    plan: 0.1c-256mb
     region: frankfurt
     diskSizeGB: 1
     postgresMajorVersion: "18"
@@ -13,8 +12,6 @@ services:
     name: richies-data-center
     runtime: node
     region: frankfurt
-    plan: 0.5c-512mb
-    numInstances: 1
     repo: https://github.com/afdigitalhub/data-deals-backend
     branch: richies
     buildCommand: npm install
