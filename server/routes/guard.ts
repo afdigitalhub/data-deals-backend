@@ -3,12 +3,16 @@ import { z } from 'zod';
 import { one, q } from '../db/pool.js';
 import { receiptCode, safeEqual } from '../lib/crypto.js';
 import { clearMemo } from '../lib/memo.js';
-import { maskPhone, zText } from '../lib/util.js';
+import { maskPhone, zId, zText } from '../lib/util.js';
 import { forbidden, notFound, type Ctx, type Router } from '../http/core.js';
 import { rateLimit } from '../http/security.js';
 import { requirePerm } from '../auth/sessions.js';
 import { audit } from '../services/audit.js';
-import { getSetting, getSettings, putSetting } from '../services/settings.js';
+import { approvePrice, checkMargins, marginRows, sellAnyway } from '../services/margin.js';
+import { liveDeliveries } from '../services/livepage.js';
+import { memo } from '../lib/memo.js';
+import { config } from '../config.js';
+import { getSetting, getSettings, putSetting, settingSchemas } from '../services/settings.js';
 import { lockSite, signOutAll, unlockSite, watchBalances } from '../services/guard.js';
 import { withRefundState } from '../services/orders.js';
 import { customerStatus } from '../services/status.js';
@@ -19,7 +23,7 @@ export function registerGuardRoutes(r: Router) {
   r.get('/api/admin/guard', requirePerm('orders.view'), async (ctx) => {
     const s = await getSettings();
     return {
-      owner: ctx.user!.role === 'owner', guard: s.guard, paused: !!s.maintenance?.enabled, refundByHand: s.policies?.refund_by_hand === true,
+      owner: ctx.user!.role === 'owner', guard: s.guard, paused: !!s.maintenance?.enabled, livePage: s.live_page?.enabled !== false, refundByHand: s.policies?.refund_by_hand === true,
       networks: await q('SELECT code, name, is_active AS "on" FROM networks ORDER BY sort_order'),
       suppliers: (await q<any>(`SELECT id, name, adapter, is_enabled, balance_minor, notes FROM suppliers WHERE adapter NOT IN ('manual','sandbox') ORDER BY id`)).map((x) => ({ id: Number(x.id), name: x.name, on: x.is_enabled, notes: x.notes, balanceMinor: x.balance_minor === null ? null : Number(x.balance_minor) })),
       waiting: (await one<{ n: number }>(`SELECT count(*)::int AS n FROM orders WHERE status IN ('paid','queued')`))!.n,
@@ -58,6 +62,25 @@ export function registerGuardRoutes(r: Router) {
     await unlockSite(ctx, b.password); return { ok: true };
   });
   r.post('/api/admin/guard/sign-out-all', requirePerm('settings.manage'), async (ctx) => { ownerOnly(ctx); return { ok: true, signedOut: await signOutAll(ctx) }; });
+
+  // ---------- Minimum profit ----------
+  r.get('/api/admin/margin', requirePerm('analytics.view'), async () => ({ rule: await getSetting('margin'), items: await marginRows() }));
+  r.put('/api/admin/margin', requirePerm('products.manage'), async (ctx) => {
+    ownerOnly(ctx);
+    const b = settingSchemas.margin.parse(ctx.body); const before = await putSetting('margin', b as any, ctx.user!.id);
+    await audit(ctx, 'settings.update', 'setting', 'margin', before, b);
+    return { ok: true, ...(await checkMargins()) };
+  });
+  r.put('/api/admin/margin/:id', requirePerm('products.manage'), async (ctx) => {
+    const id = zId.parse(ctx.params.id); const b = z.object({ min_profit_minor: z.number().int().min(0).max(100_000).nullable() }).parse(ctx.body);
+    const was = await one<any>('SELECT min_profit_minor FROM products WHERE id = $1', [id]); if (!was) throw notFound('Bundle not found');
+    await q('UPDATE products SET min_profit_minor = $2, updated_at = now() WHERE id = $1', [id, b.min_profit_minor]); await audit(ctx, 'product.min_profit', 'product', id, was, b); await checkMargins();
+    return { ok: true };
+  });
+  r.post('/api/admin/margin/:id/price', requirePerm('products.manage'), async (ctx) => { const b = z.object({ price_minor: z.number().int().min(10).max(1_000_000) }).parse(ctx.body); await approvePrice(ctx, zId.parse(ctx.params.id), b.price_minor); return { ok: true }; });
+  r.post('/api/admin/margin/:id/allow', requirePerm('products.manage'), async (ctx) => { ownerOnly(ctx); await sellAnyway(ctx, zId.parse(ctx.params.id)); return { ok: true }; });
+
+  r.get('/api/public/live', rateLimit('live-page', 120, 10 * 60_000), async (ctx) => ctx.json(200, await memo('live-page', config.isTest ? 0 : 20_000, liveDeliveries), { 'Cache-Control': 'public, max-age=15' }));
 
   // Anyone holding a receipt can check that it is real. The code cannot be guessed, and the phone number is hidden.
   r.get('/api/public/receipt/:ref/:code', rateLimit('receipt', 30, 10 * 60_000), async (ctx) => {

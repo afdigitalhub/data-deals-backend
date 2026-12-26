@@ -208,7 +208,7 @@ export function Footer() {
           </div>
           <div>
             <h4>Buy</h4>
-            <ul><li><Link to="/data-bundles">Data bundles</Link></li>{config?.hasAirtime && <li><Link to="/airtime">Airtime</Link></li>}<li><Link to="/rates">Prices</Link></li><li><Link to={agentLink.to}>{agentLink.label}</Link></li></ul>
+            <ul><li><Link to="/data-bundles">Data bundles</Link></li>{config?.hasAirtime && <li><Link to="/airtime">Airtime</Link></li>}<li><Link to="/rates">Prices</Link></li><li><Link to="/data-calculator">Data calculator</Link></li><li><Link to="/live">Live deliveries</Link></li><li><Link to={agentLink.to}>{agentLink.label}</Link></li></ul>
           </div>
           <div>
             <h4>Help</h4>

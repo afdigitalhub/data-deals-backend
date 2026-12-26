@@ -6,7 +6,7 @@ import { Link, usePageTitle } from '../lib/router';
 import { Alert, Field, Input, Loading, Spinner, StatusPill, errMsg } from '../components/ui';
 import { Panel, useLoad } from './common';
 
-function Flip({ label, note, on, set, disabled }: { label: string; note?: string; on: boolean; set: (v: boolean) => void; disabled?: boolean }) {
+export function Flip({ label, note, on, set, disabled }: { label: string; note?: string; on: boolean; set: (v: boolean) => void; disabled?: boolean }) {
   return (
     <label className="switch-row em-row">
       <span className="switch-label">{label}{note && <span className="small muted em-note">{note}</span>}</span>
@@ -95,6 +95,7 @@ export function EmergencyPage() {
             <button className="btn btn-dark" disabled={!may || mins === null || !(minutes >= 15 && minutes <= 2880)}>Save</button>
           </form>
         )}
+        <Flip label="Show the live deliveries page" note="Real orders only. Part of each number is hidden." on={data.livePage} disabled={!may} set={(on) => run(() => put('/api/admin/settings/live_page', { enabled: on }), on ? 'The page is on.' : 'The list is hidden.')} />
         <Flip label="Ask customers to confirm the number before they pay" on={g.confirm_number} disabled={!may} set={(on) => rule({ confirm_number: on }, on ? 'Customers must confirm the number.' : 'Customers are not asked to confirm the number.')} />
       </Panel>
 

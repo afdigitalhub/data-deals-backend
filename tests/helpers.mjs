@@ -33,6 +33,8 @@ export async function start({ keepGap = false, keepAuto = false } = {}) {
   if (!keepGap) await db.query(`UPDATE settings SET value = value || '{"same_number_gap_minutes":0}'::jsonb WHERE key = 'limits'`);
   // It also sends failed orders again and refunds unverified numbers by itself; tests of the manual steps switch that off.
   if (!keepAuto) await db.query(`UPDATE settings SET value = value || '{"auto_retry_failed":0,"auto_refund_number":false}'::jsonb WHERE key = 'limits'`);
+  // Many tests sell bundles priced below their made-up cost; the minimum profit rule has its own test.
+  await db.query(`UPDATE settings SET value = value || '{"enabled":false}'::jsonb WHERE key = 'margin'`);
   mod.settings.clearSettingsCache();
   server = mod.app.createApp();
   await new Promise((r) => server.listen(0, '127.0.0.1', r));

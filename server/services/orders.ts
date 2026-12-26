@@ -877,6 +877,7 @@ export async function periodicTasks() {
   await refreshAllSupplierBalances().catch((e) => log.warn('supplier balances failed', { err: e }));
   await watchBalances().catch((e) => log.warn('balance watch failed', { err: e }));
   await watchPrices().catch((e) => log.warn('price watch failed', { err: e }));
+  await (await import('./margin.js')).checkMargins().catch((e) => log.warn('margin check failed', { err: e }));
   // 6) Owners' daily report on their phones (yesterday's orders and sales), once each morning.
   await scheduleOwnerReport().catch((e) => log.warn('owner report schedule failed', { err: e }));
   await scheduleEndOfDayReport().catch((e) => log.warn('closing totals schedule failed', { err: e }));

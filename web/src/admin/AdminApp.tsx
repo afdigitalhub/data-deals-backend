@@ -25,6 +25,7 @@ import { PaymentsPage, SettingsPage, AuditPage } from './system';
 import { DailyReportCard } from './report';
 import { CommandCenter } from './command';
 import { EmergencyPage } from './emergency';
+import { MarginPage } from './margin';
 
 const NAV: { to: string; label: string; icon: ReactNode; perm: string; group?: string }[] = [
   { to: '/admin', label: 'Command center', icon: <IcGauge />, perm: 'orders.view' },
@@ -42,6 +43,7 @@ const NAV: { to: string; label: string; icon: ReactNode; perm: string; group?: s
   { to: '/admin/cancelled', label: 'Cancelled & refunds', icon: <IcRefund />, perm: 'orders.view' },
   { to: '/admin/customers', label: 'All accounts', icon: <IcUsers />, perm: 'customers.view' },
   { to: '/admin/products', label: 'Products', icon: <IcBox />, perm: 'orders.view', group: 'Catalogue' },
+  { to: '/admin/margin', label: 'Minimum profit', icon: <IcShield />, perm: 'analytics.view' },
   { to: '/admin/suppliers', label: 'Suppliers & routing', icon: <IcPlug />, perm: 'orders.view' },
   { to: '/admin/payments', label: 'Payments & refunds', icon: <IcRefund />, perm: 'payments.view', group: 'Money' },
   { to: '/admin/books', label: 'Daily & weekly audit', icon: <IcChart />, perm: 'analytics.view' },
@@ -109,6 +111,7 @@ export default function AdminApp() {
   else if (path === '/admin/messages') page = <MessagesPage />;
   else if (path === '/admin/contacts') page = <ContactsPage />;
   else if (path === '/admin/site') page = <SiteBrandPage />;
+  else if (path === '/admin/margin') page = <MarginPage />;
   else if (path === '/admin/emergency') page = <EmergencyPage />;
   else if (path === '/admin/security') page = <SecurityPage />;
   else if (path === '/admin/payments') page = <PaymentsPage />;

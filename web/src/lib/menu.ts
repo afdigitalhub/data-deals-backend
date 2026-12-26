@@ -31,6 +31,7 @@ export function buildMenu(v: MenuViewer): MenuGroup[] {
     { to: '/data-bundles?network=AT', label: 'AirtelTigo data', icon: 'at' },
     { to: '/data-bundles?network=TELECEL', label: 'Telecel data', icon: 'telecel' },
     ...(v.airtime === false ? [] : [{ to: '/airtime', label: 'Buy airtime', icon: 'call' as const }]),
+    { to: '/data-calculator', label: 'Data calculator', icon: 'list' },
   ] });
   if (v.moreServices !== false) g.push({ title: 'More services', items: [...MORE_SERVICES, ...COMING_SOON] });
   if (v.isAgent) g.push({ title: 'My business', items: [
@@ -54,6 +55,7 @@ export function buildMenu(v: MenuViewer): MenuGroup[] {
     { to: v.signedIn ? '/account/orders' : '/track', label: 'Orders', icon: 'list' },
     { to: '/track', label: 'Track an order', icon: 'truck' },
     { to: '/number-check', label: 'Verify a number', icon: 'verify' },
+    { to: '/live', label: 'Live deliveries', icon: 'clock' },
   ] });
   if (!v.isAgent) g.push({ title: 'Earn', items: [{ to: '/agent', label: 'Become an agent', icon: 'store' }] });
   if (v.signedIn) g.push({ title: 'Account', items: [

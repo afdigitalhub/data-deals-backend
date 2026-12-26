@@ -10,6 +10,7 @@ import { HttpError, conflict, forbidden, notFound, type Ctx, type Router } from 
 import { TRANSFER_OPEN, checkTransfer, payoutOverview, sendWithdrawal } from '../services/payouts.js';
 import { can, requirePerm, requireStaff, revokeAllSessions } from '../auth/sessions.js';
 import { adapterFor } from '../suppliers/adapters.js';
+import { checkMargins } from '../services/margin.js';
 import { audit } from '../services/audit.js';
 import { alertAdmins, emailConfigured, notify } from '../services/notify.js';
 import { adminClearWithdrawPin } from '../services/withdrawsecurity.js';
@@ -226,16 +227,18 @@ export function registerAdminRoutes(r: Router) {
       await audit(ctx, 'product.update', 'product', id, before, after, db);
       return after;
     });
+    await checkMargins().catch(() => {});
     return { product: row };
   });
 
   r.post('/api/admin/products/:id/stock', requirePerm('products.manage'), async (ctx) => {
     const id = zId.parse(ctx.params.id);
     const { sold_out } = z.object({ sold_out: z.boolean() }).parse(ctx.body);
+    if (!sold_out && (await one('SELECT margin_hold FROM products WHERE id = $1', [id]))?.margin_hold) throw conflict('This bundle was stopped because its profit is below your minimum. Open Minimum profit to set a new price or sell it anyway.');
     const row = await tx(async (db) => {
       const before = await one('SELECT * FROM products WHERE id = $1 FOR UPDATE', [id], db);
       if (!before) throw notFound('Product not found');
-      const after = await one('UPDATE products SET sold_out = $2, updated_by = $3, updated_at = now() WHERE id = $1 RETURNING *', [id, sold_out, ctx.user!.id], db);
+      const after = await one('UPDATE products SET sold_out = $2, margin_hold = false, updated_by = $3, updated_at = now() WHERE id = $1 RETURNING *', [id, sold_out, ctx.user!.id], db);
       await audit(ctx, sold_out ? 'product.out_of_stock' : 'product.back_in_stock', 'product', id, { sold_out: before.sold_out }, { sold_out }, db);
       return after;
     });
@@ -257,6 +260,7 @@ export function registerAdminRoutes(r: Router) {
       await audit(ctx, `product.${status === 'live' ? 'go_live' : status === 'paused' ? 'pause' : 'draft'}`, 'product', id, { status: before.status }, { status }, db);
       return after;
     });
+    if (status === 'live') await checkMargins().catch(() => {});
     return { product: row };
   });
 
@@ -739,6 +743,7 @@ export function registerAdminRoutes(r: Router) {
       const cur = (await getSettings()).business;
       if (ctx.body.show_founders !== cur.show_founders) throw forbidden('Only owners can change whether founders are shown publicly');
     }
+    if (key === 'margin') throw forbidden('Use Admin → Minimum profit to change it');
     if (key === 'guard') throw forbidden('Use Admin → Emergency control to change it');
     if (key === 'agent_wheel') throw forbidden('Use Admin → Agents → Spin wheel to change it');
     if (key === 'security' || key === 'routing') throw forbidden(key === 'security' ? 'Use Admin → Security to change two-step settings' : 'Use Admin → Suppliers & routing to change routing');
@@ -1078,6 +1083,7 @@ export function registerAdminRoutes(r: Router) {
         await audit(ctx, 'agent_pricing.update', 'product', it.product_id, before ?? null, { agent_cost_minor: it.price_minor }, db);
       }
     });
+    await checkMargins().catch(() => {});
     return { ok: true };
   });
 
