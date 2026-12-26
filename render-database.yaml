@@ -1,0 +1,27 @@
+# Links the site to its own database over the private network, so the password is never copied by hand.
+databases:
+  - name: richies-database
+    databaseName: richies_database
+    user: richies_database_user
+    plan: 0.1c-256mb
+    region: frankfurt
+    diskSizeGB: 1
+    postgresMajorVersion: "18"
+    ipAllowList: []
+services:
+  - type: web
+    name: richies-data-center
+    runtime: node
+    region: frankfurt
+    plan: 0.5c-512mb
+    numInstances: 1
+    repo: https://github.com/afdigitalhub/data-deals-backend
+    branch: richies
+    buildCommand: npm install
+    startCommand: npm start
+    autoDeployTrigger: commit
+    envVars:
+      - key: NEW_DATABASE_URL
+        fromDatabase:
+          name: richies-database
+          property: connectionString
