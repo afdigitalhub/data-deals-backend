@@ -88,7 +88,7 @@ async function renderIndex(ctx: Ctx, path: string, opts: { admin?: boolean; notF
   const meta = PAGES[path];
   const isPrivate = !opts.notFound && (opts.admin || PRIVATE_PREFIXES.some((p) => path === p || path.startsWith(p + '/')));
   const known = !opts.notFound && (!!meta || isPrivate);
-  const OFFICIAL_LOGO = `${config.publicBaseUrl}/images/aig-app-icon.png`; // every shared link shows the AIG app icon
+  const OFFICIAL_LOGO = `${config.publicBaseUrl}/images/aig-link-240.png`; // every shared link shows the AIG app icon. Under 300 px wide on purpose: from 300 px WhatsApp fills the post with a big picture
   let title0: string | null = null; let desc0: string | null = null; let image0: string | null = OFFICIAL_LOGO;
   const sm = /^\/(?:store|join)\/([a-z0-9-]{3,40})$/.exec(path);
   if (sm) {
@@ -115,7 +115,7 @@ async function renderIndex(ctx: Ctx, path: string, opts: { admin?: boolean; notF
     `<link rel="canonical" href="${esc(canonical)}">`,
     `<meta property="og:type" content="website"><meta property="og:site_name" content="AIG Data Solution">`,
     `<meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}">`,
-    `<meta property="og:url" content="${esc(canonical)}"><meta property="og:image" content="${image0 ? esc(image0) : `${config.publicBaseUrl}/icons/og.png`}">`,
+    `<meta property="og:url" content="${esc(canonical)}"><meta property="og:image" content="${image0 ? esc(image0) : `${config.publicBaseUrl}/icons/og.png`}">${image0 === OFFICIAL_LOGO ? '<meta property="og:image:width" content="240"><meta property="og:image:height" content="240">' : ''}`,
     `<meta name="twitter:card" content="${image0 ? 'summary' : 'summary_large_image'}">`,
     path === '/' || path === '/about' ? `<script type="application/ld+json">${JSON.stringify(org).replace(/</g, '\\u003c')}</script>` : '',
   ].join('\n    ');
