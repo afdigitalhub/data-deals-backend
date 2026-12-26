@@ -27,7 +27,7 @@ test('two taps send once, the 2% stays, and only Paystack\'s own answer marks it
   assert.equal(await hook('transfer.success', ref), 200); assert.equal((await row(id)).status, 'processing', 'the notice alone is not believed'); 
   t.state = 'success'; assert.equal((await owner.post(`/api/admin/withdrawals/${id}/check`, {})).data.state, 'success'); w = await row(id); assert.equal(w.status, 'paid'); assert.ok(w.processed_at); assert.ok(w.payout_reference);
   await P.applyTransfer(ref, { state: 'success', code: 'X', message: '' }); assert.equal((await row(id)).payout_reference, w.payout_reference); assert.equal((await send(id)).status, 409);
-  assert.equal((await owner.get('/api/admin/withdrawals/overview')).data.keptTotalMinor, 100);
+  assert.equal((await owner.get('/api/admin/withdrawals/overview')).data.keptTotalMinor, 100); { const o = (await owner.get('/api/admin/withdrawals/overview')).data; assert.equal(o.chargeTotalMinor, 100); assert.equal(o.chargeTodayMinor, 100); }
   assert.equal((await sql(`SELECT count(*)::int AS n FROM notifications WHERE title = 'Payment sent to your Mobile Money'`))[0].n, 1);
 });
 test('no answer from Paystack: not failed, not sent again, settled later', async () => {

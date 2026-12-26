@@ -22,11 +22,19 @@ export function PayModeSwitch({ what, paystack, onChanged }: { what: 'refunds' |
   );
 }
 
+const num = (m: number) => `${m < 0 ? '-' : ''}${(Math.abs(m) / 100).toFixed(2)}`;
 export function PayoutSummary({ o }: { o: any }) {
   return (
     <>
-      <div className="hold-stats"><div><span>Your {o.feeBps / 100}% today</span><b>{ghs(o.keptTodayMinor)}</b></div><div><span>This month</span><b>{ghs(o.keptMonthMinor)}</b></div><div><span>All time</span><b>{ghs(o.keptTotalMinor)}</b></div></div>
-      <p className="small muted" style={{ marginTop: -4 }}>What you kept from agents and sub agents when their withdrawals were paid.{o.byPaystack ? ` Paystack takes ${ghs(o.transferFeeMinor)} for each transfer.` : ''}</p>
+      <table className="table wd-kept"><caption className="sr-only">Your profit from withdrawals</caption>
+        <thead><tr><th>Your profit from withdrawals</th><th className="num">Today</th><th className="num">Month</th><th className="num">All</th></tr></thead>
+        <tbody>
+          <tr><td>Your {o.feeBps / 100}%</td><td className="num">{num(o.keptTodayMinor)}</td><td className="num">{num(o.keptMonthMinor)}</td><td className="num">{num(o.keptTotalMinor)}</td></tr>
+          <tr><td>Paystack charge</td><td className="num">{num(-o.chargeTodayMinor)}</td><td className="num">{num(-o.chargeMonthMinor)}</td><td className="num">{num(-o.chargeTotalMinor)}</td></tr>
+          <tr><td><b>Left for you (GHS)</b></td><td className="num"><b>{num(o.keptTodayMinor - o.chargeTodayMinor)}</b></td><td className="num"><b>{num(o.keptMonthMinor - o.chargeMonthMinor)}</b></td><td className="num"><b>{num(o.keptTotalMinor - o.chargeTotalMinor)}</b></td></tr>
+        </tbody>
+      </table>
+      {o.byPaystack && <p className="small muted">Paystack takes {ghs(o.transferFeeMinor)} for each transfer.{o.feeBps > 0 ? ` On a withdrawal below ${ghs(Math.ceil(o.transferFeeMinor * 10000 / o.feeBps))}, your ${o.feeBps / 100}% is smaller than that charge.` : ''}</p>}
       {o.byPaystack && <Alert kind="info"><b>Ready in your Paystack balance: {o.balanceMinor === null ? 'not known right now' : ghs(o.balanceMinor)}.</b> Withdrawals are paid from this balance. If it is low, top it up in Paystack first.</Alert>}
     </>
   );
