@@ -389,6 +389,8 @@ export function ApplyForm({ prog, parentSlug, fee }: { prog: Programme | null; p
 type Period = 'today' | 'week' | 'month' | 'all';
 const PERIOD_LABEL: Record<Period, string> = { today: 'Today', week: 'This week', month: 'This month', all: 'All time' };
 
+/** The owner's own colour for each tool icon. */
+const TOOL_COLOR: Record<string, string> = {"/agent/community": "#0B7285", "/agent/products": "#0D4F38", "/agent/free": "#D6336C", "/agent/spin": "#F59F00", "/agent/messages": "#1C7ED6", "/agent/customers": "#7048E8", "/agent/subagents": "#0CA678", "/agent/promos": "#E8590C", "/agent/settings": "#495057", "/agent/flyers": "#C2255C", "/agent/app": "#0B7285", "/agent/profit": "#2B8A3E"};
 function WatchGuide() {
   const [open, setOpen] = useState(false);
   return (
@@ -438,7 +440,7 @@ export function AgentDashboard() {
           ['/agent/app', 'Get app', 'Put your store on your phone', IcPhone],
           ['/agent/settings', 'Store settings', 'ON/OFF, WhatsApp group, logo', IcStore],
           ['/agent/profit', 'Withdraw', 'Your profit and cash out', IcWallet],
-        ] as [string, string, string, any][]).filter(([to]) => !offerPath(to)).map(([to, t, sub, Ic]) => <Link key={to} to={to} className="agent-tool" title={sub}><span className="agent-tool-ic"><Ic width={22} height={22} /></span><b>{t}</b></Link>)}
+        ] as [string, string, string, any][]).filter(([to]) => !offerPath(to)).map(([to, t, sub, Ic]) => <Link key={to} to={to} className="agent-tool" title={sub} style={{ ['--tc' as any]: TOOL_COLOR[to] || '#0D4F38' }}><span className="agent-tool-ic"><Ic width={22} height={22} /></span><b>{t}</b></Link>)}
       </div>
       </section>
       <AgentRewardWheel />

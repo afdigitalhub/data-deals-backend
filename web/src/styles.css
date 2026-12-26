@@ -3875,3 +3875,9 @@ html body .daybox .daybox-row > .rec-main { background: #17553A; color: #fff; } 
 html body .daybox.figs { box-shadow: 0 1px 0 rgba(255,255,255,.5) inset; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) body .daybox.figs { box-shadow: none; } } :root[data-theme="dark"] body .daybox.figs { box-shadow: none; }
 .hi-act svg { flex: none; }
+/* The owner's own icon colours on the dashboard buttons */
+html body .pnl .agent-tool .agent-tool-ic { background: linear-gradient(160deg, color-mix(in srgb, var(--tc) 84%, #fff), var(--tc)); box-shadow: 0 4px 10px color-mix(in srgb, var(--tc) 26%, transparent); }
+html body .pnl .agent-tool .agent-tool-ic svg { color: #fff !important; }
+html body .pnl .agent-tool { background: color-mix(in srgb, var(--tc) 7%, var(--surface)); }
+.hi-ic { display: inline-grid; place-items: center; flex: none; } .hi-act:not(.is-main) .hi-ic { width: 28px; height: 28px; border-radius: 9px; background: linear-gradient(160deg, color-mix(in srgb, var(--tc) 84%, #fff), var(--tc)); } .hi-act:not(.is-main) .hi-ic svg { width: 16px; height: 16px; color: #fff; }
+html body .agent-tool .agent-tool-ic { opacity: 1; }

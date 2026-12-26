@@ -10,6 +10,9 @@ import { ArrowUpRight, Gift, Headphones, PhoneCall, Dices, Truck, UserPlus, Zap 
 
 const QA_ICON: Record<string, ReactNode> = { deposit: <IcDeposit />, list: <IcBox />, receipt: <IcReceipt />, stack: <IcList />, store: <IcStore /> };
 
+/** The owner's own colour for each button icon. */
+const QA_COLOR: Record<string, string> = { list: '#D9962B', receipt: '#E2683C', stack: '#2F80B7', store: '#8A4FB8' };
+
 export function DashHero({ onAgentPortal = false }: { onAgentPortal?: boolean }) {
   const { user, agent, config } = useApp();
   const isAgent = !!agent && !['rejected', 'pending', 'pending_payment'].includes(agent.status);
@@ -27,7 +30,7 @@ export function DashHero({ onAgentPortal = false }: { onAgentPortal?: boolean })
         <h1>{g.twi}, {user?.fullName || ''}!</h1>
         <p>{xmas ? 'Afehyia pa! ' : ''}{g.en}. Welcome to {config?.brand?.shortName || 'AIG Data'}</p>
         <nav className="hi-acts" aria-label="Quick actions">
-          {quickActions({ isAgent, onAgentPortal, slug: agent?.slug }).map((a) => <Link key={a.label} to={a.to} className={`hi-act${a.icon === 'deposit' ? ' is-main' : ''}`}>{QA_ICON[a.icon]}{a.label === 'Become a reseller' ? 'Be a reseller' : a.label}</Link>)}
+          {quickActions({ isAgent, onAgentPortal, slug: agent?.slug }).map((a) => <Link key={a.label} to={a.to} className={`hi-act${a.icon === 'deposit' ? ' is-main' : ''}`}><span className="hi-ic" style={{ ['--tc' as any]: QA_COLOR[a.icon] }}>{QA_ICON[a.icon]}</span>{a.label === 'Become a reseller' ? 'Be a reseller' : a.label}</Link>)}
         </nav>
         {!online && <p className="hi-off" role="status">{config?.maintenance?.message || 'We will be back shortly.'}</p>}
         <div className="hi-foot">
@@ -73,10 +76,11 @@ export function QuickTiles() {
     ...(config?.offers?.spin === false ? [] : [['/rewards/spin', 'Spin & win', <Dices {...L} />] as [string, string, ReactNode]]),
     ['/rewards/refer', 'Refer', <ArrowUpRight {...L} />], ['/support', 'Support', <Headphones {...L} />],
   ];
+  const C: Record<string, string> = { '/airtime': '#14907F', '/mashup': '#D9962B', '/afa': '#8A4FB8', '/track': '#6E8F1F', '/rewards/promos': '#D8484F', '/rewards/spin': '#E8590C', '/rewards/refer': '#2F80B7', '/support': '#0B7285' };
   return (
     <section className="pnl" aria-labelledby="qt-h">
       <div className="dash-sec-head"><h2 id="qt-h">Quick actions</h2></div>
-      <div className="agent-tools">{items.map(([to, t, icon]) => <Link key={to} to={to} className="agent-tool"><span className="agent-tool-ic" aria-hidden="true">{icon}</span><b>{t}</b></Link>)}</div>
+      <div className="agent-tools">{items.map(([to, t, icon]) => <Link key={to} to={to} className="agent-tool" style={{ ['--tc' as any]: C[to] }}><span className="agent-tool-ic" aria-hidden="true">{icon}</span><b>{t}</b></Link>)}</div>
     </section>
   );
 }
