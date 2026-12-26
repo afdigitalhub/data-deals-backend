@@ -66,7 +66,7 @@ test('the morning and night reports carry the record', async () => {
   const { mod } = await import('./helpers.mjs'); await import('../dist/server/services/report.js');
   await mod.jobs.enqueue('owner_eod', { day: today }); await mod.jobs.enqueue('owner_report', { day: '2026-11-15' }); await mod.jobs.drainJobs();
   const n = await sql(`SELECT title, body FROM notifications WHERE type = 'owner_report' ORDER BY id`); const t = n.map((x) => x.title).join('\n');
-  assert.match(t, /Daily record/); assert.match(t, /Final daily record, Sun,? 15 Nov/); assert.match(t, /Final weekly record/);
+  assert.match(t, /Daily record/); assert.match(t, /Morning report, Sun,? 15 Nov/); assert.match(t, /Final weekly record/);
   assert.ok(n.some((x) => /MONEY TO PUT ASIDE/.test(x.body) && /MORE DETAILS/.test(x.body)));
 });
 

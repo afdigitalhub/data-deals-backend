@@ -572,7 +572,7 @@ export function AccountInbox() {
             <span className={`inbox-dot${n.type === 'promo' ? ' is-promo' : ''}`} aria-hidden="true" />
             <div style={{ minWidth: 0, flex: 1 }}>
               <div className="row between" style={{ gap: 8 }}><b>{n.title}</b><span className="tiny muted nowrap">{timeAgo(n.created_at)}</span></div>
-              <p className="small" style={{ margin: '2px 0 0' }}>{n.body}</p>
+              <p className="small" style={{ margin: '2px 0 0', whiteSpace: 'pre-line', overflowWrap: 'anywhere' }}>{n.body}</p>
               {n.order_reference && <Link to={`/account/orders`} className="tiny link">Order {n.order_reference}</Link>}
             </div>
           </div>

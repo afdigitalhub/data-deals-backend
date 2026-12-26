@@ -15,6 +15,7 @@ import { shaizy, shaizyOn, speedPosts, type Turn, type Viewer } from '../service
 import { agentByUser, agentLapsed } from '../services/agents.js';
 import { audit } from '../services/audit.js';
 import { log } from '../lib/log.js';
+import { morningReport, morningStatus } from '../services/morning.js';
 import { numberReport } from '../services/numberreport.js';
 
 const zBody = z.string().trim().min(1, 'Type a message').max(2000, 'Message is too long (2000 characters max)');
@@ -253,6 +254,12 @@ export function registerChatRoutes(r: Router) {
     questions: (await q('SELECT id, question, times, last_at FROM shaizy_questions WHERE closed_at IS NULL ORDER BY times DESC, last_at DESC LIMIT 30')).map((x) => ({ id: Number(x.id), question: x.question, times: x.times, at: x.last_at })),
     answers: (await q('SELECT id, question, answer, uses FROM shaizy_answers ORDER BY id DESC LIMIT 300')).map((x) => ({ id: Number(x.id), question: x.question, answer: x.answer, uses: x.uses })),
   }));
+  // The owner's morning report: how it is set, whether each copy really went out, and a look at it before morning.
+  r.get('/api/admin/morning-report', requirePerm('analytics.view'), async () => morningStatus());
+  r.get('/api/admin/morning-report/preview', requirePerm('analytics.view'), rateLimit('morning-preview', 20, 10 * 60_000), async () => morningReport(new Date(Date.now() - 86_400_000).toISOString().slice(0, 10)));
+  r.put('/api/admin/morning-report', requirePerm('settings.manage'), async (ctx) => {
+    const b = settingSchemas.morning_report.parse(ctx.body); const before = await putSetting('morning_report', b, ctx.user!.id); await audit(ctx, 'settings.update', 'setting', 'morning_report', before, b); return morningStatus();
+  });
   r.put('/api/admin/shaizy', requirePerm('settings.manage'), async (ctx) => {
     const b = settingSchemas.shaizy.parse(ctx.body); const before = await putSetting('shaizy', b, Number(ctx.user!.id));
     await audit(ctx, 'settings.update', 'setting', 'shaizy', before, b); return { settings: b };

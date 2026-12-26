@@ -3,11 +3,12 @@ import { one, q } from '../db/pool.js';
 import { businessRecord, recordText, recordTitle } from './records.js';
 import { log } from '../lib/log.js';
 import { enqueue, registerJob } from './jobs.js';
-import { queueUserPush, type PushMessage } from './push.js';
+import { queueUserPush } from './push.js';
 import { alertEmailList, emailConfigured, sendEmail } from './notify.js';
 import { getSetting } from './settings.js';
 import { config } from '../config.js';
 import { buildChannelPost } from './channelpost.js';
+import { morningDue, sendMorningReport } from './morning.js';
 
 /**
  * Daily business report for the owners: yesterday's orders and sales, sent to their phones each morning
@@ -63,27 +64,8 @@ export async function dailyReport(day: string): Promise<DailyReport> {
   };
 }
 
-const NETWORK_NAME: Record<string, string> = { MTN: 'MTN', TELECEL: 'Telecel', AT: 'AT' };
 const ghs = (minor: number) => `GHS ${(minor / 100).toFixed(2).replace(/\.00$/, '')}`;
 const dayLabel = (day: string) => new Date(day + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
-
-export function reportMessage(r: DailyReport): PushMessage {
-  const title = `AIG Data report, ${dayLabel(r.day)}`;
-  const extra: string[] = [];
-  if (r.deposits) extra.push(`${r.deposits} deposit${r.deposits === 1 ? '' : 's'} (${ghs(r.depositsMinor)})`);
-  if (r.newCustomers) extra.push(`${r.newCustomers} new customer${r.newCustomers === 1 ? '' : 's'}`);
-  if (!r.orders) return { title, body: (extra.length ? extra.join(' · ') + '. ' : '') + 'No paid orders that day. Share your flyer or price list today to bring in customers.', url: '/admin', tag: 'owner-report' };
-  const parts: string[] = [`${r.orders} order${r.orders === 1 ? '' : 's'}`, `${ghs(r.salesMinor)} delivered sales`, `${r.delivered} delivered`];
-  if (r.waiting) parts.push(`${r.waiting} still processing`);
-  if (r.review) parts.push(`${r.review} to check`);
-  if (r.failed) parts.push(`${r.failed} failed`);
-  if (r.refunded) parts.push(`${r.refunded} refunded`);
-  parts.push(...extra);
-  let body = parts.join(' · ');
-  if (r.topNetwork) body += `. Top network: ${NETWORK_NAME[r.topNetwork] ?? r.topNetwork}.`;
-  if (r.failed || r.review) body += ' Open the dashboard to sort them out.';
-  return { title, body, url: '/admin', tag: 'owner-report' };
-}
 
 /** Everybody who gets the reports by email: the owners and the alert addresses in Settings. Empty when no email service is connected. */
 async function reportEmails(owners: any[]): Promise<Set<string>> {
@@ -97,42 +79,26 @@ async function ownerIds() {
   return rows.map((u) => Number(u.id));
 }
 
-/** Called every few minutes by the worker: from 7am, queue yesterday's report once. */
+/** Called every few minutes by the worker: from the chosen hour, queue yesterday's report once. */
 export async function scheduleOwnerReport(now = new Date()) {
-  if (now.getUTCHours() < 7) return;
-  const day = isoDay(new Date(now.getTime() - 86_400_000));
-  await enqueue('owner_report', { day }, { uniqueKey: `owner-report:${day}`, maxAttempts: 2 });
+  const day = await morningDue(now); if (!day) return;
+  await enqueue('owner_report', { day }, { uniqueKey: `owner-report:${day}`, maxAttempts: 5 });
 }
 
 registerJob('owner_report', async (p) => {
-  const owners = await q(`SELECT id, email, full_name FROM users WHERE role IN ('owner', 'admin') AND status = 'active'`);
-  const ids = owners.map((u) => Number(u.id));
-  if (!ids.length) return;
-  const msg = reportMessage(await dailyReport(String(p.day)));
-  // 1) In-app inbox (always works), 2) phone push when set up, 3) email when an email service is connected.
-  // Each owner gets it with a Twi good-morning and their own first name.
-  const hello = (full: unknown) => { const f = String(full || '').trim().split(/\s+/)[0]; return f ? `Maakye, ${f}` : 'Maakye'; };
-  for (const o of owners) {
-    await q(`INSERT INTO notifications (user_id, order_id, type, title, body, channel, status) VALUES ($1, NULL, 'owner_report', $2, $3, 'in_app', 'sent')`, [Number(o.id), `${hello(o.full_name)} · ${msg.title}`, msg.body]);
-  }
-  // The WhatsApp channel post for today, ready to copy. WhatsApp only lets a person post to a channel.
+  const day = String(p.day); const ids = await ownerIds(); if (!ids.length) return;
+  await sendMorningReport(day);
+  // Once per day, also when this job has to run again: the WhatsApp channel post, and on Mondays the full week that just ended.
+  const once = async (type: string, title: string, body: string) => { let sent = false; for (const id of ids) { if (await one(`SELECT 1 FROM notifications WHERE user_id = $1 AND type = $2 AND title = $3 AND created_at > now() - interval '20 hours' LIMIT 1`, [id, type, title])) continue; await q(`INSERT INTO notifications (user_id, order_id, type, title, body, channel, status) VALUES ($1, NULL, $2, $3, $4, 'in_app', 'sent')`, [id, type, title, body]); sent = true; } return sent; };
   try {
-    const post = await buildChannelPost();
-    for (const id of ids) {
-      await q(`INSERT INTO notifications (user_id, order_id, type, title, body, channel, status) VALUES ($1, NULL, 'channel_post', $2, $3, 'in_app', 'sent')`, [id, "Today's WhatsApp channel post is ready", post]);
-    }
-    await queueUserPush(ids, { title: "Today's channel post is ready", body: 'Open your dashboard, tap Copy, and post it to the WhatsApp channel.', url: '/admin', tag: 'channel-post' }, `channel-post-push:${p.day}`);
+    await once('channel_post', "Today's WhatsApp channel post is ready", await buildChannelPost());
+    await queueUserPush(ids, { title: "Today's channel post is ready", body: 'Open your dashboard, tap Copy, and post it to the WhatsApp channel.', url: '/admin', tag: 'channel-post' }, `channel-post-push:${day}`);
   } catch (e) { log.warn('channel post failed', { err: e }); }
-  for (const o of owners) await queueUserPush([Number(o.id)], { ...msg, title: `${hello(o.full_name)} ☀️ Yesterday on AIG Data` }, `owner-report-push:${p.day}:${o.id}`).catch((e) => log.warn('owner report push failed', { err: e }));
-  // The final record of yesterday (the night one is sent before midnight), and on Mondays the full week that just ended.
-  const to = await reportEmails(owners);
-  for (const range of new Date(String(p.day) + 'T12:00:00Z').getUTCDay() === 0 ? (['day', 'week'] as const) : (['day'] as const)) {
-    const rec = await businessRecord(range, String(p.day)).catch((e) => { log.warn('record failed', { err: e }); return null; });
-    if (!rec) continue;
-    for (const id of ids) await q(`INSERT INTO notifications (user_id, order_id, type, title, body, channel, status) VALUES ($1, NULL, 'owner_report', $2, $3, 'in_app', 'sent')`, [id, `Final ${recordTitle(rec).replace(/^./, (c) => c.toLowerCase())}`, recordText(rec)]);
-    for (const e of to) await sendEmail(e, `Final ${recordTitle(rec).replace(/^./, (c) => c.toLowerCase())}`, `${recordText(rec)}\n\nOpen your dashboard: ${config.publicBaseUrl}/admin`);
+  if (new Date(day + 'T12:00:00Z').getUTCDay() === 0) {
+    const rec = await businessRecord('week', day).catch((e) => { log.warn('record failed', { err: e }); return null; });
+    if (rec) { const title = `Final ${recordTitle(rec).replace(/^./, (c) => c.toLowerCase())}`;
+      if (await once('owner_report', title, recordText(rec))) for (const e of await reportEmails(await q(`SELECT email FROM users WHERE id = ANY($1)`, [ids]))) await sendEmail(e, title, `${recordText(rec)}\n\nOpen your dashboard: ${config.publicBaseUrl}/admin`); }
   }
-  log.info('owner report queued', { day: p.day, owners: ids.length });
 });
 
 // ---------- End of day totals (about 11:45pm Ghana time), so the owner can match them with Paystack ----------

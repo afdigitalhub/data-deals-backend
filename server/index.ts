@@ -7,6 +7,7 @@ import { startWorker, stopWorker } from './services/jobs.js';
 import { periodicTasks, reconcileOpenPayments, recheckOpenDeliveries } from './services/orders.js';
 import { log } from './lib/log.js';
 import { chatReminders } from './services/chat.js';
+import { emailConfigured } from './services/notify.js';
 
 async function main() {
   const problems = assertProductionConfig();
@@ -20,7 +21,7 @@ async function main() {
   server.keepAliveTimeout = 65_000;
   server.headersTimeout = 66_000;
   server.requestTimeout = 60_000;
-  server.listen(config.port, () => log.info('AIG Data Solution running', { port: config.port, env: config.nodeEnv, payments: paymentsMode(), baseUrl: config.publicBaseUrl }));
+  server.listen(config.port, () => log.info('AIG Data Solution running', { port: config.port, env: config.nodeEnv, payments: paymentsMode(), email: emailConfigured(), baseUrl: config.publicBaseUrl }));
   if (config.workerEnabled) {
     startWorker(periodicTasks, reconcileOpenPayments);
     let checking = false;
