@@ -42,7 +42,8 @@ export function ChannelFab({ url: own }: { url?: string | null } = {}) {
   const clamp = (x: number, y: number) => { const w = box.current?.offsetWidth ?? 60, h = box.current?.offsetHeight ?? 60; // Never under the bottom menu bar or the top header: a spot saved there would hide the button.
     const low = (document.querySelector('.bottom-nav') as HTMLElement | null)?.offsetHeight ?? 0; return { x: Math.max(4, Math.min(window.innerWidth - w - 4, x)), y: Math.max(64, Math.min(window.innerHeight - h - (low ? low + 10 : 4), y)) }; };
   useEffect(() => { const f = () => setPos((p) => (p ? clamp(p.x, p.y) : p)); f(); const t = window.setTimeout(f, 1500); window.addEventListener('resize', f); return () => { window.clearTimeout(t); window.removeEventListener('resize', f); }; }, []);
-  if (!url) return null;
+  // Only on store and order pages, so it does not cover the buy box. The home page has a card for it and every page has the link at the bottom.
+  if (!url || !(path.startsWith('/store/') || path.startsWith('/order/'))) return null;
   const down = (e: React.PointerEvent) => {
     const r = box.current?.getBoundingClientRect(); if (!r) return;
     const d = { sx: e.clientX, sy: e.clientY, ox: r.left, oy: r.top, moved: false };

@@ -120,10 +120,10 @@ export function HomePage() {
           <div className="home-hero-copy">
             <p className="home-kicker"><NetText tone="light">{hp?.kicker ?? 'MTN · AirtelTigo · Telecel'}</NetText></p>
             <h1 className="hero-h1"><HeadlineText text={hp?.headline || 'Buy cheap data in seconds'} /></h1>
-            <p className="home-lead">{hp?.lead ?? 'Pay with Mobile Money or card. Most bundles arrive in minutes, and you can follow every order live.'}</p>
+            <p className="home-lead">{hp?.lead ?? 'Pay with MoMo or card. Data in minutes.'}</p>
             <HeroTracker />
             <p className="hero-trust"><span>MoMo or card, secured by Paystack</span><span>Chat or WhatsApp support, every day</span></p>
-            <FreeDataButton floating />
+            <FreeDataButton />
           </div>
           <div className="home-photo">
             <HeroPhoto w={780} h={975} fetchPriority="high" />
@@ -143,14 +143,6 @@ export function HomePage() {
         </div>
       </section>
       <FacesStrip />
-      <section className="container home-lady-card" data-tilt="5">
-        <div>
-          <h2>Data and airtime in minutes</h2>
-          <p>MTN, AirtelTigo and Telecel. Pay with MoMo or card.</p>
-          <a href="/data-bundles" className="btn btn-dark">See all bundles</a>
-        </div>
-      </section>
-
       <section className="home-sec"><div className="container"><ChannelCard /></div></section>
       {!!hp?.flyers?.length && <section className="home-sec"><div className="container"><FlyerSlider /></div></section>}
 
@@ -168,26 +160,7 @@ export function HomePage() {
 
       <section className="home-sec">
         <div className="container">
-          <div className="home-sec-head"><div><h2>Choose your network</h2><p className="home-sec-sub">Pick a network to see every bundle and price.</p></div></div>
-          <div className="net-pick">
-            {[{ code: 'MTN', name: 'MTN', sub: 'Non-expiry bundles' }, { code: 'AT', name: 'AirtelTigo', sub: 'AT data bundles' }, { code: 'TELECEL', name: 'Telecel', sub: 'Data bundles' }].map((n) => (
-              <Link key={n.code} to={`/data-bundles?network=${n.code}`} className="net-pick-tile" data-tilt="10">
-                <NetworkBadge code={n.code} size="lg" /><span className="net-pick-name">{n.name}</span><span className="net-pick-sub">{n.sub}</span>
-              </Link>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section className="home-sec">
-        <div className="container">
-          <div className="home-sec-head"><div><h2>Popular bundles</h2><p className="home-sec-sub">What most customers buy.</p></div></div>
-          <nav className="net-seg" aria-label="See every price by network">
-            <Link to="/data-bundles?network=MTN" className="ns-mtn">MTN</Link>
-            <Link to="/data-bundles?network=AT" className="ns-at">AirtelTigo</Link>
-            <Link to="/data-bundles?network=TELECEL" className="ns-tel">Telecel</Link>
-          </nav>
-          <p className="net-seg-note"><span>Tap a network to see every price</span></p>
+          <div className="home-sec-head"><h2>Popular bundles</h2><Link to="/data-bundles" className="link small">All prices</Link></div>
           {products === null ? <div className="bcard-grid">{[0, 1, 2].map((i) => <div key={i} className="skeleton" style={{ height: 84 }} />)}</div>
             : popular.length ? <div className="bcard-grid">{popular.map((p) => <BundleCard key={p.id} p={p} />)}</div>
             : <div className="card-soft"><Empty icon={<IcWifi />} title="Bundles are being set up">Prices will appear here as soon as they are approved for sale.</Empty></div>}
@@ -196,12 +169,12 @@ export function HomePage() {
 
       <section className="home-sec">
         <div className="container">
-          <div className="home-sec-head"><div><h2>Why buy here</h2><p className="home-sec-sub">Fast delivery, clear prices, a real person on support.</p></div></div>
+          <div className="home-sec-head"><div><h2>Why buy here</h2></div></div>
           <div className="why-list">
-            <div><span className="why-n">01</span><b>Sent when you pay</b><p>Your order goes to the network as soon as payment is confirmed.</p></div>
-            <div><span className="why-n">02</span><b>Pay your way</b><p>MTN MoMo, Telecel Cash, AT Money or card.</p></div>
-            <div><span className="why-n">03</span><b>We check the number first</b><p>If a number looks new, we tell you before you pay.</p></div>
-            <div><span className="why-n">04</span><b>A person answers</b><p>Something wrong? Chat or WhatsApp us and we fix it.</p></div>
+            <div><span className="why-n">01</span><b>Sent when you pay</b></div>
+            <div><span className="why-n">02</span><b>Pay your way</b><p>MoMo or card.</p></div>
+            <div><span className="why-n">03</span><b>We check the number first</b></div>
+            <div><span className="why-n">04</span><b>A person answers</b><p>Chat or WhatsApp.</p></div>
           </div>
         </div>
       </section>
@@ -216,7 +189,7 @@ export function HomePage() {
           <div className="agent-cta">
             <div className="agent-cta-text">
               <h2>Sell data. Keep the profit.</h2>
-              <p>Open your own store with your own link and prices. Profit goes straight to your MoMo.</p>
+              <p>Your own store, your own prices.</p>
             </div>
             <div className="agent-cta-actions">
               <Link to="/agent" className="btn btn-yellow">Open my store</Link>
@@ -229,7 +202,7 @@ export function HomePage() {
 
       <section className="home-sec home-sec-last">
         <div className="container home-account">
-          <div><h2>Keep your numbers and receipts</h2><p className="muted" style={{ margin: 0 }}>An account is optional. It gives you a wallet, saved numbers and all your orders in one place.</p></div>
+          <div><h2>Keep your numbers and receipts</h2><p className="muted" style={{ margin: 0 }}>A free account keeps your orders and wallet in one place.</p></div>
           <div className="row"><Link to="/register" className="btn btn-dark">Create free account</Link><Link to="/track" className="btn btn-outline">Track an order</Link></div>
         </div>
       </section>
@@ -293,8 +266,8 @@ export function DataBundlesPage() {
 
   return (
     <SiteLayout>
-      <div className="container page-head"><div className="eyebrow">Data bundles</div><h1>Pick a bundle</h1></div>
-      <div className="container" style={{ paddingBottom: 40 }}>
+      <div className="container page-head"><h1>Pick a bundle</h1></div>
+      <div className="container buy-page" style={{ paddingBottom: 40 }}>
         <div className="buy-top">
         <div className="nets" style={{ maxWidth: 520 }} role="tablist" aria-label="Network">
           {(config?.networks || []).map((n) => (
@@ -311,7 +284,7 @@ export function DataBundlesPage() {
           </div>
         </div>
         </div>
-        <div className="row" style={{ marginBottom: 16 }}>
+        <div className="row buy-find" style={{ marginBottom: 16 }}>
           <div className="filters" style={{ flex: '1 1 260px' }}>
             {['all', ...['daily', 'weekly', 'monthly', 'non_expiry', 'other'].filter((c) => cats.includes(c))].map((c) => (
               <button key={c} className={`chip ${cat === c ? 'active' : ''}`} onClick={() => setCat(c)}>{c === 'all' ? 'All' : CATEGORY_LABEL[c]}</button>
@@ -329,7 +302,7 @@ export function DataBundlesPage() {
         </div>
         {err && <Alert>We couldn't load bundles. Check your connection and refresh.</Alert>}
         {products === null && !err ? <div className="bcard-grid">{[0, 1, 2, 3].map((i) => <div key={i} className="skeleton" style={{ height: 84 }} />)}</div>
-          : list.length ? <div className="bcard-grid">{list.map((p) => <BundleCard key={p.id} p={p} onBuy={() => setBuying(p)} />)}</div>
+          : list.length ? <div className="bcard-grid one-net">{list.map((p) => <BundleCard key={p.id} p={p} onBuy={() => setBuying(p)} />)}</div>
           : <div className="card-soft"><Empty icon={<IcWifi />} title={`No ${NETWORK_META[network]?.name} bundles on sale yet`}>Bundles appear here once their prices are approved. Try another network or check back soon.</Empty></div>}
       </div>
       {buying && <QuickBuy product={buying} onClose={() => { setBuying(null); if (search.get('buy')) navigate(`/data-bundles?network=${network}`, { replace: true }); }} />}
@@ -344,8 +317,8 @@ function QuickBuy({ product, onClose }: { product: Product; onClose: () => void 
   const n = normalizePhone(phone);
   return (
     <Modal title={`${productLabel(product)} · ${NETWORK_META[product.network]?.name}`} onClose={onClose}>
-      <p className="muted small" style={{ marginTop: 0 }}>Price {ghs((product.priceMinor || 0) + product.feeMinor)}. Enter the {NETWORK_META[product.network]?.name} number that should receive this bundle.</p>
-      <label className="step-label" htmlFor="qb-phone" style={{ display: 'block' }}>Recipient phone number</label>
+      <p className="muted small" style={{ marginTop: 0 }}>Price <b>{ghs((product.priceMinor || 0) + product.feeMinor)}</b></p>
+      <label className="step-label" htmlFor="qb-phone" style={{ display: 'block' }}>{NETWORK_META[product.network]?.name} number that gets the data</label>
       <PhoneInput id="qb-phone" value={phone} onChange={setPhone} network={product.network} />
       {err && <div style={{ marginTop: 10 }}><Alert>{err}</Alert></div>}
       <button className="btn btn-yellow btn-block btn-lg" style={{ marginTop: 16 }} onClick={() => { if (!n) return setErr('Enter a valid Ghana mobile number'); navigate(checkoutUrl({ productId: product.id, network: product.network, phone: n })); }}>Continue to checkout</button>

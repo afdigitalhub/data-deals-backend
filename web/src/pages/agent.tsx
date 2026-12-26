@@ -389,13 +389,12 @@ export function ApplyForm({ prog, parentSlug, fee }: { prog: Programme | null; p
 type Period = 'today' | 'week' | 'month' | 'all';
 const PERIOD_LABEL: Record<Period, string> = { today: 'Today', week: 'This week', month: 'This month', all: 'All time' };
 
-const TOOL_COLOR: Record<string, string> = {"/agent/community": "#0B7285", "/agent/products": "#0D4F38", "/agent/free": "#D6336C", "/agent/spin": "#F59F00", "/agent/messages": "#1C7ED6", "/agent/customers": "#7048E8", "/agent/subagents": "#0CA678", "/agent/promos": "#E8590C", "/agent/settings": "#495057", "/agent/flyers": "#C2255C", "/agent/app": "#0B7285", "/agent/profit": "#2B8A3E"};
 function WatchGuide() {
   const [open, setOpen] = useState(false);
   return (
     <section className="card" style={{ marginBottom: 14 }}>
-      <b>Watch: how to run your store</b>
-      <div className="small muted" style={{ margin: '2px 0 10px' }}>A one-minute video. Set your prices, share your link and grow your team.</div>
+      <b>How to run your store</b>
+      <div className="small muted" style={{ margin: '2px 0 10px' }}>A one-minute video.</div>
       {open
         ? <video src="/videos/agent-guide.mp4" poster="/videos/agent-guide.jpg" controls autoPlay playsInline preload="metadata" style={{ width: '100%', maxHeight: 520, borderRadius: 12, background: '#000' }} />
         : <button type="button" onClick={() => setOpen(true)} aria-label="Play the video" style={{ position: 'relative', display: 'block', width: '100%', padding: 0, border: 0, background: 'none', cursor: 'pointer' }}>
@@ -419,7 +418,7 @@ function AgentBand({ agent }: { agent: MyAgent | null }) {
       <div className="abnd-copy">
         <span className="abnd-role">{sub ? 'Reseller' : 'Agent'}</span>
         <h1>{agent?.storeName || 'Your store'}</h1>
-        <p>{sub ? `You sell under ${agent?.parentName || 'your agent'}. Set your prices and keep the profit.` : 'You earn on your own sales and on every sale your sub agents make.'}</p>
+        <p>{sub ? `You sell under ${agent?.parentName || 'your agent'}. Set your prices and keep the profit.` : 'You earn on your sales and your sub agents’ sales.'}</p>
       </div>
       {!bad && <img className="abnd-photo" src={`https://images.unsplash.com/${photo}?auto=format&fit=crop&w=420&h=520&q=75`} alt={sub ? 'A man in a suit' : 'A man on a phone call'} width={210} height={260} loading="eager" onError={() => setBad(true)} />}
     </section>
@@ -439,42 +438,6 @@ export function AgentDashboard() {
       <DayBox role="agent" />
       <AgentBand agent={agent} />
       <AgentRewardWheel />
-      <DashHero onAgentPortal />
-      <AgentAnnouncements />
-      <CommunityCard />
-      {agent?.slug && (
-        <section className="card my-store-link" aria-label="Your links">
-          <b>Your two links</b>
-          <div className="small" style={{ margin: '10px 0 4px', fontWeight: 700 }}>1. Store link <span className="tag-pill" style={{ marginLeft: 6 }}>For your customers</span></div>
-          <div className="small muted" style={{ marginBottom: 6 }}>Share this one with customers. Anything they buy here is your sale and your profit.</div>
-          <div className="store-link-bar" style={{ marginBottom: 8 }}><span className="mono">{link.replace(/^https?:\/\//, '')}</span><CopyButton text={link} label="Copy link" /></div>
-          <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>
-            <a href={waShare(`Buy cheap data from my store: ${link}`)} target="_blank" rel="noopener" className="btn btn-yellow btn-sm"><IcShare width={16} height={16} /> Share on WhatsApp</a>
-            <Link to={`/store/${agent.slug}`} className="btn btn-light btn-sm">View store</Link>
-          </div>
-          <div className="small" style={{ margin: '4px 0 4px', fontWeight: 700 }}>2. Dashboard link <span className="tag-pill" style={{ marginLeft: 6 }}>Only for you</span></div>
-          <div className="small muted" style={{ marginBottom: 6 }}>This is your private office, where you see profit, orders and prices. Do not share it. Save it to log in quickly.</div>
-          <div className="store-link-bar" style={{ marginBottom: 0 }}><span className="mono">{`${location.origin}/agent`.replace(/^https?:\/\//, '')}</span><CopyButton text={`${location.origin}/agent`} label="Copy link" /></div>
-        </section>
-      )}
-      <OrderTiles store={agent?.slug} />
-      <WatchGuide />
-      <section className="agent-tools" aria-label="Your tools">
-        {([
-          ['/agent/products', agent?.isSubAgent ? 'My prices' : 'Prices', agent?.isSubAgent ? 'Your cost and your store prices' : 'Your prices and sub agent prices', IcBox],
-          ['/agent/free', 'Free data codes', 'Make codes for your customers', IcGift],
-          ['/agent/spin', 'My spin wheel', 'Budget and your own prizes', IcTrophy],
-          ['/agent/messages', 'Messages', 'Notify customers and team', IcPhone],
-          ['/agent/community', 'Community', 'Ask, share and suggest', IcChat],
-          ['/agent/customers', 'Customers', 'Ranked by data bought', IcUsers],
-          ...(agent?.isSubAgent ? [] : [['/agent/subagents', 'Sub agents', 'Team, ranking and approvals', IcTeam]]),
-          ['/agent/promos', 'Promo codes', 'Discount codes for your store', IcTag],
-          ['/agent/flyers', 'My flyers', 'Show your brand on your store link', IcGift],
-          ['/agent/app', 'Get app', 'Put your store on your phone', IcPhone],
-          ['/agent/settings', 'Store settings', 'ON/OFF, WhatsApp group, logo', IcStore],
-          ['/agent/profit', 'Profit & withdrawals', 'Your profit and cash out', IcWallet],
-        ] as [string, string, string, any][]).filter(([to]) => !offerPath(to)).map(([to, t, sub, Ic]) => <Link key={to} to={to} className="agent-tool" style={{ ['--tc' as any]: TOOL_COLOR[to] || '#0D4F38' }}><span className="agent-tool-ic"><Ic width={22} height={22} /></span><b>{t}</b><span>{sub}</span></Link>)}
-      </section>
       <section className="wal-card agent-earn">
         <p className="wal-label">My profit</p>
         <p className="wal-amount">{d ? <><span className="wal-cur">GHS</span>{((d.money.availableMinor + d.money.pendingMinor) / 100).toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</> : <span className="skeleton wal-skel" />}</p>
@@ -489,13 +452,40 @@ export function AgentDashboard() {
           <a href={waShare(`Buy cheap data from my store: ${link}`)} target="_blank" rel="noopener"><span className="wq-ic"><IcShare /></span>Share store</a>
         </div>
       </section>
-      {agent && !agent.isSubAgent && agent.slug && (() => { const rj = `${location.origin}/join/${agent.slug}`; return (
-        <div className="card recruit-card" style={{ margin: '10px 0 14px' }}>
-          <b>Your recruit link</b>
-          <div className="small muted" style={{ margin: '4px 0 8px' }}>Share it so people join your team as sub agents.</div>
-          <div className="store-link-bar flat"><span className="mono" style={{ overflowWrap: 'anywhere', whiteSpace: 'normal' }}>{rj.replace(/^https?:\/\//, '')}</span><CopyButton text={rj} label="Copy" /></div>
-          <a href={waShare(`Want to earn selling data? Join my team here: ${rj}`)} target="_blank" rel="noopener" className="btn btn-whatsapp btn-block"><IcWhatsApp width={18} height={18} />Share recruit link on WhatsApp</a>
-        </div>); })()}
+      {agent?.slug && (
+        <section className="card my-store-link" aria-label="Your store link">
+          <b>Your store link</b>
+          <div className="store-link-bar"><span className="mono">{link.replace(/^https?:\/\//, '')}</span><CopyButton text={link} label="Copy" /></div>
+          <div className="row my-store-acts">
+            <a href={waShare(`Buy cheap data from my store: ${link}`)} target="_blank" rel="noopener" className="btn btn-yellow btn-sm"><IcShare width={16} height={16} /> Share</a>
+            <Link to={`/store/${agent.slug}`} className="btn btn-light btn-sm">View store</Link>
+          </div>
+          <details className="fold"><summary>My private dashboard link</summary>
+            <div className="store-link-bar" style={{ marginBottom: 6 }}><span className="mono">{`${location.origin}/agent`.replace(/^https?:\/\//, '')}</span><CopyButton text={`${location.origin}/agent`} label="Copy" /></div>
+            <div className="small muted">Only for you. Do not share it.</div>
+          </details>
+        </section>
+      )}
+      <OrderTiles store={agent?.slug} />
+      <DashHero onAgentPortal />
+      <AgentAnnouncements />
+      <div className="dash-sec-head"><h2>My tools</h2></div>
+      <section className="agent-tools" aria-label="Your tools">
+        {([
+          ['/agent/products', agent?.isSubAgent ? 'My prices' : 'Prices', agent?.isSubAgent ? 'Your cost and your store prices' : 'Your prices and sub agent prices', IcBox],
+          ['/agent/free', 'Free data codes', 'Make codes for your customers', IcGift],
+          ['/agent/spin', 'My spin wheel', 'Budget and your own prizes', IcTrophy],
+          ['/agent/messages', 'Messages', 'Notify customers and team', IcPhone],
+          ['/agent/community', 'Community', 'Ask, share and suggest', IcChat],
+          ['/agent/customers', 'Customers', 'Ranked by data bought', IcUsers],
+          ...(agent?.isSubAgent ? [] : [['/agent/subagents', 'Sub agents', 'Team, ranking and approvals', IcTeam]]),
+          ['/agent/promos', 'Promo codes', 'Discount codes for your store', IcTag],
+          ['/agent/flyers', 'My flyers', 'Show your brand on your store link', IcGift],
+          ['/agent/app', 'Get app', 'Put your store on your phone', IcPhone],
+          ['/agent/settings', 'Store settings', 'ON/OFF, WhatsApp group, logo', IcStore],
+          ['/agent/profit', 'Withdraw', 'Your profit and cash out', IcWallet],
+        ] as [string, string, string, any][]).filter(([to]) => !offerPath(to)).map(([to, t, sub, Ic]) => <Link key={to} to={to} className="agent-tool" title={sub}><span className="agent-tool-ic"><Ic width={22} height={22} /></span><b>{t}</b></Link>)}
+      </section>
       <ClaimNudge />
 
       <section className="dash-section">
@@ -521,7 +511,15 @@ export function AgentDashboard() {
         </section>
       )}
 
+      {agent && !agent.isSubAgent && agent.slug && (() => { const rj = `${location.origin}/join/${agent.slug}`; return (
+        <div className="card recruit-card" style={{ margin: '10px 0 14px' }}>
+          <b>Your recruit link</b>
+          <div className="small muted" style={{ margin: '4px 0 8px' }}>For people who want to join your team.</div>
+          <div className="store-link-bar flat"><span className="mono" style={{ overflowWrap: 'anywhere', whiteSpace: 'normal' }}>{rj.replace(/^https?:\/\//, '')}</span><CopyButton text={rj} label="Copy" /></div>
+          <a href={waShare(`Want to earn selling data? Join my team here: ${rj}`)} target="_blank" rel="noopener" className="btn btn-whatsapp btn-block"><IcWhatsApp width={18} height={18} />Share recruit link on WhatsApp</a>
+        </div>); })()}
       <RewardsRow />
+      <CommunityCard />
 
       {d?.rank && <Link to="/agent/leaderboard" className="dash-banner"><IcTrophy /> <span>{d.rank.rank ? <><b>You are number {d.rank.rank}</b> on this week's leaderboard.</> : <><b>Make a sale this week</b> to join the leaderboard.</>}</span></Link>}
 
@@ -529,6 +527,7 @@ export function AgentDashboard() {
         <div className="dash-card-head"><h3>Recent store orders</h3><Link to="/agent/orders" className="link small">All orders</Link></div>
         {!d ? <Loading /> : d.recentOrders.length === 0 ? <Empty icon={<IcStore />} title="No orders yet">Share your store link on WhatsApp to get your first customer.</Empty> : <AgentOrderList orders={d.recentOrders} />}
       </section>
+      <WatchGuide />
     </AgentShell>
   );
 }
@@ -1479,11 +1478,11 @@ export function StorePage({ slug }: { slug: string }) {
           </div>
         ) : (
           <div className="store-shop">
-            <FreeDataButton storeSlug={s.slug} floating />
+            <FreeDataButton storeSlug={s.slug} />
             <StoreFlyers slug={s.slug} />
             <h2 className="store-shop-h">Buy data</h2>
             {s.description && <p className="store-desc">{s.description}</p>}
-            <p className="muted store-shop-sub">Pick a bundle, enter the number and pay. Scroll for every network.</p>
+            <p className="muted store-shop-sub">Pick a bundle, type the number and pay.</p>
             <div className="store-tabs"><NetworkPicker value={net} onChange={jump} /></div>
             <DeliveryCard network={net} info={delivery} />
             <p className="store-facts"><span>{all.length} bundle{all.length === 1 ? '' : 's'}</span><span>Fast delivery</span><span>Pay with MoMo</span></p>

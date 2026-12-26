@@ -1,6 +1,5 @@
 import { DayBox } from '../components/DayBox';
 import { AgentAnnouncements } from '../components/Announcements';
-import { Marquee } from '../components/Marquee';
 import { AgentMoneyBody } from './agent';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { del, get, patch, post } from '../lib/api';
@@ -98,17 +97,13 @@ export function AccountHome() {
   return (
     <AccountShell title="My account">
       <DayBox role="customer" depositOn={walletOn} />
-      <DashHero />
+      <DashHero order={<OrderTiles />} />
       <AgentAnnouncements url="/api/public/announcements" />
       <NotifyCard variant="dashboard" />
       {failed && <div style={{ marginBottom: 16 }}><Alert kind="warn">We could not load your figures. Check your connection and refresh the page.</Alert></div>}
       {d && d.inProgress > 0 && (
         <Link to="/account/orders" className="dash-banner"><IcClock /> <span><b>{d.inProgress} order{d.inProgress > 1 ? 's' : ''} on the way.</b> Tap to follow {d.inProgress > 1 ? 'them' : 'it'} live.</span> <IcArrow /></Link>
       )}
-      <OrderTiles />
-
-      <div className="dash-mq"><Marquee /></div>
-
       <ClaimNudge />
       <RewardsRow />
 

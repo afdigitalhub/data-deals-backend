@@ -118,7 +118,7 @@ export function ChatWidget() {
   return (
     <>
       {!open && (path !== '/shaizy' || unread > 0) && (
-        <button className="chat-fab" onClick={() => setOpen(true)} aria-label={unread ? `Ask Shaizy or chat with our team, ${unread} new messages` : 'Ask Shaizy or chat with our team'}>
+        <button className={`chat-fab${['/', '/account', '/agent'].includes(path) ? '' : ' is-mini'}`} onClick={() => setOpen(true)} aria-label={unread ? `Ask Shaizy or chat with our team, ${unread} new messages` : 'Ask Shaizy or chat with our team'}>
           <IcChat width={24} height={24} />
           <span className="chat-fab-label">{shaizy ? 'Ask Shaizy' : 'Chat'}</span>
           {unread > 0 && <span className="chat-badge">{unread}</span>}

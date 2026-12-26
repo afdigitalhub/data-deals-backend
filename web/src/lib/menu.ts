@@ -3,7 +3,7 @@ export type MenuIcon = 'home' | 'spin' | 'store' | 'mtn' | 'at' | 'telecel' | 'p
   | 'wallet' | 'list' | 'truck' | 'clock' | 'shield' | 'user' | 'help' | 'whatsapp' | 'team'
   | 'app' | 'bell' | 'call' | 'bolt' | 'adduser' | 'grad' | 'users' | 'msg' | 'ticket' | 'receipt' | 'verify';
 export interface MenuItem { to: string; label: string; icon: MenuIcon; external?: boolean; soon?: boolean }
-export interface MenuGroup { title: string; items: MenuItem[] }
+export interface MenuGroup { title: string; items: MenuItem[]; /** Closed until it is tapped. */ fold?: boolean }
 export interface MenuViewer { signedIn: boolean; isAgent: boolean; isSubAgent?: boolean; whatsapp?: string | null; community?: boolean; shaizy?: boolean; offers?: { spin: boolean; promo: boolean; free: boolean } }
 
 /** Only what a customer can really use is in the menu. ECG, Ghana Water and MTN Express go into MORE_SERVICES on the day they open. */
@@ -18,22 +18,17 @@ export const MORE_SERVICES: MenuItem[] = [
 export function buildMenu(v: MenuViewer): MenuGroup[] {
   const wa = v.whatsapp ? `https://wa.me/${v.whatsapp.replace(/\D/g, '').replace(/^0/, '233')}` : null;
   const g: MenuGroup[] = [];
+  // The everyday things first.
   g.push({ title: 'Main', items: [
     { to: v.signedIn ? '/account' : '/', label: v.signedIn ? 'Dashboard' : 'Home', icon: 'home' },
-    ...(v.shaizy === false ? [] : [{ to: '/shaizy', label: 'Ask Shaizy', icon: 'msg' as const }]),
-    ...(v.offers?.spin === false ? [] : [{ to: '/rewards/spin', label: 'Spin & win', icon: 'spin' as const }]),
-    { to: '/app', label: 'Get the app', icon: 'app' },
-    { to: '/notifications', label: 'Phone notifications', icon: 'bell' },
-    ...(v.community === false ? [] : [{ to: '/community', label: 'Agent community', icon: 'users' as const }]),
-    ...(v.isAgent ? [{ to: '/agent', label: 'Agent store', icon: 'store' as const }] : []),
-  ] });
-  g.push({ title: 'Buy', items: [
-    { to: '/data-bundles?network=MTN', label: 'MTN data', icon: 'mtn' },
-    { to: '/data-bundles?network=AT', label: 'AirtelTigo data', icon: 'at' },
-    { to: '/data-bundles?network=TELECEL', label: 'Telecel data', icon: 'telecel' },
+    { to: '/data-bundles', label: 'Buy data', icon: 'bolt' },
     { to: '/airtime', label: 'Buy airtime', icon: 'call' },
+    ...(v.signedIn ? [{ to: '/account/orders', label: 'Orders', icon: 'list' as const }] : []),
+    { to: '/track', label: 'Track an order', icon: 'truck' },
+    ...(v.signedIn ? [{ to: '/account/transactions', label: 'Transactions', icon: 'receipt' as const }] : []),
+    { to: '/agent', label: v.isAgent ? 'Agent store' : 'Become a reseller', icon: 'store' },
+    { to: '/support', label: 'Support', icon: 'help' },
   ] });
-  g.push({ title: 'More services', items: [...MORE_SERVICES, ...COMING_SOON] });
   if (v.isAgent) g.push({ title: 'My business', items: [
     { to: '/agent/products', label: 'Prices', icon: 'tag' },
     ...(v.isSubAgent ? [] : [{ to: '/agent/subagents', label: 'Sub agents', icon: 'users' as const }]),
@@ -41,26 +36,21 @@ export function buildMenu(v: MenuViewer): MenuGroup[] {
     { to: '/agent/messages', label: 'Messages', icon: 'msg' },
     ...(v.offers?.free === false ? [] : [{ to: '/agent/free', label: 'Free data codes', icon: 'gift' as const }]),
     { to: '/agent/profit', label: 'Profit & withdrawals', icon: 'wallet' },
-    { to: '/support', label: 'Support center', icon: 'help' },
   ] });
-  g.push({ title: 'Rewards', items: [
+  // The rest is one tap away, folded.
+  g.push({ title: 'More services', fold: true, items: [...MORE_SERVICES, ...COMING_SOON, { to: '/number-check', label: 'Verify a number', icon: 'verify' }] });
+  g.push({ title: 'Rewards', fold: true, items: [
+    ...(v.offers?.spin === false ? [] : [{ to: '/rewards/spin', label: 'Spin & win', icon: 'spin' as const }]),
     { to: '/rewards/refer', label: 'Refer & earn', icon: 'gift' },
     { to: '/rewards/leaderboard', label: 'Leaderboard', icon: 'trophy' },
     ...(v.offers?.promo === false ? [] : [{ to: '/rewards/promos', label: 'Promo codes', icon: 'ticket' as const }, { to: '/rewards/claim', label: 'Claim a code', icon: 'claim' as const }]),
   ] });
-  g.push({ title: 'Money and orders', items: [
-    ...(v.signedIn ? [{ to: '/account/transactions', label: 'Transactions', icon: 'receipt' as const }] : []),
-    { to: v.signedIn ? '/account/orders' : '/track', label: 'Orders', icon: 'list' },
-    { to: '/track', label: 'Track an order', icon: 'truck' },
-    { to: '/number-check', label: 'Verify a number', icon: 'verify' },
-  ] });
-  if (!v.isAgent) g.push({ title: 'Earn', items: [{ to: '/agent', label: 'Become a reseller', icon: 'store' }] });
-  if (v.signedIn) g.push({ title: 'Account', items: [
-    { to: '/account/security', label: 'Security & two-step', icon: 'shield' },
-    { to: '/account/profile', label: 'Profile', icon: 'user' },
-  ] });
-  g.push({ title: 'Help', items: [
-    { to: '/support', label: 'Support', icon: 'help' },
+  g.push({ title: v.signedIn ? 'Account and help' : 'App and help', fold: true, items: [
+    ...(v.signedIn ? [{ to: '/account/profile', label: 'Profile', icon: 'user' as const }, { to: '/account/security', label: 'Security & two-step', icon: 'shield' as const }] : []),
+    { to: '/app', label: 'Get the app', icon: 'phone' },
+    { to: '/notifications', label: 'Phone notifications', icon: 'bell' },
+    ...(v.shaizy === false ? [] : [{ to: '/shaizy', label: 'Ask Shaizy', icon: 'msg' as const }]),
+    ...(v.community === false ? [] : [{ to: '/community', label: 'Agent community', icon: 'users' as const }]),
     ...(wa ? [{ to: wa, label: 'WhatsApp us', icon: 'whatsapp' as const, external: true }] : []),
   ] });
   return g;

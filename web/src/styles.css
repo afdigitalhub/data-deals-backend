@@ -3683,3 +3683,138 @@ body:has(.szp) .chan-fab, body:has(.szp) .free-fab, body:has(.chat-panel) .chan-
 .ofs { background: var(--surface); border: 1.5px solid var(--line); border-radius: 16px; padding: 14px 16px; margin: 0 0 16px; } .ofs em { display: block; font-style: normal; font-size: 13px; color: var(--muted); }
 .ofs-top, .ofs-row { display: flex; align-items: center; gap: 12px; } .ofs-top > span, .ofs-row > span:first-child { flex: 1; min-width: 0; } .ofs-top b { font-size: 16px; } .ofs-row { padding: 12px 0 0; margin-top: 12px; border-top: 1px solid var(--line); } .ofs-st { font-size: 13px; font-weight: 700; color: var(--muted); } .ofs-sw::after { content: ''; position: absolute; inset: -9px -6px; } .ofs-err { color: var(--danger); font-weight: 600; margin: 10px 0 0; }
 .htrack-res li.htrack-group { background: none; border: 0; padding: 6px 2px 0; font-weight: 800; font-size: .92rem; }
+
+/* ==================================================================================================
+   Calm look: one green and one gold, light panels instead of deep blocks, less on each screen.
+   Every colour is a token, so the dark switch keeps working.
+   ================================================================================================== */
+:root { --cm-tint: #E7F1EA; --cm-icon: #1A5A3C; --cm-panel: #EDF5F0; --cm-panel-2: #FFFFFF; --cm-ink: #15281D; --cm-mute: #4E6257; --cm-line: #D6E5DB; --cm-ok: #14703F; --cm-gold: #8A6420;
+  --cm-mtn: #FFFAE6; --cm-mtn-l: #EFDFA3; --cm-tel: #FFF5F5; --cm-tel-l: #F2D2D3; --cm-at: #F3F7FE; --cm-at-l: #D3DFF5; --cm-slow: #FCF5E6; --cm-slow-l: #EBDDBB; --cm-foot: #F1F4F0; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --cm-tint: #1D3A2B; --cm-icon: #9BD9B4; --cm-panel: #14251C; --cm-panel-2: #1B3024; --cm-ink: #EEF4F0; --cm-mute: #A9BBB0; --cm-line: #2A4335; --cm-ok: #8FE0AF; --cm-gold: #E2BC7A;
+  --cm-mtn: #2A2613; --cm-mtn-l: #554A1C; --cm-tel: #2C1A1B; --cm-tel-l: #5A2F31; --cm-at: #18213A; --cm-at-l: #31446F; --cm-slow: #2A2416; --cm-slow-l: #54472A; --cm-foot: #101A14; } }
+:root[data-theme="dark"] { --cm-tint: #1D3A2B; --cm-icon: #9BD9B4; --cm-panel: #14251C; --cm-panel-2: #1B3024; --cm-ink: #EEF4F0; --cm-mute: #A9BBB0; --cm-line: #2A4335; --cm-ok: #8FE0AF; --cm-gold: #E2BC7A;
+  --cm-mtn: #2A2613; --cm-mtn-l: #554A1C; --cm-tel: #2C1A1B; --cm-tel-l: #5A2F31; --cm-at: #18213A; --cm-at-l: #31446F; --cm-slow: #2A2416; --cm-slow-l: #54472A; --cm-foot: #101A14; }
+
+/* Icons: one soft green everywhere */
+html body .di-ic:not(:has(.net-dot)), html body .dh .dh-tile .dh-tile-ic, html body .agent-tool .agent-tool-ic, html body .rw-tile .rw-tile-ic { background: var(--cm-tint); color: var(--cm-icon); box-shadow: none; border: 0; }
+html body .di-ic svg, html body .dh .dh-tile .dh-tile-ic svg, html body .agent-tool .agent-tool-ic svg, html body .rw-tile .rw-tile-ic svg { color: var(--cm-icon) !important; }
+html body .di-ic, html body .dh-tile, html body .agent-tool, html body .rw-tile { box-shadow: none; }
+
+/* Menu: short, the rest folded */
+.drawer-group.is-fold > summary { display: flex; align-items: center; justify-content: space-between; cursor: pointer; list-style: none; min-height: 48px; margin: 0; border-top: 1px solid var(--line); }
+.drawer-group.is-fold > summary::-webkit-details-marker { display: none; }
+.drawer-group.is-fold > summary svg { transition: transform .15s; } .drawer-group.is-fold[open] > summary svg { transform: rotate(90deg); }
+.fold > summary { cursor: pointer; font-weight: 700; font-size: .86rem; min-height: 40px; display: flex; align-items: center; color: var(--cm-icon); text-decoration: underline; text-underline-offset: 3px; list-style: none; }
+.fold > summary::-webkit-details-marker { display: none; }
+
+/* Dashboard: small light greeting, then buying */
+html body .dh > .dw { background: var(--cm-panel); border: 1px solid var(--cm-line); box-shadow: none; border-radius: 18px; min-height: 0; }
+html body .dh .dw .dw-kicker { color: var(--cm-gold); } html body .dh .dw .dw-h { color: var(--cm-ink); } html body .dh .dw .dw-p { color: var(--cm-mute); }
+html body .dh .dw .dw-photo::after { background: none; }
+.dh-order { grid-column: 1 / -1; min-width: 0; } .dh-order .ot { margin: 0; }
+html body .dh .dh-status { padding: 10px 14px; background: var(--surface); border: 1px solid var(--line); box-shadow: none; border-radius: 14px; }
+html body .dh .dh-status .dh-status-title { font-size: .86rem; letter-spacing: 0; text-transform: none; white-space: nowrap; }
+html body .dh-tile { min-height: 84px; }
+html body .dh .dh-tile .dh-tile-ic { width: 44px; height: 44px; border-radius: 14px; }
+@media (max-width: 899px) {
+  html body .dh > .dw { display: grid; grid-template-columns: minmax(0, 1fr) 118px; }
+  html body .dh > .dw.dw-nophoto { grid-template-columns: minmax(0, 1fr); }
+  html body .dh .dw .dw-photo { grid-column: 2; grid-row: 1; height: 100%; min-height: 0; border-radius: 0; }
+  html body .dh .dw .dw-photo .dw-role { display: none; }
+  html body .dh .dw .dw-body { grid-column: 1; grid-row: 1; margin: 0; padding: 14px; }
+  html body .dh .dw .dw-h { font-size: 1.35rem; margin: 2px 0 10px; } html body .dh .dw .dw-p { display: none; }
+  html body .dh .dw .dw-cta { min-height: 42px; padding: 0 16px; font-size: .92rem; }
+}
+
+/* Network tiles and bundle cards: light tint of the network colour, dark text, one green button */
+html body .ot-tile.ot-net-mtn, html body .bcard[data-net="MTN"] { background: var(--cm-mtn); border: 1px solid var(--cm-mtn-l); }
+html body .ot-tile.ot-net-telecel, html body .bcard[data-net="TELECEL"] { background: var(--cm-tel); border: 1px solid var(--cm-tel-l); }
+html body .ot-tile.ot-net-at, html body .bcard[data-net="AT"] { background: var(--cm-at); border: 1px solid var(--cm-at-l); }
+html body .ot-tile, html body .bcard[data-net] { box-shadow: none; }
+html body .ot-grid .ot-tile[class*="ot-net-"] .ot-name, html body .ot-tile .ot-name, html body .bcard[data-net], html body .bcard[data-net] :is(.bcard-net, .bcard-price, .bcard-size, b) { color: var(--cm-ink); }
+html body .ot-grid .ot-tile[class*="ot-net-"] .ot-sub, html body .ot-tile .ot-sub, html body .bcard[data-net] .tiny { color: var(--cm-mute); }
+html body .bcard[data-net]::after { display: none; }
+html body .bcard[data-net] .bcard-chip { background: none; border: 0; padding: 0; color: var(--cm-mute); font-weight: 600; }
+html body .bcard[data-net] .bcard-bottom .btn { background: var(--aig-green); color: #fff; border-color: transparent; }
+html body .bcard-grid.one-net .bcard-top { display: none; }
+html body .ot-mark.is-icon { background: var(--cm-tint); color: var(--cm-icon); }
+
+/* Delivery tracker: a light card. Green when it is moving, soft gold when a network is slow */
+html body .htrack.htrack, html body .htrack.tt.tt, html body .dcard.dcard { background: var(--cm-panel); border: 1px solid var(--cm-line); box-shadow: none; color: var(--cm-ink); --acc: var(--cm-ok); }
+html body .htrack.tt:is(.t3, .t4, .t5, .t6), html body .dcard:is(.t3, .t4, .t5, .t6), html body .dcard.slow { background: var(--cm-slow); border-color: var(--cm-slow-l); --acc: var(--cm-gold); }
+html body .htrack::before, html body .htrack::after, html body .dcard.dcard::before, html body .dcard.dcard::after { display: none; }
+html body .htrack.htrack > .dcard.dcard { background: none !important; border: 0; }
+html body .htrack .htrack-head b, html body :is(.htrack, .dcard) :is(.dcard-title, .dcard-big, .dcard-lead, .dcard-head, .dcard-latest, .dcard-sentence, .dcard-flight, .dcard-times b, .htrack-res-top b, .htrack-group) { color: var(--cm-ink) !important; }
+html body :is(.htrack, .dcard) :is(.dcard-sub, .dcard-foot, .dcard-checked, .dcard-lane-sub, .htrack-hint, .htrack-res-line, .dcard-times span) { color: var(--cm-mute) !important; }
+html body :is(.htrack, .dcard) :is(.dcard-sub b, .dcard-details, .dcard-why, .htrack-res-more, .htrack-res-line.ok, .dcard-lane-top b, .dcard-flight b, .dcard-ref) { color: var(--acc) !important; }
+html body :is(.htrack, .dcard) :is(.htrack-live, .dcard-live) { background: none; color: var(--cm-ok) !important; }
+html body .htrack .htrack-tabs button { background: var(--cm-panel-2); border-color: var(--cm-line); color: var(--cm-ink); }
+html body .htrack .htrack-tabs button.on { border-color: var(--cm-icon); box-shadow: inset 0 0 0 1px var(--cm-icon); }
+html body .dcard.dcard .dcard-tag { background: var(--cm-panel-2); color: var(--acc); letter-spacing: .02em; text-transform: none; }
+html body .dcard :is(.dcard-times > div, .dcard-lane, .dcard-lane.first, .dcard-ref) { background: var(--cm-panel-2); border-color: var(--cm-line); }
+html body :is(.htrack, .dcard) .htrack-form input { background: var(--cm-panel-2); border-color: var(--cm-line); color: var(--cm-ink); }
+html body :is(.htrack, .dcard) .htrack-form input::placeholder { color: var(--cm-mute); }
+html body :is(.htrack, .dcard) .htrack-form button { background: var(--aig-green); color: #fff; }
+html body :is(.htrack, .dcard) .htrack-res li:not(.htrack-group) { background: var(--cm-panel-2); border-color: var(--cm-line); color: var(--cm-ink); }
+html body :is(.htrack, .dcard) .htrack-err { color: var(--danger); }
+html body .dcard :is(.dcard-bar, .dcard-steps) { display: none; }
+html body .dcard .dcard-big { font-size: 1.6rem; } html body .dcard .dcard-fire { font-size: 1.3rem; }
+/* the tabs above already say which network and that it is live */
+html body .htrack > .dcard .dcard-top { display: none; } html body .htrack > .dcard .dcard-tag { margin-top: 0; }
+
+/* Agent office */
+html body .abnd, html body .abnd.is-reseller { background: var(--cm-panel); border: 1px solid var(--cm-line); min-height: 124px; border-radius: 18px; padding: 16px 0 0 16px; }
+html body .abnd h1 { color: var(--cm-ink); font-size: 1.4rem; } html body .abnd p { color: var(--cm-mute); }
+html body .abnd .abnd-role { background: var(--cm-tint); color: var(--cm-icon); text-transform: none; letter-spacing: 0; }
+html body .agent-tools { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0 0 18px; }
+html body .agent-tool { align-items: center; text-align: center; padding: 12px 2px; gap: 6px; border-radius: 16px; }
+html body .agent-tool b { font: 700 .72rem/1.25 var(--font); letter-spacing: -.01em; max-width: 100%; }
+html body .agent-tool .agent-tool-ic { width: 44px; height: 44px; margin: 0; }
+@media (min-width: 760px) { html body .agent-tools { grid-template-columns: repeat(6, minmax(0, 1fr)); } html body .agent-tool b { font-size: .86rem; } }
+html body .wal-card.wal-card, html body .agent-layout.is-reseller .wal-card.agent-earn { background: var(--cm-panel) !important; color: var(--cm-ink); border: 1px solid var(--cm-line); box-shadow: none; }
+html body .wal-card :is(.wal-label, .wal-cur, .earn-row span, .muted, .tiny, .small) { color: var(--cm-mute) !important; }
+html body .wal-card :is(.wal-amount, .earn-row b, .tiny b, .small b) { color: var(--cm-ink) !important; }
+html body .wal-card :is(a.link, .link) { color: var(--cm-ok) !important; }
+html body .wal-card .earn-row div { background: var(--cm-panel-2); }
+html body .wal-card .wal-quick { border-top-color: var(--cm-line); } html body .wal-card .wal-quick a { background: var(--cm-panel-2); border: 1px solid var(--cm-line); color: var(--cm-ink); }
+html body .wal-card .wal-quick .wq-ic { background: var(--cm-tint); color: var(--cm-icon); border: 0; }
+.my-store-acts { gap: 8px; margin: 10px 0 0; }
+
+/* Buy page on a phone: network, then the bundles at once; delivery time and extra links after them */
+@media (max-width: 979px) {
+  .buy-page { display: flex; flex-direction: column; } .buy-page > * { min-width: 0; } .buy-page .buy-top { display: contents; } .buy-page .nets { order: 0; margin-bottom: 14px; width: 100%; } .buy-page .buy-find { order: 1; } .buy-page .bcard-grid, .buy-page > .card-soft, .buy-page > .alert { order: 2; } .buy-page .buy-aside { order: 3; margin-top: 18px; }
+}
+@media (max-width: 759px) { .buy-page .buy-find > .row { display: none; } html body .page-head { padding-top: 14px; } }
+
+/* Home on a phone: headline, buy box, tracker */
+@media (max-width: 979px) {
+  html body .home-hero-inner { display: flex; flex-direction: column; align-items: stretch; } html body .home-hero-copy { display: contents; }
+  .home-hero-copy > .home-kicker { order: 0; } .home-hero-copy > .hero-h1 { order: 1; } .home-hero-copy > .home-lead { order: 2; } html body .home-hero-inner > .card-elev.buy { order: 3; margin: 4px 0 14px; } .home-hero-copy > .free-data-btn { order: 4; margin: 0 0 14px; } .home-hero-copy > .htrack { order: 5; } .home-hero-copy > .hero-trust { order: 6; } .home-hero-inner > .home-photo { order: 7; }
+  html body .home-photo .home-caption, html body .home-photo .slip-stack { display: none; }
+  html body .home-hero-inner .home-photo > .hero-rotor, html body .home-hero-inner .home-photo > img { height: auto; min-height: 0; aspect-ratio: 16 / 10; border-radius: 18px; box-shadow: none; }
+}
+html body .home-sec-head { align-items: baseline; }
+html body .free-data-btn { background: var(--cm-tint); color: var(--cm-icon); border: 1px solid var(--cm-line); box-shadow: none; } html body .free-data-btn svg { color: var(--cm-icon); }
+
+/* Footer: light */
+html body .site-footer { background: var(--cm-foot); color: var(--cm-mute); border-top: 1px solid var(--cm-line); }
+html body .site-footer :is(a, h4, .logo) { color: var(--cm-ink); } html body .site-footer :is(.small, p, li) { color: var(--cm-mute) !important; }
+/* Floating help: the only button on work pages */
+html body .chat-fab { box-shadow: 0 4px 12px rgba(16,24,20,.18); } html body .chan-fab .chan-pill { display: none; }
+/* Last dark strips made light */
+html body .mq { background: var(--cm-panel); border-bottom: 1px solid var(--cm-line); } html body .mq-item { color: var(--cm-ink); } html body .mq-item::after { background: var(--aig-gold); }
+html body .channel-card, html body .agent-cta { background: var(--cm-panel); border: 1px solid var(--cm-line); color: var(--cm-ink); box-shadow: none; }
+html body .channel-card b, html body .agent-cta h2 { color: var(--cm-ink); } html body .channel-card .channel-copy > span, html body .agent-cta p { color: var(--cm-mute); }
+html body .agent-cta .btn-on-dark { background: var(--cm-panel-2); color: var(--cm-ink); border-color: var(--cm-line); }
+html body .net[data-net].active { background: var(--cm-panel); color: var(--cm-ink); border-color: var(--cm-icon); box-shadow: inset 0 0 0 1px var(--cm-icon); }
+html body .net[data-net="MTN"].active { background: var(--cm-mtn); } html body .net[data-net="TELECEL"].active { background: var(--cm-tel); } html body .net[data-net="AT"].active { background: var(--cm-at); }
+html body .daybox { background: var(--cm-slow); border: 1px solid var(--cm-slow-l); color: var(--cm-ink); } html body .daybox .daybox-l { color: var(--cm-mute); } html body .daybox .daybox-row > * { background: var(--cm-panel-2); } html body .daybox .daybox-btn { background: var(--aig-green); color: #fff; }
+html body .htrack .dcard-checked { display: none; }
+@media (max-width: 899px) { html body .abnd { display: none; } }
+html body .mq .mq-t { color: var(--cm-ink); }
+html body .wal-card .wal-quick a { text-align: center; }
+html body .store-facts { display: none; }
+/* Checkout: a small round help button, so it does not cover the payment details */
+@media (max-width: 899px) { html body .chat-fab.is-mini { width: 48px; height: 48px; padding: 0; } html body .chat-fab.is-mini .chat-fab-label { display: none; } }
+@media (min-width: 900px) { html body .dh > .dh-status { align-self: end; } html body .dh.is-office > .dh-tiles { grid-column: 1 / -1; grid-template-columns: repeat(8, minmax(0, 1fr)); } }
+html body .dcard .dcard-foot { justify-content: flex-start; }

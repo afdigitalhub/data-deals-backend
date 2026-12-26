@@ -10,7 +10,7 @@ import { useApp } from '../lib/app-state';
 import { Logo, NetText } from './ui';
 import { House, Dices, Store, Smartphone, Clock, Gift, Trophy, Tag, BadgeCheck, Wallet, PackageSearch, Truck, ShieldCheck, UserRound, Headphones, MessageCircle, Users, BellRing, PhoneCall, Zap, UserPlus, GraduationCap, MessageSquare, Ticket, ReceiptText, ScanSearch } from 'lucide-react';
 import { buildMenu, type MenuIcon } from '../lib/menu';
-import { IcChat, IcGift, IcHeadset, IcHome, IcList, IcLogout, IcMenu, IcPhone, IcReceipt, IcSpin, IcTag, IcTrophy, IcSettings, IcStore, IcTruck, IcUser, IcWallet, IcWhatsApp, IcWifi, IcX, IcClock, IcShield } from './icons';
+import { IcArrow, IcChat, IcGift, IcHeadset, IcHome, IcList, IcLogout, IcMenu, IcPhone, IcReceipt, IcSpin, IcTag, IcTrophy, IcSettings, IcStore, IcTruck, IcUser, IcWallet, IcWhatsApp, IcWifi, IcX, IcClock, IcShield } from './icons';
 
 const NAV = [
   { to: '/data-bundles', label: 'Buy data' },
@@ -32,24 +32,16 @@ const MENU_ICON: Record<MenuIcon, ReactNode> = {
 };
 
 /** The app menu (phone drawer), built from lib/menu so customers, agents and visitors see the right items. */
-function useMenu(): { title: string; items: DrawerItem[] }[] {
+function useMenu(): { title: string; fold?: boolean; items: DrawerItem[] }[] {
   const { user, agent, config } = useApp();
   const isAgent = !!agent && !['rejected', 'pending', 'pending_payment'].includes(agent.status);
   return buildMenu({ signedIn: !!user, isAgent, isSubAgent: !!agent?.isSubAgent, whatsapp: config?.business.whatsappNumber, community: config?.communityOn !== false, shaizy: config?.shaizyOn !== false, offers: config?.offers }).map((g) => ({
-    title: g.title, items: g.items.map((i) => ({ ...i, icon: MENU_ICON[i.icon] })),
+    title: g.title, fold: g.fold, items: g.items.map((i) => ({ ...i, icon: MENU_ICON[i.icon] })),
   }));
 }
 
-/** A soft colour for each menu icon, so the list is easy to scan. Same item = same colour every time. */
-const TONES = ['green', 'gold', 'blue', 'violet', 'rose', 'teal', 'orange'] as const;
-const TONE_BY_LABEL: Record<string, (typeof TONES)[number]> = {
-  Dashboard: 'green', Home: 'green', 'Ask Shaizy': 'gold', 'Spin & win': 'rose', 'Get the app': 'blue', 'Phone notifications': 'orange', 'Buy airtime': 'teal',
-  'MTN MashUp': 'gold', 'AFA registration': 'violet', 'Result checkers': 'blue', 'Agent store': 'violet', Prices: 'gold', 'Sub agents': 'teal', Customers: 'blue', Messages: 'green',
-  'Free data codes': 'rose', 'Profit & withdrawals': 'green', 'Refer & earn': 'rose', Leaderboard: 'gold', 'Promo codes': 'orange', 'Claim a code': 'violet',
-  Transactions: 'orange', Orders: 'gold', 'Track an order': 'teal', 'Verify a number': 'blue', 'Become a reseller': 'violet', 'Security & two-step': 'green', Profile: 'blue', Support: 'teal', 'WhatsApp us': 'green',
-};
-const toneOf = (to: string, label: string) => TONE_BY_LABEL[label] ?? TONES[[...(to + label)].reduce((a, c) => a + c.charCodeAt(0), 0) % TONES.length];
-const IconTile = ({ to, label, children }: { to: string; label: string; children: ReactNode }) => <span className="di-ic" data-tone={toneOf(to, label)}>{children}</span>;
+/** One calm colour for every menu icon. */
+const IconTile = ({ children }: { to?: string; label?: string; children: ReactNode }) => <span className="di-ic">{children}</span>;
 
 function NetDot({ code }: { code: string }) {
   return <span className={`net-dot net-dot-${code.toLowerCase()}`} aria-hidden="true">{code === 'TELECEL' ? 'T' : code}</span>;
@@ -168,16 +160,16 @@ export function Header({ onYellow = false }: { onYellow?: boolean }) {
                   <Link to="/login?next=/agent" className="drawer-item"><IcUser /><span>Reseller login</span></Link>
                 </div>
               )}
-              {!brand && menu.map((g) => (
-                <div key={g.title} className="drawer-group">
-                  <div className="drawer-label">{g.title}</div>
+              {!brand && menu.map((g) => { const Tag = g.fold ? 'details' : 'div'; return (
+                <Tag key={g.title} className={`drawer-group${g.fold ? ' is-fold' : ''}`} {...(g.fold && g.items.some((i) => i.to.split('?')[0] === path) ? { open: true } : {})}>
+                  {g.fold ? <summary className="drawer-label">{g.title}<IcArrow width={16} height={16} /></summary> : g.title === 'Main' ? null : <div className="drawer-label">{g.title}</div>}
                   {g.items.map((i) => i.external
                     ? <a key={i.label} href={i.to} target="_blank" rel="noopener" className="drawer-item"><IconTile to={i.to} label={i.label}>{i.icon}</IconTile><span><NetText>{i.label}</NetText></span></a>
                     : i.soon
                       ? <span key={i.label} className="drawer-item is-soon" aria-disabled="true"><IconTile to={i.to} label={i.label}>{i.icon}</IconTile><span><NetText>{i.label}</NetText></span><em>Soon</em></span>
                       : <Link key={i.label} to={i.to} className={`drawer-item ${path === i.to && !i.to.includes('?') ? 'active' : ''}`}><IconTile to={i.to} label={i.label}>{i.icon}</IconTile><span><NetText>{i.label}</NetText></span></Link>)}
-                </div>
-              ))}
+                </Tag>
+              ); })}
               {!brand && user && <div className="drawer-group"><button className="drawer-item" onClick={async () => { await logout(); setOpen(false); navigate('/'); }}><IcLogout /><span>Log out</span></button></div>}
               {!brand && isStaff && <div className="drawer-group"><div className="drawer-label">Team</div><Link to="/admin" className="drawer-item"><IcSettings /><span>Admin dashboard</span></Link></div>}
             </div>
@@ -199,8 +191,8 @@ export function Footer() {
       <div className="container">
         <div className="footer-cols">
           <div>
-            <Logo light />
-            <p className="small" style={{ marginTop: 12, maxWidth: '34ch', color: '#B9BBC0' }}><NetText tone="dark">Data bundles and airtime for MTN, AirtelTigo and Telecel.</NetText> Pay with Mobile Money or card.</p>
+            <Logo />
+            <p className="small" style={{ marginTop: 12, maxWidth: '34ch' }}>Data and airtime for MTN, AirtelTigo and Telecel.</p>
             {(b?.supportEmail || b?.supportPhone || b?.whatsappNumber || b?.whatsappChannel) && (
               <ul className="small" style={{ listStyle: 'none', padding: 0, display: 'grid', gap: 6 }}>
                 {b?.supportPhone && <li>Call: <a href={`tel:${b.supportPhone.replace(/\s/g, '')}`}>{b.supportPhone}</a></li>}
@@ -223,7 +215,7 @@ export function Footer() {
             <ul><li><Link to="/about">About</Link></li>{config?.communityOn !== false && <li><Link to="/community">Agent community</Link></li>}<li><Link to="/terms">Terms</Link></li><li><Link to="/privacy">Privacy</Link></li><li><Link to="/refund-policy">Refund policy</Link></li></ul>
           </div>
         </div>
-        <div className="small" style={{ borderTop: '1px solid #2A2C31', marginTop: 32, paddingTop: 18, color: '#8E9197' }}>
+        <div className="small" style={{ borderTop: '1px solid var(--line)', marginTop: 32, paddingTop: 18 }}>
           © {new Date().getFullYear()} {b?.name || 'AIG Data Solution'}. MTN, Telecel and AT are trademarks of their respective owners. AIG Data Solution is an independent reseller and is not affiliated with any network.
         </div>
       </div>
