@@ -17,7 +17,9 @@ export const config = {
   isProduction,
   isTest,
   port: Number(env.PORT || 3000),
-  databaseUrl: env.DATABASE_URL || '',
+  /** NEW_DATABASE_URL, when set, is the database in use; DATABASE_URL is then only the old one that data is moved from, once. */
+  databaseUrl: env.NEW_DATABASE_URL || env.DATABASE_URL || '',
+  oldDatabaseUrl: env.NEW_DATABASE_URL ? env.DATABASE_URL || '' : '',
   publicBaseUrl,
   secureCookies: publicBaseUrl.startsWith('https://'),
   // Used to sign guest order/ticket access links. Must be a long random value in production.

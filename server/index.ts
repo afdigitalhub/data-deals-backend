@@ -1,6 +1,7 @@
 import { config, assertProductionConfig, paymentsMode } from './config.js';
 import { migrate } from './db/migrate.js';
 import { pool } from './db/pool.js';
+import { moveData } from './db/movedata.js';
 import { createApp } from './app.js';
 import { loadPersistedBans } from './http/security.js';
 import { finishJobs, startWorker, usedWithin, hasOpenWork } from './services/jobs.js';
@@ -16,6 +17,7 @@ async function main() {
     process.exit(1);
   }
   await migrate();
+  await moveData();
   await loadPersistedBans();
   const server = createApp();
   server.keepAliveTimeout = 65_000;

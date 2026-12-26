@@ -9,7 +9,7 @@ function buildPoolConfig(): PoolConfig {
   const raw = config.databaseUrl;
   if (!raw) return { connectionString: raw };
   const url = new URL(raw);
-  const isLocal = ['localhost', '127.0.0.1', ''].includes(url.hostname) || url.searchParams.has('host');
+  const isLocal = ['localhost', '127.0.0.1', ''].includes(url.hostname) || url.searchParams.has('host') || !url.hostname.includes('.'); // a name without a dot is the host's own private network
   // We manage TLS explicitly (verified certificates for Neon), so drop URL flags that would override it.
   url.searchParams.delete('sslmode');
   url.searchParams.delete('channel_binding');
