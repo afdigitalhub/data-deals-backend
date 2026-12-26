@@ -34,8 +34,9 @@ export function TwoStepSetup({ onDone, base = '/api/admin/security' }: { onDone?
     <div className="setup-qr">
       <Qr text={s.uri} label="QR code for your authenticator app" />
       <div>
-        <p className="small" style={{ marginTop: 0 }}>Scan this with your authenticator app. Can't scan? Enter this key instead:</p>
+        <p className="small" style={{ marginTop: 0 }}>On another phone or a computer? Scan this with your authenticator app. On this same phone? Copy the key, then in the app choose “Enter a setup key” and paste it.</p>
         <div className="secret mono">{s.secret.match(/.{1,4}/g)!.join(' ')}</div>
+        <div style={{ margin: '0 0 14px' }}><CopyButton text={s.secret} label="Copy key" /></div>
         <Field label="6-digit code from the app"><Input inputMode="numeric" autoComplete="one-time-code" value={code} maxLength={7} onChange={(e) => setCode(e.target.value)} style={{ letterSpacing: '.18em', fontSize: '1.25rem', fontWeight: 700 }} placeholder="123456" /></Field>
         {err ? <div style={{ marginBottom: 10 }}><Alert>{errMsg(err)}</Alert></div> : null}
         <button className="btn btn-dark" disabled={busy || code.replace(/\s/g, '').length !== 6} onClick={confirm}>{busy ? <Spinner /> : 'Turn on'}</button>
