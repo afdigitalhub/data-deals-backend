@@ -893,6 +893,10 @@ table.table { width: 100%; border-collapse: collapse; font-size: var(--fs-ui); }
 .num-check-badge svg { width: 17px; height: 17px; }
 .num-check.is-verified { background: var(--success-bg); color: var(--success-ink); }
 .num-check.is-new { background: var(--warn-bg); color: var(--warn-ink); }
+.num-check.is-checking { background: #E3EEFC; color: #123F78; }
+.num-check.is-refused { background: #FCE4E1; color: #8C1D13; }
+[data-theme="dark"] .num-check.is-checking { background: #14304F; color: #CFE3FB; }
+[data-theme="dark"] .num-check.is-refused { background: #4A1813; color: #FFD9D4; }
 .num-check-text { font-weight: 500; }
 
 /* Delivery steps on the order page */
@@ -1046,6 +1050,7 @@ table.table { width: 100%; border-collapse: collapse; font-size: var(--fs-ui); }
 .agent-tabs a { min-height: 44px; display: inline-flex; align-items: center; }
 .agent-earn .earn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
 .earn-row div { background: rgba(255,255,255,.07); border-radius: var(--r-sm); padding: 10px 12px; display: flex; flex-direction: column; }
+.agent-earn .earn-row div:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .earn-row span { font-size: var(--fs-caption); color: rgba(255,255,255,.72); font-weight: 700; }
 .earn-row b { font-size: var(--fs-body); font-variant-numeric: tabular-nums; }
 .store-link-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--soft); border-radius: var(--r-md); padding: 8px 8px 8px 14px; margin-bottom: 18px; min-width: 0; }

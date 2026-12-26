@@ -40,7 +40,7 @@ export function BlockedNumbersPage() {
               <header className="ocard-head">
                 <input type="checkbox" aria-label={`Select ${i.phone}`} checked={sel.has(i.id)} onClick={(e) => e.stopPropagation()} onChange={(e) => { const n = new Set(sel); if (e.target.checked) n.add(i.id); else n.delete(i.id); setSel(n); }} />
                 <NetworkBadge code={i.network} size="sm" />
-                <div className="ocard-title"><b>Not verified</b>{!i.blocked && <span className="pill pill-warn">Let through</span>}{i.verifiedSince && <span className="pill pill-success">Verified since</span>}</div>
+                <div className="ocard-title"><b>{i.state === 'checking' ? 'Checking' : 'Unverified'}</b>{!i.blocked && <span className="pill pill-warn">Let through</span>}{i.verifiedSince && <span className="pill pill-success">Verified since</span>}</div>
                 <b className="ocard-price">{i.attempts}×</b>
               </header>
               <CopyRow label="Phone" value={i.phone} />

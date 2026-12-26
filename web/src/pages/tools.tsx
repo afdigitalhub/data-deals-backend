@@ -29,7 +29,7 @@ export function NumberCheckPage() {
       <div className="container" style={{ maxWidth: 580, padding: '24px 16px 48px' }}>
         <div className="eyebrow">Verify a number</div>
         <h1>Verify a number</h1>
-        <p className="muted">Check if a number is verified before you order. A verified number has received bundles from us before. We only show that one number.</p>
+        <p className="muted">Check if a number is verified before you order. Verified means it can receive data. Checking means the network has not answered yet. Unverified means the network refused it. We only show that one number.</p>
         <form className="card" onSubmit={check} noValidate>
           <Field label="Phone number"><Input inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="0244123456" /></Field>
           <p className="tiny muted" style={{ margin: '0 0 12px' }}>Verification is for MTN numbers only.</p>
@@ -40,10 +40,10 @@ export function NumberCheckPage() {
           <div className="card ncheck-result" style={{ marginTop: 16 }}>
             <div className="ncheck-head"><b className="mono">{res.phone}</b>{res.detectedNetwork && <span className="row" style={{ gap: 6 }}><NetworkBadge code={res.detectedNetwork} size="sm" />{NET[res.detectedNetwork]}</span>}</div>
             <div className="ncheck-rows">
-              {(!res.detectedNetwork || res.detectedNetwork === 'MTN') ? <NumberStatusNote status={res.status} phone={res.phone} /> : <div className="ncheck-row ok"><IcCheck aria-hidden="true" /><div><b>Verification</b><span>Number verification is for MTN numbers only. {NET[res.detectedNetwork]} orders are delivered normally.</span></div></div>}
+              {(!res.detectedNetwork || res.detectedNetwork === 'MTN') ? <NumberStatusNote status={res.status} state={res.state} blocked={res.blocked} phone={res.phone} /> : <div className="ncheck-row ok"><IcCheck aria-hidden="true" /><div><b>Verification</b><span>Number verification is for MTN numbers only. {NET[res.detectedNetwork]} orders are delivered normally.</span></div></div>}
               </div>
             <div className="row" style={{ marginTop: 12 }}>
-              <Link to={`/data-bundles${res.detectedNetwork ? `?network=${res.detectedNetwork}` : ''}`} className="btn btn-yellow">Buy data for this number</Link>
+              {!res.blocked && <Link to={`/data-bundles${res.detectedNetwork ? `?network=${res.detectedNetwork}` : ''}`} className="btn btn-yellow">Buy data for this number</Link>}
               <button className="btn btn-ghost btn-sm" onClick={() => setWhy(true)}>Why can data take longer?</button>
             </div>
           </div>
@@ -134,7 +134,7 @@ export function BulkPage() {
                   <span className="bulk-n">{l.line}</span>
                   {l.status === 'ok' ? <>
                     <NetworkBadge code={l.network} size="sm" />
-                    <div className="bulk-main"><b className="mono">{l.phone}</b><span>{l.productName} · {l.verified ? <span className="ok-text"><IcBadgeCheck width={14} height={14} /> Verified</span> : <span className="warn-text">Reviewing: new number, first delivery can take longer</span>}</span></div>
+                    <div className="bulk-main"><b className="mono">{l.phone}</b><span>{l.productName} · {l.verified ? <span className="ok-text"><IcBadgeCheck width={14} height={14} /> Verified</span> : <span className="warn-text">{l.numberState === 'checking' ? 'Checking: the network has not answered yet, it may take longer' : l.numberState === 'unverified' ? 'Unverified: the network does not accept it now' : 'New number: the first delivery can take longer'}</span>}</span></div>
                     <b className="num">{ghs(l.priceMinor)}</b>
                   </> : <div className="bulk-main"><b className="mono">{l.raw}</b><span className="danger-text">{l.error}</span></div>}
                 </div>

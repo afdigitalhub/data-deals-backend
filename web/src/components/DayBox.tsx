@@ -11,7 +11,7 @@ const Cash = ({ v }: { v: number }) => <><small>GHS</small>{cedis(v)}</>;
 
 interface Today {
   balanceMinor: number | null; orders: number; dataMb: number; revenueMinor: number | null; delivered: number; onTheWay: number;
-  profitMinor?: number | null; review?: number; failed?: number;
+  profitMinor?: number | null; sendingProfitMinor?: number; review?: number; failed?: number;
 }
 
 export function DayBox({ role, depositOn = true }: { role: 'customer' | 'agent' | 'admin'; depositOn?: boolean }) {
@@ -50,6 +50,7 @@ export function DayBox({ role, depositOn = true }: { role: 'customer' | 'agent' 
         <div className="daybox-foot">
           {d.orders > 0 && <span className="ok"><i />{d.delivered} delivered today</span>}
           {d.onTheWay > 0 && <span className="go"><i />{d.onTheWay} on the way</span>}
+          {!hideMoney && role !== 'customer' && (d.sendingProfitMinor ?? 0) > 0 && <span className="go"><i />Profit includes GHS {cedis(d.sendingProfitMinor!)} on orders still being sent</span>}
           {admin && !!d.review && <Link to="/admin/review" className="look"><i />{d.review} under review</Link>}
           {admin && !!d.failed && <Link to="/admin/failed" className="bad"><i />{d.failed} failed to handle</Link>}
         </div>

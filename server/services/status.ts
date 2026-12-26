@@ -4,7 +4,7 @@
 export type CustomerStatus = 'pending_payment' | 'payment_failed' | 'expired' | 'sending' | 'registering' | 'delivered' | 'failed';
 
 export const CUSTOMER_STATUS_LABEL: Record<CustomerStatus, string> = {
-  pending_payment: 'Awaiting payment', payment_failed: 'Payment failed', expired: 'Expired (not paid)',
+  pending_payment: 'Awaiting payment', payment_failed: 'Payment failed', expired: 'Not paid',
   sending: 'Sending', registering: 'Reviewing', delivered: 'Delivered', failed: 'Failed',
 };
 

@@ -34,8 +34,8 @@ export function registerCommandRoutes(r: Router) {
     const [t, open] = await Promise.all([todayTotals({}), adminOpenOrders()]);
     const base = { ...t, onTheWay: Math.max(0, t.onTheWay - open.failedToday), review: open.review, failed: open.failed };
     if (!seeMoney) return { today: { ...base, revenueMinor: null, balanceMinor: null, profitMinor: null } };
-    const [s, balanceMinor] = await Promise.all([summary(resolvePeriod('today', null, null)), supplierBalanceMinor()]);
-    return { today: { ...base, profitMinor: (s as any).current.platformProfitMinor, balanceMinor } };
+    const [s, balanceMinor, way] = await Promise.all([summary(resolvePeriod('today', null, null)), supplierBalanceMinor(), comingProfit()]);
+    return { today: { ...base, profitMinor: Number((s as any).current.platformProfitMinor ?? 0) + way.comingMinor, sendingProfitMinor: way.comingMinor, balanceMinor } };
   });
 
   // The owner's record: one day or one week, and the day-by-day list with a file to keep.

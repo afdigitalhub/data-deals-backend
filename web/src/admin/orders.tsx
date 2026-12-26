@@ -12,7 +12,7 @@ import { ReportToSupplierModal } from './complaints';
 
 // What the customer sees for each internal status (the four delivery words once paid).
 const CUSTOMER_WORD: Record<string, [string, string]> = {
-  pending_payment: ['pending_payment', 'Awaiting payment'], payment_failed: ['payment_failed', 'Payment failed'], expired: ['expired', 'Expired'],
+  pending_payment: ['pending_payment', 'Awaiting payment'], payment_failed: ['payment_failed', 'Payment failed'], expired: ['expired', 'Not paid'],
   paid: ['sending', 'Sending'], queued: ['sending', 'Sending'], processing: ['sending', 'Sending'], needs_review: ['registering', 'Reviewing'],
   successful: ['delivered', 'Delivered'], failed: ['sending', 'Pending'], refund_pending: ['failed', 'Failed · refund on the way'], refunded: ['failed', 'Failed · refunded'],
 };
@@ -23,24 +23,28 @@ const UNPAID = ['pending_payment', 'payment_failed', 'expired'];
 /** "I paid but it does not show": asks Paystack about this order. It is only marked paid when Paystack confirms it. */
 function VerifyPayment({ reference, onDone }: { reference: string; onDone: () => void }) {
   const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const [note, setNote] = useState<{ ok: boolean; text: string; similar?: any[]; amount?: number } | null>(null);
   const check = async (e: { stopPropagation: () => void }) => {
     e.stopPropagation(); setBusy(true); setNote(null);
     try {
-      const r = await post<{ result: string }>(`/api/admin/orders/${reference}/verify-payment`, {});
+      const r = await post<{ result: string; similar?: any[]; amountMinor?: number }>(`/api/admin/orders/${reference}/verify-payment`, {});
       const paid = ['confirmed', 'already_paid', 'already_confirmed'].includes(r.result);
       setNote(paid ? { ok: true, text: 'Paystack confirms the payment. The order is being sent now.' }
         : r.result === 'amount_mismatch' ? { ok: false, text: 'Paystack has a payment, but the amount is different. The order was put in review.' }
           : r.result === 'no_payment_started' ? { ok: false, text: 'Not paid: the customer never started a payment for this order.' }
             : r.result === 'still_pending' ? { ok: false, text: 'Not paid yet: Paystack is still waiting for the customer to approve it.' }
-              : { ok: false, text: 'Not paid: Paystack has no successful payment for this order.' });
+              : { ok: false, text: 'NOT PAID. Paystack says the customer did not finish this payment (it shows as Abandoned or Failed there). No money reached you, so do not refund it. We keep asking Paystack for 3 days: if the money shows, the order is sent by itself.', similar: r.similar, amount: r.amountMinor });
       if (paid || r.result === 'amount_mismatch') setTimeout(onDone, 1800);
     } catch (x) { setNote({ ok: false, text: errMsg(x) }); } finally { setBusy(false); }
   };
   return (
     <div style={{ marginTop: 8 }} onClick={(e) => e.stopPropagation()}>
       <button type="button" className="btn btn-dark btn-sm" disabled={busy} onClick={check}>{busy ? <Spinner /> : 'Verify payment'}</button>
-      {note && <div style={{ marginTop: 8 }}><Alert kind={note.ok ? 'success' : 'info'}>{note.text}</Alert></div>}
+      {note && <div style={{ marginTop: 8 }}><Alert kind={note.ok ? 'success' : 'info'}>{note.text}</Alert>
+        {!!note.similar?.length && <div className="card-soft" style={{ marginTop: 8 }}><b className="small">Customer shows you a MoMo message for {ghs(note.amount ?? 0)}?</b>
+          <p className="small muted" style={{ margin: '4px 0 8px' }}>These orders of the same amount were paid near that time. The message may be for one of them. Compare the time, and ask the customer about the number.</p>
+          {note.similar.map((x) => <div key={x.reference} className="small" style={{ padding: '6px 0', borderTop: '1px solid var(--line)' }}><Link to={`/admin/orders/${x.reference}`} className="link mono">{x.reference}</Link> · {x.product} to <b className="mono">{x.phone}</b><br />Paid {dateTime(x.paidAt)} · {x.deliveredAt ? `Delivered ${dateTime(x.deliveredAt)}` : 'Not delivered yet'}</div>)}
+        </div>}</div>}
     </div>
   );
 }
@@ -121,7 +125,7 @@ export function OrdersPage({ queue }: { queue?: 'manual' | 'review' | 'failed' |
                 <td className="small">{o.store ? <><b>{o.store}</b><div className="tiny muted">{o.sellerRole}{o.parentStore ? ` of ${o.parentStore}` : ''}</div></> : <span className="muted">Main site</span>}</td>
                 <td className="num nowrap">{ghs(o.totalMinor)}</td>
                 <td><StatusPill status={o.paymentStatus === 'none' ? 'initialized' : o.paymentStatus} label={o.paymentStatus === 'none' ? 'None' : o.paymentStatus === 'wallet' ? 'Wallet' : undefined} /></td>
-                <td><StatusPill status={o.status} /></td>
+                <td><StatusPill status={o.status} label={o.status === 'expired' ? 'Not paid' : undefined} /></td>
                 <td className="mono tiny">{o.supplierReference || '—'}</td>
                 <td className="nowrap small">{dateTime(o.createdAt)}</td>
                 <td className="nowrap small">{o.deliveredAt ? dateTime(o.deliveredAt) : <span className="muted">—</span>}</td>

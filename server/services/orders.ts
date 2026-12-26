@@ -17,7 +17,7 @@ import { scheduleEndOfDayReport, scheduleOwnerReport } from './report.js';
 import { getSetting } from './settings.js';
 import { audit } from './audit.js';
 import { pollServiceOrders } from './serviceorders.js';
-import { TRIAL_MAX_MB, TRIAL_WARNING, trialEnabled, UNVERIFIED_BLOCK_TEXT, UNVERIFIED_PENDING_TEXT, checkNumber, numberBlocked, recordBlockedNumber, supplierUnverified } from './numbers.js';
+import { TRIAL_MAX_MB, TRIAL_WARNING, trialEnabled, UNVERIFIED_BLOCK_TEXT, UNVERIFIED_PENDING_TEXT, checkNumber, numberBlocked, numberState, recordBlockedNumber, supplierUnverified } from './numbers.js';
 import { creditRefund, debitForOrder, reconcileDeposits } from './wallet.js';
 import { reconcileServicePayments } from './storeservices.js';
 import { agentBySlug, agentByUser, creditStoreProfit, normalizeCode, promoUses, reconcileFeePayments, reverseStoreProfit, storeQuote, agentRenewalReminders } from './agents.js';
@@ -45,7 +45,7 @@ const ALLOWED: Record<OrderStatus, OrderStatus[]> = {
 };
 
 export const STATUS_LABEL: Record<OrderStatus, string> = {
-  pending_payment: 'Awaiting payment', payment_failed: 'Payment failed', expired: 'Expired (not paid)', paid: 'Paid',
+  pending_payment: 'Awaiting payment', payment_failed: 'Payment failed', expired: 'Not paid', paid: 'Paid',
   queued: 'Queued for delivery', processing: 'Delivering', successful: 'Delivered', failed: 'Delivery failed',
   needs_review: 'Being checked', refund_pending: 'Refund in progress', refunded: 'Refunded',
 };
@@ -259,7 +259,7 @@ export async function createOrder(ctx: Ctx, input: CreateOrderInput) {
   const numChk = prod?.kind === 'data' && input.recipientPhone ? await checkNumber(input.recipientPhone, input.networkCode) : null;
   const numBlocked = numChk ? await numberBlocked(numChk) : false;
   // Every number the supplier calls unverified is saved for the admin, whether we stop the sale or let it through.
-  if (numChk && supplierUnverified(numChk)) await recordBlockedNumber(input.recipientPhone!, input.networkCode, 'checkout', input.storeSlug, numBlocked);
+  if (numChk && supplierUnverified(numChk)) await recordBlockedNumber(input.recipientPhone!, input.networkCode, 'checkout', input.storeSlug, numBlocked, numberState(numChk));
   let trial: { accepted_at: string; refund_momo: string } | null = null;
   if (numBlocked) {
     const small = Number((await one('SELECT data_mb FROM products WHERE id = $1', [input.productId]))?.data_mb ?? 0);
@@ -962,6 +962,20 @@ export async function adminEscalate(ctx: Ctx, reference: string, note: string) {
 export async function reconcileOpenPayments() {
   const stale = await q(`SELECT provider_reference FROM payments WHERE status = 'initialized' AND created_at < now() - interval '90 seconds' AND created_at > now() - interval '3 days' AND (verified_at IS NULL OR verified_at < now() - interval '60 seconds') ORDER BY id LIMIT 50`);
   for (const p of stale) { try { await confirmPayment(p.provider_reference, 'reconcile'); } catch (e) { log.warn('reconcile failed', { ref: p.provider_reference, err: e }); } }
+  // An unpaid order never dies in silence: for 3 days we ask Paystack again every hour. If the money shows late, the order is paid and sent by itself.
+  const late = await q(`UPDATE payments SET verified_at = now() WHERE id IN (SELECT p.id FROM payments p JOIN orders o ON o.id = p.order_id WHERE p.status IN ('abandoned','failed') AND o.status IN ('pending_payment','payment_failed','expired')
+      AND p.created_at > now() - interval '3 days' AND p.verified_at < now() - interval '1 hour' ORDER BY p.verified_at LIMIT 15) RETURNING provider_reference`);
+  for (const p of late) { try { await confirmPayment(p.provider_reference, 'reconcile'); } catch (e) { log.warn('late payment check failed', { ref: p.provider_reference, err: e }); } }
+}
+
+/**
+ * Paid orders of the same amount close in time. When somebody shows a Mobile Money message for an order Paystack calls unpaid, the money
+ * is very often on one of these: they tried again, sometimes for another number.
+ */
+async function sameAmountPaid(o: any) {
+  return q(`SELECT o2.reference, o2.recipient_phone AS phone, o2.product_snapshot->>'name' AS product, o2.status, o2.paid_at, o2.delivered_at
+      FROM orders o2 WHERE o2.id <> $1 AND o2.payment_source = 'paystack' AND o2.total_minor = $2 AND o2.paid_at BETWEEN $3::timestamptz - interval '2 hours' AND $3::timestamptz + interval '6 hours'
+      ORDER BY abs(extract(epoch FROM o2.paid_at - $3::timestamptz)) LIMIT 4`, [o.id, o.total_minor, o.created_at]);
 }
 
 /** Store owner / reseller / parent agent presses "Check payment" on one of their own unpaid orders. */
@@ -976,8 +990,9 @@ export async function adminVerifyPayment(ctx: Ctx, reference: string) {
   if (!o) throw notFound('Order not found');
   const r = await verifyOrderPayment(o);
   await audit(ctx, 'order.verify_payment', 'order', o.reference, { status: o.status }, r);
-  return r;
+  return UNPAID_STATES.includes(r.status) ? { ...r, amountMinor: Number(o.total_minor), similar: (await sameAmountPaid(o)).map((x: any) => ({ reference: x.reference, phone: x.phone, product: x.product, status: x.status, paidAt: x.paid_at, deliveredAt: x.delivered_at })) } : r;
 }
+const UNPAID_STATES = ['pending_payment', 'payment_failed', 'expired'];
 async function verifyOrderPayment(o: any) {
   if (!['pending_payment', 'payment_failed', 'expired'].includes(o.status)) return { status: o.status, result: 'already_paid' };
   const pays = await q(`SELECT provider_reference FROM payments WHERE order_id = $1 AND status IN ('initialized','abandoned','failed') ORDER BY id DESC LIMIT 5`, [o.id]);

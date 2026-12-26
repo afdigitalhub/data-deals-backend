@@ -16,7 +16,7 @@ import { confirmPayment, createOrder, customerRequestRefund, priceOrder, refundO
 import { attachReferral } from '../services/rewards.js';
 import { customerStatus, customerTimeline } from '../services/status.js';
 import { estimateAll, estimateDelivery } from '../services/eta.js';
-import { checkNumber, numberBlocked, recordBlockedNumber, registeredName, supplierUnverified, trialEnabled } from '../services/numbers.js';
+import { checkNumber, numberBlocked, numberState, recordBlockedNumber, registeredName, supplierUnverified, trialEnabled } from '../services/numbers.js';
 import { verifySecondFactor } from '../services/totp.js';
 import { assertNotLocked, clearFailedLogins, recordFailedLogin, recordStaffDevice } from '../services/security.js';
 import { storeQuote, phoneBelongsToAgent } from '../services/agents.js';
@@ -167,8 +167,8 @@ export function registerPublicRoutes(r: Router) {
     // The registered name is for signed-in people on the website only; guests and store links get the Verified badge alone.
     const name = ctx.user ? await registeredName(b.phone, b.network ?? null) : null;
     const blocked = await numberBlocked(c);
-    if (supplierUnverified(c) && !c.slow) await recordBlockedNumber(c.phone, b.network ?? null, 'check', null, blocked);
-    return { phone: c.phone, status: c.status, verified: c.status === 'verified', firstTime: c.status !== 'verified', blocked, pending: !!c.pending, ...(c.slow ? { slow: true } : {}), trial: blocked && !c.pending && (await trialEnabled()), ...(name ? { name } : {}) };
+    if (supplierUnverified(c) && !c.slow) await recordBlockedNumber(c.phone, b.network ?? null, 'check', null, blocked, numberState(c));
+    return { phone: c.phone, state: numberState(c), status: c.status, verified: c.status === 'verified', firstTime: c.status !== 'verified', blocked, pending: !!c.pending, ...(c.slow ? { slow: true } : {}), trial: blocked && !c.pending && (await trialEnabled()), ...(name ? { name } : {}) };
   });
 
   // Estimated delivery time per network (empty when the owner has switched it off).

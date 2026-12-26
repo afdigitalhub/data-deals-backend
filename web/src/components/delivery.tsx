@@ -18,32 +18,27 @@ export function EtaLine({ eta, compact = false, live }: { eta: Eta | null | unde
   );
 }
 
-/** Verified / Not verified result for the recipient number, shown before payment. */
-export function NumberStatusNote({ status, phone, short = false, blocked = false, pending = false, network, children }: { status: NumberStatus | null; phone?: string; short?: boolean; blocked?: boolean; pending?: boolean; network?: string | null; children?: ReactNode }) {
+export type NumberState = 'verified' | 'checking' | 'unverified' | 'new';
+/**
+ * One label for one meaning, the same on every page:
+ * Verified: the network accepts it. Checking: the network has not answered yet. Unverified: the network said no.
+ * New number: nobody could tell us yet, the first delivery can take longer.
+ */
+export function NumberStatusNote({ status, state, phone, short = false, blocked = false, pending = false, network, children }: { status: NumberStatus | null; state?: NumberState; phone?: string; short?: boolean; blocked?: boolean; pending?: boolean; network?: string | null; children?: ReactNode }) {
   if (!status) return null;
   // Verification only applies to MTN numbers. Other networks are delivered normally.
   if (network && network !== 'MTN' && !blocked) return null;
-  if (blocked && pending) return <div className="num-check is-new" role="status"><span className="num-check-badge"><IcAlert aria-hidden="true" />Checking</span><span className="num-check-text">{UNVERIFIED_PENDING_NOTE}</span></div>;
-  if (blocked) return <div className="num-check is-new" role="alert"><span className="num-check-badge"><IcAlert aria-hidden="true" />Cannot pay</span><span className="num-check-text">{UNVERIFIED_BLOCK_NOTE}</span></div>;
-  // Still being checked with the network: the same word as the Check Numbers page, and the customer may go ahead and pay.
-  if (pending && status !== 'verified') return <div className={`num-check is-new${short ? ' short' : ''}`} role="status"><span className="num-check-badge"><IcAlert aria-hidden="true" />Checking</span><span className="num-check-text">{short ? 'Still checking this number. You can pay now.' : 'We are still checking this number with the network. You can pay now and follow the delivery live on your order page.'}{children}</span></div>;
-  if (short) {
-    return status === 'verified'
-      ? <div className="num-check is-verified short" role="status"><span className="num-check-badge"><IcBadgeCheck aria-hidden="true" />Verified</span><span className="num-check-text">Has received bundles from us before</span></div>
-      : <div className="num-check is-new short" role="status"><span className="num-check-badge"><IcAlert aria-hidden="true" />Reviewing</span><span className="num-check-text">New number: the first delivery can take longer</span></div>;
-  }
-  if (status === 'verified') {
-    return (
-      <div className="num-check is-verified" role="status">
-        <span className="num-check-badge"><IcBadgeCheck aria-hidden="true" />Verified</span>
-        <span className="num-check-text">{phone ? `${phone} has received bundles from us before.` : 'This number has received bundles from us before.'}{children}</span>
-      </div>
-    );
-  }
+  const s: NumberState = state ?? (status === 'verified' ? 'verified' : pending ? 'checking' : blocked ? 'unverified' : 'new');
+  const V = {
+    verified: { cls: 'is-verified', icon: <IcBadgeCheck aria-hidden="true" />, label: 'Verified', text: short ? 'This number can receive data' : `${phone || 'This number'} can receive data. Orders to it are normally quick.` },
+    checking: { cls: 'is-checking', icon: <IcClock aria-hidden="true" />, label: 'Checking', text: blocked ? UNVERIFIED_PENDING_NOTE : short ? 'The network has not answered yet. You can pay, but it may take longer.' : 'The network has not answered for this number yet. It is not verified and not refused. You can pay now, but the data may take longer. If it cannot be delivered, you get your money back.' },
+    unverified: { cls: 'is-refused', icon: <IcAlert aria-hidden="true" />, label: 'Unverified', text: blocked ? UNVERIFIED_BLOCK_NOTE : 'The network does not accept data for this number right now, mostly because the SIM is new or was registered again. Your order will wait until it is accepted.' },
+    new: { cls: 'is-new', icon: <IcAlert aria-hidden="true" />, label: 'New number', text: short ? 'The first delivery can take longer' : NOT_VERIFIED_NOTE },
+  }[s];
   return (
-    <div className="num-check is-new" role="status">
-      <span className="num-check-badge"><IcAlert aria-hidden="true" />Reviewing</span>
-      <span className="num-check-text">{NOT_VERIFIED_NOTE}{children}</span>
+    <div className={`num-check ${V.cls}${short && !(blocked && s !== 'verified') ? ' short' : ''}`} role={s === 'unverified' ? 'alert' : 'status'}>
+      <span className="num-check-badge">{V.icon}{V.label}</span>
+      <span className="num-check-text">{V.text}{children}</span>
     </div>
   );
 }
@@ -188,7 +183,7 @@ export function NumberCheckLink({ network }: { network?: string | null }) {
           </form>
           {err && <p className="ncheck-err" role="alert">{err}</p>}
           {res && (!res.detectedNetwork || res.detectedNetwork === 'MTN'
-            ? <NumberStatusNote status={res.status} phone={res.phone} />
+            ? <NumberStatusNote status={res.status} state={res.state} blocked={res.blocked} phone={res.phone} />
             : <div className="num-check is-verified" role="status"><span className="num-check-badge"><IcBadgeCheck aria-hidden="true" />Ready</span><span className="num-check-text">No verification is needed for this network. Orders are delivered normally.</span></div>)}
           <p className="ncheck-note">Verification is for MTN numbers. We only show that one number.</p>
         </div>

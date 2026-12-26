@@ -785,11 +785,11 @@ export function registerAdminRoutes(r: Router) {
   // ---------- Numbers we could not take payment for (not verified by the supplier) ----------
   r.get('/api/admin/blocked-numbers', requirePerm('orders.view'), async (ctx) => {
     const term = String(ctx.query?.get?.('q') ?? '').replace(/\D/g, '');
-    const rows = await q(`SELECT b.id, b.phone, b.network_code, b.attempts, b.first_seen, b.last_seen, b.last_source, b.blocked, a.store_name,
+    const rows = await q(`SELECT b.id, b.phone, b.network_code, b.attempts, b.first_seen, b.last_seen, b.last_source, b.blocked, b.state, a.store_name,
         EXISTS (SELECT 1 FROM orders o WHERE o.recipient_phone = b.phone AND o.status = 'successful' AND o.delivered_at > b.first_seen) AS verified_since
       FROM blocked_numbers b LEFT JOIN agents a ON a.id = b.last_store_id
       WHERE ($1 = '' OR b.phone LIKE '%' || $1 || '%') ORDER BY b.last_seen DESC LIMIT 1000`, [term]);
-    return { total: rows.length, items: rows.map((x: any) => ({ id: Number(x.id), phone: x.phone, network: x.network_code, attempts: Number(x.attempts), firstSeen: x.first_seen, lastSeen: x.last_seen, source: x.last_source, blocked: x.blocked !== false, store: x.store_name || null, verifiedSince: !!x.verified_since })) };
+    return { total: rows.length, items: rows.map((x: any) => ({ id: Number(x.id), phone: x.phone, network: x.network_code, attempts: Number(x.attempts), firstSeen: x.first_seen, lastSeen: x.last_seen, source: x.last_source, blocked: x.blocked !== false, state: x.state || null, store: x.store_name || null, verifiedSince: !!x.verified_since })) };
   });
 
   // ---------- Free data codes (platform) ----------

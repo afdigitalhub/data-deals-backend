@@ -25,6 +25,8 @@ export function RecordBox() {
     return () => { gone = true; clearInterval(t); document.removeEventListener('visibilitychange', load); };
   }, [range, day]);
 
+  // Profit on orders still being sent counts now (Mohammed's rule). It leaves by itself when an order fails or is refunded.
+  const way = d && d.to >= today && d.comingOrders > 0 ? Math.max(0, d.comingMinor) : 0;
   const step = range === 'week' ? 7 : 1;
   const latest = d ? d.to >= today : true;
   const when = !d ? ' ' : range === 'week' ? `${dayName(d.from)} to ${dayName(d.to)}` : d.day === today ? `Today, ${dayName(d.day)}` : dayName(d.day, true);
@@ -51,12 +53,12 @@ export function RecordBox() {
           <Link to="/admin/orders"><span className="daybox-l">Total orders</span><b>{n(d?.orders.toLocaleString('en-GH'))}</b></Link>
           <div><span className="daybox-l">GB sold</span><b>{n(<>{d && (d.dataMb / 1024).toLocaleString('en-GH', { maximumFractionDigits: 1 })}<small className="after">GB</small></>)}</b></div>
           <div><span className="daybox-l">Sales</span><b>{n(<Cash v={d?.salesMinor ?? 0} />)}</b></div>
-          <div className="rec-main"><span className="daybox-l">My profit</span><b>{n(<Cash v={d?.profitMinor ?? 0} />)}</b></div>
+          <div className="rec-main"><span className="daybox-l">My profit</span><b>{n(<Cash v={(d?.profitMinor ?? 0) + way} />)}</b></div>
         </div>
         <div className="daybox-foot">
           {d && <span className="ok"><i />{d.delivered} delivered</span>}
           {d?.onWay > 0 && <span className="go"><i />{d.onWay} on the way</span>}
-          {latest && d?.comingOrders > 0 && d.comingMinor > 0 && <span className="go rec-coming"><i />About GHS {cedis(d.comingMinor)} more profit when they are delivered</span>}
+          {way > 0 && <span className="go rec-coming"><i />Profit: GHS {cedis(d.profitMinor)} delivered, about GHS {cedis(way)} still being sent</span>}
           {d?.refunded > 0 && <span className="bad"><i />{d.refunded} refunded</span>}
           <Link to="/admin/suppliers">Supplier balance {d ? d.supplierBalanceMinor === null ? 'not reported' : `GHS ${cedis(d.supplierBalanceMinor)}` : ''}</Link>
         </div>
@@ -94,9 +96,10 @@ export function RecordBox() {
             {d?.joinFeesMinor > 0 && <Line name="Agent joining fees" v={d.joinFeesMinor} />}
             <Line minus name="Supplier cost" v={d?.costMinor ?? 0} /><Line minus name="Agents and sub agents" v={(d?.agentsMinor ?? 0) + (d?.subAgentsMinor ?? 0)} /><Line minus name="Paystack fee on these orders" v={d?.feesMinor ?? 0} />
             {d?.rewardsMinor > 0 && <Line minus name="Rewards given to customers" v={d.rewardsMinor} />}
-            <Line sum name="My profit" v={d?.profitMinor ?? 0} />
+            {way > 0 && <><Line sum name="Profit from delivered orders" v={d?.profitMinor ?? 0} /><Line name={`Orders still being sent (${d.comingOrders})`} v={way} /></>}
+            <Line sum name="My profit" v={(d?.profitMinor ?? 0) + way} />
           </ul>
-          <p className="rec-note">An order adds its profit here when the data is delivered, not when the customer pays.{latest && d?.comingOrders > 0 && d.comingMinor > 0 ? ` ${d.comingOrders} order${d.comingOrders === 1 ? '' : 's'} on the way will add about GHS ${cedis(d.comingMinor)}.` : ''}</p>
+          <p className="rec-note">An order adds its profit as soon as it is paid and sending. If it fails or you refund it, its profit is taken away by itself. The part still being sent is worked out from the last supplier price, so it can move a little.</p>
           {d?.noCost > 0 && <p className="rec-note">{d.noCost} delivered order{d.noCost === 1 ? ' has' : 's have'} no supplier cost yet, so this may be a little high.</p>}
           <Link to="/admin/books" className="rec-all">See all my records <IcArrow width={16} height={16} /></Link>
         </div>

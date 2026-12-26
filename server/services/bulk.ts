@@ -11,7 +11,7 @@ import { HttpError, conflict, notFound, type Ctx } from '../http/core.js';
 import { agentByUser, storeClosedReason, storePrices } from './agents.js';
 import { enqueue, registerJob } from './jobs.js';
 import { alertAdmins, notify } from './notify.js';
-import { checkNumber } from './numbers.js';
+import { checkNumber, numberBlocked, numberState, type NumberState } from './numbers.js';
 import { addEvent, openOrderForNumber, quote, transition } from './orders.js';
 import { getSetting } from './settings.js';
 import { debitForOrder, startDeposit } from './wallet.js';
@@ -22,7 +22,7 @@ export const zBulkText = z.string().max(5000);
 export interface BulkLine {
   line: number; raw: string; phone: string | null; network: string | null; sizeMb: number | null;
   productId: number | null; productName: string | null; priceMinor: number | null; status: 'ok' | 'error';
-  error: string | null; verified: boolean | null;
+  error: string | null; verified: boolean | null; numberState?: NumberState;
 }
 
 /** Ghana prefixes by network (from the networks table). */
@@ -90,7 +90,10 @@ export async function checkBulk(ctx: Ctx, text: string, networkOverride: string 
     l.status = 'ok';
   }
   // Live number check for the valid lines (verified = we have delivered to it before).
-  await Promise.all(lines.filter((l) => l.status === 'ok').map(async (l) => { l.verified = (await checkNumber(l.phone!, l.network)).status === 'verified'; }));
+  await Promise.all(lines.filter((l) => l.status === 'ok').map(async (l) => { const c = await checkNumber(l.phone!, l.network); l.verified = c.status === 'verified'; l.numberState = numberState(c);
+    // Same rule as a single order: no payment for a number the network has refused.
+    if (await numberBlocked(c)) { l.status = 'error'; l.error = c.pending ? 'Still being checked by the network. Try again in a few minutes' : 'Unverified number. The network does not accept data for it now'; }
+  }));
   const ok = lines.filter((l) => l.status === 'ok');
   return { lines, okCount: ok.length, errorCount: lines.length - ok.length, totalMinor: ok.reduce((a, l) => a + l.priceMinor!, 0), agentPrices: table.agentPrices };
 }

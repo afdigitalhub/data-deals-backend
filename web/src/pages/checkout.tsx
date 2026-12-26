@@ -143,7 +143,7 @@ export function CheckoutPage() {
                   <p>We could not confirm this number yet. For now it can only receive 1GB or less. Please go back and choose a 1GB bundle.</p>
                   <button type="button" className="btn btn-yellow btn-block" onClick={() => history.back()}>Choose 1GB</button>
                 </div>
-              ) : check ? <div style={{ marginTop: 12 }}><NumberStatusNote status={check.status} blocked={check.blocked} pending={check.pending} network={network} /></div> : <div className="row tiny muted" style={{ marginTop: 12 }}><Spinner /> Checking this number…</div>}
+              ) : check ? <div style={{ marginTop: 12 }}><NumberStatusNote status={check.status} state={check.state} blocked={check.blocked} pending={check.pending} network={network} /></div> : <div className="row tiny muted" style={{ marginTop: 12 }}><Spinner /> Checking this number…</div>}
               {eta?.enabled && eta.networks[network] && <div style={{ marginTop: 10 }}><EtaLine eta={eta.networks[network]} live={liveEtaText(delivery, network)} /></div>}
             </div>
 
@@ -391,7 +391,7 @@ function statusView(o: Order, justPaid: boolean) {
     case 'delivered': return { ...ok, title: 'Delivered', body: `The ${o.kind === 'airtime' ? 'airtime' : 'bundle'} has been delivered to ${o.recipientPhone}. Thank you for buying from AIG Data Solution.` };
     case 'pending_payment': return justPaid ? { ...wait, title: 'Confirming your payment', body: 'This usually takes a few seconds. If you approved the Mobile Money prompt, please wait on this page.' } : { ...wait, title: 'Waiting for payment', body: 'Your order is saved. Complete the payment to continue.' };
     case 'payment_failed': return { ...bad, title: 'Payment not completed', body: 'No money was taken for this attempt. You can try again below.' };
-    case 'expired': return { ...bad, title: 'Order expired', body: 'This order was not paid in time. Please start a new purchase.' };
+    case 'expired': return { ...bad, title: 'Not paid', body: 'No payment has reached us for this order, so no data was sent. If money left your phone, do not pay again yet: we keep asking Paystack for 3 days, and your data is sent by itself once the payment shows. If no money left, you can order again.' };
     case 'sending': return { ...wait, title: 'Sending your bundle', body: `Payment received. We are sending it to ${o.recipientPhone} now. Check your phone: it can arrive before this page updates.` };
     case 'registering': return { ...wait, title: 'Reviewing your order', body: 'We are checking this order before it goes out. This mostly happens with a number that is new to us. Your payment is safe: we either deliver it or refund you in full.' };
     case 'failed':

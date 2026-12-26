@@ -10,6 +10,8 @@ import { refundOffer, withRefundState } from './orders.js';
 import { queueUserPush, sendBroadcast } from './push.js';
 import { businessRecord, comingProfit } from './records.js';
 import { getSetting } from './settings.js';
+import { detectNetwork } from './bulk.js';
+import { checkNumber, numberBlocked, numberState } from './numbers.js';
 import { topics, type Topic } from './shaizyknow.js';
 import { todayTotals } from './today.js';
 import { walletBalance } from './wallet.js';
@@ -223,7 +225,7 @@ async function ownerAnswer(t: string, raw: string): Promise<ShaizyReply | null> 
   if (/\b(profit|sales|sold|made|make|earn(ed)?|today|yesterday|week|agents?|sub|give|pay|business|how is|summary|record)\b/.test(t)) {
     const week = /\bweek/.test(t); const y = /\byesterday\b/.test(t); const day = new Date(Date.now() - (y ? 86_400_000 : 0)).toISOString().slice(0, 10);
     const [r, c] = await Promise.all([businessRecord(week ? 'week' : 'day', day), comingProfit()]); const when = week ? 'This week' : y ? 'Yesterday' : 'Today';
-    return out(`${when} your profit is ${ghs(r.profitMinor)}.\n\nOrders: ${r.orders} (${(r.dataMb / 1024).toLocaleString('en-GB', { maximumFractionDigits: 1 })}GB)\nSales: ${ghs(r.salesMinor)}\nDelivered: ${r.delivered}\n\nFor your agents: ${ghs(r.agentsMinor)}\nFor sub agents: ${ghs(r.subAgentsMinor)}\nTotal to put aside: ${ghs(r.agentsMinor + r.subAgentsMinor)}\n\nPaystack will pay you: ${ghs(r.payoutMinor)}${!y && c.comingOrders && c.comingMinor > 0 ? `\n\n${plural(c.comingOrders, 'order')} on the way will add about ${ghs(c.comingMinor)}.` : ''}`, [{ label: 'Full record', to: '/admin/books' }]);
+    const way = !y && c.comingOrders ? Math.max(0, c.comingMinor) : 0; return out(`${when} your profit is ${ghs(r.profitMinor + way)}.${way ? `\nDelivered: ${ghs(r.profitMinor)}. Still being sent (${plural(c.comingOrders, 'order')}): about ${ghs(way)}.` : ''}\n\nOrders: ${r.orders} (${(r.dataMb / 1024).toLocaleString('en-GB', { maximumFractionDigits: 1 })}GB)\nSales: ${ghs(r.salesMinor)}\nDelivered: ${r.delivered}\n\nFor your agents: ${ghs(r.agentsMinor)}\nFor sub agents: ${ghs(r.subAgentsMinor)}\nTotal to put aside: ${ghs(r.agentsMinor + r.subAgentsMinor)}\n\nPaystack will pay you: ${ghs(r.payoutMinor)}`, [{ label: 'Full record', to: '/admin/books' }]);
   }
   return null;
 }
@@ -239,7 +241,8 @@ async function agentAnswer(t: string, v: Viewer): Promise<ShaizyReply | null> {
   if (/\b(profit|balance|earn(ed|ings)?|commission|made|make|sales|sold|orders? today|today|how is my store|my store)\b/.test(t) && !/\bprice\b/.test(t)) {
     const [bal, d] = await Promise.all([agentBalance(Number(a.id)), todayTotals({ userId: v.userId ?? undefined, agentId: Number(a.id) })]);
     const p = (await one(`SELECT COALESCE(sum(CASE WHEN agent_id = $1 THEN agent_profit_minor ELSE parent_profit_minor END), 0)::bigint AS today FROM orders WHERE via_store AND (agent_id = $1 OR parent_agent_id = $1) AND status = 'successful' AND delivered_at >= date_trunc('day', now())`, [a.id]))!;
-    return out(`Your store today:\nOrders: ${d.orders} (${(d.dataMb / 1024).toLocaleString('en-GB', { maximumFractionDigits: 1 })}GB)\nDelivered: ${d.delivered}\nOn the way: ${d.onTheWay}\nProfit from delivered orders: ${ghs(Number(p.today))}\n\nProfit you can withdraw: ${ghs(bal)}`, [L.profit, L.agentOrders]);
+    const way = (await one(`SELECT COALESCE(sum(CASE WHEN agent_id = $1 THEN agent_profit_minor ELSE parent_profit_minor END), 0)::bigint AS p FROM orders WHERE via_store AND (agent_id = $1 OR parent_agent_id = $1) AND status IN ('paid','queued','processing','needs_review') AND NOT is_test`, [a.id]))!;
+    return out(`Your store today:\nOrders: ${d.orders} (${(d.dataMb / 1024).toLocaleString('en-GB', { maximumFractionDigits: 1 })}GB)\nDelivered: ${d.delivered}\nOn the way: ${d.onTheWay}\nProfit from delivered orders: ${ghs(Number(p.today))}\n\nMy profit: ${ghs(bal + Number(way.p))}\nReady to withdraw: ${ghs(bal)}\nStill being sent: ${ghs(Number(way.p))}`, [L.profit, L.agentOrders]);
   }
   if (/\bsub ?agents?\b/.test(t) && !a.parent_agent_id) {
     const s = (await one(`SELECT count(*) FILTER (WHERE status = 'active')::int AS n FROM agents WHERE parent_agent_id = $1`, [a.id]))!;
@@ -298,6 +301,13 @@ async function speedAnswer(t: string): Promise<ShaizyReply> {
   if (!lines.length) return { reply: 'Most bundles arrive within minutes of payment. The order page shows the progress live.', links: [L.buy], handoff: false, topic: 'speed' };
   return { reply: `${lines.join('\n')}\n\n${slow ? 'Slow does not mean lost. Every paid order is delivered or refunded, so you can order now and keep your place in the line. If you need data this minute, start with a network that is normal.' : 'It is a good time to buy.'}`, links: [L.buy], handoff: false, topic: 'speed', chips: ['MTN prices', 'Track my order'] };
 }
+async function numberAnswer(phone: string): Promise<ShaizyReply> {
+  const net = await detectNetwork(phone).catch(() => null); const done = (reply: string, chips: string[]): ShaizyReply => ({ reply, links: [L.check, L.buy], handoff: false, topic: 'number', chips });
+  if (net && net !== 'MTN') return done(`${phone} is a ${netName(net)} number. Only MTN numbers need to be verified, so you can buy for it now.`, [`${netName(net)} prices`]);
+  const c = await checkNumber(phone, 'MTN'); const st = numberState(c);
+  return done(st === 'verified' ? `${phone} is verified ✅ You can buy data for it now.` : st === 'checking' ? `${phone} is still being checked. The network has not said yes or no yet. You can pay, but the data may take longer. Ask me again in a few minutes and I will check again.`
+    : st === 'unverified' ? `${phone} is unverified. The network does not accept data for it right now, mostly because the SIM is new or was registered again. ${(await numberBlocked(c)) ? 'You cannot pay for it here, so you lose no money. ' : ''}Use another number, or try again later.` : `${phone} is a new number to us and I could not get an answer from the network just now. The first delivery can take longer.`, st === 'checking' ? [`Is ${phone} verified?`, 'MTN prices'] : ['MTN prices']);
+}
 async function buyAnswer(t: string, phone: string | null = null): Promise<ShaizyReply | null> {
   const size = /(\d+(?:\.\d+)?)\s?(gb|mb|data)/.exec(t); if (!size) return null; let nets = NETWORKS.filter(([, , re]) => re.test(t)).map(([c]) => c as string);
   const own = phone ? (await one<{ code: string }>('SELECT code FROM networks WHERE $1 = ANY(prefixes)', [phone.slice(0, 3)]))?.code : undefined; if (!nets.length && own) nets = [own];
@@ -351,12 +361,21 @@ async function think(history: Turn[], v: Viewer, full: string, angry: boolean): 
   // What the person already gave earlier in this chat is remembered, so nobody has to type it twice.
   const said = [...history.slice(0, -1)].reverse().filter((h) => h.role === 'user').map((h) => h.content); const knownRef = said.map(refIn).find(Boolean) ?? null; const knownPhone = said.map((s) => phoneIn(s).phone).find(Boolean) ?? null;
   if (num.phone && /\b(what|which) (network|line|sim)\b|\bis (it|this) (mtn|telecel|airtel|at)\b/.test(t)) return networkOf(num.phone);
+  if (num.phone && !wantsOrder && /\b(verif(y|ied|ication)|unverified|eligible)\b/.test(t)) return numberAnswer(num.phone);
   if (num.phone && (askedForNumber || wantsOrder || /^\D*[\d\s+-]+\D{0,12}$/.test(raw))) {
     const rows = await ordersFor(v, null, num.phone); if (rows.length) return orderAnswer(v, rows, angry, num.phone);
     return say('order', `I do not see any paid order for ${num.phone} in the last 60 days. Is it the right number? Send the number that was to get the data, or the order number that starts with AIG.\n\nIf money left your phone but there is no order, tell the team and add your transaction ID from the MoMo message.`, [L.track], angry);
   }
   const t2 = await taught(full); if (t2) return say('taught', t2.answer);
-  const f = pick((x) => !!x.first && !(v.owner && x.id === 'private')); if (f && !(num.phone && wantsOrder)) return tell(f);
+  // "Is 0241234567 verified?": ask the network now and say exactly what it answered.
+  const askNum = num.phone ?? (/\b(my|the|this|that) number\b/.test(t) ? knownPhone : null);
+  if (askNum && /\b(verif(y|ied|ication)|unverified|valid|check(ing)?|eligible|registered)\b/.test(t) && !wantsOrder) return numberAnswer(askNum);
+  const f = pick((x) => !!x.first && !(v.owner && x.id === 'private')); if (f && !(num.phone && wantsOrder)) {
+    if (f.text === '@speed') return speedAnswer(t);
+    if (f.text === '@me') return say('whoami', v.owner ? `You are ${first ?? 'the owner'}, the boss here. I work for you: I answer your customers and tell you what needs you.` : v.agent ? `You are ${first ?? 'one of our agents'}, and you run the store ${(v.agent as any).store_name ?? ''}. I can tell you your sales, your profit and where any customer’s order is.` : v.userId ? `You are ${first ?? 'our customer'}, and you are signed in. I am Shaizy, here to help you. I can see your own orders, so just ask me.` : 'You are our visitor, and you are welcome. You are not signed in, so I do not know your name. Send me an order number or a phone number and I can check it for you.');
+    if (f.text === '@order') { const own = await ordersFor(v, knownRef ?? v.orderRef ?? null, knownRef || v.orderRef ? null : knownPhone); if (own.length) return orderAnswer(v, own, angry, knownRef || v.orderRef ? null : knownPhone); return say('order', 'Send me the phone number that was to get the data, or the order number that starts with AIG, and I will tell you where it is. Most bundles arrive within minutes, but some networks take longer.', [L.track]); }
+    return tell(f);
+  }
   const quick = await quickAnswer(t, raw, num.phone, history); if (quick) return quick;
 
   if (/\b(forgot|forget|forgotten|reset|lost|change|remember)\b.*\bpassword\b|\bpassword\b.*\b(forgot|forget|forgotten|reset|wrong|not working|dont)\b|\bcant (log ?in|sign ?in|enter)\b|\bhow\b.*\bchange\b.*\bpassword\b|\bunable to log ?in\b/.test(t))

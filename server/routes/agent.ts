@@ -173,7 +173,8 @@ export function registerAgentRoutes(r: Router) {
     const [t, balanceMinor, p] = await Promise.all([todayTotals({ userId: Number(ctx.user!.id), agentId: Number(a.id) }), walletBalance(ctx.user!.id),
       one(`SELECT COALESCE(sum(amount_minor), 0)::bigint AS profit FROM agent_ledger WHERE agent_id = $1 AND type IN ('sale_profit','sub_profit','profit_reversal','sub_fee')
         AND created_at >= date_trunc('day', now() AT TIME ZONE 'Africa/Accra') AT TIME ZONE 'Africa/Accra'`, [a.id])]);
-    return { today: { ...t, balanceMinor, profitMinor: Number(p!.profit) } };
+    const way = await sendingProfit(Number(a.id), `date_trunc('day', now() AT TIME ZONE 'Africa/Accra') AT TIME ZONE 'Africa/Accra'`);
+    return { today: { ...t, balanceMinor, profitMinor: Number(p!.profit) + way, sendingProfitMinor: way } };
   });
 
   r.get('/api/agent/dashboard', requireUser, async (ctx) => {
@@ -187,7 +188,7 @@ export function registerAgentRoutes(r: Router) {
           count(DISTINCT lower(contact_email)) FILTER (WHERE status IN ('paid','queued','processing','needs_review','successful'))::int AS customers
         FROM orders WHERE agent_id = $1 AND via_store AND created_at >= ${since} AND ($2 OR NOT is_test)`, [a.id, includeTest]);
       const p = await one(`SELECT COALESCE(sum(amount_minor), 0)::bigint AS profit FROM agent_ledger WHERE agent_id = $1 AND type IN ('sale_profit','sub_profit','profit_reversal','sub_fee') AND created_at >= ${since}`, [a.id]);
-      stats[k] = { revenueMinor: Number(o.revenue), orders: o.orders, customers: o.customers, profitMinor: Number(p.profit) };
+      stats[k] = { revenueMinor: Number(o.revenue), orders: o.orders, customers: o.customers, profitMinor: Number(p.profit) + await sendingProfit(Number(a.id), since) };
     }
     const money = await one(`SELECT
         COALESCE(sum(amount_minor) FILTER (WHERE type IN ('sale_profit','sub_profit','profit_reversal','sub_fee','commission')), 0)::bigint AS earned,
@@ -661,6 +662,12 @@ export function registerAgentRoutes(r: Router) {
   });
 }
 
+/** Profit on paid orders that are still being sent. It shows in the agent's profit at once, and leaves by itself when an order fails or is refunded. */
+async function sendingProfit(agentId: number, since: string): Promise<number> {
+  const x = await one(`SELECT COALESCE(sum(CASE WHEN agent_id = $1 THEN agent_profit_minor ELSE 0 END + CASE WHEN parent_agent_id = $1 THEN parent_profit_minor ELSE 0 END), 0)::bigint AS p
+    FROM orders WHERE (agent_id = $1 OR parent_agent_id = $1) AND via_store AND status IN ('paid','queued','processing','needs_review') AND paid_at >= ${since} AND ($2 OR NOT is_test)`, [agentId, paymentsMode() !== 'live']);
+  return Number(x?.p ?? 0);
+}
 function agentOrderRow(o: any) {
   const cs = customerStatus(o.status, o.refund_state);
   return {
