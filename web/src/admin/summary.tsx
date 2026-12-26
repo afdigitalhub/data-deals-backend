@@ -24,7 +24,7 @@ export function SummaryPage() {
           <div className="ds-top"><div><span>Total sales</span><b>{ghs(s.salesMinor)}</b><small>{n(s.orders, 'order')}</small></div><div><span>Net profit</span><b className={s.netMinor < 0 ? 'bad' : ''}>{signed(s.netMinor)}</b><small>after every cost</small></div></div>
           <div className="ds-grid">
             <Panel title="Orders">
-              <Line l="Delivered" v={s.delivered} note={ghs(s.deliveredMinor)} /><Line l="Pending" v={s.pending} note={s.pending ? ghs(s.pendingMinor) : undefined} /><Line l="Failed" v={s.failed} note={s.failed ? ghs(s.failedMinor) : undefined} /><Line l="Refunds sent" v={s.refunds} note={s.refunds ? ghs(s.refundsMinor) : undefined} />
+              <Line l="Delivered" v={s.delivered} note={ghs(s.deliveredMinor)} /><Line l="Pending" v={s.pending} note={s.pending ? ghs(s.pendingMinor) : undefined} /><Line l="Failed" v={s.failed} note={s.failed ? ghs(s.failedMinor) : undefined} /><Line l="Refunds sent" v={s.refunds} note={s.refunds ? ghs(s.refundsMinor) : undefined} /><Line l="Scheduled orders sent" v={s.scheduled} note={s.scheduledMissed ? `${s.scheduledMissed} missed` : undefined} />
             </Panel>
             <Panel title="Profit">
               <Line l="Delivered sales" v={ghs(s.doneSalesMinor)} /><Line l="Supplier cost" v={ghs(s.costMinor)} minus={s.costMinor > 0} /><Line strong l="Gross profit" v={signed(s.grossMinor)} /><Line l="Paystack charges" v={ghs(s.feesMinor)} minus={s.feesMinor > 0} />

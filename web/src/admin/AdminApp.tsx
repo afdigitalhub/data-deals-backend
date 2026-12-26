@@ -26,6 +26,7 @@ import { DailyReportCard } from './report';
 import { CommandCenter } from './command';
 import { EmergencyPage } from './emergency';
 import { MarginPage } from './margin';
+import { SchedulesAdminPage } from './schedules';
 import { BonusPage } from './bonus';
 import { SummaryPage } from './summary';
 
@@ -34,6 +35,7 @@ const NAV: { to: string; label: string; icon: ReactNode; perm: string; group?: s
   { to: '/admin/orders', label: 'Orders', icon: <IcCart />, perm: 'orders.view' },
   { to: '/admin/queue', label: 'Manual delivery', icon: <IcClock />, perm: 'orders.view' },
   { to: '/admin/review', label: 'Needs review', icon: <IcAlert />, perm: 'orders.view' },
+  { to: '/admin/schedules', label: 'Scheduled orders', icon: <IcClock />, perm: 'orders.view' },
   { to: '/admin/failed', label: 'Failed orders', icon: <IcAlert />, perm: 'orders.view' },
   { to: '/admin/agents?tab=withdrawals', label: 'Agent profit & payouts', icon: <IcWallet />, perm: 'agents.manage' },
   { to: '/admin/services', label: 'Checkers & AFA', icon: <IcPlug />, perm: 'orders.view' },
@@ -117,6 +119,7 @@ export default function AdminApp() {
   else if (path === '/admin/site') page = <SiteBrandPage />;
   else if (path === '/admin/bonus') page = <BonusPage />;
   else if (path === '/admin/summary') page = <SummaryPage />;
+  else if (path === '/admin/schedules') page = <SchedulesAdminPage />;
   else if (path === '/admin/margin') page = <MarginPage />;
   else if (path === '/admin/emergency') page = <EmergencyPage />;
   else if (path === '/admin/security') page = <SecurityPage />;

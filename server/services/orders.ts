@@ -886,6 +886,7 @@ export async function periodicTasks() {
   await scheduleOwnerReport().catch((e) => log.warn('owner report schedule failed', { err: e }));
   await scheduleEndOfDayReport().catch((e) => log.warn('closing totals schedule failed', { err: e }));
   await (await import('./autocare.js')).checkWatchedNumbers().catch((e) => log.warn('number watch failed', { err: e }));
+  await (await import('./schedules.js')).sweepSchedules().catch((e) => log.warn('schedule sweep failed', { err: e }));
   await returnUnclaimed().catch((e) => log.warn('unclaimed bonus return failed', { err: e }));
   await agentRenewalReminders().catch((e) => log.warn('renewal reminders failed', { err: e }));
 }

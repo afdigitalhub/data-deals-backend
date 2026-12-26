@@ -342,7 +342,7 @@ function QuickBuy({ product, onClose }: { product: Product; onClose: () => void 
       {err && <div style={{ marginTop: 10 }}><Alert>{err}</Alert></div>}
       <button className="btn btn-yellow btn-block btn-lg" style={{ marginTop: 16 }} onClick={() => { if (!n) return setErr('Enter a valid Ghana mobile number'); navigate(checkoutUrl({ productId: product.id, network: product.network, phone: n })); }}>Continue to checkout</button>
       <button className="btn btn-light btn-block" style={{ marginTop: 8 }} onClick={() => { if (!n) return setErr('Enter a valid Ghana mobile number'); if (!addToCart({ productId: product.id, network: product.network, dataMb: product.dataMb, phone: n })) return setErr('Your cart is full. Pay for it first.'); setAdded(n); setPhone(''); setErr(null); }}>Add to cart</button>
-      {added ? <div style={{ marginTop: 12 }} role="status"><Alert kind="success">{productLabel(product)} for {added} is in your cart. Add another number, or <Link to="/cart" className="link">open your cart</Link>.</Alert></div> : <p className="tiny muted" style={{ textAlign: 'center', margin: '10px 0 0' }}>Buying more than one? Add each to your cart and pay once.</p>}
+      {added ? <div style={{ marginTop: 12 }} role="status"><Alert kind="success">{productLabel(product)} for {added} is in your cart. Add another number, or <Link to="/cart" className="link">open your cart</Link>.</Alert></div> : <p className="tiny muted" style={{ textAlign: 'center', margin: '10px 0 0' }}>Buying more than one? Add each to your cart and pay once. Need it later or every month? <Link to={`/account/schedules?product=${product.id}${n ? `&phone=${n}` : ''}`} className="link">Schedule it</Link>.</p>}
     </Modal>
   );
 }

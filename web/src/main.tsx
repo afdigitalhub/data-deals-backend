@@ -34,6 +34,7 @@ const GuestOrdersPage = lazy(() => import('./pages/account').then((m) => ({ defa
 const HoldListPage = lazy(() => import('./pages/track').then((m) => ({ default: m.HoldListPage as ComponentType<any> })));
 const ReceiptPage = lazy(() => import('./pages/receipt').then((m) => ({ default: m.ReceiptPage as ComponentType<any> })));
 const CartPage = lazy(() => import('./pages/cart').then((m) => ({ default: m.CartPage as ComponentType<any> })));
+const SchedulesPage = lazy(() => import('./pages/schedules').then((m) => ({ default: m.SchedulesPage as ComponentType<any> })));
 const LivePage = lazy(() => import('./pages/live').then((m) => ({ default: m.LivePage as ComponentType<any> })));
 const CalculatorPage = lazy(() => import('./pages/calculator').then((m) => ({ default: m.CalculatorPage as ComponentType<any> })));
 const TrackPage = lazy(() => import('./pages/track').then((m) => ({ default: m.TrackPage as ComponentType<any> })));
@@ -107,6 +108,7 @@ const routes: R[] = [
   ['/account/wallet', () => <Redirect to="/account/transactions" />],
   ['/account/deposit', () => <AccountDeposit />],
   ['/account/transactions', () => <AccountTransactions />],
+  ['/account/schedules', () => <SchedulesPage />],
   ['/account/recipients', () => <AccountRecipients />],
   ['/account/tickets', () => <AccountTickets />],
   ['/account/profile', () => <AccountProfile />],

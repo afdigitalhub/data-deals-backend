@@ -54,6 +54,7 @@ export function buildMenu(v: MenuViewer): MenuGroup[] {
   g.push({ title: 'Money and orders', items: [
     ...(v.signedIn ? [{ to: '/account/transactions', label: 'Transactions', icon: 'receipt' as const }] : []),
     { to: v.signedIn ? '/account/orders' : '/track', label: 'Orders', icon: 'list' },
+    ...(v.signedIn ? [{ to: '/account/schedules', label: 'Scheduled orders', icon: 'clock' as const }] : []),
     { to: '/track', label: 'Track an order', icon: 'truck' },
     { to: '/number-check', label: 'Verify a number', icon: 'verify' },
     { to: '/live', label: 'Live deliveries', icon: 'clock' },
