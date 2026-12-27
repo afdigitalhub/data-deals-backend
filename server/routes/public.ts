@@ -16,6 +16,7 @@ import { confirmPayment, createOrder, customerRequestRefund, priceOrder, refundO
 import { attachReferral } from '../services/rewards.js';
 import { customerStatus, customerTimeline } from '../services/status.js';
 import { estimateAll, estimateDelivery } from '../services/eta.js';
+import { trackServices } from '../services/serviceorders.js';
 import { checkNumber, numberBlocked, numberState, recordBlockedNumber, registeredName, supplierUnverified, trialEnabled } from '../services/numbers.js';
 import { verifySecondFactor } from '../services/totp.js';
 import { assertNotLocked, clearFailedLogins, recordFailedLogin, recordStaffDevice } from '../services/security.js';
@@ -235,9 +236,11 @@ export function registerPublicRoutes(r: Router) {
     const rows = await q(`SELECT reference, status, network_code, recipient_phone, total_minor, free_code_id, EXISTS (SELECT 1 FROM refunds r WHERE r.order_id = orders.id AND r.provider_refund_id IS NOT NULL) AS via_paystack, product_snapshot->>'name' AS product, created_at, paid_at, delivered_at FROM orders
       WHERE status NOT IN ('pending_payment','expired','payment_failed') AND (($1::text IS NOT NULL AND reference = $1) OR ($1::text IS NULL AND recipient_phone = $2 AND created_at > now() - interval '60 days'))
       ORDER BY created_at DESC LIMIT 10`, [ref || null, phone]);
-    if (!rows.length) throw notFound(ref ? 'We could not find an order with that number.' : 'No data was ordered for that number in the last 60 days. Type the number that was to get the data, or the order number.');
+    const services = await trackServices(ref || null, phone);
+    if (!rows.length && !services.length) throw notFound(ref ? 'We could not find an order with that number.' : 'No data was ordered for that number in the last 60 days. Type the number that was to get the data, or the order number.');
     const words = await refundWordsFor(rows as any[]);
-    return { orders: (await withRefundState(rows as any[])).map((o: any) => { const s = customerStatus(o.status, o.refund_state, !!o.free_code_id); return { refundState: o.status === 'failed' ? o.refund_state ?? null : null, refundMinor: o.status === 'failed' && o.refund_state ? Number(o.total_minor) : null, reference: o.reference, status: s.status, statusLabel: s.label, refundNote: s.refundNote, refundReason: words.get(o.reference) ?? null, refundSlow: o.via_paystack === true, network: o.network_code, product: o.product, placedAt: o.created_at, paidAt: o.paid_at ?? null, deliveredAt: o.delivered_at ?? null, recipient: o.recipient_phone ? String(o.recipient_phone).replace(/^(\d{3})\d+(\d{3})$/, '$1****$2') : null }; }) };
+    const data = (await withRefundState(rows as any[])).map((o: any) => { const s = customerStatus(o.status, o.refund_state, !!o.free_code_id); return { refundState: o.status === 'failed' ? o.refund_state ?? null : null, refundMinor: o.status === 'failed' && o.refund_state ? Number(o.total_minor) : null, reference: o.reference, status: s.status, statusLabel: s.label, refundNote: s.refundNote, refundReason: words.get(o.reference) ?? null, refundSlow: o.via_paystack === true, network: o.network_code, product: o.product, placedAt: o.created_at, paidAt: o.paid_at ?? null, deliveredAt: o.delivered_at ?? null, recipient: o.recipient_phone ? String(o.recipient_phone).replace(/^(\d{3})\d+(\d{3})$/, '$1****$2') : null }; });
+    return { orders: [...data, ...services].sort((x: any, y: any) => new Date(y.placedAt).getTime() - new Date(x.placedAt).getTime()).slice(0, 10) };
   });
 
   // A customer whose order stayed failed for 24 hours asks for their money back. It goes to the admin; nothing is paid automatically.

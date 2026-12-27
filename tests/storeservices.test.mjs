@@ -141,6 +141,18 @@ test('AFA on a store link: Ghana Card is used for the supplier then dropped; pro
   assert.equal(await profit(), before + 300);
 });
 
+test('Track finds AFA, checker and MashUp orders: status only, never a name, a PIN or an unpaid order', async () => {
+  const look = (b) => new Client().post('/api/orders/lookup', b);
+  const b = buyer(); const af = await b.post('/api/store/svcstore/services/afa', { full_name: 'Esi Track', phone: '0241239911', id_number: 'GHA-111222333-4', dob: '1992-02-02', region: 'Ashanti', town: 'Kumasi', occupation: 'Tailor', contact_phone: '0241239911' });
+  assert.equal(af.status, 201, JSON.stringify(af.data)); assert.equal((await look({ reference: af.data.reference })).status, 404, 'not paid yet');
+  afaState = 'processing'; await paid(af.data.reference);
+  const o = (await look({ reference: af.data.reference })).data.orders[0]; assert.equal(o.statusLabel, 'Sending'); assert.equal(o.recipient, '024****911'); assert.equal(o.service, true); assert.ok(o.paidAt);
+  assert.equal((await look({ phone: '0241239911' })).data.orders[0].reference, af.data.reference);
+  await sql(`UPDATE service_orders SET status = 'delivered', updated_at = now() WHERE reference = $1`, [af.data.reference]); const d = (await look({ reference: af.data.reference })).data; assert.equal(d.orders[0].statusLabel, 'Delivered'); assert.ok(d.orders[0].deliveredAt);
+  const ck = (await sql(`SELECT reference FROM service_orders WHERE kind = 'checker' AND status = 'delivered' LIMIT 1`))[0]; const c = await look({ reference: ck.reference }); assert.equal(c.status, 200);
+  for (const x of [JSON.stringify(d), JSON.stringify(c.data)]) assert.ok(!/Esi|serial|pin|1000|2000|GHA|email/i.test(x), x);
+});
+
 test('an AFA form that was never paid: after 24 hours the Ghana Card details go, the owner still sees it, and it cannot be paid by mistake', async () => {
   const b = buyer(); const form = { kind: 'afa', full_name: 'Yaa Unpaid', phone: '0241234511', id_number: 'GHA-987654321-0', dob: '1991-02-03', region: 'Ashanti', town: 'Kumasi', occupation: 'Trader', contact_phone: '0241234511' };
   const make = async () => { const r = await b.post('/api/store/svcstore/services/afa', form); assert.equal(r.status, 201, JSON.stringify(r.data)); await paid(r.data.reference, 'failed'); await b.get(`/api/store-services/orders/${r.data.reference}?t=${r.data.token}`); return r.data; };

@@ -219,6 +219,19 @@ export function present(o: any) {
     detail: o.kind === 'mashup' ? { phone: o.input?.phone ?? null, mb: o.input?.mb ?? null, onnetMins: o.input?.onnet_mins ?? null, offnetMins: o.input?.offnet_mins ?? null, sms: o.input?.sms ?? null, validityDays: o.input?.validity_days ?? null } : o.kind === 'afa' ? { phone: o.input?.phone, name: o.input?.full_name } : o.kind === 'electricity' || o.kind === 'water' ? { phone: o.input?.phone ?? null, meter: o.input?.meter ?? null, name: o.input?.account_name ?? null, amountMinor: o.input?.amount_minor ?? null } : { phone: o.input?.phone ?? null },
     message: o.kind === 'electricity' && o.status === 'delivered' && !o.result?.token ? 'Paid. The token is still coming from ECG. It will show here and be texted to the phone.' : o.status === 'awaiting_payment' ? 'We are waiting for your payment. If you have already paid, this page updates by itself.' : expired ? 'This form was not paid, so nothing was charged and we removed your details. If you still want AFA, please fill the form again.' : o.status === 'payment_failed' ? 'The payment was not completed, so nothing was charged. You can try again.' : o.status === 'failed' ? (!o.user_id ? (o.refunded ? 'It did not go through. Your payment is being returned to your Mobile Money or card.' : 'It did not go through. Your payment will be returned to you. We are on it.') : o.refunded ? 'It did not go through. Your money is back in your wallet.' : 'It did not go through.') : o.status === 'unverified' ? 'We are checking this with the supplier. You will be told as soon as it is confirmed, or your money is returned.' : o.status === 'sending' ? 'Sending now. This page updates by itself.' : null };
 }
+/** MashUp, AFA and result checkers on the Track page: what it is, its status and times only. Never a name, a PIN or who paid. */
+export async function trackServices(ref: string | null, phone: string | null) {
+  const rows = await q<any>(`SELECT o.reference, o.kind, o.title, o.status, o.refunded, o.created_at, o.updated_at, o.input->>'phone' AS phone, (SELECT max(p.paid_at) FROM service_payments p WHERE p.service_order_id = o.id AND p.status = 'success') AS paid_at
+    FROM service_orders o WHERE o.kind IN ('mashup','afa','checker') AND o.status NOT IN ('awaiting_payment','payment_failed')
+      AND (($1::text IS NOT NULL AND o.reference = $1) OR ($1::text IS NULL AND o.input->>'phone' = $2 AND o.created_at > now() - interval '60 days')) ORDER BY o.id DESC LIMIT 10`, [ref, phone]);
+  return rows.map((o) => ({
+    service: true, reference: o.reference as string, network: o.kind === 'checker' ? null : 'MTN', product: o.title as string,
+    status: o.status === 'unverified' ? 'registering' : o.status as string, statusLabel: o.status === 'failed' && o.refunded ? 'Refunded' : LABEL[o.status]!,
+    refundState: null, refundMinor: null, refundNote: o.status === 'failed' ? (o.refunded ? 'Refunded' : 'Refund coming') : null, refundReason: null, refundSlow: false,
+    placedAt: o.created_at, paidAt: o.paid_at ?? o.created_at, deliveredAt: o.status === 'delivered' ? o.updated_at : null,
+    recipient: o.phone ? String(o.phone).replace(/^(\d{3})\d+(\d{3})$/, '$1****$2') : null,
+  }));
+}
 export async function viewFor(userId: number, reference: string) {
   const o = await one<any>('SELECT * FROM service_orders WHERE reference = $1 AND user_id = $2', [reference.toUpperCase(), userId]);
   if (!o) throw notFound('Order not found');

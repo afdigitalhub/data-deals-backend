@@ -32,7 +32,8 @@ export function TrackForm({ compact = false }: { compact?: boolean }) {
     if (phone.trim() && !hasPhone) return setErr('Enter a valid phone number, for example 0551234567.');
     setBusy(true);
     try {
-      if (ref && hasPhone) {
+      // MashUp, AFA and result checker orders start with SV. Their status shows right here.
+      if (ref && hasPhone && !ref.startsWith('SV')) {
         const r = await post<{ reference: string; accessToken: string }>('/api/orders/track', { reference: ref, phone });
         rememberOrder(r.reference, r.accessToken);
         setBusy(false);
@@ -58,7 +59,7 @@ export function TrackForm({ compact = false }: { compact?: boolean }) {
         <div style={{ marginTop: 14 }}>
           {found.map((o) => (
             <div key={o.reference} className="list-row" style={{ alignItems: 'flex-start', flexWrap: 'wrap' }}>
-              <NetworkBadge code={o.network} size="sm" />
+              {o.network && <NetworkBadge code={o.network} size="sm" />}
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontWeight: 700 }}>{o.product}</div>
                 <div className="tiny muted mono">{o.reference}{o.recipient ? ` · to ${o.recipient}` : ''}</div>
@@ -70,7 +71,7 @@ export function TrackForm({ compact = false }: { compact?: boolean }) {
                 {o.refundState === 'number' && <div className="small" style={{ flexBasis: '100%', marginTop: 4 }}><b>Not delivered. You get your money back.</b> Tap below and send us your details.</div>}
                 {o.refundState === 'waiting' && <div className="small" style={{ flexBasis: '100%', marginTop: 4 }}><b>Not delivered.</b> We have your details and will send your money.</div>}
                 {o.refundState === 'wallet' && <div className="small" style={{ flexBasis: '100%', marginTop: 4 }}><b>Not delivered. {ghs(o.refundMinor)} goes back to your wallet.</b> This order was paid from the wallet on this site, so we do not need a Mobile Money number. Log in and open Wallet to see it.</div>}
-                <div style={{ flexBasis: '100%', marginTop: 6 }}><OpenOrder reference={o.reference} phone={byPhone} refund={o.refundState === 'number'} linkClass={`btn ${o.refundState === 'number' ? 'btn-yellow' : 'btn-light'} btn-sm`} /></div>
+                {!o.service && <div style={{ flexBasis: '100%', marginTop: 6 }}><OpenOrder reference={o.reference} phone={byPhone} refund={o.refundState === 'number'} linkClass={`btn ${o.refundState === 'number' ? 'btn-yellow' : 'btn-light'} btn-sm`} /></div>}
             </div>
           ))}
         </div>
