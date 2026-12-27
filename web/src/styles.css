@@ -3739,26 +3739,6 @@ html body .bcard[data-net] .bcard-bottom .btn { background: var(--aig-green); co
 html body .bcard-grid.one-net .bcard-top { display: none; }
 html body .ot-mark.is-icon { background: var(--cm-tint); color: var(--cm-icon); }
 
-/* Delivery tracker: a light card. Green when it is moving, soft gold when a network is slow */
-html body .htrack.htrack, html body .htrack.tt.tt, html body .dcard.dcard { background: var(--cm-panel); border: 1px solid var(--cm-line); box-shadow: none; color: var(--cm-ink); --acc: var(--cm-ok); }
-html body .htrack.tt:is(.t3, .t4, .t5, .t6), html body .dcard:is(.t3, .t4, .t5, .t6), html body .dcard.slow { background: var(--cm-slow); border-color: var(--cm-slow-l); --acc: var(--cm-gold); }
-html body .htrack::before, html body .htrack::after, html body .dcard.dcard::before, html body .dcard.dcard::after { display: none; }
-html body .htrack.htrack > .dcard.dcard { background: none !important; border: 0; }
-html body .htrack .htrack-head b, html body :is(.htrack, .dcard) :is(.dcard-title, .dcard-big, .dcard-lead, .dcard-head, .dcard-latest, .dcard-sentence, .dcard-flight, .dcard-times b, .htrack-res-top b, .htrack-group) { color: var(--cm-ink) !important; }
-html body :is(.htrack, .dcard) :is(.dcard-sub, .dcard-foot, .dcard-checked, .dcard-lane-sub, .htrack-hint, .htrack-res-line, .dcard-times span) { color: var(--cm-mute) !important; }
-html body :is(.htrack, .dcard) :is(.dcard-sub b, .dcard-details, .dcard-why, .htrack-res-more, .htrack-res-line.ok, .dcard-lane-top b, .dcard-flight b, .dcard-ref) { color: var(--acc) !important; }
-html body :is(.htrack, .dcard) :is(.htrack-live, .dcard-live) { background: none; color: var(--cm-ok) !important; }
-html body .htrack .htrack-tabs button { background: var(--cm-panel-2); border-color: var(--cm-line); color: var(--cm-ink); }
-html body .htrack .htrack-tabs button.on { border-color: var(--cm-icon); box-shadow: inset 0 0 0 1px var(--cm-icon); }
-html body .dcard.dcard .dcard-tag { background: var(--cm-panel-2); color: var(--acc); letter-spacing: .02em; text-transform: none; }
-html body .dcard :is(.dcard-times > div, .dcard-lane, .dcard-lane.first, .dcard-ref) { background: var(--cm-panel-2); border-color: var(--cm-line); }
-html body :is(.htrack, .dcard) .htrack-form input { background: var(--cm-panel-2); border-color: var(--cm-line); color: var(--cm-ink); }
-html body :is(.htrack, .dcard) .htrack-form input::placeholder { color: var(--cm-mute); }
-html body :is(.htrack, .dcard) .htrack-form button { background: var(--aig-green); color: #fff; }
-html body :is(.htrack, .dcard) .htrack-res li:not(.htrack-group) { background: var(--cm-panel-2); border-color: var(--cm-line); color: var(--cm-ink); }
-html body :is(.htrack, .dcard) .htrack-err { color: var(--danger); }
-html body .dcard :is(.dcard-bar, .dcard-steps) { display: none; }
-html body .dcard .dcard-big { font-size: 1.6rem; } html body .dcard .dcard-fire { font-size: 1.3rem; }
 /* the tabs above already say which network and that it is live */
 html body .htrack > .dcard .dcard-top { display: none; } html body .htrack > .dcard .dcard-tag { margin-top: 0; }
 
@@ -3881,14 +3861,10 @@ html body .pnl .agent-tool .agent-tool-ic svg { color: #fff !important; }
 html body .pnl .agent-tool { background: color-mix(in srgb, var(--tc) 7%, var(--surface)); }
 .hi-ic { display: inline-grid; place-items: center; flex: none; } .hi-act:not(.is-main) .hi-ic { width: 28px; height: 28px; border-radius: 9px; background: linear-gradient(160deg, color-mix(in srgb, var(--tc) 84%, #fff), var(--tc)); } .hi-act:not(.is-main) .hi-ic svg { width: 16px; height: 16px; color: #fff; }
 html body .agent-tool .agent-tool-ic { opacity: 1; }
-/* Tracker words: always a dark, readable colour, for every speed (Fast, Steady, Busy, Slower, In line, Delayed) */
-html body .htrack.htrack, html body .dcard.dcard, html body .htrack.htrack .dcard.dcard { --acc: var(--cm-ok) !important; --acc2: var(--cm-line) !important; }
-html body .htrack.htrack:is(.t3, .t4, .t5, .t6), html body .dcard.dcard:is(.t3, .t4, .t5, .t6), html body .dcard.dcard.slow, html body .htrack.htrack .dcard.dcard:is(.t3, .t4, .t5, .t6, .slow) { --acc: var(--cm-warn) !important; }
 :root { --cm-warn: #7A4A0C; } :root[data-theme="dark"] { --cm-warn: #F0CF8E; } @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --cm-warn: #F0CF8E; } }
-html body .dcard .dcard-foot > span:empty { display: none; } html body .dcard .dcard-foot { padding-left: 0; } html body .dcard .dcard-spin { border-color: var(--cm-line); border-top-color: var(--acc); }
+html body .dcard .dcard-foot > span:empty { display: none; } html body .dcard .dcard-foot { padding-left: 0; }
 /* Small words that were too pale */
 html body .bottom-nav a:not(.active) { color: var(--cm-mute); } html body .why-list .why-n, html body .demo-section .eyebrow, html body .site-footer .logo-tag { color: var(--cm-gold); } html body .wal-card .wal-cur { opacity: 1; }
-html body .dcard .dcard-live { opacity: 1; color: var(--cm-ok) !important; }
 /* Total box: today under each total */
 .rec-now { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px; margin-top: 8px; padding-top: 7px; border-top: 1px solid var(--cm-line); font-size: .86rem; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rec-now em { font-style: normal; font-weight: 600; font-size: .78rem; color: var(--cm-mute); } .rec-main .rec-now { border-top-color: rgba(255,255,255,.22); } .rec-main .rec-now em { color: #F1D08A; }
@@ -3920,3 +3896,9 @@ html body .drawer-item .di-ic svg { color: #fff; }
 .rec-list li.rec-cols { padding: 0 0 4px; border: 0; } .rec-list li.rec-cols b { font-size: .78rem; font-weight: 700; color: var(--cm-mute); text-align: right; }
 .daybox-foot .rec-days { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 4px 12px; } .daybox-foot .rec-days span { display: inline-flex; align-items: center; gap: 6px; } .daybox-foot .rec-days em { font-style: normal; font-weight: 700; min-width: 42px; }
 .daybox-foot .rec-vs { flex: 1 1 100%; margin: 4px 0; padding: 10px 12px; border-radius: 12px; background: var(--cm-panel-2); display: grid; gap: 2px; } .rec-vs b { font-size: .98rem; } .rec-vs span { font-size: .84rem; color: var(--cm-mute); } .rec-vs.is-up b { color: var(--cm-ok); } .rec-vs.is-down b { color: var(--cm-warn); }
+/* Tracker: words stay easy to read on every speed's colour */
+.htrack.tt.t1 { background: radial-gradient(120% 90% at 100% 0%, rgba(245,200,90,.34), transparent 55%), repeating-linear-gradient(115deg, rgba(255,255,255,.05) 0 2px, transparent 2px 15px), linear-gradient(150deg, #0A3B28, #105C3A); }
+.htrack.tt.t2 { background: radial-gradient(90% 80% at 0% 100%, rgba(120,220,220,.18), transparent 60%), linear-gradient(150deg, #0A3F46, #0F565E); }
+.htrack.tt.t3 { background: radial-gradient(100% 80% at 100% 100%, rgba(255,214,120,.2), transparent 60%), linear-gradient(150deg, #453404, #664B09); }
+.htrack.tt.t4 { background: radial-gradient(100% 90% at 0% 0%, rgba(255,170,120,.2), transparent 60%), linear-gradient(150deg, #5E260D, #82391A); }
+html body .htrack.tt .htrack-hint, html body .htrack.tt .htrack-live { color: #EAF3EE; opacity: 1; } html body .htrack.tt:not(.t1) .dcard-tag, html body .htrack.tt .instant-live { background: rgba(0,0,0,.28); color: #fff; }
