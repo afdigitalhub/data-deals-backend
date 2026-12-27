@@ -24,8 +24,7 @@ import { SiteLayout } from '../components/layout';
 import { useChannelOverride } from '../components/ChannelFab';
 import { Alert, CopyButton, Empty, Field, Input, Loading, Modal, NetText, NetworkBadge, Select, Spinner, StatusPill, Textarea, errMsg, fieldErr } from '../components/ui';
 import { NetworkPicker, PhoneInput, checkoutUrl } from '../components/BuyWidget';
-import { DeliveryCard, NumberCheckLink, SizeText, validityChip } from '../components/delivery';
-import { useDelivery } from '../lib/delivery';
+import { NumberCheckLink, SizeText, validityChip } from '../components/delivery';
 import { RewardsRow } from './account';
 import { BundleCard } from './shop';
 import { IcGift, IcBox, IcCard, IcChart, IcChat, IcCheckCircle, IcClock, IcList, IcPhone, IcSearch, IcShare, IcStore, IcTag, IcTeam, IcTrophy, IcUsers, IcWallet, IcWhatsApp, IcWifi } from '../components/icons';
@@ -1439,7 +1438,6 @@ export function StorePage({ slug }: { slug: string }) {
   const [err, setErr] = useState<string | null>(null);
   const [net, setNet] = useState<string | null>('MTN');
   useChannelOverride(d ? d.store?.whatsappGroup || '' : undefined);
-  const delivery = useDelivery();
   const [phone, setPhone] = useState('');
   const [pick, setPick] = useState<number | null>(null);
   const [formErr, setFormErr] = useState<string | null>(null);
@@ -1494,7 +1492,6 @@ export function StorePage({ slug }: { slug: string }) {
             <p className="muted store-shop-sub">Pick a bundle, type the number and pay.</p>
             <Link to={`/store/${s.slug}/bulk`} className="store-many"><IcList width={20} height={20} /><span><b>Buying for many numbers?</b><small>Paste your list and pay once</small></span><em aria-hidden="true">›</em></Link>
             <div className="store-tabs"><NetworkPicker value={net} onChange={jump} /></div>
-            <DeliveryCard network={net} info={delivery} />
             <p className="store-facts"><span>{all.length} bundle{all.length === 1 ? '' : 's'}</span><span>Fast delivery</span><span>Pay with MoMo</span></p>
             {all.length === 0 ? <div className="card-soft small">No bundles in this store yet.</div> : netCodes.map((code) => {
               const items = all.filter((p) => p.network === code);
