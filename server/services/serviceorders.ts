@@ -221,12 +221,13 @@ export function present(o: any) {
 }
 /** MashUp, AFA and result checkers on the Track page: what it is, its status and times only. Never a name, a PIN or who paid. */
 export async function trackServices(ref: string | null, phone: string | null) {
-  const rows = await q<any>(`SELECT o.reference, o.kind, o.title, o.status, o.refunded, o.created_at, o.updated_at, o.input->>'phone' AS phone, (SELECT max(p.paid_at) FROM service_payments p WHERE p.service_order_id = o.id AND p.status = 'success') AS paid_at
+  const rows = await q<any>(`SELECT o.reference, o.kind, o.title, o.status, o.refunded, o.price_minor, o.created_at, o.updated_at, o.input->>'phone' AS phone, (SELECT max(p.paid_at) FROM service_payments p WHERE p.service_order_id = o.id AND p.status = 'success') AS paid_at
     FROM service_orders o WHERE o.kind IN ('mashup','afa','checker') AND o.status NOT IN ('awaiting_payment','payment_failed')
       AND (($1::text IS NOT NULL AND o.reference = $1) OR ($1::text IS NULL AND o.input->>'phone' = $2 AND o.created_at > now() - interval '60 days')) ORDER BY o.id DESC LIMIT 10`, [ref, phone]);
   return rows.map((o) => ({
     service: true, reference: o.reference as string, network: o.kind === 'checker' ? null : 'MTN', product: o.title as string,
     status: o.status === 'unverified' ? 'registering' : o.status as string, statusLabel: o.status === 'failed' && o.refunded ? 'Refunded' : LABEL[o.status]!,
+    paidMinor: Number(o.price_minor), // what the customer paid: a MashUp's own name carries another amount ("MashUp ₵11.5")
     refundState: null, refundMinor: null, refundNote: o.status === 'failed' ? (o.refunded ? 'Refunded' : 'Refund coming') : null, refundReason: null, refundSlow: false,
     placedAt: o.created_at, paidAt: o.paid_at ?? o.created_at, deliveredAt: o.status === 'delivered' ? o.updated_at : null,
     recipient: o.phone ? String(o.phone).replace(/^(\d{3})\d+(\d{3})$/, '$1****$2') : null,

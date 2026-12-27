@@ -147,6 +147,7 @@ test('Track finds AFA, checker and MashUp orders: status only, never a name, a P
   assert.equal(af.status, 201, JSON.stringify(af.data)); assert.equal((await look({ reference: af.data.reference })).status, 404, 'not paid yet');
   afaState = 'processing'; await paid(af.data.reference);
   const o = (await look({ reference: af.data.reference })).data.orders[0]; assert.equal(o.statusLabel, 'Sending'); assert.equal(o.recipient, '024****911'); assert.equal(o.service, true); assert.ok(o.paidAt);
+  const real = (await sql(`SELECT p.amount_minor FROM service_payments p JOIN service_orders s ON s.id = p.service_order_id WHERE s.reference = $1 AND p.status = 'success'`, [af.data.reference]))[0]; assert.equal(o.paidMinor, Number(real.amount_minor), 'shows exactly what was paid');
   assert.equal((await look({ phone: '0241239911' })).data.orders[0].reference, af.data.reference);
   await sql(`UPDATE service_orders SET status = 'delivered', updated_at = now() WHERE reference = $1`, [af.data.reference]); const d = (await look({ reference: af.data.reference })).data; assert.equal(d.orders[0].statusLabel, 'Delivered'); assert.ok(d.orders[0].deliveredAt);
   const ck = (await sql(`SELECT reference FROM service_orders WHERE kind = 'checker' AND status = 'delivered' LIMIT 1`))[0]; const c = await look({ reference: ck.reference }); assert.equal(c.status, 200);

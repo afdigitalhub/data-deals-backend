@@ -63,6 +63,7 @@ export function TrackForm({ compact = false }: { compact?: boolean }) {
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontWeight: 700 }}>{o.product}</div>
                 <div className="tiny muted mono">{o.reference}{o.recipient ? ` · to ${o.recipient}` : ''}</div>
+                {o.paidMinor ? <div className="small">Price paid <b>{ghs(o.paidMinor)}</b></div> : null}
                 <div className="tiny muted">Placed {dateTime(o.placedAt)}{o.deliveredAt ? <> · <b style={{ color: 'var(--success)' }}>Delivered {dateTime(o.deliveredAt)}</b></> : ''}</div>
               </div>
               <StatusPill status={o.status} label={o.statusLabel} />
