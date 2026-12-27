@@ -70,3 +70,14 @@ test('someone hunting for pages that do not exist is blocked after sixty misses;
     assert.match(await r.text(), /SECURITY WARNING/);
   } finally { delete process.env.RATE_LIMITS; security.resetRateLimits(); }
 });
+test('files that phones and browsers ask for by themselves never block a customer', async () => {
+  process.env.RATE_LIMITS = 'on'; security.resetRateLimits();
+  try {
+    let n = 60;
+    for (const f of ['passkey-endpoints', 'assetlinks.json', 'apple-app-site-association', 'traffic-advice', 'change-password']) {
+      const ip = `198.51.100.${n++}`; const r = await get('/.well-known/' + f, ip); assert.ok(![403, 429].includes(r.status), f + ' ' + r.status);
+      assert.equal((await get('/', ip)).status, 200, f + ': the customer can still open the site');
+    }
+    assert.equal((await get('/.well-known/.env', '198.51.100.70')).status, 403, 'a real probe is still caught');
+  } finally { delete process.env.RATE_LIMITS; security.resetRateLimits(); }
+});
