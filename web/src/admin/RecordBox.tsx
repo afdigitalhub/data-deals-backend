@@ -31,16 +31,21 @@ export function RecordBox() {
   // On "Total", every box also shows today, the same figures as the Daily tab.
   const now = all0 && d?.range === 'all' ? d.days?.[d.days.length - 1] : null;
   const Now = ({ children }: { children: ReactNode }) => (now ? <span className="rec-now"><em>Today</em>{children}</span> : null);
+  // Did he make more than yesterday? Delivered orders only on both days, so the two are counted the same way.
+  const yday = now ? d.days?.[d.days.length - 2] : null; const diff = now && yday ? now.profitMinor - yday.profitMinor : 0;
   const step = range === 'week' ? 7 : 1;
   const latest = d ? d.to >= today : true;
   const when = !d ? ' ' : range === 'all' ? `Since ${dayName(d.from)}` : range === 'week' ? `${dayName(d.from)} to ${dayName(d.to)}` : d.day === today ? `Today, ${dayName(d.day)}` : dayName(d.day, true);
   const all = all0;
   const w = all ? 'so far' : range === 'week' ? 'this week' : 'today';
   const n = (v: ReactNode) => (d ? v : <span className="skeleton daybox-wait" style={{ width: 64 }} />);
+  const Counts = ({ t, r, name }: { t: any; r?: boolean; name?: string }) => <>{name && <em>{name}</em>}<span className="ok"><i />{t.delivered} delivered</span>{(t.onWay > 0 || r) && <span className="go"><i />{t.onWay} on the way</span>}{(t.refunded > 0 || r) && <span className="bad"><i />{t.refunded} refunded</span>}</>;
   const Held = ({ to, tone, name, c, m }: { to: string; tone: string; name: string; c: number; m: number }) => (
     <Link to={to} className={`rec-held is-${tone}`}><span><i />{name}</span><b>{n(<Cash v={m} />)}</b><em>{d ? `${c} order${c === 1 ? '' : 's'}` : ' '}</em></Link>
   );
-  const Line = ({ name, v, minus, sum }: { name: string; v: number; minus?: boolean; sum?: boolean }) => <li className={sum ? 'is-sum' : ''}><span>{name}</span><b>{n(<Cash v={v} minus={minus} />)}</b></li>;
+  // On "Total" every line has two amounts: today, and the total.
+  const Line = ({ name, v, k, minus, sum }: { name: string; v: number; k?: number; minus?: boolean; sum?: boolean }) => <li className={`${sum ? 'is-sum' : ''}${now ? ' is-two' : ''}`}><span>{name}</span>{now && <b className="is-today">{k === undefined ? '' : <Cash v={k} minus={minus} />}</b>}<b>{n(<Cash v={v} minus={minus} />)}</b></li>;
+  const Cols = () => (now ? <li className="rec-cols" aria-hidden="true"><span /><b>Today</b><b>Total</b></li> : null);
   return (
     <section className="rec" aria-label="Your business record">
       <div className="daybox rec-top">
@@ -61,10 +66,9 @@ export function RecordBox() {
           <div className="rec-main"><span className="daybox-l">{all ? 'My total profit' : 'My profit'}</span><b>{n(<Cash v={(d?.profitMinor ?? 0) + way} />)}</b><Now>{(now?.profitMinor ?? 0) + way < 0 ? '− ' : ''}GHS {cedis((now?.profitMinor ?? 0) + way)}</Now></div>
         </div>
         <div className="daybox-foot">
-          {d && <span className="ok"><i />{d.delivered} delivered</span>}
-          {d?.onWay > 0 && <span className="go"><i />{d.onWay} on the way</span>}
+          {now ? <><div className="rec-days"><Counts name="Today" t={now} r /></div><div className="rec-days"><Counts name="Total" t={d} r /></div></> : d && <Counts t={d} />}
+          {now && yday && <p className={`rec-vs ${diff > 0 ? 'is-up' : diff < 0 ? 'is-down' : ''}`}><b>{diff > 0 ? `GHS ${cedis(diff)} more than yesterday` : diff < 0 ? `GHS ${cedis(diff)} less than yesterday so far` : 'Same as yesterday so far'}</b><span>Profit from delivered orders: today {now.profitMinor < 0 ? '− ' : ''}GHS {cedis(now.profitMinor)}, yesterday {yday.profitMinor < 0 ? '− ' : ''}GHS {cedis(yday.profitMinor)}.</span></p>}
           {way > 0 && <span className="go rec-coming"><i />Profit: GHS {cedis(d.profitMinor)} delivered, about GHS {cedis(way)} still being sent</span>}
-          {d?.refunded > 0 && <span className="bad"><i />{d.refunded} refunded</span>}
           <Link to="/admin/suppliers">Supplier balance {d ? d.supplierBalanceMinor === null ? 'not reported' : `GHS ${cedis(d.supplierBalanceMinor)}` : ''}</Link>
         </div>
         {off && <p className="daybox-off">Could not load the record. Check your connection.</p>}
@@ -74,16 +78,16 @@ export function RecordBox() {
         <div className="rec-card">
           <h2>{all ? 'Agents’ profit so far' : 'Money to put aside'}</h2>
           <ul className="rec-list">
-            <Line name="Agents' profit" v={d?.agentsMinor ?? 0} /><Line name="Sub agents' profit" v={d?.subAgentsMinor ?? 0} />
-            <Line sum name={all ? 'Total for agents' : `Put aside ${latest ? w : ''}`} v={(d?.agentsMinor ?? 0) + (d?.subAgentsMinor ?? 0)} />
+            <Cols /><Line name="Agents' profit" v={d?.agentsMinor ?? 0} k={now?.agentsMinor} /><Line name="Sub agents' profit" v={d?.subAgentsMinor ?? 0} k={now?.subAgentsMinor} />
+            <Line sum name={all ? 'Total for agents' : `Put aside ${latest ? w : ''}`} v={(d?.agentsMinor ?? 0) + (d?.subAgentsMinor ?? 0)} k={now ? now.agentsMinor + now.subAgentsMinor : undefined} />
           </ul>
         </div>
         <div className="rec-card">
           <h2>{all ? 'From Paystack so far' : 'Paystack will pay you'}</h2>
           <ul className="rec-list">
-            <Line name="Customers paid" v={d?.paystackInMinor ?? 0} /><Line minus name="Paystack fee (about 2%)" v={d?.paystackFeeMinor ?? 0} />
-            {d?.paystackRefundMinor > 0 && <Line minus name="Refunded by Paystack" v={d.paystackRefundMinor} />}
-            <Line sum name={all ? 'Your share' : 'You will receive'} v={d?.payoutMinor ?? 0} />
+            <Cols /><Line name="Customers paid" v={d?.paystackInMinor ?? 0} k={now?.paystackInMinor} /><Line minus name="Paystack fee (about 2%)" v={d?.paystackFeeMinor ?? 0} k={now?.paystackFeeMinor} />
+            {d?.paystackRefundMinor > 0 && <Line minus name="Refunded by Paystack" v={d.paystackRefundMinor} k={now?.paystackRefundMinor} />}
+            <Line sum name={all ? 'Your share' : 'You will receive'} v={d?.payoutMinor ?? 0} k={now?.payoutMinor} />
           </ul>
         </div>
         <div className="rec-card rec-wide">
