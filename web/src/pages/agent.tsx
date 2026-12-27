@@ -415,7 +415,7 @@ type Period = 'today' | 'week' | 'month' | 'all';
 const PERIOD_LABEL: Record<Period, string> = { today: 'Today', week: 'This week', month: 'This month', all: 'All time' };
 
 /** The owner's own colour for each tool icon. */
-const TOOL_COLOR: Record<string, string> = {"/agent/community": "#0B7285", "/agent/products": "#0D4F38", "/agent/free": "#D6336C", "/agent/spin": "#F59F00", "/agent/messages": "#1C7ED6", "/agent/customers": "#7048E8", "/agent/subagents": "#0CA678", "/agent/promos": "#E8590C", "/agent/settings": "#495057", "/agent/flyers": "#C2255C", "/agent/app": "#0B7285", "/agent/profit": "#2B8A3E"};
+const TOOL_COLOR: Record<string, string> = {"/agent/community": "#0B7285", "/number-check?many=1": "#2F80B7", "/agent/products": "#0D4F38", "/agent/free": "#D6336C", "/agent/spin": "#F59F00", "/agent/messages": "#1C7ED6", "/agent/customers": "#7048E8", "/agent/subagents": "#0CA678", "/agent/promos": "#E8590C", "/agent/settings": "#495057", "/agent/flyers": "#C2255C", "/agent/app": "#0B7285", "/agent/profit": "#2B8A3E"};
 function WatchGuide() {
   const [open, setOpen] = useState(false);
   return (
@@ -458,6 +458,7 @@ export function AgentDashboard() {
           ['/agent/spin', 'My spin wheel', 'Budget and your own prizes', IcTrophy],
           ['/agent/messages', 'Messages', 'Notify customers and team', IcPhone],
           ['/agent/community', 'Community', 'Ask, share and suggest', IcChat],
+          ['/number-check?many=1', 'Verify numbers', 'We keep checking until they are ready', IcCheckCircle],
           ['/agent/customers', 'Customers', 'Ranked by data bought', IcUsers],
           ...(agent?.isSubAgent ? [] : [['/agent/subagents', 'Sub agents', 'Team, ranking and approvals', IcTeam]]),
           ['/agent/promos', 'Promo codes', 'Discount codes for your store', IcTag],
@@ -1504,6 +1505,7 @@ export function StorePage({ slug }: { slug: string }) {
                 </section>
               );
             })}
+            <Link to={`/store/${s.slug}/numbers`} className="store-many"><IcCheckCircle width={20} height={20} /><span><b>Verify many numbers</b><small>We keep checking until they are ready</small></span><em aria-hidden="true">›</em></Link>
             <div style={{ marginTop: 12 }}><NumberCheckLink network={net} /></div>
             <p className="tiny muted" style={{ textAlign: 'center', margin: '14px 0 0' }}>Pay with Mobile Money or card.</p>
             {pick && (() => { const sel = all.find((p) => p.id === pick); return sel ? (

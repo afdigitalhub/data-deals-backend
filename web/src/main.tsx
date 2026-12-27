@@ -34,6 +34,7 @@ const GuestOrdersPage = lazy(() => import('./pages/account').then((m) => ({ defa
 const HoldListPage = lazy(() => import('./pages/track').then((m) => ({ default: m.HoldListPage as ComponentType<any> })));
 const TrackPage = lazy(() => import('./pages/track').then((m) => ({ default: m.TrackPage as ComponentType<any> })));
 const NotificationsPage = lazy(() => import('./pages/track').then((m) => ({ default: m.NotificationsPage as ComponentType<any> })));
+const StoreNumbersPage = lazy(() => import('./pages/numbers').then((m) => ({ default: m.StoreNumbersPage as ComponentType<any> })));
 const StoreBulkPage = lazy(() => import('./pages/storebulk').then((m) => ({ default: m.StoreBulkPage as ComponentType<any> })));
 const BulkPage = lazy(() => import('./pages/tools').then((m) => ({ default: m.BulkPage as ComponentType<any> })));
 const NumberCheckPage = lazy(() => import('./pages/tools').then((m) => ({ default: m.NumberCheckPage as ComponentType<any> })));
@@ -112,6 +113,7 @@ const routes: R[] = [
   ['/agent', () => <AgentRoute path="/agent" />],
   ['/agent/community/:id', (p) => <AgentRoute path={`/agent/community/${p.id}`} />],
   ['/agent/:page', (p) => <AgentRoute path={`/agent/${p.page}`} />],
+  ['/store/:slug/numbers', (p) => <StoreNumbersPage key={p.slug} slug={p.slug.toLowerCase()} />],
   ['/store/:slug/bulk', (p) => <StoreBulkPage key={p.slug} slug={p.slug.toLowerCase()} />],
   ['/store/:slug', (p) => <StorePage key={p.slug} slug={p.slug.toLowerCase()} />],
   ['/rewards/refer', () => <ReferPage />],

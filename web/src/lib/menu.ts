@@ -28,6 +28,7 @@ export function buildMenu(v: MenuViewer): MenuGroup[] {
     ...(v.signedIn ? [{ to: '/account/transactions', label: 'Transactions', icon: 'receipt' as const }] : []),
     { to: '/agent', label: v.isAgent ? 'Agent store' : 'Become an agent', icon: 'store' },
     ...(v.isAgent && v.community !== false ? [{ to: '/agent/community', label: 'Community', icon: 'users' as const }] : []),
+    { to: '/number-check', label: 'Verify numbers', icon: 'verify' },
     { to: '/support', label: 'Support', icon: 'help' },
   ] });
   if (v.isAgent) g.push({ title: 'My business', items: [
@@ -39,7 +40,7 @@ export function buildMenu(v: MenuViewer): MenuGroup[] {
     { to: '/agent/profit', label: 'Profit & withdrawals', icon: 'wallet' },
   ] });
   // The rest is one tap away, folded.
-  g.push({ title: 'More services', fold: true, items: [...MORE_SERVICES, ...COMING_SOON, { to: '/number-check', label: 'Verify a number', icon: 'verify' }] });
+  g.push({ title: 'More services', fold: true, items: [...MORE_SERVICES, ...COMING_SOON] });
   g.push({ title: 'Rewards', fold: true, items: [
     ...(v.offers?.spin === false ? [] : [{ to: '/rewards/spin', label: 'Spin & win', icon: 'spin' as const }]),
     { to: '/rewards/refer', label: 'Refer & earn', icon: 'gift' },

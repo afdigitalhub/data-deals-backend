@@ -5,6 +5,7 @@ import { ghs, normalizePhone, randomKey } from '../lib/format';
 import { Link, navigate, useLocation, usePageTitle } from '../lib/router';
 import { SiteLayout } from '../components/layout';
 import { Alert, Empty, Field, Input, Loading, NetworkBadge, Spinner, StatusPill, errMsg } from '../components/ui';
+import { takeBulkDraft } from './numbers';
 import { IcCheck, IcStore } from '../components/icons';
 
 const SAMPLE = '0244123456 @ 5GB\n0201234567 @ 2GB\n0271234567 @ 1GB';
@@ -16,7 +17,7 @@ export function StoreBulkPage({ slug }: { slug: string }) {
   const batch = search.get('batch'); const token = search.get('t') || '';
   const [store, setStore] = useState<any>(null);
   const [gone, setGone] = useState<string | null>(null);
-  const [text, setText] = useState('');
+  const [text, setText] = useState(takeBulkDraft);
   const [network, setNetwork] = useState('');
   const [phone, setPhone] = useState('');
   const [chk, setChk] = useState<any>(null);

@@ -3910,3 +3910,11 @@ html body .chan-fab.is-home { animation: chan-in .35s ease-out; } html body .cha
 html body .chan-fab.chan-drag.is-home:not(.placed) { left: 10px; right: auto; bottom: calc(84px + env(safe-area-inset-bottom)); gap: 6px; } html body .chan-fab.is-home .chan-btn { width: 50px; height: 50px; }
 @media (min-width: 900px) { html body .chan-fab.chan-drag.is-home:not(.placed) { left: 24px; bottom: 24px; } }
 @media (prefers-reduced-motion: reduce) { html body .chan-fab.is-home { animation: none; } }
+/* Verify many numbers */
+.nl-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin: 0 0 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--soft); }
+.nl-tabs button { min-height: 44px; border: 0; border-radius: 11px; background: none; color: var(--muted); font: inherit; font-weight: 700; cursor: pointer; } .nl-tabs button.on { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgba(16,24,20,.14); }
+.nl { margin-top: 16px; } .nl h2 { margin: 0; font-size: var(--fs-h4); }
+.nl-wait { display: flex; gap: 10px; margin: 12px 0 0; padding: 12px; border-radius: 12px; background: var(--cm-slow); border: 1px solid var(--cm-slow-l); } .nl-wait svg { width: 20px; height: 20px; flex: none; color: var(--cm-warn); } .nl-wait div { display: grid; gap: 2px; min-width: 0; } .nl-wait span { font-size: var(--fs-small); color: var(--cm-ink); }
+.nl-order { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 8px; margin-top: 12px; } .nl-copy { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; } .nl-copy .btn { gap: 6px; }
+.nl-list { list-style: none; margin: 10px 0 0; padding: 0; } .nl-list li { display: flex; align-items: flex-start; gap: 10px; padding: 11px 0; border-top: 1px solid var(--line); } .nl-list svg { width: 20px; height: 20px; flex: none; margin-top: 1px; } .nl-list div { flex: 1; min-width: 0; display: grid; gap: 2px; } .nl-list span { font-size: var(--fs-caption); color: var(--muted); } .nl-list em { font-style: normal; font-weight: 700; font-size: var(--fs-caption); white-space: nowrap; padding-top: 2px; }
+.nl-list .is-ready :is(svg, em) { color: var(--cm-ok); } .nl-list .is-checking :is(svg, em) { color: var(--cm-warn); } .nl-list .is-refused :is(svg, em) { color: var(--danger-text, var(--muted)); }

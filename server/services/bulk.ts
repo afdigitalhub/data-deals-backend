@@ -36,7 +36,7 @@ export async function detectNetwork(phone: string): Promise<string | null> {
   return (await prefixMap())[phone.slice(0, 3)] ?? null;
 }
 
-const normPhone = (s: string) => {
+export const normPhone = (s: string) => {
   const d = s.replace(/[^\d+]/g, '');
   const local = /^\+?233\d{9}$/.test(d) ? '0' + d.replace(/^\+?233/, '') : /^[2-5]\d{8}$/.test(d) ? '0' + d : d;
   return /^0[2-5]\d{8}$/.test(local) ? local : null;

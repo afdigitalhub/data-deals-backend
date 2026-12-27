@@ -6,6 +6,7 @@ import { loadPersistedBans } from './http/security.js';
 import { finishJobs, startWorker } from './services/jobs.js';
 import { periodicTasks, reconcileOpenPayments, recheckOpenDeliveries } from './services/orders.js';
 import { log } from './lib/log.js';
+import { checkDueNumbers } from './services/numberlists.js';
 import { chatReminders } from './services/chat.js';
 import { emailConfigured } from './services/notify.js';
 
@@ -30,6 +31,12 @@ async function main() {
       checking = true;
       try { await recheckOpenDeliveries(); } catch (e) { log.warn('delivery recheck failed', { err: e }); } finally { checking = false; }
     }, 60_000).unref();
+    let asking = false;
+    setInterval(async () => {
+      if (asking) return;
+      asking = true;
+      try { await checkDueNumbers(); } catch (e) { log.warn('number list check failed', { err: e }); } finally { asking = false; }
+    }, 20_000).unref();
     setInterval(() => { chatReminders().catch((e) => log.warn('chat reminders failed', { err: e })); }, 60_000).unref();
   }
 

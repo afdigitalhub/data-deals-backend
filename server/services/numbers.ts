@@ -27,7 +27,7 @@ export function setSupplierNumberCheck(fn: SupplierNumberCheck | null) { supplie
 const sikaCache = new Map<string, { at: number; status: NumberStatus; pending?: boolean }>();
 /** One question per number at a time. The answer is remembered even when the customer did not wait for it. */
 const asking = new Map<string, Promise<{ status: NumberStatus; pending: boolean } | null>>();
-function askSika(phone: string) {
+export function askSika(phone: string) {
   let p = asking.get(phone);
   if (!p) {
     p = datasikaNumberCheckDetail(phone).catch(() => null).then((d) => { if (d) { sikaCache.set(phone, { at: Date.now(), status: d.status, pending: d.pending }); if (d.status === 'not_verified' && !d.pending) void rememberNo(phone); } return d; }).finally(() => asking.delete(phone));
@@ -53,7 +53,8 @@ async function saidNo(phone: string) {
       SELECT max(a.started_at) AS at FROM delivery_attempts a JOIN orders o ON o.id = a.order_id WHERE o.recipient_phone = $1 AND o.network_code = 'MTN' AND a.started_at > now() - interval '7 days'
         AND a.error_message ~ '\\[number_not_(verified|eligible)\\]' AND (a.error_message !~* 'still being checked|few minutes' OR a.error_message ~* 'week|month')
       UNION ALL SELECT refused_at FROM blocked_numbers WHERE phone = $1 AND network_code = 'MTN' AND refused_at > now() - interval '24 hours') n
-    WHERE n.at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM orders d WHERE d.recipient_phone = $1 AND d.status = 'successful' AND d.delivered_at > n.at) LIMIT 1`, [phone]).catch(() => null));
+    WHERE n.at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM orders d WHERE d.recipient_phone = $1 AND d.status = 'successful' AND d.delivered_at > n.at)
+      AND NOT EXISTS (SELECT 1 FROM number_checks k WHERE k.phone = $1 AND k.status = 'ready' AND k.ready_at > n.at) LIMIT 1`, [phone]).catch(() => null));
 }
 /** When DataSika first said "still checking" for a number. */
 const stillChecking = new Map<string, number>();
@@ -81,7 +82,8 @@ export async function checkNumber(phone: string, network: string | null = null, 
   if (always) return { phone, status: 'verified', source: 'history' };
   const mode = network === 'MTN' ? await dataSikaMode() : null;
   if (mode && await saidNo(phone)) return { phone, status: 'not_verified', source: 'supplier' };
-  const seen = await one(`SELECT 1 FROM orders WHERE recipient_phone = $1 AND status = 'successful' LIMIT 1`, [phone]);
+  // Delivered to before, or found ready by the background check in the last day.
+  const seen = await one(`SELECT 1 FROM orders WHERE recipient_phone = $1 AND status = 'successful' UNION ALL SELECT 1 FROM number_checks WHERE phone = $1 AND status = 'ready' AND ready_at > now() - interval '24 hours' LIMIT 1`, [phone]);
   if (seen) return { phone, status: 'verified', source: 'history' };
   // Not seen here before: ask Data Sika (when it is switched on) whether it can serve this MTN number.
   if (mode) {

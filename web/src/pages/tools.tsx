@@ -6,14 +6,16 @@ import { dateOnly, ghs, randomKey } from '../lib/format';
 import { Link, navigate, useLocation, usePageTitle } from '../lib/router';
 import { SiteLayout } from '../components/layout';
 import { Alert, Field, Input, Loading, NetworkBadge, Spinner, StatusPill, errMsg } from '../components/ui';
+import { ManyNumbers, takeBulkDraft } from './numbers';
 import { DelayExplainer, NumberStatusNote } from '../components/delivery';
 import { IcAlert, IcBadgeCheck, IcCheck, IcList, IcWallet } from '../components/icons';
 
 const NET: Record<string, string> = { MTN: 'MTN', AT: 'AirtelTigo', TELECEL: 'Telecel' };
 
 export function NumberCheckPage() {
-  usePageTitle('Verify a number');
+  usePageTitle('Verify numbers');
   const { search } = useLocation();
+  const [many, setMany] = useState(search.get('many') === '1');
   const [phone, setPhone] = useState('');
   const [network, setNetwork] = useState<string>(search.get('network') || '');
   const [res, setRes] = useState<any>(null);
@@ -27,9 +29,10 @@ export function NumberCheckPage() {
   return (
     <SiteLayout>
       <div className="container" style={{ maxWidth: 580, padding: '24px 16px 48px' }}>
-        <div className="eyebrow">Verify a number</div>
-        <h1>Verify a number</h1>
-        <p className="muted">Check if a number is verified before you order. Verified means it can receive data. Checking means the network has not answered yet. Unverified means the network refused it. We only show that one number.</p>
+        <h1>Verify numbers</h1>
+        <p className="muted">See which MTN numbers can receive data before you order.</p>
+        <div className="nl-tabs" role="tablist" aria-label="How many numbers"><button type="button" role="tab" aria-selected={!many} className={many ? '' : 'on'} onClick={() => setMany(false)}>One number</button><button type="button" role="tab" aria-selected={many} className={many ? 'on' : ''} onClick={() => setMany(true)}>Many numbers</button></div>
+        {many ? <ManyNumbers /> : <>
         <form className="card" onSubmit={check} noValidate>
           <Field label="Phone number"><Input inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="0244123456" /></Field>
           <p className="tiny muted" style={{ margin: '0 0 12px' }}>Verification is for MTN numbers only.</p>
@@ -48,6 +51,7 @@ export function NumberCheckPage() {
             </div>
           </div>
         )}
+        </>}
         {why && <DelayExplainer onClose={() => setWhy(false)} />}
       </div>
     </SiteLayout>
@@ -61,6 +65,7 @@ export function BulkPage() {
   const { user, userLoaded, agent } = useApp();
   const { search } = useLocation();
   const [text, setText] = useState('');
+  useEffect(() => { if (user) { const t = takeBulkDraft(); if (t) setText(t); } }, [user]);
   const [network, setNetwork] = useState('');
   const [chk, setChk] = useState<any>(null);
   const [busy, setBusy] = useState(false);

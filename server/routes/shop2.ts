@@ -11,6 +11,7 @@ import { liveDelivery, type EtaNetwork } from '../services/eta.js';
 import { checkNumber, numberBlocked, numberState } from '../services/numbers.js';
 import { customerStatus } from '../services/status.js';
 import { getSetting } from '../services/settings.js';
+import { makeNumberList, myNumberList, readNumberList } from '../services/numberlists.js';
 import { checkStoreBulk, getGroup, startStoreBulk } from '../services/paygroups.js';
 import { checkBulk, detectNetwork, getBatch, startBulk, zBulkText } from '../services/bulk.js';
 
@@ -48,6 +49,14 @@ export function registerShopRoutes(r: Router) {
       onHold: held.length > 0, held: held.map((o) => { const s = customerStatus(o.status); return { network: o.network_code, product: o.product, status: s.status, label: s.label, since: o.paid_at }; }),
     };
   });
+
+  // ---------- Many numbers: checked in the background until the network answers, even when the page is closed ----------
+  r.post('/api/numbers/lists', rateLimit('number-list', 10, 10 * 60_000), rateLimit('number-list-day', 40, 24 * 3600_000), async (ctx) => {
+    const b = z.object({ text: z.string().max(6000), store: z.string().trim().max(30).nullable().optional() }).parse(ctx.body);
+    return makeNumberList(ctx, b.text, b.store?.toLowerCase() || null);
+  });
+  r.get('/api/numbers/lists/:ref', rateLimit('number-list-view', 300, 10 * 60_000), async (ctx) => readNumberList(String(ctx.params.ref).toUpperCase(), ctx.query.get('t') || ''));
+  r.get('/api/numbers/mine', requireUser, async (ctx) => myNumberList(ctx));
 
   // ---------- Bulk orders ----------
   r.post('/api/bulk/check', requireUser, rateLimit('bulk-check', 40, 10 * 60_000), async (ctx) => {
