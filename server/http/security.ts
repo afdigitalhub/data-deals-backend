@@ -143,8 +143,9 @@ export function loginFailure(ip: string, email: string) {
   if (g.emails.size >= 3 || g.n >= 12) { guesses.delete(ip); banNow(ip, 'password guessing', 60 * 60_000, 'Blocked a password-guessing attempt', true); }
 }
 
+// Phones and browsers ask for /.well-known/ files by themselves (iPhones: passkey-endpoints, Google and Android: assetlinks.json), so those must never block anyone.
 // Requests no real customer ever makes: scanners hunting for WordPress, .env files, database dumps, and injection or traversal payloads.
-const PROBE_PATH = /(\.env\b|\.git(\/|$)|\.svn|\.hg\/|wp-admin|wp-login|wp-content|wp-includes|xmlrpc|phpmyadmin|pma\/|phpunit|\.php\b|\.aspx?\b|\.jspx?\b|\.cgi\b|cgi-bin|\.bak\b|\.old\b|\.sql\b|\.swp|\.ini\b|etc\/passwd|etc\/shadow|proc\/self|actuator|boaform|hnap1|\.ds_store|id_rsa|\.aws\/|autodiscover|jenkins|manager\/html|\.well-known\/(?!acme|security))/i;
+const PROBE_PATH = /(\.env\b|\.git(\/|$)|\.svn|\.hg\/|wp-admin|wp-login|wp-content|wp-includes|xmlrpc|phpmyadmin|pma\/|phpunit|\.php\b|\.aspx?\b|\.jspx?\b|\.cgi\b|cgi-bin|\.bak\b|\.old\b|\.sql\b|\.swp|\.ini\b|etc\/passwd|etc\/shadow|proc\/self|actuator|boaform|hnap1|\.ds_store|id_rsa|\.aws\/|autodiscover|jenkins|manager\/html)/i;
 const PROBE_PAYLOAD = /(\.\.[\/\\]|%00|<\s*script|javascript:|onerror\s*=|union(\s|\+|%20)+select|select(\s|\+|%20)+.+(\s|\+|%20)from(\s|\+|%20)|(\s|\+|%20)or(\s|\+|%20)+['"]?1['"]?\s*=\s*['"]?1|sleep\s*\(|benchmark\s*\(|\$\{jndi|;\s*--|\/\*!|base64_decode|\bexec\s*\(|\bwget\b|\bcurl\b\s)/i;
 // Well-known attack and scanning tools announce themselves in the browser name.
 const SCANNER_UA = /(sqlmap|nikto|nmap|masscan|nuclei|acunetix|netsparker|dirbuster|gobuster|wfuzz|ffuf|hydra|havij|burpcollaborator|zgrab|wpscan|openvas|nessus|w3af|arachni|jaeles|commix)/i;
@@ -186,7 +187,7 @@ export function blockedMessage(ip: string) {
 /** After a restart: blocks that were still running come back. */
 export async function loadPersistedBans() {
   try {
-    const rows = await q<{ ip: string; until: string; attack: boolean }>(`SELECT ip, until, attack FROM banned_ips WHERE until > now()`);
+    const rows = await q<{ ip: string; until: string; attack: boolean }>(`SELECT ip, until, attack FROM banned_ips WHERE until > now() AND COALESCE(reason, '') NOT LIKE '%/.well-known/%'`);
     for (const r of rows) { banned.set(r.ip, new Date(r.until).getTime()); if (r.attack) attackers.add(r.ip); }
     log.info('blocked addresses restored', { n: rows.length });
   } catch (e) { log.warn('could not restore blocked addresses', { err: e instanceof Error ? e.message : String(e) }); }
