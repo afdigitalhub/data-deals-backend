@@ -495,6 +495,13 @@ test('end to end: reseller sale splits money exactly, everyone is notified, wall
   assert.ok(nd[0].n >= 2, 'reseller and agent both told about the delivery');
 });
 
+test('buying again for a number whose first order is still waiting: the checkout warns, however old the first order is', async () => {
+  const ask = async () => (await new Client().post('/api/checkout/quote', { product_id: Number(product.id), recipient_phone: '0241234577' })).data.quote.waiting;
+  assert.equal(await ask(), null); const o = await checkout(new Client(), product, { recipient_phone: '0241234577' }); assert.equal(await ask(), null, 'an unpaid order is no reason to warn');
+  await payOrder(o.data.reference); await mod.jobs.drainJobs(); await sql(`UPDATE orders SET status = 'needs_review', paid_at = now() - interval '30 hours' WHERE reference = $1`, [o.data.reference]);
+  const w = await ask(); assert.equal(w.count, 1); assert.equal(w.busy, null); assert.ok(Date.now() - Date.parse(w.since) > 29 * 3600e3);
+  await sql(`UPDATE orders SET status = 'successful' WHERE reference = $1`, [o.data.reference]); assert.equal(await ask(), null, 'no warning once delivered');
+});
 test('the same number cannot get a second paid order inside the wait window; an old checkout key never replays a finished order', async () => {
   const cur = (await owner.get('/api/admin/settings')).data.settings.limits;
   assert.equal((await owner.put('/api/admin/settings/limits', { ...cur, same_number_minutes: 1440 })).status, 200);

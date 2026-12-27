@@ -242,6 +242,13 @@ export async function openOrderForNumber(phone: string, db: Queryable = pool): P
     WHERE x.w > 0 AND COALESCE(x.paid_at, x.created_at) > now() - make_interval(mins => x.w) ORDER BY x.w DESC, x.id DESC LIMIT 1`, [phone, general, sika, mart], db);
   return busy ? { reference: busy.ref, mins: Math.max(1, busy.mins), gapMin: busy.w } : null;
 }
+/** Paid orders for this number that are still not delivered, however old (2 weeks at most). Only used to warn before paying again. */
+export async function stillWaiting(phone: string, db: Queryable = pool): Promise<{ count: number; since: string; busy: string | null } | null> {
+  const r = await one<any>(`SELECT count(*)::int AS n, min(COALESCE(paid_at, created_at)) AS since FROM orders WHERE recipient_phone = $1 AND status IN ('paid','queued','processing','needs_review') AND COALESCE(paid_at, created_at) > now() - interval '14 days'`, [phone], db);
+  if (!r || !Number(r.n)) return null;
+  const b = await openOrderForNumber(phone, db);
+  return { count: Number(r.n), since: new Date(r.since).toISOString(), busy: b ? numberBusyText(b) : null };
+}
 export function numberBusyText(b: { mins: number; gapMin: number }) {
   return b.gapMin >= 1440 ? 'The last order for this number is still being delivered. You can order again as soon as it is delivered.'
     : `The last order for this number is still being delivered. You can order again as soon as it is delivered, or in about ${b.mins} minute${b.mins === 1 ? '' : 's'}.`;

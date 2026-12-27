@@ -12,7 +12,7 @@ import { createSession, destroySession, permissionsFor, requireUser, revokeAllSe
 import { paymentProvider } from '../payments/provider.js';
 import { audit } from '../services/audit.js';
 import { alertAdmins, emailConfigured, sendEmail } from '../services/notify.js';
-import { confirmPayment, createOrder, customerRequestRefund, priceOrder, refundOffer, retryPayment, withRefundState, refundWordsFor } from '../services/orders.js';
+import { confirmPayment, createOrder, customerRequestRefund, priceOrder, refundOffer, retryPayment, stillWaiting, withRefundState, refundWordsFor } from '../services/orders.js';
 import { attachReferral } from '../services/rewards.js';
 import { customerStatus, customerTimeline } from '../services/status.js';
 import { estimateAll, estimateDelivery } from '../services/eta.js';
@@ -158,7 +158,7 @@ export function registerPublicRoutes(r: Router) {
     const qt = pr.qt;
     const storeDiscount = pr.store?.discountMinor ?? 0;
     return { quote: { productId: qt.productId, kind: qt.kind, network: qt.network, name: qt.name, faceValueMinor: qt.faceValueMinor, priceMinor: qt.priceMinor + storeDiscount, feeMinor: qt.feeMinor,
-      totalMinor: pr.totalMinor, currency: qt.currency, discountMinor: storeDiscount, discounts: pr.lines } };
+      totalMinor: pr.totalMinor, currency: qt.currency, discountMinor: storeDiscount, discounts: pr.lines, waiting: b.recipient_phone ? await stillWaiting(b.recipient_phone).catch(() => null) : null } };
   });
 
   // Number check before payment: "verified" (we have delivered to it before) or "not verified" (first delivery

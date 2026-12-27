@@ -15,7 +15,7 @@ import { InviteCard, OrderSpinCard, ReferHowCard } from './rewards';
 
 type Method = 'wallet' | 'mobile_money' | 'card';
 
-interface Quote { productId: number; kind: 'data' | 'airtime'; network: string; name: string; faceValueMinor: number | null; priceMinor: number; feeMinor: number; totalMinor: number; currency: string; discountMinor?: number; discounts?: { label: string; minor: number }[] }
+interface Quote { productId: number; kind: 'data' | 'airtime'; network: string; name: string; faceValueMinor: number | null; priceMinor: number; feeMinor: number; totalMinor: number; currency: string; discountMinor?: number; waiting?: { count: number; since: string; busy: string | null } | null; discounts?: { label: string; minor: number }[] }
 
 export function CheckoutPage() {
   usePageTitle('Checkout');
@@ -48,6 +48,8 @@ export function CheckoutPage() {
   const check = useNumberCheck(phone, network, 0);
   // Temporary 1GB trial for a number the network has not confirmed: the customer accepts a warning and gives a Mobile Money number for any refund.
   const [trialOk, setTrialOk] = useState(false);
+  // An earlier paid order for this number is still on the way: the buyer must say yes before paying a second time.
+  const [againOk, setAgainOk] = useState(false);
   const [refundMomo, setRefundMomo] = useState('');
   const eta = useEta();
   const delivery = useDelivery();
@@ -203,7 +205,10 @@ export function CheckoutPage() {
             {config?.payments.enabled && config.payments.testMode && method !== 'wallet' && <Alert kind="info">Test mode: no real money will be taken and nothing will be delivered.</Alert>}
             {error ? <Alert>{errMsg(error)}</Alert> : null}
 
-            <button className={`btn btn-yellow btn-block btn-lg${busy ? ' pay-wait' : ''}`} onClick={pay} disabled={busy || (trialMode ? !(trialOk && momoOk) : !!check?.blocked) || (method !== 'wallet' && !config?.payments.enabled) || (!!config?.maintenance.enabled && !user?.permissions?.includes('settings.manage'))}>
+            {quote?.waiting && <div className="again-warn" role="alert"><b>{quote.waiting.count === 1 ? 'An order for this number is not delivered yet' : `${quote.waiting.count} orders for this number are not delivered yet`}</b>
+              <p>{quote.waiting.busy ?? `It was paid on ${dateTime(quote.waiting.since)} and is still on the way. If you pay again, this number will get data twice.`}</p>
+              {!quote.waiting.busy && <label className="check"><input type="checkbox" checked={againOk} onChange={(e) => setAgainOk(e.target.checked)} /><span><b>Yes, buy again.</b> I want more data for this number.</span></label>}</div>}
+            <button className={`btn btn-yellow btn-block btn-lg${busy ? ' pay-wait' : ''}`} onClick={pay} disabled={busy || (!!quote?.waiting && !quote.waiting.busy && !againOk) || (trialMode ? !(trialOk && momoOk) : !!check?.blocked) || (method !== 'wallet' && !config?.payments.enabled) || (!!config?.maintenance.enabled && !user?.permissions?.includes('settings.manage'))}>
               {busy ? <><Spinner /> {method === 'wallet' ? 'Paying from your wallet…' : 'Opening secure payment…'}</> : method === 'wallet' ? `Pay ${ghs(quote.totalMinor)} from wallet` : `Pay ${ghs(quote.totalMinor)}`}
             </button>
             {busy && <p className="pay-wait-note" role="status"><i aria-hidden="true" />Please wait. Do not close or refresh this page.</p>}
