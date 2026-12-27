@@ -13,8 +13,26 @@ const TOKEN_KEY = 'dd_chat_token';
 const CHIPS = ["My data hasn't arrived", 'I paid but see no order', 'I need a refund', 'I have a question'];
 const time = (s: string) => new Date(s).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
+/**
+ * When the phone keyboard opens, the chat takes exactly the space that is left above it. Without this the phone pushes the whole page
+ * up or down and the person has to scroll back to the box.
+ */
+function useKeyboardRoom() {
+  useEffect(() => {
+    const v = window.visualViewport; const root = document.documentElement; if (!v) return;
+    const fit = () => {
+      const box = document.activeElement; const typing = !!box && (box.tagName === 'TEXTAREA' || box.tagName === 'INPUT') && !!box.closest('.chat-panel');
+      const open = typing && window.matchMedia('(max-width: 640px)').matches && v.scale < 1.05 && window.innerHeight - v.height > 120;
+      root.classList.toggle('kb-open', open); root.style.setProperty('--kb-h', `${Math.round(v.height)}px`); root.style.setProperty('--kb-t', `${Math.round(v.offsetTop)}px`);
+    };
+    v.addEventListener('resize', fit); v.addEventListener('scroll', fit); document.addEventListener('focusout', fit);
+    return () => { v.removeEventListener('resize', fit); v.removeEventListener('scroll', fit); document.removeEventListener('focusout', fit); root.classList.remove('kb-open'); };
+  }, []);
+}
+
 /** Premium live chat with the RICHIE’S DATA CENTER team. Guests get a private token; customers chat from their account. */
 export function ChatWidget() {
+  useKeyboardRoom();
   const { user } = useApp();
   const { path, search } = useLocation();
   const [open, setOpen] = useState(false);
