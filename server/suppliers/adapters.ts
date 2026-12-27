@@ -561,6 +561,20 @@ async function dbPlan(env: { apiKey: string; baseUrl: string }, req: DeliveryReq
   return m.length ? dbPlanName(m[0]) : null;
 }
 
+/** Every price line of DataBossHub (MTN has two), read only: no order is placed and nothing is spent. */
+export async function databosshubLines(): Promise<{ line: string; http: number; note?: string; items: string[] }[]> {
+  const e = dbEnv(null); if (!e.apiKey) return []; const out = [];
+  for (const line of ['MTN', 'Express(MTN)', 'Telecel', 'AT']) {
+    try {
+      const { http, json } = await dbCall(e, 'GET', `/bundles?network=${encodeURIComponent(line)}`);
+      const items = dbItems(json).map((i) => ({ i, gb: dbGb(i), p: dbPrice(i) })).filter((x) => x.gb && x.p != null).slice(0, 40)
+        .map(({ i, gb, p }) => `${dbStr(i, ['network', 'network_name']) || line} ${gb}GB ${(p! / 100).toFixed(2)}${i.available === false ? ' (not available)' : ''}`);
+      out.push({ line, http, note: http >= 400 ? dbMsg(json, http) : undefined, items });
+    } catch (x) { out.push({ line, http: 0, note: x instanceof Error ? x.message.slice(0, 120) : 'failed', items: [] }); }
+  }
+  return out;
+}
+
 function makeDatabosshub(prefix: string | null): SupplierAdapter {
   const env = () => dbEnv(prefix);
   return {

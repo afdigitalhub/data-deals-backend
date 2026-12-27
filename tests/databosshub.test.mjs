@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-const { interpretDatabosshubOrder, interpretDatabosshubStatus, adapterFor } = await import('../dist/server/suppliers/adapters.js');
+const { interpretDatabosshubOrder, interpretDatabosshubStatus, adapterFor, databosshubLines } = await import('../dist/server/suppliers/adapters.js');
 
 test('databosshub: order outcomes are strict and never guess', () => {
   assert.equal(interpretDatabosshubOrder(200, { reference: 'A1', status: 'pending' }).outcome, 'pending');
@@ -53,5 +53,8 @@ test('databosshub: adapter sends the documented request to a fake server', async
     assert.equal(none.outcome, 'failed');
     assert.equal(a.unsupported({ requestId: 'x', kind: 'airtime', network: 'MTN', recipient: '0', productCode: null, faceValueMinor: 500 }) !== null, true);
     const p = await a.priceList(); assert.equal(p.ok, true); assert.equal(p.items.filter((x) => x.network === 'MTN').length, 2); assert.equal(p.items.find((x) => x.network === 'MTN' && x.gb === 1).priceMinor, 410);
+    process.env.DATABOSSHUB_API_KEY = 'test-key-not-real'; process.env.DATABOSSHUB_API_BASE_URL = process.env.DBTEST_API_BASE_URL; const n = seen.length;
+    const lines = await databosshubLines(); assert.equal(lines.length, 4); assert.ok(lines[0].items.some((x) => x === 'MTN 1GB 4.10')); assert.ok(seen.slice(n).every((s) => s.u.startsWith('/bundles')), 'only the price list is read');
+    assert.ok(!JSON.stringify(lines).includes('test-key'), 'the key is never in the result');
   } finally { srv.close(); }
 });
