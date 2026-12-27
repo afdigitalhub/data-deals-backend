@@ -358,7 +358,7 @@ export function RatesPage() {
       <div className="container" style={{ paddingBottom: 40 }}>
         {err && <Alert>We couldn't load prices. Please refresh.</Alert>}
         {products === null && !err ? <div className="skeleton" style={{ height: 240 }} /> : (
-          <div className="grid-3">
+          <div className="grid-3 rates-grid">
             {(config?.networks || []).map((n) => {
               const data = (products || []).filter((p) => p.network === n.code && p.kind === 'data');
               const air = (products || []).find((p) => p.network === n.code && p.kind === 'airtime');
