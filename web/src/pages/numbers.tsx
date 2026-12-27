@@ -41,7 +41,7 @@ export function ManyNumbers({ store }: { store?: string }) {
   const typed = text.split(/[\r\n,;]+/).filter((l) => l.trim()).length;
   const send = async (value: string) => {
     setBusy(true); setErr(null);
-    try { const r = await post('/api/numbers/lists', { text: value, store: store ?? null }); setList(r); setText(''); safeStorage().set(saved, `${r.reference}|${r.token}`); }
+    try { const r = await post('/api/numbers/lists', { text: value, store: store ?? null }); setList(r); safeStorage().set(saved, `${r.reference}|${r.token}`); }
     catch (e) { setErr(e instanceof ApiError && e.status === 429 ? 'You sent many lists. Please wait some minutes. Your last list is still being checked.' : errMsg(e)); } finally { setBusy(false); }
   };
   const sizes = useMemo(() => [...new Set((products || []).filter((p) => p.network === 'MTN' && p.kind === 'data' && p.dataMb && !p.soldOut).map((p) => p.dataMb as number))].sort((a, b) => a - b), [products]);
