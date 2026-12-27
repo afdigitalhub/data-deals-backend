@@ -35,18 +35,8 @@ if (!serverOnly) {
   // Self-hosted fonts from npm (no Google Fonts): hashed woff2 files under /assets (cached forever),
   // @font-face inlined into the page head and the two Latin files preloaded so text paints in the brand faces at once.
   const fontFiles = [
-    { family: 'Bricolage Grotesque', file: '@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-wght-normal.woff2', range: 'latin', preload: true },
-    { family: 'Bricolage Grotesque', file: '@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-ext-wght-normal.woff2', range: 'latin-ext' },
-    { family: 'Plus Jakarta Sans', file: '@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-normal.woff2', range: 'latin', preload: true },
-    { family: 'Plus Jakarta Sans', file: '@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-ext-wght-normal.woff2', range: 'latin-ext' },
-    { family: 'Schibsted Grotesk', file: '@fontsource-variable/schibsted-grotesk/files/schibsted-grotesk-latin-wght-normal.woff2', range: 'latin', preload: true },
-    { family: 'Schibsted Grotesk', file: '@fontsource-variable/schibsted-grotesk/files/schibsted-grotesk-latin-ext-wght-normal.woff2', range: 'latin-ext' },
-    { family: 'Instrument Sans', file: '@fontsource-variable/instrument-sans/files/instrument-sans-latin-wght-normal.woff2', range: 'latin', preload: true },
-    { family: 'Instrument Sans', file: '@fontsource-variable/instrument-sans/files/instrument-sans-latin-ext-wght-normal.woff2', range: 'latin-ext' },
-    { family: 'Poppins', weight: 500, file: '@fontsource/poppins/files/poppins-latin-500-normal.woff2', range: 'latin' },
-    { family: 'Poppins', weight: 600, file: '@fontsource/poppins/files/poppins-latin-600-normal.woff2', range: 'latin' },
-    { family: 'Poppins', weight: 700, file: '@fontsource/poppins/files/poppins-latin-700-normal.woff2', range: 'latin' },
-    { family: 'Poppins', weight: 800, file: '@fontsource/poppins/files/poppins-latin-800-normal.woff2', range: 'latin', preload: true },
+    { family: 'Inter', file: '@fontsource-variable/inter/files/inter-latin-wght-normal.woff2', range: 'latin', preload: true },
+    { family: 'Inter', file: '@fontsource-variable/inter/files/inter-latin-ext-wght-normal.woff2', range: 'latin-ext' },
   ];
   const RANGES = {
     latin: 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD',
@@ -59,7 +49,7 @@ if (!serverOnly) {
     const name = `/assets/${f.family.toLowerCase().replace(/ /g, '-')}${f.weight ? '-' + f.weight : ''}-${f.range}-${createHash('sha256').update(buf).digest('hex').slice(0, 10)}.woff2`;
     writeFileSync('dist/web' + name, buf);
     outputs.push(name);
-    fontCss += `@font-face{font-family:'${f.family}';font-style:normal;font-weight:${f.weight ?? '200 800'};font-display:swap;src:url(${name}) format('woff2');unicode-range:${RANGES[f.range]}}`;
+    fontCss += `@font-face{font-family:'${f.family}';font-style:normal;font-weight:${f.weight ?? '100 900'};font-display:swap;src:url(${name}) format('woff2');unicode-range:${RANGES[f.range]}}`;
     if (f.preload) preloads += `<link rel="preload" href="${name}" as="font" type="font/woff2" crossorigin>\n    `;
   }
   const html = readFileSync('web/index.html', 'utf8')
