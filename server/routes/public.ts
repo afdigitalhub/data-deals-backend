@@ -135,7 +135,7 @@ export function registerPublicRoutes(r: Router) {
       wallet: { enabled: !!s.wallet?.enabled, minDepositMinor: s.wallet?.min_deposit_minor ?? 100, maxDepositMinor: s.wallet?.max_deposit_minor ?? 500000 },
       refundWindowDays: s.policies.refund_window_days,
       paymentNumbers: s.business.payment_numbers ?? [],
-      brand: { primary: s.brand?.primary ?? '#1B3DD6', accent: s.brand?.accent ?? '#F5B800', shortName: s.brand?.short_name ?? 'RICHIE’S DATA CENTER', logoUrl: s.brand?.logo_asset_id ? `/api/public/media/${s.brand.logo_asset_id}` : null },
+      brand: { primary: s.brand?.primary ?? '#1C3B8C', accent: s.brand?.accent ?? '#F5B800', shortName: s.brand?.short_name ?? 'RICHIE’S DATA CENTER', logoUrl: s.brand?.logo_asset_id ? `/api/public/media/${s.brand.logo_asset_id}` : null },
       homepage: s.homepage ? { kicker: s.homepage.kicker, headline: s.homepage.headline, lead: s.homepage.lead,
         banner: s.homepage.banner?.enabled ? { title: s.homepage.banner.title, text: s.homepage.banner.text, ctaLabel: s.homepage.banner.cta_label, ctaUrl: s.homepage.banner.cta_url, imageUrl: s.homepage.banner.image_asset_id ? `/api/public/media/${s.homepage.banner.image_asset_id}` : null } : null,
         welcome: s.homepage.welcome?.enabled && s.homepage.welcome.text ? { text: s.homepage.welcome.text, bg: s.homepage.welcome.bg, color: s.homepage.welcome.color, font: s.homepage.welcome.font } : null,

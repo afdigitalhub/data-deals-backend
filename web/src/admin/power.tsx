@@ -676,10 +676,10 @@ function BrandEditor({ initial, edit, onSaved }: { initial: any; edit: boolean; 
   const [up, setUp] = useState<string | null>(null);
   const sv = useSaver('brand', onSaved);
   const pOk = isHex(v.primary) ? contrast(v.primary, '#FFFFFF') : 0;
-  const aOk = isHex(v.accent) ? contrast(v.accent, '#1B3DD6') : 0;
+  const aOk = isHex(v.accent) ? contrast(v.accent, '#1C3B8C') : 0;
   const logo = v.logo_asset_id ? `/api/public/media/${v.logo_asset_id}` : null;
   const [first, ...rest] = (v.short_name || 'RICHIE’S DATA CENTER').split(' ');
-  const preview = { '--pv-p': isHex(v.primary) ? v.primary : '#1B3DD6', '--pv-a': isHex(v.accent) ? v.accent : '#BFD0FF' } as React.CSSProperties;
+  const preview = { '--pv-p': isHex(v.primary) ? v.primary : '#1C3B8C', '--pv-a': isHex(v.accent) ? v.accent : '#BFD0FF' } as React.CSSProperties;
   return (
     <div className="brand-layout">
       <div className="panel">
@@ -703,12 +703,12 @@ function BrandEditor({ initial, edit, onSaved }: { initial: any; edit: boolean; 
                 <input className="input mono" disabled={!edit} value={v[k]} maxLength={7} onChange={(e) => setV({ ...v, [k]: e.target.value })} aria-label={`${label} hex`} />
               </div>
               <span className="tiny muted">{hint}</span>
-              <span className={`contrast ${ratio >= 4.5 ? 'ok' : 'bad'}`}>{ratio ? `${ratio.toFixed(1)}:1 ${ratio >= 4.5 ? 'easy to read' : 'too hard to read (needs 4.5:1)'}` : 'Use a colour like #1B3DD6'}</span>
+              <span className={`contrast ${ratio >= 4.5 ? 'ok' : 'bad'}`}>{ratio ? `${ratio.toFixed(1)}:1 ${ratio >= 4.5 ? 'easy to read' : 'too hard to read (needs 4.5:1)'}` : 'Use a colour like #1C3B8C'}</span>
               {fieldErr(sv.err, k) && <span className="tiny" style={{ color: 'var(--danger)' }}>{fieldErr(sv.err, k)}</span>}
             </div>
           ))}
         </div>
-        <div className="row" style={{ marginTop: 6 }}><button className="btn btn-ghost btn-sm" disabled={!edit} onClick={() => setV({ ...v, primary: '#1B3DD6', accent: '#BFD0FF' })}>Back to the RICHIE’S blue and yellow</button></div>
+        <div className="row" style={{ marginTop: 6 }}><button className="btn btn-ghost btn-sm" disabled={!edit} onClick={() => setV({ ...v, primary: '#1C3B8C', accent: '#BFD0FF' })}>Back to the RICHIE’S blue and yellow</button></div>
         {sv.note}
         {edit && <button className="btn btn-dark" disabled={sv.busy || pOk < 4.5 || aOk < 4.5} onClick={() => sv.save(v)}>{sv.busy ? <Spinner /> : 'Save logo and colours'}</button>}
       </div>

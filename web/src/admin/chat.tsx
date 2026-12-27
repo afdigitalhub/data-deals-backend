@@ -221,7 +221,7 @@ function NumberReportPanel({ r }: { r: any }) {
       <button className="btn btn-light btn-sm" style={{ float: 'right' }} onClick={() => setOpen(!open)}>{open ? 'Hide orders' : 'Show orders'}</button>
       <b>Number {r.phone}</b>
       <div className="small muted">{r.totals.orders} order{r.totals.orders === 1 ? '' : 's'} · {r.totals.delivered} delivered · {r.totals.failed} failed or refunded · {r.totals.waiting} waiting</div>
-      {r.issues.length > 0 ? <div className="small" style={{ color: '#B3261E', fontWeight: 700, marginTop: 4 }}>{r.issues.join(' · ')}</div> : <div className="small" style={{ color: '#1B3DD6', marginTop: 4 }}>No problems found on this number.</div>}
+      {r.issues.length > 0 ? <div className="small" style={{ color: '#B3261E', fontWeight: 700, marginTop: 4 }}>{r.issues.join(' · ')}</div> : <div className="small" style={{ color: '#1C3B8C', marginTop: 4 }}>No problems found on this number.</div>}
       {open && r.orders.length > 0 && (
         <div className="table-wrap" style={{ marginTop: 8 }}><table className="table"><thead><tr><th>Order</th><th>Status</th><th>Placed</th><th>Delivered</th></tr></thead>
           <tbody>{r.orders.map((o: any) => (

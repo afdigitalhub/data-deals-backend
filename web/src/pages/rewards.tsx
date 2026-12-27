@@ -242,8 +242,8 @@ export function PointsPage() {
 
 // ---------- Spin & win ----------
 // Premium palette: deep green, warm gold, ink-green, ivory, in turn (labels chosen for contrast on each).
-const SLICE_FILLS = ['#1B3DD6', '#F5B800', '#0E1B5C', '#FFF4C2'];
-const SLICE_INK = ['#FFD04D', '#0E1B5C', '#FFF4C2', '#1B3DD6'];
+const SLICE_FILLS = ['#1C3B8C', '#F5B800', '#0E1B5C', '#FFF4C2'];
+const SLICE_INK = ['#FFD04D', '#0E1B5C', '#FFF4C2', '#1C3B8C'];
 /** Slice colour index, never repeating the first colour on the last slice. */
 const sliceIdx = (i: number, n: number) => (i === n - 1 && n > 1 && i % 4 === 0 ? 1 : i % 4);
 
@@ -465,7 +465,7 @@ function InviteArt() {
   return (
     <svg viewBox="0 0 320 150" className="invite-art" role="img" aria-label="Two friends sharing a gift">
       <defs>
-        <linearGradient id="ia-bg" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stopColor="#1B3DD6" /><stop offset="1" stopColor="#142878" /></linearGradient>
+        <linearGradient id="ia-bg" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stopColor="#1C3B8C" /><stop offset="1" stopColor="#142878" /></linearGradient>
         <radialGradient id="ia-glow" cx=".5" cy=".4" r=".6"><stop offset="0" stopColor="#FFE14D" stopOpacity=".55" /><stop offset="1" stopColor="#FFE14D" stopOpacity="0" /></radialGradient>
       </defs>
       <rect width="320" height="150" rx="16" fill="url(#ia-bg)" />

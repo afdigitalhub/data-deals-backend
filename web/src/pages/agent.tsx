@@ -389,7 +389,7 @@ export function ApplyForm({ prog, parentSlug, fee }: { prog: Programme | null; p
 type Period = 'today' | 'week' | 'month' | 'all';
 const PERIOD_LABEL: Record<Period, string> = { today: 'Today', week: 'This week', month: 'This month', all: 'All time' };
 
-const TOOL_COLOR: Record<string, string> = {"/agent/community": "#0B7285", "/agent/products": "#1B3DD6", "/agent/free": "#D6336C", "/agent/spin": "#F59F00", "/agent/messages": "#1C7ED6", "/agent/customers": "#7048E8", "/agent/subagents": "#0CA678", "/agent/promos": "#E8590C", "/agent/settings": "#495057", "/agent/flyers": "#C2255C", "/agent/app": "#0B7285", "/agent/profit": "#2B8A3E"};
+const TOOL_COLOR: Record<string, string> = {"/agent/community": "#0B7285", "/agent/products": "#1C3B8C", "/agent/free": "#D6336C", "/agent/spin": "#F59F00", "/agent/messages": "#1C7ED6", "/agent/customers": "#7048E8", "/agent/subagents": "#0CA678", "/agent/promos": "#E8590C", "/agent/settings": "#495057", "/agent/flyers": "#C2255C", "/agent/app": "#0B7285", "/agent/profit": "#2B8A3E"};
 const AGENT_PHOTO = 'photo-1611432579402-7037e3e2c1e4';
 const RESELLER_PHOTO = 'photo-1584713945776-55f3daca7a5b';
 
@@ -455,7 +455,7 @@ export function AgentDashboard() {
           ['/agent/app', 'Get app', 'Put your store on your phone', IcPhone],
           ['/agent/settings', 'Store settings', 'ON/OFF, WhatsApp group, logo', IcStore],
           ['/agent/profit', 'Profit & withdrawals', 'Your profit and cash out', IcWallet],
-        ] as [string, string, string, any][]).filter(([to]) => to !== '/agent/spin' || config?.spinOn !== false).map(([to, t, sub, Ic]) => <Link key={to} to={to} className="agent-tool" style={{ ['--tc' as any]: TOOL_COLOR[to] || '#1B3DD6' }}><span className="agent-tool-ic"><Ic width={22} height={22} /></span><b>{t}</b><span>{sub}</span></Link>)}
+        ] as [string, string, string, any][]).filter(([to]) => to !== '/agent/spin' || config?.spinOn !== false).map(([to, t, sub, Ic]) => <Link key={to} to={to} className="agent-tool" style={{ ['--tc' as any]: TOOL_COLOR[to] || '#1C3B8C' }}><span className="agent-tool-ic"><Ic width={22} height={22} /></span><b>{t}</b><span>{sub}</span></Link>)}
       </section>
       <section className="wal-card agent-earn">
         <p className="wal-label">My profit</p>
