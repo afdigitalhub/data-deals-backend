@@ -8,7 +8,7 @@ import { IcX } from './icons';
 let deferred: any = null;
 const listeners = new Set<() => void>();
 if (typeof window !== 'undefined') {
-  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; listeners.forEach((f) => f()); });
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; safeStorage().remove('dd_install_done'); listeners.forEach((f) => f()); });
   window.addEventListener('appinstalled', () => { deferred = null; safeStorage().set('dd_install_done', '1'); listeners.forEach((f) => f()); });
 }
 
@@ -32,10 +32,10 @@ export function InstallBanner() {
   const [ready, setReady] = useState(false);
   const [hidden, setHidden] = useState(() => {
     const t = Number(safeStorage().get(KEY) || 0);
-    return !!safeStorage().get('dd_install_done') || (t && Date.now() - t < 14 * 86_400_000);
+    return !!(t && Date.now() - t < 86_400_000);
   });
-  useEffect(() => { const f = () => force((n) => n + 1); listeners.add(f); const t = setTimeout(() => setReady(true), 4000); return () => { listeners.delete(f); clearTimeout(t); }; }, []);
-  if (hidden || !ready || isStandalone() || HIDE_ON.some((p) => path.startsWith(p))) return null;
+  useEffect(() => { const f = () => force((n) => n + 1); listeners.add(f); const t = setTimeout(() => setReady(true), 1200); return () => { listeners.delete(f); clearTimeout(t); }; }, []);
+  if (hidden || !ready || isStandalone() || (!deferred && safeStorage().get('dd_install_done')) || HIDE_ON.some((p) => path.startsWith(p))) return null;
   const ios = isIOSSafari();
   if (!deferred && !ios) return null;
   const dismiss = () => { safeStorage().set(KEY, String(Date.now())); setHidden(true); };
@@ -43,8 +43,8 @@ export function InstallBanner() {
     <div className="install-banner" role="dialog" aria-label="Install AIG Data Solution">
       <img src="/icons/icon-192.png" alt="" width="44" height="44" />
       <div className="install-text">
-        <b>Get the AIG Data Solution app</b>
-        {ios ? <span>Tap <b>Share</b> <ShareGlyph /> then <b>Add to Home Screen</b></span> : <span>Buy data in 2 taps, right from your home screen</span>}
+        <b>Get the AIG Data app</b>
+        {ios ? <span>Tap <b>Share</b> <ShareGlyph /> then <b>Add to Home Screen</b></span> : <span>Buy data in 2 taps</span>}
       </div>
       {!ios && <button className="btn btn-dark btn-sm" onClick={async () => { const d = deferred; if (!d) return; d.prompt(); const r = await d.userChoice.catch(() => null); deferred = null; if (r?.outcome === 'accepted') safeStorage().set('dd_install_done', '1'); setHidden(true); }}>Install</button>}
       <button className="install-x" aria-label="Not now" onClick={dismiss}><IcX width={18} height={18} /></button>
