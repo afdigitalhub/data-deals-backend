@@ -4008,3 +4008,4 @@ body:has(.claim-fab) .share-fab, body:has(.install-banner) .share-fab, body:has(
 .hm-fire { display: inline-block; margin-left: 3px; transform-origin: 50% 90%; }
 @media (prefers-reduced-motion: no-preference) { .hm-fire { animation: dfire 1.6s ease-in-out infinite; } }
 @media (max-width: 350px) { .htrack-mini { gap: 5px; } .htrack-mini b { font-size: .78rem; } .hm-fast { display: none; } }
+.dcard-last { margin-top: 4px; font-size: .78rem; line-height: 1.35; color: rgba(255,255,255,.86); }

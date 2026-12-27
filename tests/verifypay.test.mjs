@@ -56,3 +56,15 @@ test('every tab of the live activity feed opens on its own', async () => {
     assert.equal((await owner.get(`/api/admin/command/feed?types=${t}&limit=40`)).status, 200, t);
   }
 });
+
+test('the tracker stops showing the last fast time soon after orders stop arriving: two orders waiting 16 minutes is slow, two waiting 10 minutes is not', async () => {
+  const { liveDelivery, clearLiveCache, clearEtaCache } = await import('../dist/server/services/eta.js');
+  await sql(`UPDATE orders SET paid_at = now() - interval '2 days', delivered_at = NULL, status = 'refunded'`);
+  const mk = async (phone) => { const r = (await checkout(new Client(), product, { recipient_phone: phone })).data.reference; await payOrder(r); return r; };
+  const refs = []; for (let i = 0; i < 5; i++) refs.push(await mk(`02410009${10 + i}`));
+  for (const r of refs.slice(0, 3)) await sql(`UPDATE orders SET status = 'successful', paid_at = now() - interval '40 minutes', delivered_at = now() - interval '36 minutes' WHERE reference = $1`, [r]);
+  const sup = Number((await sql('SELECT id FROM suppliers ORDER BY id LIMIT 1'))[0].id); await sql('UPDATE orders SET supplier_id = $2 WHERE reference = ANY($1)', [refs, sup]);
+  const wait = async (m) => { for (const r of refs.slice(3)) await sql(`UPDATE orders SET status = 'processing', paid_at = now() - make_interval(mins => $2) WHERE reference = $1`, [r, m]); clearLiveCache(); clearEtaCache(); return liveDelivery('MTN'); };
+  assert.equal((await wait(10)).state, 'normal'); const d = await wait(16); assert.equal(d.state, 'slow'); assert.ok(d.minutes >= 16, String(d.minutes));
+  await sql(`UPDATE orders SET status = 'successful', delivered_at = now() WHERE reference = ANY($1)`, [refs.slice(3)]); clearLiveCache(); assert.equal((await liveDelivery('MTN')).state, 'normal', 'and it is fast again by itself');
+});

@@ -67,6 +67,7 @@ export function tierFor(info: DeliveryInfo | null, network: string): number {
   const secs = rows.length ? rows[0].tookSeconds : null;
   const head = secs === null ? null : secs < 60 ? 0 : Math.round(secs / 60);
   const m = slow ? d.minutes : (head ?? d.minutes);
+  if (slow && m <= 60) return 3; // orders are waiting: never "fast" or "on time"
   return m <= 15 ? 1 : m <= 30 ? 2 : m <= 60 ? 3 : m <= 120 ? 4 : m <= 240 ? 5 : 6;
 }
 
@@ -87,7 +88,7 @@ export function DeliveryCard({ network, info }: { network: string | null; info: 
   // The card changes colour and wording with the real delivery time. Calm colours only: nothing here should scare a buyer.
   const mins = slow ? d.minutes : (headMin ?? d.minutes);
   const pinned = Number(info.look);
-  const tier = pinned >= 1 && pinned <= 6 ? pinned : mins <= 15 ? 1 : mins <= 30 ? 2 : mins <= 60 ? 3 : mins <= 120 ? 4 : mins <= 240 ? 5 : 6;
+  const tier = pinned >= 1 && pinned <= 6 ? pinned : slow && mins <= 60 ? 3 : mins <= 15 ? 1 : mins <= 30 ? 2 : mins <= 60 ? 3 : mins <= 120 ? 4 : mins <= 240 ? 5 : 6;
   const TIERS = [
     { tag: 'Fast', Icon: Flame, text: <><b>Delivering in minutes.</b> Bundles are landing fast.</> },
     { tag: 'Steady', Icon: Gauge, text: <><b>Steady and on time.</b> Most bundles arrive within {minutesText(d.minutes)}.</> },
@@ -109,6 +110,7 @@ export function DeliveryCard({ network, info }: { network: string | null; info: 
         <div>
           <div className="dcard-big">{slow ? '~' + minutesText(d.minutes) : headMin === null ? '< ' + minutesText(d.minutes) : headMin === 0 ? 'Instant' : '~' + (headMin < 60 ? headMin + ' min' : minutesText(headMin))}{hot ? <span className="dcard-fire" role="img" aria-label="Fast">🔥</span> : null}</div>
           <div className="dcard-sub">{TIERS.text}</div>
+          {!slow && headMin !== null && <div className="dcard-last">This is how long the last order took. Yours can take longer.</div>}
         </div>
         {info.mode !== 'fixed' && rows.length > 0 && <button type="button" className="dcard-details" aria-expanded={open} onClick={() => setOpen(!open)}>Details <i aria-hidden="true">{open ? '▴' : '▾'}</i></button>}
       </div>

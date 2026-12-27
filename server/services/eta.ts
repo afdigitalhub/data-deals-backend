@@ -114,6 +114,8 @@ export interface LiveDelivery {
   style: 'datasika' | 'datamart';
   held: number;
 }
+/** Two paid orders waiting longer than this (or the owner's typed time, if longer), with nothing newer getting through, means the network slowed down: the tracker must stop showing the last fast delivery. */
+const WAIT_ALARM_MIN = 15;
 const liveCache = new Map<string, { at: number; value: LiveDelivery }>();
 export function clearLiveCache() { liveCache.clear(); }
 
@@ -150,7 +152,7 @@ export async function liveDelivery(network: string): Promise<LiveDelivery | null
            (SELECT count(*)::int FROM orders WHERE network_code = $1 AND status IN ('processing','needs_review') AND paid_at < now() - make_interval(mins => $4::int) AND paid_at > now() - interval '6 hours' AND ($2 OR NOT is_test OR product_snapshot->>'admin_placed' = 'true') AND ${BY_SUPPLIER(3)} AND ${NOT_OVERTAKEN} AND ${NOT_NUMBER_ISSUE}) AS waiting,
            (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM now() - paid_at)) FROM orders WHERE network_code = $1 AND status IN ('processing','needs_review') AND paid_at < now() - make_interval(mins => $4::int) AND paid_at > now() - interval '6 hours' AND ($2 OR NOT is_test OR product_snapshot->>'admin_placed' = 'true') AND ${BY_SUPPLIER(3)} AND ${NOT_OVERTAKEN} AND ${NOT_NUMBER_ISSUE}) AS wait_median,
            (SELECT count(*)::int FROM orders WHERE network_code = $1 AND status IN ('queued','needs_review') AND paid_at > now() - interval '6 hours' AND ($2 OR NOT is_test OR product_snapshot->>'admin_placed' = 'true') AND ${NOT_NUMBER_ISSUE}) AS held`,
-    [net, includeTest, sup, Math.max(30, typed * 2)]);
+    [net, includeTest, sup, Math.max(WAIT_ALARM_MIN, typed)]);
   // Only fresh orders from the supplier that is switched on. Old ones (yesterday, hours ago) are never shown: with none, the card shows just the headline.
   const r = await stats('3 hours');
   const useRecent = s.use_recent && r && r.n >= 3 && r.median !== null; // one odd late order must not set the headline
