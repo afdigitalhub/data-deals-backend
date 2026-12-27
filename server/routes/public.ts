@@ -99,6 +99,7 @@ const checkoutSchema = z.object({
   group_slug: z.string().trim().toLowerCase().max(30).optional(),
   payer_phone: zPhone.optional(),
   trial_accepted: z.boolean().optional(),
+  signed_in: z.boolean().optional(),
   refund_momo: zPhone.optional(),
 });
 
@@ -191,6 +192,8 @@ export function registerPublicRoutes(r: Router) {
 
   r.post('/api/checkout/orders', rateLimit('checkout', 150, 10 * 60_000), async (ctx) => {
     const b = checkoutSchema.parse(ctx.body);
+    // The page was opened with a login that has ended since: never go on quietly at the price for visitors.
+    if (b.signed_in && !ctx.user) throw new HttpError(401, 'Your login has ended. Please log in again, then pay.', 'unauthenticated');
     if (ctx.user && ctx.user.status !== 'active') throw new HttpError(403, 'Your account is restricted. Please contact support.', 'restricted');
     const res = await createOrder(ctx, {
       idempotencyKey: b.idempotency_key, productId: b.product_id, networkCode: b.network_code, recipientPhone: b.recipient_phone,

@@ -79,6 +79,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
     setUserLoaded(true);
   }, []);
+  useEffect(() => { const f = () => { void refreshUser(); }; window.addEventListener('dd-signed-out', f); return () => window.removeEventListener('dd-signed-out', f); }, [refreshUser]);
   // Still no answer: keep asking quietly, so a person who is logged in goes straight back in when the signal returns.
   useEffect(() => {
     if (!userLoaded || known.current) return;

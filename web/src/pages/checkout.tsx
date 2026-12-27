@@ -96,7 +96,7 @@ export function CheckoutPage() {
     try {
       const r = await post<{ reference: string; accessToken: string; authorizationUrl: string | null; status: string }>('/api/checkout/orders', {
         idempotency_key: idemKey, product_id: productId, network_code: network, recipient_phone: phone, amount_minor: amount,
-        email: user ? undefined : email.trim() || undefined, payment_method: method, referral_code: storeSlug ? undefined : safeStorage().get('dd_ref') || undefined, store_slug: storeSlug, trial_accepted: trialMode && trialOk ? true : undefined, refund_momo: trialMode && trialOk ? normalizePhone(refundMomo) || undefined : undefined, promo_code: promo || undefined, invite_token: inviteToken,
+        signed_in: user ? true : undefined, email: user ? undefined : email.trim() || undefined, payment_method: method, referral_code: storeSlug ? undefined : safeStorage().get('dd_ref') || undefined, store_slug: storeSlug, trial_accepted: trialMode && trialOk ? true : undefined, refund_momo: trialMode && trialOk ? normalizePhone(refundMomo) || undefined : undefined, promo_code: promo || undefined, invite_token: inviteToken,
       });
       rememberOrder(r.reference, r.accessToken);
       try { sessionStorage.removeItem(storageKey); } catch { /* the next order for this number gets a fresh key */ }
@@ -104,6 +104,7 @@ export function CheckoutPage() {
       if (r.authorizationUrl) { location.href = r.authorizationUrl; return; } // Paystack's secure checkout
       navigate(`/order/${r.reference}?t=${r.accessToken}${method === 'wallet' ? '&paid=1' : ''}`);
     } catch (e) {
+      if (user && e instanceof ApiError && e.code === 'unauthenticated') { navigate(`/login?next=${encodeURIComponent(location.pathname + location.search)}`); return; }
       setError(e); submitted.current = false; setBusy(false);
     }
   };
