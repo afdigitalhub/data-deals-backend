@@ -3,6 +3,7 @@
 // Support staff get the same page without money: health, activity (no amounts) and people.
 import { DayBox } from '../components/DayBox';
 import { RecordBox } from './RecordBox';
+import { MoneyBox } from './MoneyBox';
 import { WaitingOrders } from './WaitingOrders';
 import { TopAgents } from './TopAgents';
 import { PeopleRotor, OFFICE, XMAS } from '../components/PeopleRotor';
@@ -536,6 +537,7 @@ export function CommandCenter() {
       {h?.problems && <SiteCheck list={h.problems} />}
       <WaitingOrders />
       {perms.includes('agents.manage') && <TopAgents />}
+      {canMoney && <MoneyBox canWrite={perms.includes('suppliers.manage')} />}
       {canMoney ? <RecordBox /> : <DayBox role="admin" />}
       <ChannelPostCard />
       {canMoney && range === 'today' && c && <Milestone delivered={Number(c.delivered || 0)} name={first} />}

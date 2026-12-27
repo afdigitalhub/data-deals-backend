@@ -4016,3 +4016,17 @@ body:has(.claim-fab) .share-fab, body:has(.install-banner) .share-fab, body:has(
 .sx-one .size-text b { font-size: 1.25rem; }
 .store-net#store-mashup, .store-net#store-afa { scroll-margin-top: 190px; }
 .sx-jumps .chip { padding-left: 11px; padding-right: 11px; font-size: .84rem; }
+
+/* "My money" on the owner's dashboard */
+.mny { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 16px; margin-bottom: 14px; }
+.mny > h2 { font-size: 1.12rem; margin: 0 0 10px; }
+.mny-take { display: grid; gap: 2px; padding: 14px 16px; border-radius: 14px; background: #113826; color: #F4EEDF; }
+.mny-take span { font-size: .9rem; } .mny-take b { font-family: var(--font-display); font-size: 1.9rem; line-height: 1.15; color: #F1D08A; font-variant-numeric: tabular-nums; }
+.mny-take small { font-size: .78rem; line-height: 1.4; color: rgba(244,238,223,.86); }
+.mny-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0 6px; } .mny-acts .btn { padding-left: 8px; padding-right: 8px; }
+.mny .rec-list small, .mny-notes small { display: block; font-size: .78rem; color: var(--muted); font-weight: 500; }
+.mny .rec-list b { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mny-more { border-top: 1px solid var(--line); margin-top: 6px; } .mny-more summary { display: flex; justify-content: space-between; gap: 12px; align-items: center; min-height: 46px; cursor: pointer; font-weight: 700; }
+.mny .rec-list li.rec-cols3 { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(86px, auto); gap: 10px; } .mny .rec-cols3 b { text-align: right; }
+.mny-notes { list-style: none; margin: 12px 0 0; padding: 0; } .mny-notes li { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); font-size: .9rem; } .mny-notes span { flex: 1; min-width: 0; }
+@media (min-width: 900px) { .mny-acts { max-width: 420px; } }

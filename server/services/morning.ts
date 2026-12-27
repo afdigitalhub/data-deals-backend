@@ -2,6 +2,7 @@ import { one, q } from '../db/pool.js';
 import { config } from '../config.js';
 import { log } from '../lib/log.js';
 import { enqueue, registerJob } from './jobs.js';
+import { ownerMoney } from './money.js';
 import { recordDays, type RecordDay } from './records.js';
 import { alertEmailList, emailConfigured, notify, sendEmail } from './notify.js';
 import { pushConfigured, queueUserPush } from './push.js';
@@ -21,6 +22,11 @@ const mask = (e: string) => e.replace(/^(.{2}).*(@.*)$/, '$1***$2');
 const IN = (c: string) => `${c} >= $1::date AND ${c} < $1::date + 1`;
 const REAL = `NOT o.is_test AND o.paid_at IS NOT NULL AND o.status NOT IN ('pending_payment','payment_failed','expired','refunded','refund_pending')`;
 const ACTIONS: Record<string, string> = { 'order.send_again': 'Orders sent again', 'order.record_delivery': 'Orders marked delivered by hand', 'order.refund': 'Refunds sent', 'order.mark_refunded': 'Orders marked refunded by hand', 'wallet.adjust': 'Wallet balances changed by hand', 'settings.update': 'Settings changed', 'product.update': 'Prices or bundles changed', 'supplier.update': 'Supplier details changed', 'routing.update': 'Supplier routing changed', 'withdrawal.paid': 'Withdrawals marked paid', 'admin.login': 'Admin logins' };
+
+/** Two lines from the "My money" box, so the owner sees them every morning too. */
+async function moneyLines(): Promise<string[]> {
+  try { const m = await ownerMoney(); return [`With your suppliers now: ${ghs(m.supplierTotalMinor)}`, `You can take or invest up to: ${ghs(Math.max(0, m.canTakeMinor))} (your delivered profit so far, less what you wrote down as taken)`]; } catch (e) { log.warn('money lines failed', { err: e }); return []; }
+}
 
 export async function morningReport(day: string): Promise<{ title: string; body: string; short: string }> {
   const before = new Date(Date.parse(`${day}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
@@ -55,7 +61,7 @@ export async function morningReport(day: string): Promise<{ title: string; body:
   for (const s of sup) if (s.bal !== null && Number(s.bal) < 5000 && s.done) todo.push(`Top up ${s.name}: only ${ghs(Number(s.bal))} left.`);
   sec1('DO THESE FIRST', todo.length ? todo.map((x, i) => `${i + 1}. ${x}`) : ['Nothing is waiting for you. Well done.']);
   sec1('SALES', [`Sales: ${ghs(d.salesMinor)}${trend(d.salesMinor, y.salesMinor)}`, `Orders: ${d.orders} (${(d.dataMb / 1024).toLocaleString('en-GB', { maximumFractionDigits: 1 })}GB)${trend(d.orders, y.orders)}`, `Delivered: ${d.delivered}`, !!d.onWay && `Still being sent: ${d.onWay} (${ghs(d.onWayMinor)})`, !!d.failed && `Failed: ${d.failed} (${ghs(d.failedMinor)})`, !!(d.review + d.hold) && `Reviewing: ${d.review + d.hold} (${ghs(d.reviewMinor + d.holdMinor)})`, !!d.refunded && `Refunded: ${d.refunded} (${ghs(d.refundedMinor)})`, !!fresh.n && `New customer accounts: ${fresh.n}`]);
-  sec1('YOUR MONEY', [`Profit from delivered orders: ${ghs(d.profitMinor)}${y.profitMinor > 0 ? trend(d.profitMinor, y.profitMinor) : ''}`, `Agents’ profit to put aside: ${ghs(d.agentsMinor)}`, `Sub agents’ profit to put aside: ${ghs(d.subAgentsMinor)}`, `Paystack will pay you: ${ghs(d.payoutMinor)}`, !!dep.n && `Wallet deposits: ${dep.n} (${ghs(Number(dep.m))})`, `Customers’ money in wallets now: ${ghs(Number(wallets.m))} (not yours yet)`]);
+  sec1('YOUR MONEY', [`Profit from delivered orders: ${ghs(d.profitMinor)}${y.profitMinor > 0 ? trend(d.profitMinor, y.profitMinor) : ''}`, `Agents’ profit to put aside: ${ghs(d.agentsMinor)}`, `Sub agents’ profit to put aside: ${ghs(d.subAgentsMinor)}`, `Paystack will pay you: ${ghs(d.payoutMinor)}`, !!dep.n && `Wallet deposits: ${dep.n} (${ghs(Number(dep.m))})`, `Customers’ money in wallets now: ${ghs(Number(wallets.m))} (not yours yet)`, ...(await moneyLines())]);
   sec1('BEST SELLERS', [...top.map((x: any, i: number) => `${i + 1}. ${NET[x.c] ?? x.c} ${x.name}: ${n(x.n, 'order')}`), nets.length > 1 && `By network: ${nets.map((x: any) => `${NET[x.c] ?? x.c} ${x.n}`).join(', ')}`]);
   sec1('BEST AGENTS', agents.map((x: any, i: number) => `${i + 1}. ${x.name}: ${ghs(Number(x.m))}, ${n(x.n, 'order')}, ${x.d} delivered`)); sec1('BEST SUB AGENTS', subs.map((x: any, i: number) => `${i + 1}. ${x.name}: ${ghs(Number(x.m))}, ${n(x.n, 'order')}, ${x.d} delivered`));
   sec1('SUPPLIERS', sup.filter((s: any) => s.done || s.waiting || s.bal !== null).map((s: any) => `${s.name}: ${s.done} delivered${s.med !== null ? `, usually ${dur(Number(s.med))}` : ''}${s.waiting ? `, ${s.waiting} waiting (oldest ${dur(Number(s.oldest))})` : ''}${s.bal !== null ? `, balance ${ghs(Number(s.bal))}` : ''}`));

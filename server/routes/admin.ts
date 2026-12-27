@@ -1,3 +1,4 @@
+import { ownerMoney } from '../services/money.js';
 import { z } from 'zod';
 import { rateLimit } from '../http/security.js';
 import { promoOverview, startPromo, stopPromo } from '../services/orderspin.js';
@@ -465,6 +466,21 @@ export function registerAdminRoutes(r: Router) {
     const id = zId.parse(ctx.params.id);
     await q('DELETE FROM supplier_topups WHERE id = $1', [id]);
     await audit(ctx, 'supplier.topup_removed', 'supplier_topup', id, null, null);
+    return { ok: true };
+  });
+  // "My money": what is with the suppliers, what belongs to others, and what the owner can take. The two writes are notes; they never move money.
+  r.get('/api/admin/money', requirePerm('analytics.view'), async () => ({ money: await ownerMoney() }));
+  r.post('/api/admin/money/takeouts', requirePerm('suppliers.manage'), async (ctx) => {
+    const b = z.object({ amount: z.number().positive().max(1_000_000), note: z.string().trim().max(200).optional() }).parse(ctx.body);
+    const minor = Math.round(b.amount * 100); if (minor < 1) throw new HttpError(422, 'Type the amount', 'bad_amount', { amount: 'Type the amount' });
+    const row = await one('INSERT INTO owner_takeouts (amount_minor, note, created_by) VALUES ($1, $2, $3) RETURNING id', [minor, b.note || null, ctx.user!.id]);
+    await audit(ctx, 'owner.takeout', 'owner_takeout', row!.id, null, { amountMinor: minor });
+    return { ok: true, id: Number(row!.id) };
+  });
+  r.delete('/api/admin/money/takeouts/:id', requirePerm('suppliers.manage'), async (ctx) => {
+    const id = zId.parse(ctx.params.id); const gone = await one('DELETE FROM owner_takeouts WHERE id = $1 RETURNING amount_minor', [id]);
+    if (!gone) throw notFound('Not found');
+    await audit(ctx, 'owner.takeout_removed', 'owner_takeout', id, { amountMinor: Number(gone.amount_minor) }, null);
     return { ok: true };
   });
   r.post('/api/admin/suppliers/:id/test', requirePerm('suppliers.manage'), async (ctx) => {
