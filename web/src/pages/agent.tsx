@@ -1228,7 +1228,7 @@ export function AgentLeaderboard() {
   const ends = d ? new Date(new Date(d.weekStart).getTime() + 6 * 86400000) : null;
   return (
     <AgentShell title="Leaderboard">
-      <h2 style={{ fontSize: '1.5rem' }}>This week's top agents</h2>
+      <h2 style={{ fontSize: '1.5rem' }}>This week's top {d?.kind === 'sub' ? 'sub agents' : 'agents'}</h2>
       <p className="small muted" style={{ marginTop: -6 }}>Ranked by delivered sales, Sunday to Saturday.{ends ? ` Ends ${ends.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}.` : ''}</p>
       {d && d.enabled === false && <div className="card-soft">The leaderboard is switched off at the moment.</div>}
       {d?.you && <div className="your-rank"><IcTrophy /><span>{d.you.rank ? <>You are <b>number {d.you.rank}</b> with {ghs(d.you.salesMinor)} in sales</> : <>No delivered sales yet this week</>}</span></div>}

@@ -12,6 +12,7 @@ import { IcBack } from '../components/icons';
 import { AdjustWallet } from './people';
 import { Panel, useLoad } from './common';
 import { ReasonAction } from './orders';
+import { TopAgents } from './TopAgents';
 import { PayModeSwitch, PayoutSummary, SendByPaystack, WithdrawLimits } from './payouts';
 import { AgentRevenueCard } from './report';
 
@@ -25,7 +26,6 @@ export function AgentsPage() {
   const { search } = useLocation();
   const [tab, setTab] = useState<'pending' | 'active' | 'all' | 'withdrawals' | 'leaderboard' | 'fees' | 'groups' | 'free' | 'spin' | 'announce' | 'vouchers'>(() => (['withdrawals', 'fees', 'groups', 'free', 'spin', 'announce', 'active', 'all', 'leaderboard'].includes(search.get('tab') || '') ? search.get('tab') as any : 'pending'));
   const list = useLoad<any>(`/api/admin/agents${tab === 'pending' || tab === 'active' ? `?status=${tab}` : ''}`);
-  const lb = useLoad<any>(tab === 'leaderboard' ? '/api/admin/agents/leaderboard' : null);
   const fees = useLoad<any>(tab === 'fees' ? '/api/admin/sub-fees' : null);
   const [pay, setPay] = useState<any | null>(null);
   const [reject, setReject] = useState<any | null>(null);
@@ -76,12 +76,7 @@ export function AgentsPage() {
           )}
         </>
       ) : tab === 'leaderboard' ? (
-        <Panel title="This week (Sunday to Saturday)">
-          {!lb.data ? <Loading /> : lb.data.top.length === 0 ? <div className="small muted">No delivered store sales this week yet.</div> : (
-            <div className="table-wrap" style={{ border: 0 }}><table className="table"><thead><tr><th>#</th><th>Store</th><th className="num">Orders</th><th className="num">Delivered sales</th></tr></thead>
-              <tbody>{lb.data.top.map((t: any) => <tr key={t.rank + t.storeName}><td>{t.rank}</td><td><b>{t.storeName}</b></td><td className="num">{t.orders}</td><td className="num">{ghs(t.salesMinor)}</td></tr>)}</tbody></table></div>
-          )}
-        </Panel>
+        <TopAgents page />
       ) : !d ? <Loading /> : d.agents.length === 0 ? <div className="panel empty">{tab === 'pending' ? 'No applications waiting.' : 'No agents yet.'}</div> : (
         <div className="table-wrap"><table className="table">
           <thead><tr><th>Store</th><th>Owner</th><th>Plan</th><th>Status</th><th className="num">Delivered sales</th><th className="num">Own profit</th><th className="num">From sub agents</th><th className="num">Earnings</th><th className="num">Sub agents</th><th>Joined</th><th>Buying wallet</th></tr></thead>

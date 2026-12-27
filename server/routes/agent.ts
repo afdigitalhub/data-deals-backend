@@ -206,7 +206,7 @@ export function registerAgentRoutes(r: Router) {
         (SELECT COALESCE(sum(total_minor), 0)::bigint FROM orders WHERE parent_agent_id = $1 AND status = 'successful' AND ($2 OR NOT is_test)) AS sub_sales
       FROM agents WHERE parent_agent_id = $1`, [a.id, includeTest]);
     const recent = await q(`SELECT reference, status, network_code, product_snapshot, recipient_phone, total_minor, agent_profit_minor, created_at FROM orders WHERE agent_id = $1 AND via_store AND status NOT IN ('pending_payment','expired','payment_failed') ORDER BY created_at DESC LIMIT 5`, [a.id]);
-    const lb = await leaderboard(Number(a.id), 3);
+    const lb = await leaderboard(Number(a.id), 3, a.parent_agent_id ? 'sub' : 'agent');
     return {
       agent: agentView(a), stats,
       money: { availableMinor: await agentBalance(Number(a.id)), walletMinor: await walletBalance(ctx.user!.id), pendingMinor: Number(pending.p), totalEarnedMinor: Number(money.earned), withdrawnMinor: Number(money.withdrawn), subProfitMinor: Number(money.sub_profit) },
@@ -623,7 +623,7 @@ export function registerAgentRoutes(r: Router) {
     const a = await requireAgent(ctx);
     const s = await getSetting('agents');
     if (s?.leaderboard_enabled === false) return { enabled: false, top: [], you: null, weekStart: null, total: 0 };
-    return { enabled: true, ...(await leaderboard(Number(a.id))) };
+    return { enabled: true, ...(await leaderboard(Number(a.id), 20, a.parent_agent_id ? 'sub' : 'agent')) };
   });
 
   // ---------- Store promo codes ----------

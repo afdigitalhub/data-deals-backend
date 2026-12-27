@@ -3983,3 +3983,11 @@ html body .share-fab:focus-visible { outline: 3px solid var(--brand-text); outli
 @media (min-width: 900px) { .share-fab { left: 24px; bottom: 24px; } }
 @media (prefers-reduced-motion: reduce) { .share-fab { animation: none; } }
 body:has(.claim-fab) .share-fab, body:has(.install-banner) .share-fab, body:has(.chat-panel) .share-fab, body:has(.szp) .share-fab, body:has(.free-fab) .share-fab { display: none; }
+/* Agents' leaderboard on the admin dashboard */
+.ta { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 18px; margin: 0 0 14px; }
+.ta-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; } .ta-head > div { flex: 1 1 200px; min-width: 0; } .ta-head h2 { margin: 0; font-size: 1.15rem; } .ta-head p { margin: 4px 0 0; color: var(--muted); font-size: .92rem; } .ta-head .select { width: auto; min-height: 44px; }
+.ta-tabs { margin-top: 14px; display: grid; grid-template-columns: 1fr 1fr; max-width: 420px; } .ta-tabs button { min-height: 44px; }
+.ta-list { margin-top: 8px; } .ta-list .lb-row { color: inherit; text-decoration: none; } .ta-list .lb-row:hover .ta-name b { text-decoration: underline; }
+.ta-name { flex: 1; min-width: 0; } .ta-name b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ta-name small { display: block; color: var(--muted); font-size: .82rem; }
+.ta-list .lb-rank.r2, .ta-list .lb-rank.r3 { color: #1b211d; }
+.ta-none { margin: 14px 0 4px; color: var(--muted); } .ta-more { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; color: var(--brand-text); }

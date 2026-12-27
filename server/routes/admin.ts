@@ -920,7 +920,10 @@ export function registerAdminRoutes(r: Router) {
     return { ok: true };
   });
 
-  r.get('/api/admin/agents/leaderboard', requirePerm('agents.manage'), async () => leaderboard(null, 50));
+  r.get('/api/admin/agents/leaderboard', requirePerm('agents.manage'), async (ctx) => {
+    const kind = ctx.query.get('kind') === 'sub' ? 'sub' as const : 'agent' as const; const period = ctx.query.get('period') === 'last' ? 'last' as const : 'week' as const;
+    return leaderboard(null, 50, kind, period, true);
+  });
 
   r.get('/api/admin/agents/:id', requirePerm('agents.manage'), async (ctx) => {
     const id = zId.parse(ctx.params.id);

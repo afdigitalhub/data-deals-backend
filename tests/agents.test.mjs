@@ -359,7 +359,17 @@ test('weekly leaderboard ranks by delivered sales and shows store names only', a
   const lb = await (await activeAgent('lb-viewer', 'Viewer')).get('/api/agent/leaderboard');
   assert.equal(lb.status, 200);
   const names = lb.data.top.map((t) => t.storeName);
-  assert.ok(names.indexOf('Abena Data') > names.indexOf('Selorm Data') && names.indexOf('Selorm Data') === 0, 'GHS 38.00 beats GHS 19.00: ' + names.join(','));
+  assert.equal(names[0], 'Selorm Data'); assert.ok(!names.includes('Abena Data'), 'sub agents are on their own list: ' + names.join(','));
+  assert.equal(lb.data.kind, 'agent'); assert.ok(lb.data.top.every((t) => !('id' in t) && !('under' in t)), 'agents never see ids or who is under whom');
+  // The owner sees both lists; the sub agent's list says who they are under. Last week is its own list.
+  const board = async (qs) => (await owner.get(`/api/admin/agents/leaderboard?${qs}`)).data;
+  const subs = await board('kind=sub'); assert.deepEqual(subs.top.map((t) => [t.rank, t.storeName]), [[1, 'Abena Data']]); assert.ok(subs.top[0].under && subs.top[0].id > 0);
+  assert.deepEqual((await board('kind=agent')).top.map((t) => t.storeName), names);
+  assert.equal((await board('kind=sub&period=last')).top.length, 0);
+  await sql(`UPDATE orders SET delivered_at = delivered_at - interval '7 days' WHERE agent_id = $1`, [subs.top[0].id]);
+  assert.equal((await board('kind=sub')).top.length, 0); assert.equal((await board('kind=sub&period=last')).top[0].storeName, 'Abena Data');
+  await sql(`UPDATE orders SET delivered_at = delivered_at + interval '7 days' WHERE agent_id = $1`, [subs.top[0].id]);
+  assert.equal((await new Client().get('/api/admin/agents/leaderboard')).status, 401);
   assert.equal(lb.data.top[0].rank, 1);
   assert.ok(lb.data.top.every((t) => !('phone' in t) && !('slug' in t)));
   assert.equal(lb.data.you.rank, null, 'no sales yet this week');

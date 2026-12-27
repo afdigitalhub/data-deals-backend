@@ -546,19 +546,23 @@ export async function adminAgentPlan(ctx: Ctx, agentId: number, input: { plan: '
 }
 
 // ---------- Leaderboard (Sunday to Saturday, Ghana time) ----------
-export async function leaderboard(viewerAgentId: number | null, limit = 20) {
+/** Agents and sub agents are ranked apart, so a sub agent competes only with other sub agents. */
+export type BoardKind = 'agent' | 'sub';
+export async function leaderboard(viewerAgentId: number | null, limit = 20, kind: BoardKind = 'agent', period: 'week' | 'last' = 'week', forOwner = false) {
   const includeTest = paymentsMode() !== 'live';
-  const start = `(date_trunc('week', (now() AT TIME ZONE 'Africa/Accra') + interval '1 day') - interval '1 day') AT TIME ZONE 'Africa/Accra'`;
+  const thisWeek = `(date_trunc('week', (now() AT TIME ZONE 'Africa/Accra') + interval '1 day') - interval '1 day') AT TIME ZONE 'Africa/Accra'`;
+  const start = period === 'last' ? `(${thisWeek}) - interval '7 days'` : thisWeek;
+  const until = period === 'last' ? `AND o.delivered_at < ${thisWeek}` : '';
   const rows = await q(`WITH s AS (
-      SELECT a.id, COALESCE(a.store_name, a.name) AS store_name, a.slug, COALESCE(sum(o.total_minor), 0)::bigint AS sales, count(o.id)::int AS orders
-      FROM agents a JOIN orders o ON o.agent_id = a.id AND o.via_store AND o.status = 'successful' AND o.delivered_at >= ${start} AND ($1 OR NOT o.is_test)
-      WHERE a.status = 'active' GROUP BY a.id)
-    SELECT *, rank() OVER (ORDER BY sales DESC, orders DESC)::int AS rank FROM s ORDER BY rank, id`, [includeTest]);
+      SELECT a.id, (SELECT COALESCE(p.store_name, p.name) FROM agents p WHERE p.id = a.parent_agent_id) AS under, COALESCE(a.store_name, a.name) AS store_name, a.slug, COALESCE(sum(o.total_minor), 0)::bigint AS sales, count(o.id)::int AS orders
+      FROM agents a JOIN orders o ON o.agent_id = a.id AND o.via_store AND o.status = 'successful' AND o.delivered_at >= ${start} ${until} AND ($1 OR NOT o.is_test)
+      WHERE a.status = 'active' AND (a.parent_agent_id IS NOT NULL) = $2 GROUP BY a.id)
+    SELECT *, rank() OVER (ORDER BY sales DESC, orders DESC)::int AS rank FROM s ORDER BY rank, id`, [includeTest, kind === 'sub']);
   const weekStart = await one<{ d: Date }>(`SELECT ${start} AS d`);
   const me = viewerAgentId ? rows.find((r) => Number(r.id) === viewerAgentId) : null;
   return {
-    weekStart: weekStart!.d,
-    top: rows.slice(0, limit).map((r) => ({ rank: r.rank, storeName: r.store_name, salesMinor: Number(r.sales), orders: r.orders, isYou: Number(r.id) === viewerAgentId })),
+    weekStart: weekStart!.d, kind, period,
+    top: rows.slice(0, limit).map((r) => ({ rank: r.rank, storeName: r.store_name, salesMinor: Number(r.sales), orders: r.orders, isYou: Number(r.id) === viewerAgentId, ...(forOwner ? { id: Number(r.id), under: r.under ?? null } : {}) })),
     you: me ? { rank: me.rank, salesMinor: Number(me.sales), orders: me.orders } : viewerAgentId ? { rank: null, salesMinor: 0, orders: 0 } : null,
     total: rows.length,
   };

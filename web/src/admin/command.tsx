@@ -4,6 +4,7 @@
 import { DayBox } from '../components/DayBox';
 import { RecordBox } from './RecordBox';
 import { WaitingOrders } from './WaitingOrders';
+import { TopAgents } from './TopAgents';
 import { PeopleRotor, OFFICE, XMAS } from '../components/PeopleRotor';
 import { isChristmas } from '../lib/greeting';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -534,6 +535,7 @@ export function CommandCenter() {
     <div className="cc">
       {h?.problems && <SiteCheck list={h.problems} />}
       <WaitingOrders />
+      {perms.includes('agents.manage') && <TopAgents />}
       {canMoney ? <RecordBox /> : <DayBox role="admin" />}
       <ChannelPostCard />
       {canMoney && range === 'today' && c && <Milestone delivered={Number(c.delivered || 0)} name={first} />}
