@@ -75,12 +75,24 @@ export function LoginForm({ onDone, cta = 'Log in' }: { onDone: (u: User) => voi
 export function LoginPage() {
   usePageTitle('Log in');
   const { search } = useLocation();
+  const { user, userLoaded, agentPhone } = useApp();
+  // One way in for everybody: right after the login, and also for a person who is still logged in on this phone (no password again).
+  useEffect(() => {
+    if (!user) return;
+    let on = true;
+    const go = (to: string) => { if (on) navigate(to, { replace: true }); };
+    if (user.role !== 'customer') go(safeNext(search.get('next'), '/admin'));
+    else if (search.get('next')) go(safeNext(search.get('next'), '/account'));
+    else get<{ agent: { status: string } | null }>('/api/agent/programme').then((r) => go(r.agent && ['active', 'paused', 'suspended'].includes(r.agent.status) ? '/agent' : '/account')).catch(() => go('/account'));
+    return () => { on = false; };
+  }, [user, search.get('next')]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!userLoaded || user) return <><Header /><Loading /></>;
   return (
-    <AuthShell title="Welcome back" sub="Log in to track orders and buy faster.">
-      <LoginForm onDone={(u) => navigate(safeNext(search.get('next'), u.role === 'customer' ? '/account' : '/admin'), { replace: true })} />
+    <AuthShell title={agentPhone ? 'Agent login' : 'Welcome back'} sub={agentPhone ? 'Log in to open your store dashboard.' : 'Log in to track orders and buy faster.'}>
+      <LoginForm onDone={() => {}} />
       <div className="row between small" style={{ marginTop: 16 }}>
         <Link to="/forgot-password" className="link">Forgot password?</Link>
-        <span>New here? <Link to={`/register${search.get('next') ? `?next=${encodeURIComponent(search.get('next')!)}` : ''}`} className="link">Create account</Link></span>
+        {!agentPhone && <span>New here? <Link to={`/register${search.get('next') ? `?next=${encodeURIComponent(search.get('next')!)}` : ''}`} className="link">Create account</Link></span>}
       </div>
     </AuthShell>
   );

@@ -235,11 +235,16 @@ function StoreClosedNote({ agent }: { agent: MyAgent }) {
 interface Programme { enabled: boolean; plan: 'free' | 'one_time' | 'monthly'; feeMinor: number; autoApprove: boolean; freeCodeEnabled?: boolean; defaultDiscountBps: number }
 
 export function AgentHome() {
-  const { user, userLoaded, agent, refreshAgent } = useApp();
+  const { user, userLoaded, agent, refreshAgent, agentPhone } = useApp();
   const { search } = useLocation();
   const feeRef = search.get('fee');
   const [prog, setProg] = useState<Programme | null>(null);
-  useEffect(() => { get('/api/agent/programme').then((r) => setProg(r.programme)).catch(() => {}); }, []);
+  const [hasStore, setHasStore] = useState(false);
+  useEffect(() => { get('/api/agent/programme').then((r) => { setHasStore(!!r.agent); setProg(r.programme); }).catch(() => {}); }, [user?.id]);
+  // Somebody who is already an agent never sees the "Become an agent" form: logged out they get the login, logged in they get their dashboard.
+  const toLogin = userLoaded && !user && agentPhone;
+  useEffect(() => { if (toLogin) navigate(`/login?next=${encodeURIComponent('/agent' + location.search)}`, { replace: true }); }, [toLogin]);
+  useEffect(() => { if (user && hasStore && !agent) refreshAgent(); }, [user, hasStore, agent, refreshAgent]);
   // Coming back from Paystack: check the fee payment until it is confirmed.
   const [feeState, setFeeState] = useState<string | null>(null);
   useEffect(() => {
@@ -251,6 +256,7 @@ export function AgentHome() {
   const isAgent = !!(userLoaded && user && agent && ['active', 'paused', 'suspended'].includes(agent.status));
   usePageTitle(isAgent ? 'Agent dashboard' : 'Become an agent');
   if (isAgent) return <AgentDashboard />;
+  if (toLogin || (!userLoaded && agentPhone) || (user && !agent && (!prog || hasStore))) return <SiteLayout><Loading /></SiteLayout>;
   return (
     <SiteLayout>
       <section className="agent-hero">
@@ -258,6 +264,7 @@ export function AgentHome() {
           <p className="home-kicker">AIG Data agents</p>
           <h1>Sell data and earn from every bundle</h1>
           <p className="home-lead">Get your own store link, set your own prices and keep the difference. Your profit is paid to your Mobile Money.</p>
+          {userLoaded && !user && <Link to="/login?next=/agent" className="btn btn-yellow" style={{ marginTop: 14 }}>Already an agent? Log in</Link>}
         </div>
       </section>
       <div className="container agent-apply-wrap">

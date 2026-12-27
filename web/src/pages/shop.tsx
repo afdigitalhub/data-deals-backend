@@ -76,7 +76,7 @@ function FacesStrip() {
 
 export function HomePage() {
   usePageTitle('AIG Data Solution | Cheap data for MTN, AirtelTigo and Telecel');
-  const { user, userLoaded, products, loadProducts, config, agent } = useApp();
+  const { user, userLoaded, products, loadProducts, config, agent, agentPhone } = useApp();
   const hp = config?.homepage;
   useEffect(() => { loadProducts().catch(() => {}); }, [loadProducts]);
   // Premium depth: the network tiles and hero picture tilt toward the mouse, a finger on the screen, or the phone's own tilt.
@@ -194,7 +194,7 @@ export function HomePage() {
               <p>Your own store, your own prices.</p>
             </div>
             <div className="agent-cta-actions">
-              <Link to="/agent" className="btn btn-yellow">{agent ? 'Open my store' : 'Become an agent'}</Link>
+              <Link to="/agent" className="btn btn-yellow">{agent ? 'Open my store' : !user && agentPhone ? 'Agent login' : 'Become an agent'}</Link>
               <Link to="/agent#how" className="btn btn-on-dark">How it works</Link>
               {config?.communityOn !== false && <Link to="/community" className="btn btn-on-dark">Agent community</Link>}
             </div>
@@ -205,7 +205,7 @@ export function HomePage() {
       <section className="home-sec home-sec-last">
         <div className="container home-account">
           <div><h2>Keep your numbers and receipts</h2><p className="muted" style={{ margin: 0 }}>A free account keeps your orders and wallet in one place.</p></div>
-          <div className="row"><Link to="/register" className="btn btn-dark">Create free account</Link><Link to="/track" className="btn btn-outline">Track an order</Link></div>
+          <div className="row">{!user && agentPhone ? <Link to="/login" className="btn btn-dark">Log in</Link> : <Link to="/register" className="btn btn-dark">Create free account</Link>}<Link to="/track" className="btn btn-outline">Track an order</Link></div>
         </div>
       </section>
     </SiteLayout>
@@ -220,7 +220,8 @@ function InstallInvite() {
 }
 /** Straight from the home page to the one form that opens a store. */
 function AgentInvite() {
-  return <Link to="/agent" className="store-many home-agent"><IcStore width={22} height={22} /><span><b>Become an agent</b><small>Open your own store</small></span></Link>;
+  const { agent, user, agentPhone } = useApp(); const mine = (!!agent && agent.status !== 'rejected') || (!user && agentPhone);
+  return <Link to="/agent" className="store-many home-agent"><IcStore width={22} height={22} /><span><b>{mine ? (user ? 'My store' : 'Agent login') : 'Become an agent'}</b><small>{mine ? 'Open your dashboard' : 'Open your own store'}</small></span></Link>;
 }
 
 export function BundleCard({ p, onBuy }: { p: Product; onBuy?: () => void }) {

@@ -34,10 +34,10 @@ const MENU_ICON: Record<MenuIcon, ReactNode> = {
 
 /** The app menu (phone drawer), built from lib/menu so customers, agents and visitors see the right items. */
 function useMenu(): { title: string; fold?: boolean; items: DrawerItem[] }[] {
-  const { user, agent, config } = useApp();
+  const { user, agent, config, agentPhone } = useApp();
   const isAgent = !!agent && !['rejected', 'pending', 'pending_payment'].includes(agent.status);
   return buildMenu({ signedIn: !!user, isAgent, isSubAgent: !!agent?.isSubAgent, whatsapp: config?.business.whatsappNumber, community: config?.communityOn !== false, shaizy: config?.shaizyOn !== false, express: !!config?.expressOn, offers: config?.offers }).map((g) => ({
-    title: g.title, fold: g.fold, items: g.items.map((i) => ({ ...i, icon: MENU_ICON[i.icon] })),
+    title: g.title, fold: g.fold, items: g.items.map((i) => ({ ...i, label: !user && agentPhone && i.label === 'Become an agent' ? 'Agent login' : i.label, icon: MENU_ICON[i.icon] })),
   }));
 }
 
@@ -47,7 +47,7 @@ const TONE_BY_LABEL: Record<string, (typeof TONES)[number]> = {
   Dashboard: 'green', Home: 'green', 'Buy data': 'gold', 'Ask Shaizy': 'gold', 'Spin & win': 'rose', 'Get the app': 'blue', 'Get app': 'blue', 'Phone notifications': 'orange', 'Buy airtime': 'teal',
   'MTN MashUp': 'gold', 'MTN Express': 'orange', 'AFA registration': 'violet', 'Result checkers': 'blue', 'Agent store': 'violet', Prices: 'gold', 'Sub agents': 'teal', Customers: 'blue', Messages: 'green',
   'Free data codes': 'rose', 'Profit & withdrawals': 'green', 'Refer & earn': 'rose', Leaderboard: 'gold', 'Data Run game': 'violet', 'Promo codes': 'orange', 'Claim a code': 'violet',
-  Transactions: 'orange', Orders: 'blue', 'Track an order': 'teal', 'Verify numbers': 'blue', 'Become an agent': 'violet', 'Security & two-step': 'green', Profile: 'blue', Support: 'rose', 'WhatsApp us': 'green',
+  Transactions: 'orange', Orders: 'blue', 'Track an order': 'teal', 'Verify numbers': 'blue', 'Become an agent': 'violet', 'Agent login': 'violet', 'Security & two-step': 'green', Profile: 'blue', Support: 'rose', 'WhatsApp us': 'green',
   Community: 'orange', 'Agent community': 'orange', 'Buy for many numbers': 'violet',
 };
 const toneOf = (to: string, label: string) => TONE_BY_LABEL[label] ?? TONES[[...(to + label)].reduce((a, c) => a + c.charCodeAt(0), 0) % TONES.length];
@@ -95,7 +95,8 @@ function storeMenu(b: StoreBrand): { title: string; items: DrawerItem[] }[] {
 
 export function Header({ onYellow = false }: { onYellow?: boolean }) {
   const { path } = useLocation();
-  const { user, config, logout } = useApp();
+  const { user, config, logout, agent, agentPhone } = useApp();
+  const mine = agent && agent.status !== 'rejected' ? 'My store' : !user && agentPhone ? 'Agent login' : null;
   const [open, setOpen] = useState(false);
   const menu = useMenu();
   const brand = useStoreBrand();
@@ -119,7 +120,7 @@ export function Header({ onYellow = false }: { onYellow?: boolean }) {
           <button className="icon-btn drawer-btn" aria-label="Open menu" aria-expanded={open} onClick={() => setOpen(true)}><IcMenu /></button>
           {brand ? <StoreMark brand={brand} /> : <Logo />}
           {!brand && <nav className="nav" aria-label="Main">
-            {NAV.map((n) => <Link key={n.to} to={n.to} className={path === n.to ? 'active' : ''}>{n.label}</Link>)}
+            {NAV.map((n) => <Link key={n.to} to={n.to} className={path === n.to ? 'active' : ''}>{n.to === '/agent' && mine ? mine : n.label}</Link>)}
           </nav>}
           <div className="header-actions">
             <ThemeToggle />
@@ -195,10 +196,10 @@ export function Header({ onYellow = false }: { onYellow?: boolean }) {
 }
 
 export function Footer() {
-  const { config, agent } = useApp();
+  const { config, agent, user, agentPhone } = useApp();
   const { path } = useLocation();
   const join = path.startsWith('/store/') ? getStoreJoin() : null;
-  const agentLink = join ? { to: `/join/${join}`, label: 'Become a reseller' } : { to: '/agent', label: agent && agent.status !== 'rejected' ? 'My agent dashboard' : 'Become an agent' };
+  const agentLink = join ? { to: `/join/${join}`, label: 'Become a reseller' } : { to: '/agent', label: agent && agent.status !== 'rejected' ? 'My agent dashboard' : !user && agentPhone ? 'Agent login' : 'Become an agent' };
   const b = config?.business;
   return (
     <footer className="site-footer">

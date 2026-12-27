@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode, useRef } from 'react';
 import { ApiError, get, post, safeStorage } from './api';
 import type { Network } from './format';
 
@@ -32,7 +32,7 @@ export interface Product {
 export interface MyAgent { id: number; status: string; storeName: string | null; slug: string | null; isSubAgent: boolean; parentName?: string | null; parentWhatsapp?: string | null; closedReason: string | null; lapsed?: boolean; plan: string; feeMinor: number; paidUntil: string | null; storeOpen: boolean; spinEnabled?: boolean; inviteEnabled?: boolean; whatsapp: string | null; whatsappGroup?: string | null; appColor?: string | null; description?: string | null; logo: string | null; recruitFeeMinor: number; maxSubagents: number; autoApproveSubagents: boolean; birthDate?: string | null }
 
 interface State {
-  user: User | null; userLoaded: boolean; config: PublicConfig | null;
+  user: User | null; userLoaded: boolean; /** an agent has used this phone */ agentPhone: boolean; config: PublicConfig | null;
   agent: MyAgent | null; refreshAgent: () => Promise<void>;
   refreshUser: () => Promise<void>; logout: () => Promise<void>; setUser: (u: User | null) => void;
   products: Product[] | null; loadProducts: (force?: boolean) => Promise<Product[]>;
@@ -42,19 +42,51 @@ const AppCtx = createContext<State>(null as unknown as State);
 let productsPromise: Promise<Product[]> | null = null;
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUserState] = useState<User | null>(null);
+  // Every login or logout counts up, so a slow "who am I" answer from before it can never undo it.
+  const turn = useRef(0);
+  const known = useRef(false);
+  const setUser = useCallback((u: User | null) => { turn.current++; known.current = true; setUserState(u); }, []);
   const [userLoaded, setUserLoaded] = useState(false);
   const [config, setConfig] = useState<PublicConfig | null>(null);
   const [products, setProducts] = useState<Product[] | null>(null);
   const [agent, setAgent] = useState<MyAgent | null>(null);
+  // This phone has been used by an agent. After a log out it gets the login page, never the "Become an agent" form again.
+  const [agentPhone, setAgentPhone] = useState(() => safeStorage().get('dd_agent') === '1');
   const refreshAgent = useCallback(async () => {
-    try { const r = await get<{ agent: MyAgent | null }>('/api/agent/programme'); setAgent(r.agent); } catch (e) { if (e instanceof ApiError && (e.status === 401 || e.status === 403)) setAgent(null); }
+    try {
+      const r = await get<{ agent: MyAgent | null }>('/api/agent/programme'); setAgent(r.agent);
+      const is = !!r.agent && ['active', 'paused', 'suspended'].includes(r.agent.status);
+      setAgentPhone(is); if (is) safeStorage().set('dd_agent', '1'); else safeStorage().remove('dd_agent');
+    } catch (e) { if (e instanceof ApiError && (e.status === 401 || e.status === 403)) setAgent(null); }
   }, []);
   useEffect(() => { if (user) refreshAgent(); else setAgent(null); }, [user, refreshAgent]);
 
   const refreshUser = useCallback(async () => {
-    try { const r = await get<{ user: User | null }>('/api/auth/me'); setUser(r.user); } catch (e) { if (e instanceof ApiError && (e.status === 401 || e.status === 403)) setUser(null); } finally { setUserLoaded(true); }
+    const started = Date.now();
+    for (const wait of [0, 1000, 3000]) {
+      if (wait) await new Promise((r) => setTimeout(r, wait));
+      const t = turn.current;
+      try {
+        const r = await get<{ user: User | null }>('/api/auth/me');
+        if (t === turn.current) setUserState(r.user);
+        known.current = true; break;
+      } catch (e) {
+        if (e instanceof ApiError && (e.status === 401 || e.status === 403)) { if (t === turn.current) setUserState(null); known.current = true; break; }
+        // A weak signal or a restarting server says nothing about the login: ask again before anyone is sent to the login page.
+        if (known.current || Date.now() - started > 12_000) break;
+      }
+    }
+    setUserLoaded(true);
   }, []);
+  // Still no answer: keep asking quietly, so a person who is logged in goes straight back in when the signal returns.
+  useEffect(() => {
+    if (!userLoaded || known.current) return;
+    const again = () => { if (known.current) { clearInterval(id); return; } refreshUser(); };
+    const id = window.setInterval(again, 15_000);
+    window.addEventListener('online', again);
+    return () => { clearInterval(id); window.removeEventListener('online', again); };
+  }, [userLoaded, refreshUser]);
   const logout = useCallback(async () => { try { await post('/api/auth/logout'); } finally { setUser(null); } }, []);
   const loadProducts = useCallback(async (force = false) => {
     if (!productsPromise || force) productsPromise = get<{ products: Product[] }>('/api/public/products').then((r) => r.products).catch((e) => { productsPromise = null; throw e; });
@@ -71,7 +103,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (ref && /^[A-Za-z0-9]{4,20}$/.test(ref)) safeStorage().set('dd_ref', ref.toUpperCase());
   }, [refreshUser]);
 
-  return <AppCtx.Provider value={{ user, userLoaded, config, refreshUser, logout, setUser, products, loadProducts, agent, refreshAgent }}>{children}</AppCtx.Provider>;
+  return <AppCtx.Provider value={{ user, userLoaded, agentPhone, config, refreshUser, logout, setUser, products, loadProducts, agent, refreshAgent }}>{children}</AppCtx.Provider>;
 }
 
 export const useApp = () => useContext(AppCtx);

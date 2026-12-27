@@ -131,7 +131,7 @@ function OnOff({ on, onChange }: { on: boolean; onChange: (on: boolean) => void 
 /** The public door to the community: agents and the team go straight in, everyone else sees what it is and how to join. */
 export function CommunityDoor() {
   usePageTitle('Agent community');
-  const { user, userLoaded, agent, config } = useApp(); const { path } = useLocation();
+  const { user, userLoaded, agent, config, agentPhone } = useApp(); const { path } = useLocation();
   const staff = !!user && user.role !== 'customer'; const isAgent = !!agent && ['active', 'paused'].includes(agent.status);
   useEffect(() => { if (userLoaded && path === '/community' && (staff || isAgent)) navigate(staff ? '/admin/community' : '/agent/community', { replace: true }); }, [userLoaded, staff, isAgent, path]);
   if (!userLoaded || staff || isAgent) return <SiteLayout><Loading /></SiteLayout>;
@@ -146,7 +146,7 @@ export function CommunityDoor() {
           <li><IcBell aria-hidden="true" /><div><b>Hear news first</b><p>Price changes and network updates from the team.</p></div></li>
         </ul>
         {config?.communityOn === false ? <Alert kind="info">The community is closed for now. Please check again later.</Alert> : <p className="cm-door-note">It is only for our agents, so customers’ details stay safe.</p>}
-        <div className="row"><Link to="/agent" className="btn btn-dark">Become an agent</Link>{!user && <Link to="/login?next=%2Fcommunity" className="btn btn-outline">I am an agent, log in</Link>}</div>
+        <div className="row">{!(!user && agentPhone) && <Link to="/agent" className="btn btn-dark">Become an agent</Link>}{!user && <Link to="/login?next=%2Fcommunity" className="btn btn-outline">I am an agent, log in</Link>}</div>
       </div>
     </SiteLayout>
   );
