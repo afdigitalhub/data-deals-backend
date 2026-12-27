@@ -40,8 +40,17 @@ function useMenu(): { title: string; fold?: boolean; items: DrawerItem[] }[] {
   }));
 }
 
-/** One calm colour for every menu icon. */
-const IconTile = ({ children }: { to?: string; label?: string; children: ReactNode }) => <span className="di-ic">{children}</span>;
+/** The owner's own colour for each menu icon. Same item = same colour every time. */
+const TONES = ['green', 'gold', 'blue', 'violet', 'rose', 'teal', 'orange'] as const;
+const TONE_BY_LABEL: Record<string, (typeof TONES)[number]> = {
+  Dashboard: 'green', Home: 'green', 'Buy data': 'gold', 'Ask Shaizy': 'gold', 'Spin & win': 'rose', 'Get the app': 'blue', 'Get app': 'blue', 'Phone notifications': 'orange', 'Buy airtime': 'teal',
+  'MTN MashUp': 'gold', 'AFA registration': 'violet', 'Result checkers': 'blue', 'Agent store': 'violet', Prices: 'gold', 'Sub agents': 'teal', Customers: 'blue', Messages: 'green',
+  'Free data codes': 'rose', 'Profit & withdrawals': 'green', 'Refer & earn': 'rose', Leaderboard: 'gold', 'Promo codes': 'orange', 'Claim a code': 'violet',
+  Transactions: 'orange', Orders: 'blue', 'Track an order': 'teal', 'Verify numbers': 'blue', 'Become an agent': 'violet', 'Security & two-step': 'green', Profile: 'blue', Support: 'rose', 'WhatsApp us': 'green',
+  Community: 'orange', 'Agent community': 'orange', 'Buy for many numbers': 'violet',
+};
+const toneOf = (to: string, label: string) => TONE_BY_LABEL[label] ?? TONES[[...(to + label)].reduce((a, c) => a + c.charCodeAt(0), 0) % TONES.length];
+const IconTile = ({ to, label, children }: { to: string; label: string; children: ReactNode }) => <span className="di-ic" data-tone={toneOf(to, label)}>{children}</span>;
 
 function NetDot({ code }: { code: string }) {
   return <span className={`net-dot net-dot-${code.toLowerCase()}`} aria-hidden="true">{code === 'TELECEL' ? 'T' : code}</span>;

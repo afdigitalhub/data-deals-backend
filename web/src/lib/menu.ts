@@ -27,6 +27,7 @@ export function buildMenu(v: MenuViewer): MenuGroup[] {
     { to: '/track', label: 'Track an order', icon: 'truck' },
     ...(v.signedIn ? [{ to: '/account/transactions', label: 'Transactions', icon: 'receipt' as const }] : []),
     { to: '/agent', label: v.isAgent ? 'Agent store' : 'Become an agent', icon: 'store' },
+    ...(v.isAgent && v.community !== false ? [{ to: '/agent/community', label: 'Community', icon: 'users' as const }] : []),
     { to: '/support', label: 'Support', icon: 'help' },
   ] });
   if (v.isAgent) g.push({ title: 'My business', items: [
@@ -50,7 +51,7 @@ export function buildMenu(v: MenuViewer): MenuGroup[] {
     { to: '/app', label: 'Get the app', icon: 'phone' },
     { to: '/notifications', label: 'Phone notifications', icon: 'bell' },
     ...(v.shaizy === false ? [] : [{ to: '/shaizy', label: 'Ask Shaizy', icon: 'msg' as const }]),
-    ...(v.community === false ? [] : [{ to: '/community', label: 'Agent community', icon: 'users' as const }]),
+    ...(v.community === false || v.isAgent ? [] : [{ to: '/community', label: 'Agent community', icon: 'users' as const }]),
     ...(wa ? [{ to: wa, label: 'WhatsApp us', icon: 'whatsapp' as const, external: true }] : []),
   ] });
   return g;

@@ -3696,9 +3696,9 @@ body:has(.szp) .chan-fab, body:has(.szp) .free-fab, body:has(.chat-panel) .chan-
   --cm-mtn: #2A2613; --cm-mtn-l: #554A1C; --cm-tel: #2C1A1B; --cm-tel-l: #5A2F31; --cm-at: #18213A; --cm-at-l: #31446F; --cm-slow: #2A2416; --cm-slow-l: #54472A; --cm-foot: #101A14; }
 
 /* Icons: one soft green everywhere */
-html body .di-ic:not(:has(.net-dot)), html body .dh .dh-tile .dh-tile-ic, html body .agent-tool .agent-tool-ic, html body .rw-tile .rw-tile-ic { background: var(--cm-tint); color: var(--cm-icon); box-shadow: none; border: 0; }
-html body .di-ic svg, html body .dh .dh-tile .dh-tile-ic svg, html body .agent-tool .agent-tool-ic svg, html body .rw-tile .rw-tile-ic svg { color: var(--cm-icon) !important; }
-html body .di-ic, html body .dh-tile, html body .agent-tool, html body .rw-tile { box-shadow: none; }
+html body .dh .dh-tile .dh-tile-ic, html body .agent-tool .agent-tool-ic, html body .rw-tile .rw-tile-ic { background: var(--cm-tint); color: var(--cm-icon); box-shadow: none; border: 0; }
+html body .dh .dh-tile .dh-tile-ic svg, html body .agent-tool .agent-tool-ic svg, html body .rw-tile .rw-tile-ic svg { color: var(--cm-icon) !important; }
+html body .dh-tile, html body .agent-tool, html body .rw-tile { box-shadow: none; }
 
 /* Menu: short, the rest folded */
 .drawer-group.is-fold > summary { display: flex; align-items: center; justify-content: space-between; cursor: pointer; list-style: none; min-height: 48px; margin: 0; border-top: 1px solid var(--line); }
@@ -3913,3 +3913,5 @@ a.bulk-line { color: inherit; text-decoration: none; }
   .kb-open .szp-chat { position: fixed; left: 0; right: 0; top: var(--kb-t, 0); height: var(--kb-h, 100dvh) !important; z-index: 95; border: 0; border-radius: 0; }
   .kb-open .bottom-nav { display: none; } .kb-open .chat-foot { display: none; }
 }
+/* The owner's menu icon colours: white line on its own colour, also on the open page */
+html body .drawer-item .di-ic svg { color: #fff; }
