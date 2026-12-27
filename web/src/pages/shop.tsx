@@ -12,6 +12,7 @@ import { useDelivery } from '../lib/delivery';
 import { ChannelCard } from '../components/layout';
 import { FlyerSlider } from '../components/FlyerSlider';
 import { Marquee } from '../components/Marquee';
+import { useInstall } from '../components/InstallBanner';
 import { HeroTracker } from '../components/HeroTracker';
 import { HowToBuyDemo } from '../components/HowToBuyDemo';
 
@@ -121,7 +122,7 @@ export function HomePage() {
             <p className="home-kicker"><NetText tone="light">{hp?.kicker ?? 'MTN · AirtelTigo · Telecel'}</NetText></p>
             <h1 className="hero-h1"><HeadlineText text={hp?.headline || 'Buy cheap data in seconds'} /></h1>
             <p className="home-lead">{hp?.lead ?? 'Pay with MoMo or card. Data in minutes.'}</p>
-            {!agent && <AgentInvite />}
+            <div className="home-quick">{!agent && <AgentInvite />}<InstallInvite /></div>
             <HeroTracker />
             <p className="hero-trust"><span>MoMo or card, secured by Paystack</span><span>Chat or WhatsApp support, every day</span></p>
             <FreeDataButton />
@@ -211,9 +212,15 @@ export function HomePage() {
   );
 }
 
+/** One tap to put the site on the phone like an app. Phones that cannot do it in one tap get the short steps. */
+function InstallInvite() {
+  const { standalone, canPrompt, install } = useInstall(); const [done, setDone] = useState(false);
+  if (standalone || done) return null;
+  return <Link to="/app" className="store-many home-agent" onClick={(e) => { if (canPrompt) { e.preventDefault(); void install().then((ok) => ok && setDone(true)); } }}><IcPhone width={22} height={22} /><span><b>Install our app</b><small>Buy from your home screen</small></span></Link>;
+}
 /** Straight from the home page to the one form that opens a store. */
 function AgentInvite() {
-  return <Link to="/agent" className="store-many home-agent"><IcStore width={22} height={22} /><span><b>Become an agent</b><small>Open your own store and keep the profit</small></span><em aria-hidden="true">›</em></Link>;
+  return <Link to="/agent" className="store-many home-agent"><IcStore width={22} height={22} /><span><b>Become an agent</b><small>Open your own store</small></span></Link>;
 }
 
 export function BundleCard({ p, onBuy }: { p: Product; onBuy?: () => void }) {
