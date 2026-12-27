@@ -11,13 +11,14 @@ import { addEvent, applyDeliveryResult, openOrderForNumber, transition } from '.
 import { audit } from './audit.js';
 
 export const ADMIN_SEND_MAX = 30;
+const sellsExpress = (adapter: unknown) => /^(databosshub|myztadata)(:|$)/.test(String(adapter));
 
 export interface AdminSendInput { supplierId: number; productId: number; phones: string[]; batchKey: string; note?: string | null; confirm: boolean }
 
 function requestFor(product: any, recipient: string, requestId: string): DeliveryRequest {
   // Product codes belong to whichever supplier the bundle is normally routed to, so they are not reused here:
   // the supplier is told the bundle size (GB) and each adapter turns that into its own plan.
-  // MTN Express is the one exception: its code only means something at DataBossHub (checked before sending).
+  // MTN Express is the one exception: its code only means something at DataBossHub and MyZtaData (checked before sending).
   return { requestId, kind: 'data', network: product.network_code, recipient, productCode: product.category === 'express' ? DB_EXPRESS : null, faceValueMinor: null, dataMb: product.data_mb ?? null };
 }
 
@@ -31,7 +32,7 @@ export async function previewAdminSend(input: Pick<AdminSendInput, 'supplierId' 
   const product = await one('SELECT * FROM products WHERE id = $1', [input.productId]);
   if (!product || product.kind !== 'data') throw new HttpError(400, 'Choose a data bundle', 'bad_request');
   if (!product.data_mb) throw new HttpError(400, 'That bundle has no data size set', 'bad_request');
-  if (product.category === 'express' && !String(supplier.adapter).startsWith('databosshub')) throw new HttpError(400, 'MTN Express can only be sent through DataBossHub', 'unsupported');
+  if (product.category === 'express' && !sellsExpress(supplier.adapter)) throw new HttpError(400, 'MTN Express can only be sent through DataBossHub or MyZtaData', 'unsupported');
 
   const phones: string[] = []; const bad: string[] = [];
   for (const raw of input.phones) {
@@ -103,7 +104,7 @@ export async function adminSend(ctx: Ctx, input: AdminSendInput) {
 /** Everything the page needs: connected suppliers with balances, and the live data bundles. */
 export async function adminSendOptions() {
   const sups = (await q('SELECT * FROM suppliers ORDER BY id')).filter((s) => adapterFor(s.adapter)?.automated && isAdapterReady(s.adapter))
-    .map((s) => ({ id: Number(s.id), name: s.name as string, express: String(s.adapter).startsWith('databosshub'), isEnabled: !!s.is_enabled, balanceMinor: s.balance_minor === null ? null : Number(s.balance_minor) }));
+    .map((s) => ({ id: Number(s.id), name: s.name as string, express: sellsExpress(s.adapter), isEnabled: !!s.is_enabled, balanceMinor: s.balance_minor === null ? null : Number(s.balance_minor) }));
   const prods = (await q(`SELECT id, network_code, name, category, data_mb, cost_minor, price_minor, status FROM products WHERE kind = 'data' AND data_mb IS NOT NULL AND status <> 'draft' ORDER BY network_code, data_mb`))
     .map((p) => ({ id: Number(p.id), network: p.network_code as string, name: p.name as string, express: p.category === 'express', gb: Number(p.data_mb) / 1024, costMinor: p.cost_minor === null ? null : Number(p.cost_minor), status: p.status }));
   const recent = (await q(`SELECT o.reference, o.recipient_phone, o.status, o.created_at, o.delivered_at, o.product_snapshot->>'name' AS product, s.name AS supplier

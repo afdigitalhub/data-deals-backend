@@ -861,6 +861,139 @@ function makeDatahub(prefix: string | null): SupplierAdapter {
   };
 }
 
+/**
+ * MyZtaData (myztadata.com, console API v1). Auth: x-api-key header. From the supplier's own documents:
+ *  GET  /check-console-balance  -> { userConsoleWalletBalance: 150.5 }
+ *  GET  /fetch-data-packages    -> packages with network_id, network (name), volume (stored MB / 1000), console_price, status "In Stock" | "Out of Stock"
+ *  POST /buy-other-package { recipient_msisdn, network_id, shared_bundle (stored MB, 1GB = 1000), external_api_ref } -> { success, transaction_code }
+ *  POST /fetch-other-network-transaction { transaction_id } and GET /fetch-other-network-transactions -> order_items[].status (PLACED ... DELIVERED)
+ * The network id and the size are read from their own package list just before sending, never guessed. "Idempotency-Key" is our attempt
+ * id, so the same attempt can never be charged twice. Normal bundles use their "MTN" line; the code EXPRESS uses "MTN XPRESS" (dearer).
+ */
+const MZ_DEFAULT_BASE = 'https://myztadata.com/api/v1';
+const MZ_TIMEOUT_MS = 30_000;
+const MZ_NET: Record<string, string> = { MTN: 'MTN', TELECEL: 'TELECEL', AT: 'AT - ISHARE' };
+const MZ_EXPRESS = 'MTN XPRESS';
+const mzEnv = (prefix: string | null) => {
+  const p = prefix || 'MYZTADATA'; const e = process.env;
+  return { apiKey: e[`${p}_API_KEY`] || '', baseUrl: (e[`${p}_API_BASE_URL`] || MZ_DEFAULT_BASE).replace(/\/+$/, ''), keyName: `${p}_API_KEY` };
+};
+async function mzCall(env: { apiKey: string; baseUrl: string }, method: 'GET' | 'POST', path: string, body?: unknown, extra: Record<string, string> = {}): Promise<{ http: number; json: any }> {
+  const headers: Record<string, string> = { 'x-api-key': env.apiKey, Accept: 'application/json', ...extra };
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const res = await fetch(env.baseUrl + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(MZ_TIMEOUT_MS) });
+  const text = await res.text();
+  let json: any = null;
+  try { json = text ? JSON.parse(text) : null; } catch { json = null; }
+  return { http: res.status, json };
+}
+const mzMsg = (json: any, http: number) => (json && (json.message || json.error)) ? String(json.message || json.error).slice(0, 200) : `HTTP ${http}`;
+const mzList = (json: any): any[] => (Array.isArray(json) ? json : Array.isArray(json?.data) ? json.data : Array.isArray(json?.packages) ? json.packages : Array.isArray(json?.transactions) ? json.transactions : []);
+const mzLow = (m: string) => /insufficient|low balance|not enough/i.test(m);
+const mzBad = ['failed', 'refunded', 'cancelled', 'canceled', 'rejected', 'reversed'];
+
+export interface MzPackage { networkId: number; network: string; mb: number; priceMinor: number | null; inStock: boolean }
+export function readMyztaPackages(json: any): MzPackage[] {
+  return mzList(json).map((i) => ({ networkId: Number(i?.network_id), network: String(i?.network?.name ?? i?.network ?? '').trim().toUpperCase().replace(/\s+/g, ' '),
+    mb: Math.round(Number(i?.volume) * 1000), priceMinor: toMinor(i?.console_price ?? null), inStock: String(i?.status ?? '').trim().toLowerCase() === 'in stock' }))
+    .filter((x) => Number.isInteger(x.networkId) && x.networkId > 0 && x.network && x.mb > 0);
+}
+const mzExpress = (req: DeliveryRequest) => (req.productCode || '').trim().toUpperCase() === DB_EXPRESS;
+const mzGb = (req: DeliveryRequest) => Number(datamartCapacity(mzExpress(req) ? { ...req, productCode: null } : req) ?? 0);
+
+export function interpretMyztaOrder(http: number, json: any): DeliveryResult {
+  const msg = mzMsg(json, http);
+  if (http >= 200 && http < 300) {
+    if (json?.success === false) return { outcome: 'failed', lowBalance: mzLow(msg), message: `MyZtaData refused the order (nothing was sent): ${msg}` };
+    const code = json?.transaction_code ? String(json.transaction_code) : '';
+    if (json?.success !== true || !code) return { outcome: 'unknown', supplierReference: code || null, message: `MyZtaData gave an unexpected reply (${msg})` };
+    return { outcome: 'pending', supplierReference: code, costMinor: toMinor(json.amount ?? null), message: 'MyZtaData accepted the order. Waiting for delivery.' };
+  }
+  // 409 is their "same Idempotency-Key" reply: the first try may have gone through.
+  if (http >= 500 || http === 408 || http === 409 || http === 0) return { outcome: 'unknown', message: `MyZtaData: ${msg}` };
+  return { outcome: 'failed', lowBalance: mzLow(msg), message: `MyZtaData refused the order (nothing was charged): ${msg}` };
+}
+
+export function interpretMyztaTransaction(t: any, ref: string): DeliveryResult {
+  const items: any[] = Array.isArray(t?.order_items) ? t.order_items : [];
+  const st = items.map((i) => String(i?.status ?? '').trim().toLowerCase());
+  const costMinor = toMinor(t?.amount ?? items[0]?.price ?? null);
+  if (st.length && st.every((x) => x === 'delivered')) return { outcome: 'success', supplierReference: ref, costMinor, message: 'MyZtaData: delivered' };
+  if (st.length && st.every((x) => mzBad.includes(x))) return { outcome: 'failed', supplierReference: ref, message: `MyZtaData: order ${st[0]}` };
+  return { outcome: 'pending', supplierReference: ref, message: `MyZtaData: ${st[0] || 'processing'}` };
+}
+
+/** Their networks and prices, read only: nothing is bought. Never contains the key. */
+export async function myztaPrices(prefix: string | null = null): Promise<{ http: number; note?: string; networks: string[]; items: string[] }> {
+  const e = mzEnv(prefix); if (!e.apiKey) return { http: 0, note: 'no key', networks: [], items: [] };
+  const { http, json } = await mzCall(e, 'GET', '/fetch-data-packages'); const list = readMyztaPackages(json);
+  return { http, note: list.length ? undefined : mzMsg(json, http), networks: [...new Set(list.map((x) => `${x.networkId}=${x.network}`))],
+    items: list.map((x) => `${x.network} ${x.mb / 1000}GB ${x.priceMinor === null ? '?' : (x.priceMinor / 100).toFixed(2)}${x.inStock ? '' : ' (out)'}`) };
+}
+
+function makeMyzta(prefix: string | null): SupplierAdapter {
+  const env = () => mzEnv(prefix);
+  return {
+    code: prefix ? `myztadata:${prefix}` : 'myztadata',
+    automated: true,
+    missingConfig() { const e = env(); return e.apiKey ? [] : [e.keyName]; },
+    unsupported(req) {
+      if (req.kind !== 'data') return 'MyZtaData is only connected for data bundles';
+      if (!MZ_NET[req.network]) return `MyZtaData does not support network ${req.network}`;
+      if (mzExpress(req) && req.network !== 'MTN') return 'Express is for MTN only';
+      if (!mzGb(req)) return 'Set the bundle size in GB (e.g. 1, 2, 5) as the supplier product code';
+      return null;
+    },
+    async testConnection() {
+      const e = env();
+      if (!e.apiKey) return { ok: false, message: `${e.keyName} is not set in Render yet.` };
+      // Read-only wallet check. Places no order and spends nothing.
+      const { http, json } = await mzCall(e, 'GET', '/check-console-balance');
+      if (http === 401 || http === 403) return { ok: false, message: `MyZtaData rejected the API key (${mzMsg(json, http)}). Check the key in Render.` };
+      const bal = toMinor(json?.userConsoleWalletBalance ?? null);
+      if (http >= 200 && http < 300 && bal !== null) return { ok: true, message: `Connected to MyZtaData. Wallet balance: GHS ${(bal / 100).toFixed(2)}`, balanceMinor: bal };
+      return { ok: false, message: `MyZtaData replied unexpectedly: ${mzMsg(json, http)}` };
+    },
+    async priceList() {
+      const e = env();
+      if (!e.apiKey) return { ok: false, message: `${e.keyName} is not set yet.`, items: [] };
+      const { http, json } = await mzCall(e, 'GET', '/fetch-data-packages');
+      const items: SupplierPrice[] = [];
+      for (const x of readMyztaPackages(json)) {
+        const net = x.network === MZ_EXPRESS ? 'MTN' : Object.keys(MZ_NET).find((n) => MZ_NET[n] === x.network);
+        if (net && x.priceMinor !== null) items.push({ network: net, gb: x.mb / 1000, priceMinor: x.priceMinor, label: `${x.network === MZ_EXPRESS ? 'Xpress ' : ''}${x.mb / 1000}GB${x.inStock ? '' : ' (out of stock)'}` });
+      }
+      return items.length ? { ok: true, message: 'Your MyZtaData prices', items } : { ok: false, message: `MyZtaData did not return a price list (${mzMsg(json, http)})`, items: [] };
+    },
+    async checkStatus(_req, supplierReference) {
+      if (!supplierReference) return { outcome: 'unknown', message: 'No MyZtaData reference recorded for this attempt' };
+      const e = env();
+      const one = await mzCall(e, 'POST', '/fetch-other-network-transaction', { transaction_id: supplierReference });
+      if (one.http >= 500) return { outcome: 'unknown', supplierReference, message: `MyZtaData status check failed (HTTP ${one.http})` };
+      const direct = one.json?.data ?? one.json;
+      if (one.http === 200 && String(direct?.transaction_code ?? '') === supplierReference) return interpretMyztaTransaction(direct, supplierReference);
+      // Their single lookup does not cover every network, so the list of recent orders is read too.
+      const all = await mzCall(e, 'GET', '/fetch-other-network-transactions');
+      const hit = all.http === 200 ? mzList(all.json).find((t) => String(t?.transaction_code ?? '') === supplierReference) : null;
+      return hit ? interpretMyztaTransaction(hit, supplierReference) : { outcome: 'pending', supplierReference, message: 'MyZtaData has not listed this order yet' };
+    },
+    async deliver(req) {
+      const e = env();
+      if (this.unsupported!(req)) return { outcome: 'failed', message: 'Not sent: product is not set up for MyZtaData' };
+      const line = mzExpress(req) ? MZ_EXPRESS : MZ_NET[req.network]!; const gb = mzGb(req);
+      // Nothing is bought until the reply below names the exact network and size.
+      let list: MzPackage[];
+      try { list = readMyztaPackages((await mzCall(e, 'GET', '/fetch-data-packages')).json); } catch { return { outcome: 'failed', message: 'Not sent: MyZtaData did not answer when asked for its bundles' }; }
+      const pack = list.find((x) => x.network === line && Math.abs(x.mb / 1000 - gb) <= gb * 0.025);
+      if (!pack) return { outcome: 'failed', message: `Not sent: MyZtaData has no ${line} ${gb}GB bundle now` };
+      if (!pack.inStock) return { outcome: 'failed', message: `Not sent: ${line} ${gb}GB is out of stock at MyZtaData` };
+      const { http, json } = await mzCall(e, 'POST', '/buy-other-package', { recipient_msisdn: req.recipient, network_id: pack.networkId, shared_bundle: pack.mb, external_api_ref: req.requestId }, { 'Idempotency-Key': `aig-${req.requestId}` });
+      const r = interpretMyztaOrder(http, json);
+      return { ...r, costMinor: r.outcome === 'pending' ? r.costMinor ?? pack.priceMinor : r.costMinor, raw: { http, reference: json?.transaction_code ?? null, line } };
+    },
+  };
+}
+
 /** The connection types an admin can add (up to MAX_API_SUPPLIERS API connections in total). */
 export const ADAPTER_TYPES = [
   { type: 'datamart', name: 'DataMart GH', envHint: 'DATAMART_API_KEY (first account) or <PREFIX>_API_KEY for another account' },
@@ -869,8 +1002,9 @@ export const ADAPTER_TYPES = [
   { type: 'ecube', name: 'E-Cube Tech Solutions', envHint: 'ECUBE_API_KEY (first account) or <PREFIX>_API_KEY for another account' },
   { type: 'databosshub', name: 'DataBossHub', envHint: 'DATABOSSHUB_API_KEY (first account) or <PREFIX>_API_KEY for another account' },
   { type: 'datahub', name: 'Datahub Ghana', envHint: 'DATAHUB_API_KEY (first account) or <PREFIX>_API_KEY for another account. Optional: DATAHUB_MTN_NETWORK=mtn_xpress for MTN Express' },
+  { type: 'myztadata', name: 'MyZtaData', envHint: 'MYZTADATA_API_KEY (first account) or <PREFIX>_API_KEY for another account' },
 ] as const;
-export const MAX_API_SUPPLIERS = 4;
+export const MAX_API_SUPPLIERS = 5;
 export const isApiAdapter = (key: string) => !['manual', 'sandbox'].includes(key.split(':')[0]);
 
 const cache = new Map<string, SupplierAdapter>();
@@ -884,7 +1018,7 @@ export function adapterFor(key: string): SupplierAdapter | null {
   const [type, prefix = null] = key.split(':');
   if (prefix !== null && !/^[A-Z][A-Z0-9_]{1,30}$/.test(prefix)) return null;
   const a = type === 'manual' ? manual : type === 'sandbox' ? sandbox : type === 'remadata' ? remadata
-    : type === 'datamart' ? makeDatamart(prefix) : type === 'datasika' ? makeDatasika(prefix) : type === 'databosshub' ? makeDatabosshub(prefix) : type === 'ecube' ? makeEcube(prefix) : type === 'datahub' ? makeDatahub(prefix) : null;
+    : type === 'datamart' ? makeDatamart(prefix) : type === 'datasika' ? makeDatasika(prefix) : type === 'databosshub' ? makeDatabosshub(prefix) : type === 'ecube' ? makeEcube(prefix) : type === 'datahub' ? makeDatahub(prefix) : type === 'myztadata' ? makeMyzta(prefix) : null;
   if (a) cache.set(key, a);
   return a;
 }

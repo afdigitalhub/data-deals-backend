@@ -66,7 +66,7 @@ test('supplier routing: bundle rule beats network rule beats default, and the or
   await owner.put('/api/admin/routing/products', { items: [{ product_id: mtn.id, supplier_id: null }] });
   assert.deepEqual(await routeOf(await paidGuestOrder(mtn, '0241000030')), { route_source: 'network', code: 'sbx-b' });
 
-  // Up to 4 supplier APIs; Data Sika can only be switched on once its key is set.
+  // Up to 5 supplier APIs; Data Sika can only be switched on once its key is set.
   const view = (await owner.get('/api/admin/routing')).data;
   const sika = view.suppliers.find((s) => s.code === 'datasika');
   assert.equal(sika.status, 'not_connected');
@@ -75,9 +75,10 @@ test('supplier routing: bundle rule beats network rule beats default, and the or
   assert.equal(add.status, 200, JSON.stringify(add.data));
   assert.equal(add.data.supplier.adapter, 'datamart:DATAMART2');
   assert.deepEqual(add.data.supplier.missingConfig, ['DATAMART2_API_KEY']);
-  const fifth = await owner.post('/api/admin/suppliers', { name: 'One too many', type: 'datamart', env_prefix: 'DATAMART3' });
-  assert.equal(fifth.status, 409);
-  assert.equal(fifth.data.error.code, 'supplier_limit');
+  assert.equal((await owner.post('/api/admin/suppliers', { name: 'MyZtaData', type: 'myztadata' })).status, 200);
+  const sixth = await owner.post('/api/admin/suppliers', { name: 'One too many', type: 'datamart', env_prefix: 'DATAMART3' });
+  assert.equal(sixth.status, 409);
+  assert.equal(sixth.data.error.code, 'supplier_limit');
   await setRouting(noRouting);
 });
 
