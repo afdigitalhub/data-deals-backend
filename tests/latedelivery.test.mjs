@@ -39,10 +39,12 @@ test('an order the supplier finishes after 10 hours turns Delivered by itself', 
   status[o.ds] = 'delivered'; await age(o.ref, 10); await recheckOpenDeliveries();
   assert.equal(await orderStatus(o.ref), 'successful');
 });
-test('after 24 hours it goes under review, and still turns Delivered by itself', async () => {
+test('while the supplier says it is working on it, it stays Sending for 3 days, then goes under review, and still turns Delivered by itself', async () => {
   const o = await buy('0241280002'); await age(o.ref, 26); await recheckOpenDeliveries();
+  assert.equal(await orderStatus(o.ref), 'processing', 'a day old, but the supplier has it: nothing for the admin to do');
+  await age(o.ref, 73); await recheckOpenDeliveries();
   assert.equal(await orderStatus(o.ref), 'needs_review');
-  status[o.ds] = 'delivered'; await age(o.ref, 50); await recheckOpenDeliveries();
+  status[o.ds] = 'delivered'; await age(o.ref, 75); await recheckOpenDeliveries();
   assert.equal(await orderStatus(o.ref), 'successful');
 });
 test('called failed first, delivered later: corrected once, and a refunded order is left alone', async () => {
