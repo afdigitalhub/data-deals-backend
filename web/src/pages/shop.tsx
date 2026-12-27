@@ -7,13 +7,14 @@ import { Link, navigate, useLocation, usePageTitle } from '../lib/router';
 import { SiteLayout } from '../components/layout';
 import { BuyWidget, PhoneInput, checkoutUrl, productLabel } from '../components/BuyWidget';
 import { Alert, Empty, Modal, NetText, NetworkBadge } from '../components/ui';
-import { IcArrow, IcBolt, IcGlobe, IcHeadset, IcList, IcPhone, IcSearch, IcShield, IcTag, IcWifi } from '../components/icons';
+import { IcArrow, IcBolt, IcGlobe, IcHeadset, IcList, IcPhone, IcSearch, IcShield, IcTag, IcUsers, IcWifi } from '../components/icons';
 import { FreeDataButton } from '../components/FreeData';
 import { DeliveryCard, NumberCheckLink, SizeText, validityChip } from '../components/delivery';
 import { bundleTime, useDelivery } from '../lib/delivery';
 import { ChannelCard } from '../components/layout';
 import { FlyerSlider } from '../components/FlyerSlider';
 import { Marquee } from '../components/Marquee';
+import { useInstall } from '../components/InstallBanner';
 import { HeroTracker } from '../components/HeroTracker';
 import { HowToBuyDemo } from '../components/HowToBuyDemo';
 
@@ -87,6 +88,13 @@ function TodayPhotos() {
   );
 }
 
+/** One tap to put the site on the phone like an app. Phones that cannot do it in one tap get the short steps. */
+function InstallInvite() {
+  const { standalone, canPrompt, install } = useInstall(); const [done, setDone] = useState(false);
+  if (standalone || done) return null;
+  return <Link to="/app" className="rh-q" onClick={(e) => { if (canPrompt) { e.preventDefault(); void install().then((ok) => ok && setDone(true)); } }}><IcPhone width={22} height={22} /><span><b>Install our app</b><small>Buy from your home screen</small></span></Link>;
+}
+
 export function HomePage() {
   usePageTitle('RICHIE’S DATA CENTER | Cheap data for MTN, AirtelTigo and Telecel');
   const { user, userLoaded, products, loadProducts, config } = useApp();
@@ -132,6 +140,7 @@ export function HomePage() {
               <h1><HeadlineText text={hp?.headline || 'Data bundles, sent to any number in minutes.'} /></h1>
               <p>{hp?.lead ?? 'Pay with Mobile Money or card. Your bundle goes straight to the number, and you can track every order.'}</p>
               <div className="rh-links"><Link to="/data-bundles" className="btn rh-main">See all bundles</Link><Link to="/track" className="rh-link">Track an order <IcArrow width={16} height={16} /></Link></div>
+              <div className="rh-quick"><InstallInvite />{config?.communityOn !== false && <Link to="/community" className="rh-q"><IcUsers width={22} height={22} /><span><b>Our community</b><small>Agents ask and share</small></span></Link>}</div>
             </div>
             {/* Wait for the owner's settings, so the right picture shows first time. */}
             {config && !noPerson && !hp?.heroPhotosOff && <HeroPerson key={(hp?.heroPhotos ?? []).join()} onNone={() => setNoPerson(true)} />}

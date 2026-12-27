@@ -3980,3 +3980,20 @@ html:root[data-theme="dark"] .switch.on .switch-track { background: #3F63F5; }
 @media (max-width: 640px) { html body .sub-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } html body .sub-summary .is-earn { grid-column: 1 / -1; } }
 /* Price list on a tablet: one network per row, so the prices never run off the screen */
 @media (min-width: 720px) and (max-width: 979px) { html body .rates-grid { grid-template-columns: minmax(0, 1fr); } }
+/* Home: install the app and the community, side by side inside the blue opening */
+.rh-quick { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; margin: 0 0 26px; max-width: 520px; }
+.rh-q { display: flex; align-items: center; gap: 10px; min-height: 60px; padding: 10px 12px; border-radius: 18px; background: rgba(255,255,255,.13); color: #fff; text-decoration: none; transition: background .18s; }
+.rh-q > svg { flex: none; } .rh-q span { min-width: 0; display: grid; gap: 1px; } .rh-q b { font-size: .92rem; line-height: 1.2; } .rh-q small { font-size: .78rem; line-height: 1.25; color: #E3EAFF; }
+.rh-q:active { background: rgba(255,255,255,.24); } @media (hover: hover) { .rh-q:hover { background: rgba(255,255,255,.22); } } .rh-q:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+/* Channel button on the home page: with its words, coming and going, on the left side so it never covers the chat */
+html body .chan-fab.is-home { animation: chan-in .35s ease-out; } html body .chan-fab.is-home .chan-pill { display: block; font-size: .8rem; padding: 8px 10px; }
+html body .chan-fab.chan-drag.is-home:not(.placed) { left: 10px; right: auto; bottom: calc(96px + env(safe-area-inset-bottom)); gap: 6px; } html body .chan-fab.is-home .chan-btn { width: 50px; height: 50px; }
+@media (min-width: 980px) { html body .chan-fab.chan-drag.is-home:not(.placed) { left: 24px; bottom: 24px; } }
+@media (prefers-reduced-motion: reduce) { html body .chan-fab.is-home { animation: none; } }
+/* On a phone both buttons come first and stay slim, clear of the floating chat and channel buttons */
+@media (max-width: 979px) {
+  .rh-copy { display: flex; flex-direction: column; } .rh-copy > .rh-quick { order: 1; margin-bottom: 14px; } .rh-copy > .rh-links { order: 2; margin-bottom: 26px; }
+}
+@media (max-width: 560px) {
+  .rh-quick { width: 100%; } .rh-q { min-height: 50px; padding: 8px 10px; gap: 8px; border-radius: 16px; } .rh-q > svg { width: 20px; height: 20px; } .rh-q b { font-size: .85rem; letter-spacing: -.01em; } .rh-q small { display: none; }
+  .rh-links { flex-wrap: nowrap; justify-content: space-between; gap: 10px; } html body .rh-main { padding: 0 18px; font-size: .95rem; white-space: nowrap; } .rh-link { font-size: .95rem; white-space: nowrap; }

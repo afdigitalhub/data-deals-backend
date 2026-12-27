@@ -259,6 +259,7 @@ export function BottomNav() {
 
 export function SiteLayout({ children, onYellow = false }: { children: ReactNode; onYellow?: boolean }) {
   const brand = useStoreBrand();
+  const { path } = useLocation();
   return (
     <div className="has-bottom-nav">
       <Header onYellow={onYellow} />
@@ -266,9 +267,9 @@ export function SiteLayout({ children, onYellow = false }: { children: ReactNode
       {!brand && <WelcomeStrip />}
       <main id="main">{children}</main>
       {brand ? <footer className="store-foot tiny muted">{brand.name} · Pay safely with Mobile Money or card</footer> : <Footer />}
-      {!brand && <InstallBanner />}
+      {!brand && path !== '/' && <InstallBanner />}
       <ClaimFab />
-      {brand && <ChannelFab />}
+      {(brand || path === '/') && <ChannelFab />}
       {!brand && <ChatWidget />}
       <BottomNav />
     </div>
