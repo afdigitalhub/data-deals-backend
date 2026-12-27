@@ -30,6 +30,7 @@ test('myztadata: the exact line, size and id come from their list, and nothing i
   const srv = http.createServer((req, res) => {
     let b = ''; req.on('data', (c) => (b += c)); req.on('end', () => {
       seen.push({ m: req.method, u: req.url, h: req.headers, b: b ? JSON.parse(b) : null }); res.setHeader('content-type', 'application/json');
+      if (req.headers['x-api-key'] === 'blocked') { res.statusCode = 403; res.setHeader('server', 'shield'); return res.end('<html><title>Just a moment</title><script>x()</script><p>Access denied</p></html>'); }
       if (req.headers['x-api-key'] !== 'test-key-not-real') { res.statusCode = 401; return res.end('{"message":"Invalid API key"}'); }
       if (req.url === '/check-console-balance') return res.end(JSON.stringify({ status: 'Success', userConsoleWalletBalance: 150.5 }));
       if (req.url === '/fetch-data-packages') return res.end(JSON.stringify([pk(9, 'INACTIVE MTN XPRESS', 1, '1.00'), pk(3, 'MTN', 1, '4.10'), pk(3, 'MTN', 2, 8.2, 'Out of Stock'), pk(76, 'MTN XPRESS', 1, 5), pk(5, 'AT - iSHare', 5, 20), pk(6, 'AT - BigTime', 5, 15), pk(4, 'TELECEL', 10, 38)]));
@@ -60,6 +61,7 @@ test('myztadata: the exact line, size and id come from their list, and nothing i
     const lines = await myztaPrices('MZTEST'); assert.equal(lines.items.length, 7); assert.ok(!JSON.stringify(lines).includes('test-key'));
     process.env.MZBAD_API_KEY = 'wrong'; process.env.MZBAD_API_BASE_URL = process.env.MZTEST_API_BASE_URL;
     assert.match((await adapterFor('myztadata:MZBAD').testConnection()).message, /rejected the API key/);
+    process.env.MZBAD_API_KEY = 'blocked'; assert.match((await adapterFor('myztadata:MZBAD').testConnection()).message, /blocked our server/); assert.equal((await myztaPrices('MZBAD')).note, 'shield: Just a moment Access denied');
   } finally { srv.close(); }
   assert.deepEqual(readMyztaPackages({ message: 'No active packages found.' }), []);
 });

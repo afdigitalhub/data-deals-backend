@@ -878,14 +878,16 @@ const mzEnv = (prefix: string | null) => {
   const p = prefix || 'MYZTADATA'; const e = process.env;
   return { apiKey: e[`${p}_API_KEY`] || '', baseUrl: (e[`${p}_API_BASE_URL`] || MZ_DEFAULT_BASE).replace(/\/+$/, ''), keyName: `${p}_API_KEY` };
 };
-async function mzCall(env: { apiKey: string; baseUrl: string }, method: 'GET' | 'POST', path: string, body?: unknown, extra: Record<string, string> = {}): Promise<{ http: number; json: any }> {
-  const headers: Record<string, string> = { 'x-api-key': env.apiKey, Accept: 'application/json', ...extra };
+async function mzCall(env: { apiKey: string; baseUrl: string }, method: 'GET' | 'POST', path: string, body?: unknown, extra: Record<string, string> = {}): Promise<{ http: number; json: any; page?: string }> {
+  const headers: Record<string, string> = { 'x-api-key': env.apiKey, Accept: 'application/json', 'User-Agent': 'AIGDataSolution/1.0 (+https://aigdatasolution.com)', ...extra };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   const res = await fetch(env.baseUrl + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(MZ_TIMEOUT_MS) });
   const text = await res.text();
   let json: any = null;
   try { json = text ? JSON.parse(text) : null; } catch { json = null; }
-  return { http: res.status, json };
+  // A web page instead of an API reply is their website's protection talking, not their API: keep a short plain-text note of it.
+  const page = json === null ? `${res.headers.get('server') ?? 'no server name'}: ${text.replace(/<(style|script)[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160)}` : undefined;
+  return { http: res.status, json, page };
 }
 const mzMsg = (json: any, http: number) => (json && (json.message || json.error)) ? String(json.message || json.error).slice(0, 200) : `HTTP ${http}`;
 const mzList = (json: any): any[] => (Array.isArray(json) ? json : Array.isArray(json?.data) ? json.data : Array.isArray(json?.packages) ? json.packages : Array.isArray(json?.transactions) ? json.transactions : []);
@@ -926,8 +928,8 @@ export function interpretMyztaTransaction(t: any, ref: string): DeliveryResult {
 /** Their networks and prices, read only: nothing is bought. Never contains the key. */
 export async function myztaPrices(prefix: string | null = null): Promise<{ http: number; note?: string; networks: string[]; items: string[] }> {
   const e = mzEnv(prefix); if (!e.apiKey) return { http: 0, note: 'no key', networks: [], items: [] };
-  const { http, json } = await mzCall(e, 'GET', '/fetch-data-packages'); const list = readMyztaPackages(json);
-  return { http, note: list.length ? undefined : mzMsg(json, http), networks: [...new Set(list.map((x) => `${x.networkId}=${x.network}`))],
+  const { http, json, page } = await mzCall(e, 'GET', '/fetch-data-packages'); const list = readMyztaPackages(json);
+  return { http, note: list.length ? undefined : page ?? mzMsg(json, http), networks: [...new Set(list.map((x) => `${x.networkId}=${x.network}`))],
     items: list.map((x) => `${x.network} ${x.mb / 1000}GB ${x.priceMinor === null ? '?' : (x.priceMinor / 100).toFixed(2)}${x.inStock ? '' : ' (out)'}`) };
 }
 
@@ -949,6 +951,7 @@ function makeMyzta(prefix: string | null): SupplierAdapter {
       if (!e.apiKey) return { ok: false, message: `${e.keyName} is not set in Render yet.` };
       // Read-only wallet check. Places no order and spends nothing.
       const { http, json } = await mzCall(e, 'GET', '/check-console-balance');
+      if (http === 403 && json === null) return { ok: false, message: 'MyZtaData\'s website blocked our server (403) before reading the API key. Ask them to allow API calls from aigdatasolution.com.' };
       if (http === 401 || http === 403) return { ok: false, message: `MyZtaData rejected the API key (${mzMsg(json, http)}). Check the key in Render.` };
       const bal = toMinor(json?.userConsoleWalletBalance ?? null);
       if (http >= 200 && http < 300 && bal !== null) return { ok: true, message: `Connected to MyZtaData. Wallet balance: GHS ${(bal / 100).toFixed(2)}`, balanceMinor: bal };
