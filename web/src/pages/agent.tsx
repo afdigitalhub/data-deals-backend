@@ -1,6 +1,7 @@
 import { DayBox } from '../components/DayBox';
 import { CommunityCard, CommunityFeed, CommunityPost } from './community';
 import { ClaimNudge } from '../components/Claim';
+import { SmallTracker } from '../components/HeroTracker';
 import { DashHero, OrderTiles } from '../components/DashHero';
 import { Marquee } from '../components/Marquee';
 import { AgentAnnouncements } from '../components/Announcements';
@@ -451,6 +452,7 @@ export function AgentDashboard() {
     <AgentShell title={agent?.isSubAgent ? "Reseller dashboard" : "Agent dashboard"}>
       <DashHero onAgentPortal />
       <OrderTiles store={agent?.slug} />
+      <SmallTracker />
       <DayBox role="agent" />
       <section className="dash-card pnl">
         <div className="dash-card-head"><h3>Recent store orders</h3><Link to="/agent/orders" className="link small">View all</Link></div>
