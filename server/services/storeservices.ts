@@ -149,7 +149,9 @@ export async function storeOrderPayAgain(reference: string, token: string) {
   const fresh = (await one<any>('SELECT * FROM service_orders WHERE id = $1', [o.id]))!;
   if (!['awaiting_payment', 'payment_failed'].includes(fresh.status)) return { status: fresh.status, authorizationUrl: null };
   const store = await one<any>('SELECT slug FROM agents WHERE id = $1', [fresh.store_agent_id]);
-  await q(`UPDATE service_orders SET status = 'awaiting_payment', updated_at = now() WHERE id = $1`, [fresh.id]);
+  // An unpaid AFA form whose Ghana Card details were removed cannot be paid any more: there is nothing left to send.
+  const again = await one<any>(`UPDATE service_orders SET status = 'awaiting_payment', updated_at = now() WHERE id = $1 AND (kind <> 'afa' OR pending_input IS NOT NULL) RETURNING id`, [fresh.id]);
+  if (!again) throw new HttpError(409, 'This form was not paid in time, so we removed the details for your safety. Please fill the form again.', 'form_expired');
   const pay = await startServicePayment(fresh, token, store?.slug || '');
   return { status: 'awaiting_payment', authorizationUrl: pay.authorizationUrl };
 }
@@ -209,7 +211,13 @@ export async function confirmServicePayment(providerRef: string, source: 'webhoo
 /** Calls the supplier for a paid order, once (the caller moved it to "sending" in its own transaction). */
 async function runSupplier(orderId: number) {
   const o = await one<any>('SELECT o.*, s.adapter FROM service_orders o JOIN suppliers s ON s.id = o.supplier_id WHERE o.id = $1', [orderId]);
-  if (!o || o.status !== 'sending' || !o.pending_input) return;
+  if (!o || o.status !== 'sending') return;
+  if (!o.pending_input) {
+    // Paid after an unpaid AFA form was cleaned: never lose it. An admin asks for the details again or refunds.
+    await q(`UPDATE service_orders SET status = 'unverified', note = $2, updated_at = now() WHERE id = $1 AND status = 'sending'`, [orderId, 'Paid late, after the Ghana Card details were removed. Ask the customer to fill the form again and refund this one.']);
+    alertAdmins('Late AFA payment', `Order ${o.reference} was paid after its details were removed. Refund it from Checkers & AFA.`).catch(() => {});
+    return;
+  }
   const inp = o.pending_input;
   try {
     let r: any;
@@ -229,4 +237,14 @@ async function runSupplier(orderId: number) {
 export async function reconcileServicePayments() {
   const stale = await q<any>(`SELECT reference FROM service_payments WHERE status = 'initialized' AND created_at < now() - interval '1 minute' AND created_at > now() - interval '3 days' AND (verified_at IS NULL OR verified_at < now() - interval '2 minutes') ORDER BY id LIMIT 50`);
   for (const p of stale) { try { await confirmServicePayment(p.reference, 'reconcile'); } catch (e) { log.warn('service payment reconcile failed', { ref: p.reference, err: e }); } }
+}
+
+export const UNPAID_AFA_HOURS = 24;
+/** An AFA form that was never paid: the Ghana Card number, date of birth and occupation are removed after 24 hours. The name and phone stay, so the owner still sees it. */
+export async function clearUnpaidAfa(): Promise<number> {
+  const done = await q(`UPDATE service_orders o SET pending_input = NULL, note = COALESCE(note, 'Not paid. Ghana Card details removed.')
+    WHERE o.kind = 'afa' AND o.pending_input IS NOT NULL AND o.status = 'payment_failed' AND o.updated_at < now() - make_interval(hours => $1)
+      AND NOT EXISTS (SELECT 1 FROM service_payments p WHERE p.service_order_id = o.id AND p.status IN ('initialized','success','needs_review')) RETURNING o.id`, [UNPAID_AFA_HOURS]);
+  if (done.length) log.info('unpaid AFA details removed', { count: done.length });
+  return done.length;
 }

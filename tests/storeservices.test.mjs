@@ -141,6 +141,24 @@ test('AFA on a store link: Ghana Card is used for the supplier then dropped; pro
   assert.equal(await profit(), before + 300);
 });
 
+test('an AFA form that was never paid: after 24 hours the Ghana Card details go, the owner still sees it, and it cannot be paid by mistake', async () => {
+  const b = buyer(); const form = { kind: 'afa', full_name: 'Yaa Unpaid', phone: '0241234511', id_number: 'GHA-987654321-0', dob: '1991-02-03', region: 'Ashanti', town: 'Kumasi', occupation: 'Trader', contact_phone: '0241234511' };
+  const make = async () => { const r = await b.post('/api/store/svcstore/services/afa', form); assert.equal(r.status, 201, JSON.stringify(r.data)); await paid(r.data.reference, 'failed'); await b.get(`/api/store-services/orders/${r.data.reference}?t=${r.data.token}`); return r.data; };
+  const row = async (ref) => (await sql('SELECT status, pending_input, input, note FROM service_orders WHERE reference = $1', [ref]))[0];
+  const age = (ref) => sql(`UPDATE service_orders SET updated_at = now() - interval '25 hours' WHERE reference = $1`, [ref]);
+  const old = await make(); const fresh = await make(); await age(old.reference);
+  const other = await b.post('/api/store/svcstore/services/afa', form); await age(other.data.reference); // still waiting for the payment provider: never touched
+  assert.equal(await store.clearUnpaidAfa(), 1); assert.equal(await store.clearUnpaidAfa(), 0);
+  const r = await row(old.reference); assert.equal(r.status, 'payment_failed'); assert.equal(r.pending_input, null); assert.equal(r.input.full_name, 'Yaa Unpaid'); assert.ok(!JSON.stringify(r).includes('987654321')); assert.ok(!JSON.stringify(r).includes('1991'));
+  assert.ok((await row(fresh.reference)).pending_input, 'a form from today can still be paid'); assert.ok((await row(other.data.reference)).pending_input);
+  const seen = (await owner.get('/api/admin/services')).data.orders.find((o) => o.reference === old.reference);
+  assert.equal(seen.input.full_name, 'Yaa Unpaid'); assert.equal(seen.statusLabel, 'Not paid'); assert.match(seen.note, /removed/);
+  const again = await b.post(`/api/store-services/orders/${old.reference}/pay?t=${encodeURIComponent(old.token)}`, {}); assert.equal(again.status, 409, JSON.stringify(again.data));
+  assert.equal((await b.post(`/api/store-services/orders/${fresh.reference}/pay?t=${encodeURIComponent(fresh.token)}`, {})).status, 200);
+  const calls0 = buyCalls('/api-afa-register'); await paid(old.reference); // the old payment page is paid late
+  assert.equal((await row(old.reference)).status, 'unverified'); assert.equal(buyCalls('/api-afa-register'), calls0, 'nothing is sent without details');
+});
+
 test('reconcile picks up a payment whose webhook never came, and the owner sees visitor orders', async () => {
   const b = buyer();
   const r = await b.post('/api/store/svcstore/services/checker', { checker_id: 'b7e2f0a1-9c3d-4e5f-8a1b-2c3d4e5f6a7b', quantity: 1, email: 'v4@example.com' });

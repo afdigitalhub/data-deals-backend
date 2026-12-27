@@ -61,6 +61,7 @@ export function ServicesAdminPage() {
         <button className="btn btn-dark" style={{ marginTop: 12 }} disabled={busy === 'save' || !v} onClick={() => run('save', () => put('/api/admin/services/settings', v), 'Saved. Customers see it now.')}>{busy === 'save' ? <Spinner /> : 'Save'}</button>
       </Panel>
       <Panel title="Orders">
+        <p className="muted small" style={{ marginTop: 0 }}>AFA forms that were not paid stay here with the name and phone number. The Ghana Card number and date of birth are removed after 24 hours.</p>
         {data.orders.length === 0 ? <div className="small muted">No orders yet.</div> : data.orders.map((o: any) => (
           <div key={o.id} className="list-row" style={{ flexWrap: 'wrap', alignItems: 'flex-start' }}>
             <div style={{ flex: 1, minWidth: 220 }}>

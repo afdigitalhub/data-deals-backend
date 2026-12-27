@@ -305,7 +305,7 @@ export function ServiceOrderPage({ reference }: { reference: string }) {
             {(o.kind === 'electricity' || o.kind === 'water') && (o.detail?.meter) && <div className="small muted" style={{ marginTop: 10 }}>Meter {o.detail.meter}{o.detail.name ? ` · ${o.detail.name}` : ''} · Phone {o.detail.phone}</div>}
             {o.kind === 'water' && o.status === 'delivered' && <Alert kind="success">Your Ghana Water payment went through.</Alert>}
             {o.kind === 'afa' && o.status === 'delivered' && <Alert kind="success">MTN confirmed the registration for {o.detail?.phone}.</Alert>}
-            {guest && ['awaiting_payment', 'payment_failed'].includes(o.status) && <button type="button" className="btn btn-dark btn-block" style={{ marginTop: 12 }} onClick={payAgain}>Pay {ghs(o.priceMinor)} with Mobile Money or card</button>}
+            {guest && !o.expired && ['awaiting_payment', 'payment_failed'].includes(o.status) && <button type="button" className="btn btn-dark btn-block" style={{ marginTop: 12 }} onClick={payAgain}>Pay {ghs(o.priceMinor)} with Mobile Money or card</button>}
             {guest ? <div className="row" style={{ marginTop: 16 }}><Link to={storeSlug ? `/store/${storeSlug}` : '/'} className="btn btn-light btn-sm">Back to the store</Link></div> : <div className="row" style={{ marginTop: 16 }}><Link to={o.kind === 'mashup' ? '/mashup' : o.kind === 'afa' ? '/afa' : o.kind === 'electricity' ? '/electricity' : o.kind === 'water' ? '/water' : '/result-checkers'} className="btn btn-light btn-sm">Back</Link><Link to="/account/transactions" className="btn btn-ghost btn-sm">Wallet history</Link></div>}
           </>
         )}

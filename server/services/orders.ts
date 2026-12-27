@@ -19,7 +19,7 @@ import { audit } from './audit.js';
 import { pollServiceOrders, servicesCatalog } from './serviceorders.js';
 import { TRIAL_MAX_MB, TRIAL_WARNING, trialEnabled, UNVERIFIED_BLOCK_TEXT, UNVERIFIED_PENDING_TEXT, PAY_WAIT_MS, checkNumber, numberBlocked, numberState, recordBlockedNumber, supplierUnverified } from './numbers.js';
 import { creditRefund, debitForOrder, reconcileDeposits } from './wallet.js';
-import { reconcileServicePayments } from './storeservices.js';
+import { clearUnpaidAfa, reconcileServicePayments } from './storeservices.js';
 import { agentBySlug, agentByUser, creditStoreProfit, normalizeCode, promoUses, reconcileFeePayments, reverseStoreProfit, storeQuote, agentRenewalReminders } from './agents.js';
 import { availablePhoneCredits, reservePhoneCredit, voidSpinFromOrder } from './orderspin.js';
 import { availableInviteCredits, platformPromo, releaseInviteCredit, rewardDiscountBps, rewardsOnDelivered, rewardsOnRefund } from './rewards.js';
@@ -786,6 +786,7 @@ export async function periodicTasks() {
   await reconcileDeposits().catch((e) => log.warn('deposit reconcile failed', { err: e }));
   await reconcileFeePayments().catch((e) => log.warn('fee reconcile failed', { err: e }));
   await reconcileServicePayments().catch((e) => log.warn('service payment reconcile failed', { err: e }));
+  await clearUnpaidAfa().catch((e) => log.warn('unpaid AFA cleanup failed', { err: e }));
   // 1c) Keep the services list (AFA, checkers, MashUp) warm, so no customer waits for the supplier to answer.
   if (!config.isTest && Date.now() - servicesWarm > 4 * 60_000) { servicesWarm = Date.now(); void servicesCatalog().catch(() => {}); }
   // 2) Expire unpaid orders (only when no payment attempt is still open).
