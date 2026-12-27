@@ -7,6 +7,7 @@ import { usePageTitle } from '../lib/router';
 import { Alert, Field, Input, Loading, Modal, Select, Spinner, StatusPill, Textarea, errMsg } from '../components/ui';
 import { IcWhatsApp } from '../components/icons';
 import { Panel, useLoad } from './common';
+import { WaitingOrders } from './WaitingOrders';
 
 const LABEL: Record<string, string> = { open: 'Not sent yet', sent: 'Sent, waiting for reply', replied: 'Supplier replied', resolved: 'Resolved' };
 const TONE: Record<string, string> = { open: 'warn', sent: 'pending', replied: 'success', resolved: 'success' };
@@ -78,6 +79,7 @@ export function SupplierComplaintsPage() {
     <>
       <div className="admin-head"><h1>Report to supplier</h1><button className="btn btn-dark btn-sm" onClick={() => setOpen(true)}>New complaint</button></div>
       <p className="muted small" style={{ marginTop: -6 }}>Each supplier has its own channel. Write the complaint, send it to that supplier in one tap, then keep their reply and status here.</p>
+      <WaitingOrders page />
       <div className="sup-grid" style={{ marginBottom: 14 }}>
         {data.suppliers.map((s: any) => (
           <div key={s.id} className="sup-card">

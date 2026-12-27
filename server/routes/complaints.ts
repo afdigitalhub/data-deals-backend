@@ -35,6 +35,29 @@ export function registerComplaintRoutes(r: Router) {
     };
   });
 
+  // Paid orders the supplier has accepted but not delivered for too long, one ready message per supplier. Only reads; nothing is changed or sent.
+  r.get('/api/admin/supplier-waiting', requirePerm('orders.view'), async (ctx) => {
+    const want = Number(ctx.query.get('hours')); const hours = [6, 12, 24, 48].includes(want) ? want : 12;
+    const rows = await q<any>(`SELECT s.id AS supplier_id, s.name, s.contact_whatsapp, s.contact_email, o.reference, o.status, o.recipient_phone, o.network_code, o.total_minor,
+        o.product_snapshot->>'name' AS bundle, a.supplier_reference, a.started_at
+      FROM orders o JOIN LATERAL (SELECT * FROM delivery_attempts x WHERE x.order_id = o.id ORDER BY x.attempt_no DESC LIMIT 1) a ON true JOIN suppliers s ON s.id = a.supplier_id
+      WHERE o.status IN ('processing','needs_review') AND a.status IN ('pending','unknown') AND a.supplier_reference IS NOT NULL AND NOT o.is_test
+        AND a.started_at < now() - make_interval(hours => $1) ORDER BY s.id, a.started_at LIMIT 500`, [hours]);
+    const day = (d: any) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'Africa/Accra' });
+    const by = new Map<number, any[]>(); for (const x of rows) by.set(Number(x.supplier_id), [...(by.get(Number(x.supplier_id)) ?? []), x]);
+    return { hours, suppliers: [...by.values()].map((list) => {
+      const s = list[0]; const n = list.length; const lines: string[] = []; let last = '';
+      for (const x of list) { const d = day(x.started_at); if (d !== last) { lines.push('', `${d}:`); last = d; } lines.push(x.supplier_reference); }
+      const text = [`Hello ${s.name} Technical Team,`, '', n === 1 ? 'This order is still on "processing". The customer has not received the data.' : `These ${n} orders are still on "processing". The customers have not received their data.`, ...lines, '',
+        `Please check ${n === 1 ? 'it' : 'each one'} today and either:`, '1. Deliver the data, or', '2. Mark it failed and refund our wallet, so we can refund the customer.', '', `Please reply with the result${n === 1 ? '' : ' for each order'}.`, '', 'Thank you.', 'AIG Data Solution'].join('\n');
+      const wa = waDigits(s.contact_whatsapp);
+      return { id: Number(s.supplier_id), name: s.name, count: n, paidMinor: list.reduce((m, x) => m + Number(x.total_minor), 0), oldest: s.started_at, text, codes: list.map((x) => x.supplier_reference).join('\n'),
+        whatsappUrl: wa ? `https://wa.me/${wa}?text=${encodeURIComponent(text)}` : null,
+        emailUrl: s.contact_email ? `mailto:${s.contact_email}?subject=${encodeURIComponent(`${n} order${n === 1 ? '' : 's'} still processing: AIG Data Solution`)}&body=${encodeURIComponent(text)}` : null,
+        orders: list.map((x) => ({ reference: x.reference, supplierReference: x.supplier_reference, phone: x.recipient_phone, bundle: x.bundle, network: x.network_code, status: x.status, at: x.started_at })) };
+    }) };
+  });
+
   r.post('/api/admin/supplier-complaints', requirePerm('orders.fulfil'), async (ctx) => {
     const b = z.object({ supplier_id: zId, order_reference: z.string().trim().max(30).optional().nullable(), subject: zText(120, 3), message: zText(1500, 3) }).parse(ctx.body);
     const s = await one('SELECT id FROM suppliers WHERE id = $1', [b.supplier_id]);

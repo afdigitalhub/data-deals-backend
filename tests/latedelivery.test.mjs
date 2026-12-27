@@ -67,3 +67,12 @@ test('called failed first, delivered later: corrected once, and a refunded order
   if (ev) assert.equal(ev[0].n, 1);
   assert.equal(buys, 5, 'nothing was sent a second time');
 });
+test('orders waiting too long: one ready message for the supplier, only the stuck ones, for the team only', async () => {
+  const a = await buy('0241280201'); const b = await buy('0241280202'); await age(a.ref, 30); await age(b.ref, 2);
+  await sql('UPDATE orders SET is_test = false WHERE reference = ANY($1)', [[a.ref, b.ref]]);
+  const w = async (h) => { const r = await owner.get(`/api/admin/supplier-waiting?hours=${h}`); assert.equal(r.status, 200); return r.data.suppliers.find((s) => s.name === 'Data Sika') ?? { count: 0, text: '', codes: '' }; };
+  const s = await w(24); assert.match(s.text, new RegExp(a.ds)); assert.ok(!s.text.includes(b.ds), 'a fresh order is not reported'); assert.ok(s.codes.split('\n').includes(a.ds)); assert.equal(s.count, s.codes.split('\n').length);
+  assert.ok(!s.text.includes('0241280201'), 'no customer number in the message');
+  status[a.ds] = 'delivered'; await recheckOpenDeliveries(); assert.equal(await orderStatus(a.ref), 'successful'); assert.ok(!(await w(24)).codes.includes(a.ds), 'gone once delivered'); assert.equal(await orderStatus(b.ref), 'processing', 'nothing is changed by looking');
+  assert.ok([401, 403, 404].includes((await new Client().get('/api/admin/supplier-waiting')).status));
+});

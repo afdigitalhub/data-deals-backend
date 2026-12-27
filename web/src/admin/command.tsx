@@ -3,6 +3,7 @@
 // Support staff get the same page without money: health, activity (no amounts) and people.
 import { DayBox } from '../components/DayBox';
 import { RecordBox } from './RecordBox';
+import { WaitingOrders } from './WaitingOrders';
 import { PeopleRotor, OFFICE, XMAS } from '../components/PeopleRotor';
 import { isChristmas } from '../lib/greeting';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -532,6 +533,7 @@ export function CommandCenter() {
   return (
     <div className="cc">
       {h?.problems && <SiteCheck list={h.problems} />}
+      <WaitingOrders />
       {canMoney ? <RecordBox /> : <DayBox role="admin" />}
       <ChannelPostCard />
       {canMoney && range === 'today' && c && <Milestone delivered={Number(c.delivered || 0)} name={first} />}
