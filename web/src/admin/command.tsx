@@ -534,10 +534,10 @@ export function CommandCenter() {
 
   return (
     <div className="cc">
+      {canMoney && <MoneyBox canWrite={perms.includes('suppliers.manage')} />}
       {h?.problems && <SiteCheck list={h.problems} />}
       <WaitingOrders />
       {perms.includes('agents.manage') && <TopAgents />}
-      {canMoney && <MoneyBox canWrite={perms.includes('suppliers.manage')} />}
       {canMoney ? <RecordBox /> : <DayBox role="admin" />}
       <ChannelPostCard />
       {canMoney && range === 'today' && c && <Milestone delivered={Number(c.delivered || 0)} name={first} />}

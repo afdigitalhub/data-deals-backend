@@ -11,7 +11,7 @@ export function MoneyBox({ canWrite }: { canWrite: boolean }) {
   const [sup, setSup] = useState(''); const [amount, setAmount] = useState(''); const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null);
   const m = data?.money;
-  if (error) return null;
+  if (error && !m) return <section className="mny" aria-label="My money"><h2>My money</h2><p className="small muted">Could not load it. Check your connection.</p><button type="button" className="btn btn-light btn-sm" onClick={() => reload()}>Try again</button></section>;
   if (!m) return <section className="mny" aria-label="My money"><h2>My money</h2><div className="skeleton" style={{ height: 150, borderRadius: 12 }} /></section>;
   const show = (k: 'topup' | 'takeout') => { setErr(null); setAmount(''); setNote(''); setSup(String(m.suppliers[0]?.id ?? '')); setOpen(k); };
   const save = async () => {
