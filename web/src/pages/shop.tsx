@@ -227,13 +227,13 @@ export function BundleCard({ p, onBuy }: { p: Product; onBuy?: () => void }) {
   const chip = validityChip(p.validity, p.category);
   return (
     <div className={`bcard${p.soldOut ? ' is-out' : ''}`} data-net={p.network}>
-      <div className="bcard-top"><NetworkBadge code={p.network} size="sm" /><span className="bcard-net"><NetworkName code={p.network} /></span></div>
+      <div className="bcard-top"><NetworkBadge code={p.network} size="sm" /><span className="bcard-net">{p.category === 'express' ? 'MTN Express' : <NetworkName code={p.network} />}</span></div>
       <SizeText mb={p.dataMb} name={p.name} />
       {chip && <span className="bcard-chip">{chip}</span>}
       <div className="bcard-bottom">
         <b className="bcard-price">{ghs(((p as any).customerPriceMinor ?? p.priceMinor ?? 0) + p.feeMinor)}</b>
         {(p as any).yourCostMinor != null && <span className="tiny muted bcard-own">You pay {ghs((p as any).yourCostMinor)} (your cost)</span>}
-        {p.soldOut ? <span className="bcard-out">Out of stock</span> : <button className="btn btn-yellow btn-sm" onClick={onBuy || (() => navigate(`/data-bundles?network=${p.network}&buy=${p.id}`))} aria-label={`Buy ${p.dataMb ? dataSize(p.dataMb) : p.name} for ${ghs((p.priceMinor || 0) + p.feeMinor)}`}>Buy</button>}
+        {p.soldOut ? <span className="bcard-out">Out of stock</span> : <button className="btn btn-yellow btn-sm" onClick={onBuy || (() => navigate(`/data-bundles?network=${p.network}&buy=${p.id}`))} aria-label={`Buy ${p.category !== 'express' && p.dataMb ? dataSize(p.dataMb) : p.name} for ${ghs((p.priceMinor || 0) + p.feeMinor)}`}>Buy</button>}
       </div>
     </div>
   );
@@ -302,6 +302,7 @@ export function DataBundlesPage() {
             {['all', ...['daily', 'weekly', 'monthly', 'non_expiry', 'other'].filter((c) => cats.includes(c))].map((c) => (
               <button key={c} className={`chip ${cat === c ? 'active' : ''}`} onClick={() => setCat(c)}>{c === 'all' ? 'All' : CATEGORY_LABEL[c]}</button>
             ))}
+            {network === 'MTN' && config?.expressOn && <Link to="/express" className="chip exp-chip">MTN Express<IcArrow aria-hidden="true" width={14} height={14} /></Link>}
           </div>
           <div className="row" style={{ flex: '1 1 300px', justifyContent: 'flex-end' }}>
             <div className="input-group" style={{ flex: 1, maxWidth: 260 }}>
@@ -323,7 +324,7 @@ export function DataBundlesPage() {
   );
 }
 
-function QuickBuy({ product, onClose }: { product: Product; onClose: () => void }) {
+export function QuickBuy({ product, onClose }: { product: Product; onClose: () => void }) {
   const { config } = useApp();
   const [phone, setPhone] = useState('');
   const [err, setErr] = useState<string | null>(null);

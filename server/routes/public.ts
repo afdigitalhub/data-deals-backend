@@ -22,6 +22,7 @@ import { assertNotLocked, clearFailedLogins, recordFailedLogin, recordStaffDevic
 import { storeQuote, phoneBelongsToAgent } from '../services/agents.js';
 import { getSetting, getSettings, foundersOf, channelOf } from '../services/settings.js';
 import { config } from '../config.js';
+import { expressOn, expressProducts } from '../services/express.js';
 import { tx } from '../db/pool.js';
 
 const publicUser = (u: SessionUser) => ({ id: u.id, email: u.email, fullName: u.full_name, phone: u.phone, role: u.role, permissions: permissionsFor(u), twoStep: !!u.totp });
@@ -107,7 +108,7 @@ export function registerPublicRoutes(r: Router) {
   });
 
   r.get('/api/public/config', async (ctx) => {
-    const { s, networks } = await memo('config', config.isTest ? 0 : 8_000, async () => ({ s: await getSettings(), networks: await q('SELECT code, name, prefixes FROM networks WHERE is_active ORDER BY sort_order') }));
+    const { s, networks, express } = await memo('config', config.isTest ? 0 : 8_000, async () => ({ s: await getSettings(), express: await expressOn(), networks: await q('SELECT code, name, prefixes FROM networks WHERE is_active ORDER BY sort_order') }));
     const mode = paymentsMode();
     ctx.json(200, {
       business: { name: s.business.name, tagline: s.business.tagline, supportEmail: s.business.support_email, supportPhone: s.business.support_phone, whatsappNumber: s.business.whatsapp_number, whatsappChannel: channelOf(s.business), address: s.business.address, showFounders: s.business.show_founders, founders: s.business.show_founders ? foundersOf(s.business) : [] },
@@ -121,6 +122,7 @@ export function registerPublicRoutes(r: Router) {
       offers: { spin: s.offers?.spin !== false, promo: s.offers?.promo !== false, free: s.offers?.free !== false },
       spinOn: s.rewards?.spin?.enabled !== false, spinMinOrderMinor: Number(s.rewards?.spin?.min_order_minor ?? 0),
       shaizyOn: s.shaizy?.enabled !== false,
+      expressOn: express,
       wallet: { enabled: !!s.wallet?.enabled, minDepositMinor: s.wallet?.min_deposit_minor ?? 100, maxDepositMinor: s.wallet?.max_deposit_minor ?? 500000 },
       refundWindowDays: s.policies.refund_window_days,
       paymentNumbers: s.business.payment_numbers ?? [],
@@ -145,6 +147,12 @@ export function registerPublicRoutes(r: Router) {
     ctx.json(200, { products: rows.map(publicProduct) }, { 'Cache-Control': 'public, max-age=60' });
   });
 
+  // MTN Express is a separate package: it is never in the normal list above.
+  r.get('/api/public/express', async (ctx) => {
+    const rows = await memo('express', config.isTest ? 0 : 8_000, () => expressProducts());
+    ctx.json(200, { products: rows.map(publicProduct) }, { 'Cache-Control': 'public, max-age=30' });
+  });
+
   // ---------- Checkout ----------
   r.post('/api/checkout/quote', rateLimit('quote', 120, 60_000), async (ctx) => {
     const b = z.object({
@@ -158,7 +166,7 @@ export function registerPublicRoutes(r: Router) {
       recipientPhone: b.recipient_phone ?? null, contactPhone: b.contact_phone ?? null, email: b.email ?? null, inviteToken: b.invite_token });
     const qt = pr.qt;
     const storeDiscount = pr.store?.discountMinor ?? 0;
-    return { quote: { productId: qt.productId, kind: qt.kind, network: qt.network, name: qt.name, faceValueMinor: qt.faceValueMinor, priceMinor: qt.priceMinor + storeDiscount, feeMinor: qt.feeMinor,
+    return { quote: { express: pr.product.category === 'express', productId: qt.productId, kind: qt.kind, network: qt.network, name: qt.name, faceValueMinor: qt.faceValueMinor, priceMinor: qt.priceMinor + storeDiscount, feeMinor: qt.feeMinor,
       totalMinor: pr.totalMinor, currency: qt.currency, discountMinor: storeDiscount, discounts: pr.lines, waiting: b.recipient_phone ? await stillWaiting(b.recipient_phone).catch(() => null) : null } };
   });
 

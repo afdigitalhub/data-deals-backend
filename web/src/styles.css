@@ -3953,3 +3953,27 @@ html:not(.kb-open) #main, .site-footer { zoom: var(--ts, 1); } #main .modal { ma
 @media (max-width: 899px) { .drun-side .drun-prize { display: grid; } .drun-page .drun { order: -1; } } @media (min-width: 900px) { .drun-page { grid-template-columns: minmax(0, 1fr) 420px; align-items: center; gap: 48px; padding-top: 36px; } }
 .ospin .drun { margin-top: 12px; } .drun-list { margin: 12px 0 0; font-size: .9rem; color: var(--muted); text-align: center; }
 html body .drun-over .btn { background: #FFD34D; border-color: #FFD34D; color: #1B2A1F; box-shadow: none; } .drun-keys button { -webkit-tap-highlight-color: transparent; }
+
+/* MTN Express: customer page and the box on the admin Products page */
+.exp-check { max-width: 560px; }
+.exp-other { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin-top: 16px; font-weight: 700; color: var(--brand-text); text-decoration: none; } .exp-other:hover span { text-decoration: underline; }
+.exb { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 18px; margin: 0 0 16px; }
+.exb-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; } .exb-head > div { min-width: 0; } .exb-head h2 { margin: 0; font-size: 1.15rem; } .exb-head p { margin: 4px 0 0; color: var(--muted); font-size: .92rem; }
+.exb-sw { display: flex; align-items: center; gap: 10px; flex: none; font-weight: 700; font-size: .92rem; }
+.exb-tip { margin: 14px 0 0; padding: 12px 14px; border-radius: 12px; background: var(--soft); font-size: .92rem; line-height: 1.5; }
+.exb-grid { margin-top: 14px; }
+.exb-row { display: grid; grid-template-columns: 70px 1fr 1fr 1fr 140px; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; font-size: .95rem; }
+.exb-cap { border-top: 0; color: var(--muted); font-size: .82rem; font-weight: 700; padding: 0 0 6px; }
+.exb-row.is-new .exb-in { border-color: var(--aig-green); box-shadow: 0 0 0 1px var(--aig-green); }
+.exb-in { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); } .exb-in em { font-style: normal; font-size: .8rem; color: var(--muted); } .exb-in input { width: 100%; min-width: 0; border: 0; background: none; color: inherit; font: inherit; font-size: 1rem; font-weight: 700; outline: 0; } .exb-in:focus-within { outline: 2px solid var(--aig-green); outline-offset: 1px; }
+.exb-loss { color: var(--danger); font-weight: 700; } .exb-ok { margin: 12px 0 0; color: var(--success); font-weight: 700; }
+.exb-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; } .exb-acts .btn { min-height: 44px; }
+.exb-note { margin: 12px 0 0; color: var(--muted); font-size: .88rem; }
+@media (max-width: 640px) {
+  .exb-cap { display: none; }
+  .exb-row { grid-template-columns: 1fr 1fr 1fr; gap: 6px 10px; padding: 12px 0; } .exb-row > b { grid-column: 1 / 3; align-self: center; font-size: 1.05rem; } .exb-row > .exb-in { grid-column: 3 / 4; grid-row: 1; width: 128px; justify-self: end; }
+  .exb-row > span[data-l]::before { content: attr(data-l); display: block; font-size: .76rem; font-weight: 600; color: var(--muted); }
+}
+.exp-chip { flex: none; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+.net-tabs .exp-tab { grid-column: 1 / -1; white-space: nowrap; }
+.exp-jump { margin: 0 0 10px; }

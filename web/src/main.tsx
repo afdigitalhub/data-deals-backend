@@ -65,6 +65,7 @@ const TermsPage = lazy(() => import('./pages/content').then((m) => ({ default: m
 const TicketPage = lazy(() => import('./pages/content').then((m) => ({ default: m.TicketPage as ComponentType<any> })));
 const ShaizyPublicPage = lazy(() => import('./pages/shaizy').then((m) => ({ default: m.ShaizyPublicPage as ComponentType<any> })));
 const CommunityDoor = lazy(() => import('./pages/community').then((m) => ({ default: m.CommunityDoor as ComponentType<any> })));
+const ExpressPage = lazy(() => import('./pages/express').then((m) => ({ default: m.ExpressPage as ComponentType<any> })));
 const AdminApp = lazy(() => import('./admin/AdminApp'));
 
 type R = [string, (p: Record<string, string>) => ReactNode];
@@ -76,6 +77,7 @@ const routes: R[] = [
   ['/result-checkers', () => <ResultCheckersPage />],
   ['/afa', () => <AfaPage />],
   ['/mashup', () => <MashupPage />],
+  ['/express', () => <ExpressPage />],
   ['/electricity', () => <BillsPage kind="electricity" />],
   ['/water', () => <BillsPage kind="water" />],
   ['/service/:ref', (p) => <ServiceOrderPage key={p.ref} reference={p.ref.toUpperCase()} />],

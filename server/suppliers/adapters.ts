@@ -447,6 +447,10 @@ const DB_NET: Record<string, string> = { MTN: 'Express(MTN)', TELECEL: 'Telecel'
 /** Their name for our network. MTN has two lines with different prices: "MTN" and "Express(MTN)". Choose with <PREFIX>_MTN_NETWORK=MTN (default Express(MTN)). */
 const dbNet = (prefix: string | null, network: string): string | undefined =>
   network === 'MTN' ? (process.env[`${prefix || 'DATABOSSHUB'}_MTN_NETWORK`] === 'MTN' ? 'MTN' : 'Express(MTN)') : DB_NET[network];
+/** A bundle with this supplier code always goes to their Express line, whatever the normal MTN line is set to. */
+export const DB_EXPRESS = 'EXPRESS';
+const dbExpress = (req: DeliveryRequest) => (req.productCode || '').trim().toUpperCase() === DB_EXPRESS;
+const dbSized = (req: DeliveryRequest): DeliveryRequest => (dbExpress(req) ? { ...req, productCode: null } : req);
 const dbEnv = (prefix: string | null) => {
   const p = prefix || 'DATABOSSHUB'; const e = process.env;
   return { apiKey: e[`${p}_API_KEY`] || '', baseUrl: (e[`${p}_API_BASE_URL`] || DB_DEFAULT_BASE).replace(/\/+$/, ''), keyName: `${p}_API_KEY` };
@@ -561,6 +565,14 @@ async function dbPlan(env: { apiKey: string; baseUrl: string }, req: DeliveryReq
   return m.length ? dbPlanName(m[0]) : null;
 }
 
+/** DataBossHub's own prices for its Express(MTN) line. Read only. */
+export async function databosshubExpress(adapterCode: string): Promise<{ gb: number; priceMinor: number }[]> {
+  const e = dbEnv(adapterCode.split(':')[1] ?? null); if (!e.apiKey) return [];
+  const { json } = await dbCall(e, 'GET', `/bundles?network=${encodeURIComponent('Express(MTN)')}`);
+  return dbItems(json).filter((i) => { const nm = dbStr(i, ['network', 'network_name']).toLowerCase(); return !nm || nm === 'express(mtn)'; })
+    .map((i) => ({ gb: dbGb(i), priceMinor: dbPrice(i) })).filter((x): x is { gb: number; priceMinor: number } => !!x.gb && !!x.priceMinor && x.priceMinor > 0);
+}
+
 /** Every price line of DataBossHub (MTN has two), read only: no order is placed and nothing is spent. */
 export async function databosshubLines(): Promise<{ line: string; http: number; note?: string; items: string[] }[]> {
   const e = dbEnv(null); if (!e.apiKey) return []; const out = [];
@@ -584,7 +596,9 @@ function makeDatabosshub(prefix: string | null): SupplierAdapter {
     unsupported(req) {
       if (!DB_NET[req.network]) return `DataBossHub does not support network ${req.network}`;
       if (req.kind !== 'data') return 'DataBossHub is only connected for data bundles';
-      if (!dbIsExactPlan((req.productCode || '').trim()) && !datamartCapacity(req)) return 'Set the bundle size in GB (e.g. 1, 2, 5) as the supplier product code';
+      if (dbExpress(req) && req.network !== 'MTN') return 'Express is for MTN only';
+      const r = dbSized(req);
+      if (!dbIsExactPlan((r.productCode || '').trim()) && !datamartCapacity(r)) return 'Set the bundle size in GB (e.g. 1, 2, 5) as the supplier product code';
       return null;
     },
     async testConnection() {
@@ -626,8 +640,8 @@ function makeDatabosshub(prefix: string | null): SupplierAdapter {
     async deliver(req) {
       const e = env();
       if (this.unsupported!(req)) return { outcome: 'failed', message: 'Not sent: product is not set up for DataBossHub' };
-      const netName = dbNet(prefix, req.network)!;
-      const plan = await dbPlan(e, req, netName);
+      const netName = dbExpress(req) ? 'Express(MTN)' : dbNet(prefix, req.network)!;
+      const plan = await dbPlan(e, dbSized(req), netName);
       if (!plan) return { outcome: 'failed', message: 'Not sent: no matching DataBossHub bundle for this network and size' };
       const { http, json } = await dbCall(e, 'POST', '/order', { network: netName, data_plan: plan, beneficiary: req.recipient });
       const d = dbBody(json);

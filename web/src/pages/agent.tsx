@@ -15,7 +15,7 @@ import { setStoreJoin } from '../lib/storejoin';
 import { rememberStoreBrand, useStoreManifest } from '../lib/storebrand';
 import { useInstall } from '../components/InstallBanner';
 import { NotifyCard } from '../components/NotifyCard';
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { ApiError, get, patch, post, put, safeStorage } from '../lib/api';
 import { useApp, type MyAgent } from '../lib/app-state';
 import { NETWORK_META, dataSize, dateTime, ghs, normalizePhone } from '../lib/format';
@@ -27,7 +27,7 @@ import { NetworkPicker, PhoneInput, checkoutUrl } from '../components/BuyWidget'
 import { NumberCheckLink, SizeText, validityChip } from '../components/delivery';
 import { RewardsRow } from './account';
 import { BundleCard } from './shop';
-import { IcGift, IcBox, IcCard, IcChart, IcChat, IcCheckCircle, IcClock, IcList, IcPhone, IcSearch, IcShare, IcStore, IcTag, IcTeam, IcTrophy, IcUsers, IcWallet, IcWhatsApp, IcWifi } from '../components/icons';
+import { IcArrow, IcGift, IcBox, IcCard, IcChart, IcChat, IcCheckCircle, IcClock, IcList, IcPhone, IcSearch, IcShare, IcStore, IcTag, IcTeam, IcTrophy, IcUsers, IcWallet, IcWhatsApp, IcWifi } from '../components/icons';
 
 const NET_NAME = (c: string) => (c === 'AT' ? 'AirtelTigo' : NETWORK_META[c]?.name || c);
 const storeUrl = (slug: string | null) => `${location.origin}/store/${slug}`;
@@ -646,7 +646,8 @@ export function AgentProducts({ embed }: { embed?: 'sub' } = {}) {
   const load = () => get('/api/agent/products').then((r) => { setRows(r.products); setEdit({}); }).catch(() => setRows([]));
   useEffect(() => { load(); }, []);
   const field = target === 'sell' ? 'sellMinor' : 'subPriceMinor';
-  const list = (rows || []).filter((r) => r.network === net);
+  const express = (rows || []).filter((r) => r.category === 'express');
+  const list = net === 'EXPRESS' ? express : (rows || []).filter((r) => r.network === net && r.category !== 'express');
   const dirty = Object.keys(edit).length > 0;
   const save = async () => {
     setBusy(true); setErr(null); setMsg(null);
@@ -665,7 +666,8 @@ export function AgentProducts({ embed }: { embed?: 'sub' } = {}) {
       {!agent?.isSubAgent && !embed && <div className="seg" style={{ marginBottom: 12 }}><button className={target === 'sell' ? 'active' : ''} onClick={() => { setTarget('sell'); setEdit({}); }}>My store prices</button><button className={target === 'sub' ? 'active' : ''} onClick={() => { setTarget('sub'); setEdit({}); }}>Sub agent prices</button></div>}
       {target === 'sub' && rows && rows.length > 0 && !rows.some((r) => r.customSub) && <div style={{ marginBottom: 12 }}><Alert kind="warn">You have not set sub agent prices yet. Right now your sub agents pay your own store price. Set a higher price to earn more from them, or tap Apply markup to all.</Alert></div>}
       {target === 'sub' && !embed && <div style={{ marginBottom: 12 }}><Alert kind="info">What your sub agents pay per bundle. It can be lower than your own store price to give them a discount, but never below the admin price. You earn the difference from the admin price on every bundle they deliver.</Alert></div>}
-      <div className="net-tabs" role="tablist">{['MTN', 'AT', 'TELECEL'].map((n) => <button key={n} role="tab" aria-selected={net === n} className={`net-tab ${net === n ? 'active' : ''}`} onClick={() => setNet(n)}><NetworkBadge code={n} size="sm" />{NET_NAME(n)}</button>)}</div>
+      <div className="net-tabs" role="tablist">{['MTN', 'AT', 'TELECEL'].map((n) => <button key={n} role="tab" aria-selected={net === n} className={`net-tab ${net === n ? 'active' : ''}`} onClick={() => setNet(n)}><NetworkBadge code={n} size="sm" />{NET_NAME(n)}</button>)}{express.length > 0 && <button role="tab" aria-selected={net === 'EXPRESS'} className={`net-tab exp-tab ${net === 'EXPRESS' ? 'active' : ''}`} onClick={() => setNet('EXPRESS')}><NetworkBadge code="MTN" size="sm" />MTN Express</button>}</div>
+      {net === 'EXPRESS' && <p className="small muted" style={{ margin: '0 0 10px' }}>MTN Express is a separate package. Until you set your own price, your store sells it at your cost and you make no profit on it.</p>}
       <div className="card price-table">
         <div className="price-row price-head"><span>Bundle</span><span>{target === 'sub' ? 'Your price' : agent?.isSubAgent ? 'Your cost' : 'Cost'}</span><span>{target === 'sell' ? 'Your price' : 'Sub agent pays'}</span><span>{target === 'sub' ? 'You earn' : 'Profit'}</span></div>
         {rows === null ? <Loading /> : list.length === 0 ? <Empty icon={<IcWifi />} title="No bundles on sale for this network" /> : list.map((p) => {
@@ -1493,23 +1495,32 @@ export function StorePage({ slug }: { slug: string }) {
             <p className="muted store-shop-sub">Pick a bundle, type the number and pay.</p>
             <Link to={`/store/${s.slug}/bulk`} className="store-many"><IcList width={20} height={20} /><span><b>Buying for many numbers?</b><small>Paste your list and pay once</small></span><em aria-hidden="true">›</em></Link>
             <div className="store-tabs"><NetworkPicker value={net} onChange={jump} /></div>
+            {all.some((p) => p.category === 'express') && <button type="button" className="chip exp-chip exp-jump" onClick={() => document.getElementById('store-express')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>MTN Express<IcArrow aria-hidden="true" width={14} height={14} /></button>}
             <p className="store-facts"><span>{all.length} bundle{all.length === 1 ? '' : 's'}</span><span>Fast delivery</span><span>Pay with MoMo</span></p>
             {all.length === 0 ? <div className="card-soft small">No bundles in this store yet.</div> : netCodes.map((code) => {
-              const items = all.filter((p) => p.network === code);
+              const items = all.filter((p) => p.network === code && p.category !== 'express');
+              const ex = code === 'MTN' ? all.filter((p) => p.category === 'express') : [];
               return (
-                <section key={code} id={`store-net-${code}`} data-net={code} className="store-net">
+                <Fragment key={code}>{items.length > 0 && <section id={`store-net-${code}`} data-net={code} className="store-net">
                   <div className="store-net-head"><NetworkBadge code={code} /><h3>{NET_NAME(code)}</h3><span>{items.length} bundle{items.length === 1 ? '' : 's'}</span></div>
                   <div className="bcard-grid store-grid">
                     {items.map((p) => <BundleCard key={p.id} p={{ ...p, feeMinor: 0 } as any} onBuy={() => { setFormErr(null); setPick(p.id); }} />)}
                   </div>
-                </section>
+                </section>}
+                {ex.length > 0 && <section id="store-express" data-net="MTN" className="store-net">
+                  <div className="store-net-head"><NetworkBadge code="MTN" /><h3>MTN Express</h3><span>{ex.length} bundle{ex.length === 1 ? '' : 's'}</span></div>
+                  <p className="small muted" style={{ margin: '-4px 0 10px' }}>A separate MTN package with its own prices.</p>
+                  <div className="bcard-grid store-grid">
+                    {ex.map((p) => <BundleCard key={p.id} p={{ ...p, feeMinor: 0 } as any} onBuy={() => { setFormErr(null); setPick(p.id); }} />)}
+                  </div>
+                </section>}</Fragment>
               );
             })}
             <Link to={`/store/${s.slug}/numbers`} className="store-many"><IcCheckCircle width={20} height={20} /><span><b>Verify many numbers</b><small>We keep checking until they are ready</small></span><em aria-hidden="true">›</em></Link>
             <div style={{ marginTop: 12 }}><NumberCheckLink network={net} /></div>
             <p className="tiny muted" style={{ textAlign: 'center', margin: '14px 0 0' }}>Pay with Mobile Money or card.</p>
             {pick && (() => { const sel = all.find((p) => p.id === pick); return sel ? (
-              <Modal title={`${sel.dataMb ? dataSize(sel.dataMb) : sel.name} · ${ghs(sel.priceMinor)}`} onClose={() => setPick(null)}>
+              <Modal title={`${sel.category !== 'express' && sel.dataMb ? dataSize(sel.dataMb) : sel.name} · ${ghs(sel.priceMinor)}`} onClose={() => setPick(null)}>
                 <div className="store-modal" data-net={sel.network}>
                   <label className="step-label" htmlFor="store-phone" style={{ display: 'block' }}>Number to receive the data</label>
                   <div style={{ marginBottom: 14 }}><PhoneInput id="store-phone" value={phone} onChange={setPhone} network={sel.network} /></div>

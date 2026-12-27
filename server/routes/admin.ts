@@ -11,6 +11,7 @@ import { TRANSFER_OPEN, checkTransfer, payoutOverview, sendWithdrawal } from '..
 import { can, requirePerm, requireStaff, revokeAllSessions } from '../auth/sessions.js';
 import { adapterFor } from '../suppliers/adapters.js';
 import { audit } from '../services/audit.js';
+import { expressAdmin, refreshExpressCosts, setExpressPrices, switchExpress } from '../services/express.js';
 import { alertAdmins, emailConfigured, notify } from '../services/notify.js';
 import { adminClearWithdrawPin } from '../services/withdrawsecurity.js';
 import { dailyReport, isoDay } from '../services/report.js';
@@ -147,6 +148,15 @@ export function registerAdminRoutes(r: Router) {
     return { range: { from, to }, totals, refunds, fees, trend, byNetwork, byProduct, recent: recent.map((o) => adminOrderRow(o, ctx)), queue, openTickets: tickets!.open };
   });
 
+  // ---------- MTN Express (its own package and prices) ----------
+  r.get('/api/admin/express', requirePerm('orders.view'), async () => expressAdmin());
+  r.put('/api/admin/express/prices', requirePerm('products.manage'), async (ctx) => {
+    const b = z.object({ items: z.array(z.object({ id: zId, price_minor: z.number().int().positive().max(10_000_000) })).min(1).max(60) }).parse(ctx.body);
+    return setExpressPrices(ctx, b.items);
+  });
+  r.post('/api/admin/express/switch', requirePerm('products.manage'), async (ctx) => switchExpress(ctx, z.object({ on: z.boolean() }).parse(ctx.body).on));
+  r.post('/api/admin/express/costs', requirePerm('products.manage'), async (ctx) => refreshExpressCosts(ctx));
+
   // ---------- Products ----------
   r.get('/api/admin/products', requirePerm('orders.view'), async () => ({
     products: await q(`SELECT p.*, s.name AS supplier_name, ac.price_minor AS agent_price_minor FROM products p LEFT JOIN suppliers s ON s.id = p.supplier_id LEFT JOIN agent_cost_prices ac ON ac.product_id = p.id ORDER BY p.network_code, p.kind, p.sort_order, p.id`),
@@ -171,6 +181,7 @@ export function registerAdminRoutes(r: Router) {
     const row = await tx(async (db) => {
       const before = await one('SELECT * FROM products WHERE id = $1 FOR UPDATE', [id], db);
       if (!before) throw notFound('Product not found');
+      if (before.category === 'express') throw conflict('Use the MTN Express box on the Products page for this one.');
       if (before.kind !== b.kind) throw conflict('Product type cannot be changed. Create a new product instead.');
       const vals = PRODUCT_COLS.map((c) => ((b as any)[c] === undefined ? null : (b as any)[c]));
       const after = await one(`UPDATE products SET ${PRODUCT_COLS.map((c, i) => `${c} = $${i + 2}`).join(', ')}, updated_by = $${PRODUCT_COLS.length + 2}, updated_at = now() WHERE id = $1 RETURNING *`,
@@ -199,6 +210,7 @@ export function registerAdminRoutes(r: Router) {
     const row = await tx(async (db) => {
       const before = await one('SELECT * FROM products WHERE id = $1 FOR UPDATE', [id], db);
       if (!before) throw notFound('Product not found');
+      if (before.category === 'express') throw conflict('Use the MTN Express box on the Products page for this one.');
       if (status === 'live') {
         if (!confirm_pricing) throw conflict('Confirm that the price is correct and approved for live sale', 'confirm_required');
         const sup = before.supplier_id ? await one('SELECT * FROM suppliers WHERE id = $1', [before.supplier_id], db) : null;

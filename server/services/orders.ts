@@ -135,8 +135,10 @@ async function recordAttention(db: Queryable, orderId: number, why: string) {
 export interface Quote { productId: number; kind: 'data' | 'airtime'; network: string; name: string; faceValueMinor: number | null; priceMinor: number; feeMinor: number; totalMinor: number; expectedCostMinor: number | null; currency: string }
 
 export async function quote(productId: number, amountMinor: number | undefined, db: Queryable = pool): Promise<{ quote: Quote; product: any }> {
-  const product = await one(`SELECT p.*, n.is_active AS network_active FROM products p JOIN networks n ON n.code = p.network_code WHERE p.id = $1`, [productId], db);
-  if (!product || product.status !== 'live' || !product.network_active) throw new HttpError(404, 'This product is not available right now', 'product_unavailable');
+  const product = await one(`SELECT p.*, n.is_active AS network_active, s.is_enabled AS supplier_on, s.adapter AS supplier_adapter FROM products p JOIN networks n ON n.code = p.network_code LEFT JOIN suppliers s ON s.id = p.supplier_id WHERE p.id = $1`, [productId], db);
+  // MTN Express has its own status and is sold only while its supplier is on, because no other supplier can send it.
+  const express = product?.status === 'express' && product.supplier_on && isAdapterReady(product.supplier_adapter);
+  if (!product || !(product.status === 'live' || express) || !product.network_active) throw new HttpError(404, 'This product is not available right now', 'product_unavailable');
   if (product.sold_out) throw new HttpError(409, 'Sorry, this bundle is out of stock right now. Please choose another size.', 'out_of_stock');
   if (product.kind === 'data') {
     const fee = Number(product.fee_minor);
@@ -174,6 +176,9 @@ export async function priceOrder(ctx: Ctx, input: PriceInput, db?: Queryable, lo
       [storeAgent.id, c, storeAgent.parent_agent_id ?? 0], db)) storeCode = c;
     else platformCodes.push(c);
   }
+  // MTN Express has a small profit, so codes and discounts stay for the normal bundles. The customer keeps them.
+  const express = product.category === 'express';
+  if (express && platformCodes.length) throw new HttpError(400, 'Promo codes do not work on MTN Express. You can still use yours on a normal bundle.', 'promo_express', { promo_code: 'Promo codes do not work on MTN Express' });
   if (platformCodes.length > 1) throw new HttpError(400, 'Use one promo code per order', 'promo_one');
   if (storeCode && platformCodes.length && !(await getSetting('rewards'))?.promos?.allow_stacking) throw new HttpError(409, 'Only one promo code can be used per order', 'promo_no_stacking', { promo_code: 'Only one promo code per order' });
   const store = input.storeSlug ? await storeQuote(input.storeSlug, input.productId, ctx.user?.id ?? null, db, storeCode) : null;
@@ -188,12 +193,12 @@ export async function priceOrder(ctx: Ctx, input: PriceInput, db?: Queryable, lo
     total -= platform.discountMinor;
     lines.push({ label: `Promo ${platform.promo.code}`, minor: platform.discountMinor });
   }
-  const rewardBps = store ? 0 : await rewardDiscountBps(ctx.user?.id, db);
+  const rewardBps = store || express ? 0 : await rewardDiscountBps(ctx.user?.id, db);
   const rewardDiscount = Math.min(bpsOf(total, rewardBps), total - 1);
   if (rewardDiscount > 0) { total -= rewardDiscount; lines.push({ label: 'Referral reward', minor: rewardDiscount }); }
   const phones = [input.recipientPhone, input.contactPhone, ctx.user?.phone].filter(Boolean) as string[];
   let credit: { id: number; minor: number } | null = null;
-  const credits = await availableInviteCredits(phones, db);
+  const credits = express ? [] : await availableInviteCredits(phones, db);
   const inviteMin = Number((await getSetting('rewards'))?.invite?.min_order_minor ?? 0);
   if (credits[0] && total > 1 && total >= inviteMin) {
     if (lock) await one('SELECT id FROM invite_rewards WHERE id = $1 FOR UPDATE', [credits[0].id], db);
@@ -204,7 +209,7 @@ export async function priceOrder(ctx: Ctx, input: PriceInput, db?: Queryable, lo
   // Spin & win credit won by this phone (guests), used automatically on any store.
   let phoneCredit: { id: number; minor: number } | null = null;
   // Rewards on this phone (Spin & win, or a claimed code): an amount, a percent, or a free bundle (that bundle only).
-  const pcs = (await availablePhoneCredits(phones, db)).filter((c: any) => c.kind !== 'bundle' || Number(c.product_id) === Number(input.productId));
+  const pcs = (express ? [] : await availablePhoneCredits(phones, db)).filter((c: any) => c.kind !== 'bundle' || Number(c.product_id) === Number(input.productId));
   const pc = pcs.find((c: any) => c.kind === 'bundle') ?? pcs[0];
   if (pc && total > 1) {
     if (lock) await one('SELECT id FROM phone_credits WHERE id = $1 FOR UPDATE', [pc.id], db);

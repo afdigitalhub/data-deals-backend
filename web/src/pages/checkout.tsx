@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ApiError, get, post, safeStorage } from '../lib/api';
 import { rememberOrder, useApp } from '../lib/app-state';
-import { validityText, NETWORK_META, dataSize, dateTime, ghs, normalizePhone, randomKey } from '../lib/format';
+import { validityText, NETWORK_META, dataSize, dateTime, ghs, normalizePhone, orderedSize, randomKey } from '../lib/format';
 import { Link, navigate, useLocation, usePageTitle } from '../lib/router';
 import { SiteLayout, ChannelCard } from '../components/layout';
 import { useChannelOverride } from '../components/ChannelFab';
@@ -15,7 +15,7 @@ import { InviteCard, OrderSpinCard, ReferHowCard } from './rewards';
 
 type Method = 'wallet' | 'mobile_money' | 'card';
 
-interface Quote { productId: number; kind: 'data' | 'airtime'; network: string; name: string; faceValueMinor: number | null; priceMinor: number; feeMinor: number; totalMinor: number; currency: string; discountMinor?: number; waiting?: { count: number; since: string; busy: string | null } | null; discounts?: { label: string; minor: number }[] }
+interface Quote { express?: boolean; productId: number; kind: 'data' | 'airtime'; network: string; name: string; faceValueMinor: number | null; priceMinor: number; feeMinor: number; totalMinor: number; currency: string; discountMinor?: number; waiting?: { count: number; since: string; busy: string | null } | null; discounts?: { label: string; minor: number }[] }
 
 export function CheckoutPage() {
   usePageTitle('Checkout');
@@ -146,7 +146,8 @@ export function CheckoutPage() {
                   <button type="button" className="btn btn-yellow btn-block" onClick={() => history.back()}>Choose 1GB</button>
                 </div>
               ) : check ? <div style={{ marginTop: 12 }}><NumberStatusNote status={check.status} state={check.state} blocked={check.blocked} pending={check.pending} network={network} /></div> : <div className="row tiny muted" style={{ marginTop: 12 }}><Spinner /> Checking this number…</div>}
-              {eta?.enabled && eta.networks[network] && <div style={{ marginTop: 10 }}><EtaLine eta={eta.networks[network]} live={liveEtaText(delivery, network)} /></div>}
+              {/* The usual MTN time is measured on the normal bundles, so it is not promised for Express. */}
+              {!quote.express && eta?.enabled && eta.networks[network] && <div style={{ marginTop: 10 }}><EtaLine eta={eta.networks[network]} live={liveEtaText(delivery, network)} /></div>}
             </div>
 
             {userLoaded && !user && (
@@ -170,12 +171,12 @@ export function CheckoutPage() {
                   </label>
                 ))}
               </div>
-              {storeSlug && <p className="small" style={{ margin: '12px 0 0' }}>{check && eta?.enabled && eta.networks[network] ? <>Your data arrives {eta.networks[network].text ? `in about ${eta.networks[network].text}` : 'shortly'} after you pay.</> : 'Your data is sent to the number above as soon as payment is confirmed.'} You will enter your Mobile Money number once, on Paystack.</p>}
+              {storeSlug && <p className="small" style={{ margin: '12px 0 0' }}>{check && !quote.express && eta?.enabled && eta.networks[network] ? <>Your data arrives {eta.networks[network].text ? `in about ${eta.networks[network].text}` : 'shortly'} after you pay.</> : 'Your data is sent to the number above as soon as payment is confirmed.'} You will enter your Mobile Money number once, on Paystack.</p>}
               <p className="tiny muted" style={{ margin: '10px 0 0' }}>{method === 'wallet' ? 'The amount is taken from your AIG Data Solution wallet straight away. If the order fails, it goes back into your wallet.' : "You'll confirm the payment on Paystack's secure page. AIG Data Solution never sees your Mobile Money PIN or card details."}</p>
             </div>
 
 
-            {config?.offers?.promo === false && !won ? <button type="button" className="link small" style={{ justifySelf: 'start', minHeight: 44 }} onClick={() => setWon(true)}>I have a code I won</button> : (
+            {quote.express ? null : config?.offers?.promo === false && !won ? <button type="button" className="link small" style={{ justifySelf: 'start', minHeight: 44 }} onClick={() => setWon(true)}>I have a code I won</button> : (
               <div className="card">
                 <label className="step-label" htmlFor="co-promo" style={{ display: 'block' }}>Promo code</label>
                 {promo ? <div className="row between"><span><span className="promo-code">{promo}</span> <span className="small" style={{ color: 'var(--success)', fontWeight: 700, marginLeft: 6 }}>Applied</span></span><button className="link small" onClick={() => { setPromo(null); setPromoInput(''); }}>Remove</button></div> : (
@@ -293,14 +294,14 @@ export function OrderPage({ reference }: { reference: string }) {
           {order.refundReason && <p className="small" style={{ margin: '0 0 10px', overflowWrap: 'anywhere' }}><b>Reason:</b> {order.refundReason}</p>}
           <div className="row" style={{ justifyContent: 'center' }}><StatusPill status={s === 'failed' && !order.refundNote && !order.refundState ? 'sending' : s} label={order.statusLabel} />{order.refundNote && order.refundNote !== order.statusLabel && <span className="pill pill-neutral">{order.refundNote}</span>}{order.isTest && <span className="tag-test">TEST ORDER</span>}</div>
           {['sending', 'registering', 'delivered', 'failed'].includes(s) && <DeliverySteps status={s} refunded={!!(order as any).refundNote} refund={!!order.refundState} />}
-          {s === 'sending' && order.eta && <div className="row" style={{ justifyContent: 'center', marginTop: 14 }}><EtaLine eta={order.eta} /></div>}
+          {s === 'sending' && order.eta && order.product?.category !== 'express' && <div className="row" style={{ justifyContent: 'center', marginTop: 14 }}><EtaLine eta={order.eta} /></div>}
           {s === 'sending' && order.paidAt && Date.now() - new Date(order.paidAt).getTime() > 45 * 60_000 && <p className="small" style={{ margin: '12px auto 0', maxWidth: '40ch' }}>The network is slow, so this is taking longer. Your order keeps its place and your money is safe. Please do not order again.</p>}
           {order.refundState === 'number' && <a href="#refund" className="btn btn-dark btn-block btn-lg" style={{ marginTop: 14 }}>Get my money back</a>}
           {IN_DELIVERY.includes(s) && <div className="row tiny muted" style={{ justifyContent: 'center', marginTop: 12 }}><Spinner /> This page updates automatically</div>}
           {PAID_STATES.includes(s) && (
             <>
               <dl className="ps-rows">
-                <div><dt>Bundle</dt><dd>{order.kind === 'data' ? <><span className="ps-net" data-net={order.network}>{NETWORK_META[order.network]?.name}</span>{order.product?.data_mb ? dataSize(order.product.data_mb) : order.product?.name}</> : `${ghs(order.faceValueMinor)} airtime`}</dd></div>
+                <div><dt>Bundle</dt><dd>{order.kind === 'data' ? <><span className="ps-net" data-net={order.network}>{NETWORK_META[order.network]?.name}</span>{orderedSize(order.product)}</> : `${ghs(order.faceValueMinor)} airtime`}</dd></div>
                 <div><dt>Sent to</dt><dd>{order.recipientPhone}</dd></div>
                 <div><dt>Amount</dt><dd>{ghs(order.totalMinor)}</dd></div>
                 <div><dt>Reference</dt><dd className="mono">{order.reference} <CopyButton text={order.reference} /></dd></div>
@@ -330,7 +331,7 @@ export function OrderPage({ reference }: { reference: string }) {
             <dt>Date</dt><dd>{dateTime(order.createdAt)}</dd>
             <dt>Network</dt><dd>{NETWORK_META[order.network]?.name}</dd>
             {order.store && <><dt>Sold by</dt><dd><Link to={`/store/${order.store.slug}`} className="link">{order.store.name}</Link></dd></>}
-            <dt>Product</dt><dd>{order.kind === 'data' ? `${order.product?.data_mb ? dataSize(order.product.data_mb) : order.product?.name} data${order.product?.validity_label ? ` · ${order.product.validity_label}` : ''}` : `${ghs(order.faceValueMinor)} airtime`}</dd>
+            <dt>Product</dt><dd>{order.kind === 'data' ? `${orderedSize(order.product)} data${order.product?.validity_label ? ` · ${order.product.validity_label}` : ''}` : `${ghs(order.faceValueMinor)} airtime`}</dd>
             <dt>Recipient</dt><dd>{order.recipientPhone}</dd>
             <dt>Price</dt><dd>{ghs(order.priceMinor)}</dd>
             <dt>Service fee</dt><dd>{order.feeMinor ? ghs(order.feeMinor) : 'None'}</dd>

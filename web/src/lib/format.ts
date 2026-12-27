@@ -55,7 +55,9 @@ export const NETWORK_META: Record<string, { name: string; color: string; ink: st
   AT: { name: 'AirtelTigo', color: '#0B8A48', ink: '#FFFFFF', short: 'AT' },
 };
 
-export const CATEGORY_LABEL: Record<string, string> = { daily: 'Daily', weekly: 'Weekly', monthly: 'Monthly', non_expiry: 'Non-expiry', other: 'Standard', airtime: 'Airtime' };
+export const CATEGORY_LABEL: Record<string, string> = { daily: 'Daily', weekly: 'Weekly', monthly: 'Monthly', non_expiry: 'Non-expiry', other: 'Standard', airtime: 'Airtime', express: 'MTN Express' };
+/** The size of an ordered bundle in words. MTN Express always says so, so nobody mixes it up with the normal bundle. */
+export const orderedSize = (p: { name?: string; data_mb?: number | null; category?: string } | null | undefined) => (p?.category !== 'express' && p?.data_mb ? dataSize(p.data_mb) : p?.name);
 
 /** '7 days' -> 'Valid for 7 days'; 'No expiry' stays as is. */
 export const validityText = (v: string) => (/^\d/.test(v.trim()) ? `Valid for ${v}` : v);

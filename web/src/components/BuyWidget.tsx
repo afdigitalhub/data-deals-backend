@@ -11,6 +11,7 @@ import { IcContacts, IcPhone, IcWifi } from './icons';
 export type Mode = 'airtime' | 'data';
 
 export function productLabel(p: Product) {
+  if (p.category === 'express') return p.name;
   return p.kind === 'data' ? `${p.dataMb ? dataSize(p.dataMb) : p.name}${p.validity ? ` · ${p.validity}` : ''}` : p.name;
 }
 

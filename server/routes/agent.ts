@@ -63,7 +63,7 @@ export function registerAgentRoutes(r: Router) {
     const view = { ...storeView(a), joinSlug, freeData: (await freeAvailable(a.slug || undefined)).enabled };
     if (view.closedReason) return { store: view, products: [], eta: { enabled: false, networks: {} } };
     const own = !!ctx.user && Number(a.user_id) === ctx.user.id;
-    const prices = await storePrices(a);
+    const prices = await storePrices(a, undefined, { express: true });
     const eta = await estimateAll();
     return {
       store: { ...view, ownStore: own },
@@ -236,7 +236,7 @@ export function registerAgentRoutes(r: Router) {
   // ---------- Portal: products & pricing ----------
   r.get('/api/agent/products', requireUser, async (ctx) => {
     const a = await requireAgent(ctx);
-    return { products: await storePrices(a), isSubAgent: !!a.parent_agent_id };
+    return { products: await storePrices(a, undefined, { express: true }), isSubAgent: !!a.parent_agent_id };
   });
 
   const priceItems = z.object({ items: z.array(z.object({ product_id: z.number().int().positive(), price_minor: zMoney.nullable() })).min(1).max(300) });
@@ -244,7 +244,7 @@ export function registerAgentRoutes(r: Router) {
     const a = await requireAgent(ctx);
     if (table === 'agent_sub_prices' && a.parent_agent_id) throw forbidden('Sub agents cannot have resellers');
     const b = priceItems.parse(ctx.body);
-    const prices = new Map((await storePrices(a)).map((p) => [p.productId, p]));
+    const prices = new Map((await storePrices(a, undefined, { express: true })).map((p) => [p.productId, p]));
     const errors: Record<string, string> = {};
     for (const it of b.items) {
       const p = prices.get(it.product_id);
@@ -259,7 +259,7 @@ export function registerAgentRoutes(r: Router) {
         else await db.query(`INSERT INTO ${table} (agent_id, product_id, price_minor) VALUES ($1,$2,$3) ON CONFLICT (agent_id, product_id) DO UPDATE SET price_minor = EXCLUDED.price_minor, updated_at = now()`, [a.id, it.product_id, it.price_minor]);
       }
     });
-    return { products: await storePrices(a) };
+    return { products: await storePrices(a, undefined, { express: true }) };
   }
   r.put('/api/agent/prices', requireUser, async (ctx) => savePrices(ctx, 'agent_prices'));
   r.put('/api/agent/sub-prices', requireUser, async (ctx) => savePrices(ctx, 'agent_sub_prices'));
@@ -271,7 +271,7 @@ export function registerAgentRoutes(r: Router) {
     if (b.mode === 'percent' && b.value > 500) throw new HttpError(400, 'Use a markup of at most 500%');
     if (b.target === 'sub' && a.parent_agent_id) throw forbidden('Sub agents cannot have resellers');
     const table = b.target === 'sub' ? 'agent_sub_prices' : 'agent_prices';
-    const prices = await storePrices(a);
+    const prices = await storePrices(a, undefined, { express: true });
     await tx(async (db) => {
       for (const p of prices) {
         const base = b.target === 'sub' ? p.ownStoreMinor ?? p.costMinor : p.costMinor;
@@ -279,7 +279,7 @@ export function registerAgentRoutes(r: Router) {
         await db.query(`INSERT INTO ${table} (agent_id, product_id, price_minor) VALUES ($1,$2,$3) ON CONFLICT (agent_id, product_id) DO UPDATE SET price_minor = EXCLUDED.price_minor, updated_at = now()`, [a.id, p.productId, price]);
       }
     });
-    return { products: await storePrices(a) };
+    return { products: await storePrices(a, undefined, { express: true }) };
   });
 
   // ---------- Portal: orders ----------
@@ -680,7 +680,7 @@ async function sendingProfit(agentId: number, since: string): Promise<number> {
 function agentOrderRow(o: any) {
   const cs = customerStatus(o.status, o.refund_state);
   return {
-    reference: o.reference, status: cs.status, statusLabel: cs.label, refundNote: cs.refundNote, network: o.network_code, product: o.product_snapshot?.name, dataMb: o.product_snapshot?.data_mb ?? null,
+    reference: o.reference, status: cs.status, statusLabel: cs.label, refundNote: cs.refundNote, network: o.network_code, product: o.product_snapshot?.name, dataMb: o.product_snapshot?.category === 'express' ? null : o.product_snapshot?.data_mb ?? null, // null = show its full name, "MTN Express 1GB"
     recipientPhone: o.recipient_phone, totalMinor: Number(o.total_minor), profitMinor: Number(o.agent_profit_minor), createdAt: o.created_at, deliveredAt: o.delivered_at ?? null, paidAt: o.paid_at ?? null,
     cancelled: !!o.cancelled_at, canVerify: ['pending_payment', 'payment_failed', 'expired'].includes(o.status), canCancel: o.status === 'needs_review' && o.unresolved === false,
   };

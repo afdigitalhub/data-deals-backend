@@ -6,7 +6,7 @@ import { one, q, tx } from '../db/pool.js';
 import { accessToken, humanCode, sha256 } from '../lib/crypto.js';
 import { formatGhs, noEmailFor, normalizeGhPhone } from '../lib/util.js';
 import { HttpError, type Ctx } from '../http/core.js';
-import { adapterFor, isAdapterReady, type DeliveryRequest, type DeliveryResult } from '../suppliers/adapters.js';
+import { DB_EXPRESS, adapterFor, isAdapterReady, type DeliveryRequest, type DeliveryResult } from '../suppliers/adapters.js';
 import { addEvent, applyDeliveryResult, openOrderForNumber, transition } from './orders.js';
 import { audit } from './audit.js';
 
@@ -17,7 +17,8 @@ export interface AdminSendInput { supplierId: number; productId: number; phones:
 function requestFor(product: any, recipient: string, requestId: string): DeliveryRequest {
   // Product codes belong to whichever supplier the bundle is normally routed to, so they are not reused here:
   // the supplier is told the bundle size (GB) and each adapter turns that into its own plan.
-  return { requestId, kind: 'data', network: product.network_code, recipient, productCode: null, faceValueMinor: null, dataMb: product.data_mb ?? null };
+  // MTN Express is the one exception: its code only means something at DataBossHub (checked before sending).
+  return { requestId, kind: 'data', network: product.network_code, recipient, productCode: product.category === 'express' ? DB_EXPRESS : null, faceValueMinor: null, dataMb: product.data_mb ?? null };
 }
 
 /** Checks everything BEFORE anything is sent. Returns the clean list of numbers, the supplier and the bundle. */
@@ -30,6 +31,7 @@ export async function previewAdminSend(input: Pick<AdminSendInput, 'supplierId' 
   const product = await one('SELECT * FROM products WHERE id = $1', [input.productId]);
   if (!product || product.kind !== 'data') throw new HttpError(400, 'Choose a data bundle', 'bad_request');
   if (!product.data_mb) throw new HttpError(400, 'That bundle has no data size set', 'bad_request');
+  if (product.category === 'express' && !String(supplier.adapter).startsWith('databosshub')) throw new HttpError(400, 'MTN Express can only be sent through DataBossHub', 'unsupported');
 
   const phones: string[] = []; const bad: string[] = [];
   for (const raw of input.phones) {

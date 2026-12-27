@@ -2,6 +2,7 @@ import { config } from '../config.js';
 import { one, q } from '../db/pool.js';
 import { ghs, type Link } from './assistant.js';
 import { foundersOf, getSettings, channelOf } from './settings.js';
+import { expressOn } from './express.js';
 
 /**
  * How everything on the website works, in plain words. Fees, limits, prizes and what is on sale are read from the live settings
@@ -13,7 +14,7 @@ const pc = (bps: number) => `${bps / 100}%`;
 
 export async function topics(): Promise<Topic[]> {
   const s: any = await getSettings(); const a = s.agents ?? {}, r = s.rewards ?? {}, l = s.limits ?? {}, w = s.wallet ?? {}, b = s.business ?? {}, v = s.services ?? {};
-  const airtime = !!(await one(`SELECT 1 FROM products WHERE kind = 'airtime' AND status = 'live' LIMIT 1`)); const site = config.publicBaseUrl.replace(/\/$/, '').replace(/^https?:\/\//, '');
+  const express = await expressOn(); const airtime = !!(await one(`SELECT 1 FROM products WHERE kind = 'airtime' AND status = 'live' LIMIT 1`)); const site = config.publicBaseUrl.replace(/\/$/, '').replace(/^https?:\/\//, '');
   const sizes = await q<{ network_code: string; lo: number; hi: number; min: number }>(`SELECT network_code, min(data_mb)::int AS lo, max(data_mb)::int AS hi, min(price_minor + fee_minor)::int AS min FROM products WHERE kind = 'data' AND status = 'live' AND NOT sold_out GROUP BY 1`);
   const fee = Number(a.fee_minor ?? 0); const plan = a.plan === 'monthly' ? `${ghs(fee)} a month` : a.plan === 'one_time' ? `${ghs(fee)} once` : 'free'; const wfee = a.withdraw_fee_bps ?? 300; const jb = r.referral?.join_bonus; const same = Math.max(l.same_number_minutes ?? 0, l.same_number_datasika_minutes ?? 0);
   const gap = same >= 60 ? `${Math.round(same / 60)} hours` : `${same} minutes`; const phone = b.support_phone, wa = String(b.whatsapp_number ?? '').replace(/\D/g, ''); const chan = channelOf(b); const boss = foundersOf(b)[0]!;
@@ -195,6 +196,7 @@ export async function topics(): Promise<Topic[]> {
     { id: 'membership', on: /\b(membership|silver|gold|platinum|tier|card number|payment code)\b/, text: `Your membership card is in your account. You move up by what you buy in ${r.tiers?.window_days ?? 90} days: Silver from ${ghs(r.tiers?.silver_minor ?? 0)}, Gold from ${ghs(r.tiers?.gold_minor ?? 0)}, Platinum from ${ghs(r.tiers?.platinum_minor ?? 0)}. The card also has your own payment code to use as a MoMo reference.`, links: [to('My account', '/account')] },
     // ---- Other things we sell ----
     { id: 'airtime', on: /\bairtime\b|\bcredit\b|\bunits\b/, text: airtime ? 'Yes. Open Airtime, type the number and the amount, then pay.' : 'We do not sell airtime at the moment. We sell data bundles, MTN MashUp (data, calls and SMS in one pack), AFA registration and result checkers.', links: airtime ? [to('Buy airtime', '/airtime')] : [to('Buy data', '/data-bundles'), to('MTN MashUp', '/mashup')] },
+    { id: 'express', on: /\b(mtn )?express\b/, text: express ? 'Yes. MTN Express is a separate MTN package with its own prices. Open MTN Express, choose the size, type the MTN number and pay.' : 'MTN Express is not on sale right now. You can buy our normal MTN bundles.', links: express ? [to('MTN Express', '/express')] : [to('Buy data', '/data-bundles')] },
     { id: 'mashup', on: /\bmash ?up\b|\bminutes\b.*\b(call|sms)\b|\bcall(s)? (minutes|bundle)\b|\b(mtn|buy) minutes\b/, text: v.mashup_enabled === false ? 'MTN MashUp is not on sale right now.' : 'MTN MashUp gives you data, calls and SMS in one pack. Open MTN MashUp, choose the pack, type the MTN number and pay. If it does not go through, your money goes back to your wallet.', links: [to('MTN MashUp', '/mashup')] },
     { id: 'afa', on: /\bafa\b/, text: v.afa_enabled === false ? 'AFA registration is closed right now.' : 'To register for MTN AFA, open AFA registration and fill in the full name, date of birth, Ghana Card number, region, town and occupation, exactly as on the Ghana Card. You pay from your wallet. If MTN rejects it, the full amount goes back to your wallet.', links: [to('AFA registration', '/afa')] },
     { id: 'checker', on: /\b(checkers?|wassce|bece|results?|waec|novdec|scratch card)\b/, text: v.checker_enabled === false ? 'Result checkers are not on sale right now.' : 'We sell WASSCE and BECE result checkers. Open Result checkers, choose the type and pay. You get the serial number and PIN on the page at once. Keep them private, because anyone with the PIN can use it.', links: [to('Result checkers', '/result-checkers')] },

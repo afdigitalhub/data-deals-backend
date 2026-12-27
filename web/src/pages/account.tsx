@@ -4,7 +4,7 @@ import { AgentMoneyBody } from './agent';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { del, get, patch, post } from '../lib/api';
 import { rememberedOrders, useApp } from '../lib/app-state';
-import { NETWORK_META, dataSize, dateOnly, dateTime, ghs, timeAgo } from '../lib/format';
+import { NETWORK_META, dataSize, dateOnly, dateTime, ghs, orderedSize, timeAgo } from '../lib/format';
 import { Link, navigate, useLocation, usePageTitle } from '../lib/router';
 import { SiteLayout } from '../components/layout';
 import { TrackForm } from './track';
@@ -49,7 +49,7 @@ export function AccountShell({ children, title }: { children: ReactNode; title: 
 }
 
 interface OrderRow { reference: string; status: string; statusLabel: string; refundNote?: string | null; kind: string; network: string; product: any; recipientPhone: string; totalMinor: number; faceValueMinor: number | null; createdAt: string; isTest: boolean }
-const productText = (o: { kind: string; product: any; faceValueMinor: number | null }) => o.kind === 'data' ? `${o.product?.data_mb ? dataSize(o.product.data_mb) : o.product?.name} data` : `${ghs(o.faceValueMinor)} airtime`;
+const productText = (o: { kind: string; product: any; faceValueMinor: number | null }) => o.kind === 'data' ? `${orderedSize(o.product)} data` : `${ghs(o.faceValueMinor)} airtime`;
 
 function OrderList({ orders }: { orders: OrderRow[] }) {
   return (

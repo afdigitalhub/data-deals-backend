@@ -12,6 +12,7 @@ import { bpsOf, formatGhs } from '../lib/util.js';
 import { HttpError, conflict, notFound, type Ctx } from '../http/core.js';
 import { paymentProvider, PaymentUnavailable } from '../payments/provider.js';
 import { audit } from './audit.js';
+import { expressProducts } from './express.js';
 import { alertAdmins, notify } from './notify.js';
 import { getSetting } from './settings.js';
 import { insufficient, lockWallet } from './wallet.js';
@@ -69,7 +70,10 @@ export interface StorePrice {
  * - reseller cost = the agent's reseller price (never below the agent's own store price), or that store price
  * - selling price = the agent's own price (never below cost), or retail (never below cost)
  */
-export async function storePrices(agent: AgentRow, db?: Queryable): Promise<StorePrice[]> {
+export async function storePrices(agent: AgentRow, db?: Queryable, opts: { express?: boolean } = {}): Promise<StorePrice[]> {
+  // MTN Express is only added where the caller asks for it (the store, its checkout and the agent's price list).
+  // Bulk lists, wheels and free codes never ask, so they can never pick it.
+  const express = opts.express ? (await expressProducts(db)).map((p) => Number(p.id)) : [];
   const s = await getSetting('agents');
   const bps = s?.default_discount_bps ?? 500;
   const topId = agent.parent_agent_id ?? agent.id;
@@ -81,11 +85,12 @@ export async function storePrices(agent: AgentRow, db?: Queryable): Promise<Stor
       LEFT JOIN agent_prices par_sell ON par_sell.agent_id = $1 AND par_sell.product_id = p.id
       LEFT JOIN agent_prices mine ON mine.agent_id = $2 AND mine.product_id = p.id
       LEFT JOIN agent_sub_prices my_sub ON my_sub.agent_id = $2 AND my_sub.product_id = p.id
-      WHERE p.status = 'live' AND p.kind = 'data'
-      ORDER BY n.sort_order, p.sort_order, p.price_minor, p.id`, [topId, agent.id, !!agent.parent_agent_id], db);
+      WHERE (p.status = 'live' OR p.id = ANY($4)) AND p.kind = 'data'
+      ORDER BY n.sort_order, p.sort_order, p.price_minor, p.id`, [topId, agent.id, !!agent.parent_agent_id, express], db);
   return rows.map((r) => {
     const retail = Number(r.retail);
-    const topCost = r.admin_cost !== null ? Number(r.admin_cost) : retail - bpsOf(retail, bps);
+    // MTN Express never takes the default agent discount: its profit is too small for it.
+    const topCost = r.admin_cost !== null ? Number(r.admin_cost) : r.category === 'express' ? retail : retail - bpsOf(retail, bps);
     const isSub = !!agent.parent_agent_id;
     // A reseller's cost is the agent's own store price (admin price plus what the agent added), never below it.
     const parentFloor = Math.max(topCost, r.parent_sell !== null ? Number(r.parent_sell) : topCost);
@@ -150,7 +155,7 @@ export async function storeQuote(slug: string, productId: number, buyerUserId: n
   if (!agent) throw notFound('This store does not exist');
   const closed = storeClosedReason(agent);
   if (closed) throw new HttpError(409, 'This store is closed right now. You can still buy on the main AIG Data Solution website.', 'store_closed');
-  const price = (await storePrices(agent, db)).find((p) => p.productId === productId);
+  const price = (await storePrices(agent, db, { express: true })).find((p) => p.productId === productId);
   if (!price) throw new HttpError(404, 'This bundle is not sold in this store', 'product_unavailable');
   if (price.soldOut) throw new HttpError(409, 'Sorry, this bundle is out of stock right now. Please choose another size.', 'out_of_stock');
   // The store owner buying from their own store pays the same store price as everyone and earns the profit like any sale.

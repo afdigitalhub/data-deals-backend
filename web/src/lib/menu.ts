@@ -4,9 +4,9 @@ export type MenuIcon = 'home' | 'spin' | 'store' | 'mtn' | 'at' | 'telecel' | 'p
   | 'app' | 'bell' | 'call' | 'bolt' | 'adduser' | 'grad' | 'users' | 'msg' | 'ticket' | 'receipt' | 'verify';
 export interface MenuItem { to: string; label: string; icon: MenuIcon; external?: boolean; soon?: boolean }
 export interface MenuGroup { title: string; items: MenuItem[]; /** Closed until it is tapped. */ fold?: boolean }
-export interface MenuViewer { signedIn: boolean; isAgent: boolean; isSubAgent?: boolean; whatsapp?: string | null; community?: boolean; shaizy?: boolean; offers?: { spin: boolean; promo: boolean; free: boolean } }
+export interface MenuViewer { signedIn: boolean; isAgent: boolean; isSubAgent?: boolean; whatsapp?: string | null; community?: boolean; shaizy?: boolean; express?: boolean; offers?: { spin: boolean; promo: boolean; free: boolean } }
 
-/** Only what a customer can really use is in the menu. ECG, Ghana Water and MTN Express go into MORE_SERVICES on the day they open. */
+/** Only what a customer can really use is in the menu. MTN Express shows only while it is on sale. ECG and Ghana Water go into MORE_SERVICES on the day they open. */
 export const COMING_SOON: MenuItem[] = [];
 /** Live now. */
 export const MORE_SERVICES: MenuItem[] = [
@@ -40,7 +40,7 @@ export function buildMenu(v: MenuViewer): MenuGroup[] {
     { to: '/agent/profit', label: 'Profit & withdrawals', icon: 'wallet' },
   ] });
   // The rest is one tap away, folded.
-  g.push({ title: 'More services', fold: true, items: [...MORE_SERVICES, ...COMING_SOON] });
+  g.push({ title: 'More services', fold: true, items: [...(v.express ? [{ to: '/express', label: 'MTN Express', icon: 'mtn' as const }] : []), ...MORE_SERVICES, ...COMING_SOON] });
   g.push({ title: 'Rewards', fold: true, items: [
     ...(v.offers?.spin === false ? [] : [{ to: '/rewards/spin', label: 'Spin & win', icon: 'spin' as const }]),
     { to: '/play', label: 'Data Run game', icon: 'trophy' },

@@ -6,6 +6,7 @@ import { usePageTitle } from '../lib/router';
 import { Alert, Field, Input, Loading, Modal, NetworkBadge, Select, Spinner, StatusPill, Textarea, errMsg } from '../components/ui';
 import { IcPlus } from '../components/icons';
 import { Panel, useLoad } from './common';
+import { ExpressBox } from './Express';
 
 export function ProductsPage() {
   usePageTitle('Products');
@@ -19,7 +20,7 @@ export function ProductsPage() {
   const [net, setNet] = useState('');
   const [status, setStatus] = useState('');
   if (error) return <Alert>{error}</Alert>;
-  const list = (data?.products || []).filter((p: any) => (!net || p.network_code === net) && (!status || p.status === status));
+  const list = (data?.products || []).filter((p: any) => p.category !== 'express' && (!net || p.network_code === net) && (!status || p.status === status));
   const drafts = (data?.products || []).filter((p: any) => p.status === 'draft').length;
   const setStock = async (p: any, v: boolean) => { try { await post(`/api/admin/products/${p.id}/stock`, { sold_out: v }); reload(); } catch (e) { alert(errMsg(e)); } };
   const setStatusFor = async (p: any, s: string) => { try { await post(`/api/admin/products/${p.id}/status`, { status: s }); reload(); } catch (e) { alert(errMsg(e)); } };
@@ -27,6 +28,7 @@ export function ProductsPage() {
     <>
       <div className="admin-head"><h1>Products</h1>{canManage && <button className="btn btn-yellow btn-sm" onClick={() => setEditing({ kind: 'data', network_code: 'MTN', category: 'weekly', fee_minor: 0, manual_fulfilment_allowed: true, sort_order: 0 })}><IcPlus width={16} height={16} />New product</button>}</div>
       {drafts > 0 && <div style={{ marginBottom: 12 }}><Alert kind="info">{drafts} product{drafts > 1 ? 's are' : ' is'} in <b>draft</b> and not visible to customers. Check each price and supplier cost, then press <b>Go live</b>. Products imported from the old site are drafts until you confirm them.</Alert></div>}
+      <ExpressBox canManage={canManage} />
       <div className="toolbar">
         <select className="select" value={net} onChange={(e) => setNet(e.target.value)} aria-label="Network"><option value="">All networks</option><option value="MTN">MTN</option><option value="TELECEL">Telecel</option><option value="AT">AT</option></select>
         <select className="select" value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status"><option value="">All statuses</option><option value="live">Live</option><option value="draft">Draft</option><option value="paused">Paused</option></select>
