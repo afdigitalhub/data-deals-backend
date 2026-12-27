@@ -4006,3 +4006,6 @@ html body .chan-fab.chan-drag.is-home:not(.placed) { left: 10px; right: auto; bo
 @media (min-width: 1880px) { .rh .hero-person { margin-right: calc(-72px - max(0px, 50vw - 950px)); } }
 /* The small phone in "How to buy": name and step on one line */
 .demo-top { gap: 6px; } html body .demo-logo { font-size: .7rem; letter-spacing: -.01em; white-space: nowrap; } html body .demo-step { flex: none; font-size: .64rem; padding: 3px 8px; white-space: nowrap; }
+/* Step numbers easy to read */
+html body .steps .s::before { background: #1B3DD6; }
+html body .rw-counters > div { text-align: center; } html body .rw-counters b { white-space: nowrap; } @media (max-width: 400px) { html body .rw-counters > div { padding-left: 6px; padding-right: 6px; } html body .rw-counters b { font-size: 1.05rem; letter-spacing: -.02em; } }
