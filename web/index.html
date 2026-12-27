@@ -13,8 +13,6 @@
       /* Opening screen: the app logo while the site loads. Removed by main.tsx once the page is ready. */
       #splash{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#1B3DD6;transition:opacity .5s ease,visibility .5s;padding-bottom:env(safe-area-inset-bottom)}
       html.no-splash #splash{display:none}
-      /* In a browser the page opens straight away. The opening screen is only for the installed app. */
-      @media not all and (display-mode:standalone){#splash{display:none}}
       #splash.hide{opacity:0;visibility:hidden}
       #splash .sp-stage{perspective:900px;width:150px;height:150px;position:relative;display:flex;align-items:center;justify-content:center}
       #splash .sp-glow{position:absolute;inset:-34px;border-radius:50%;background:radial-gradient(circle,rgba(191,208,255,.34) 0%,rgba(191,208,255,0) 66%);animation:spGlow 2.8s ease-in-out infinite}
@@ -25,13 +23,13 @@
       #splash .sp-logo{width:104px;height:104px;border-radius:28px;display:block;position:relative;box-shadow:0 22px 50px rgba(0,0,0,.42),0 0 0 1px rgba(255,255,255,.1),inset 0 1px 0 rgba(255,255,255,.3)}
       #splash .sp-shine{position:absolute;inset:0;border-radius:28px;overflow:hidden;pointer-events:none}
       #splash .sp-shine:after{content:"";position:absolute;top:-20%;bottom:-20%;width:38%;left:-60%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.5),transparent);transform:skewX(-18deg);animation:spShine 3s ease-in-out 1.6s infinite}
-      #splash .sp-name{margin-top:30px;color:#fff;font:700 1.25rem/1.2 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;letter-spacing:.12em;text-transform:uppercase;opacity:0;animation:spRise .5s ease .25s both;text-shadow:0 2px 14px rgba(0,0,0,.35)}
-      #splash .sp-tag{margin-top:8px;color:#BFD0FF;font:600 .66rem/1.3 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;letter-spacing:.2em;text-transform:uppercase;text-align:center;padding:0 16px;opacity:0;animation:spRise .5s ease .45s both}
+      #splash .sp-name{margin-top:30px;color:#fff;font:700 1.25rem/1.2 Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;letter-spacing:.12em;text-transform:uppercase;opacity:0;animation:spRise .5s ease .25s both;text-shadow:0 2px 14px rgba(0,0,0,.35)}
+      #splash .sp-tag{margin-top:8px;color:#BFD0FF;font:600 .66rem/1.3 Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;letter-spacing:.2em;text-transform:uppercase;text-align:center;padding:0 16px;opacity:0;animation:spRise .5s ease .45s both}
       #splash .sp-name b{color:#BFD0FF;font-weight:800}
-      #splash .sp-nets{display:flex;gap:8px;margin-top:22px;opacity:0;animation:spRise .5s ease .6s both}
-      #splash .sp-nets span{font:700 .68rem/1 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;letter-spacing:.06em;padding:7px 11px;border-radius:999px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.07);color:#fff}
-      #splash .sp-nets .n1{box-shadow:inset 3px 0 0 #FFCC00}#splash .sp-nets .n2{box-shadow:inset 3px 0 0 #E60000}#splash .sp-nets .n3{box-shadow:inset 3px 0 0 #1FA64A}
-      #splash .sp-line{margin-top:14px;color:rgba(255,255,255,.7);font:500 .74rem/1.3 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;letter-spacing:.04em;opacity:0;animation:spRise .5s ease .75s both}
+      #splash .sp-nets{display:flex;align-items:center;gap:8px;margin-top:22px;opacity:0;animation:spRise .5s ease .6s both}
+      #splash .sp-nets span{font:700 .68rem/1 Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;letter-spacing:.06em;padding:7px 11px;border-radius:999px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.07);color:#fff}
+      #splash .sp-nets .sp-n1{box-shadow:inset 3px 0 0 #FFCC00}#splash .sp-nets .sp-n2{box-shadow:inset 3px 0 0 #E60000}#splash .sp-nets .sp-n3{box-shadow:inset 3px 0 0 #7CC4FF}
+      #splash .sp-line{margin-top:14px;color:rgba(255,255,255,.7);font:500 .74rem/1.3 Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;letter-spacing:.04em;opacity:0;animation:spRise .5s ease .75s both}
       #splash .sp-bar{margin-top:26px;width:92px;height:4px;border-radius:4px;background:rgba(255,255,255,.16);overflow:hidden}
       #splash .sp-bar i{display:block;height:100%;width:38%;border-radius:4px;background:#BFD0FF;animation:spBar 1.1s ease-in-out infinite}
       #splash .xhat{display:none;position:absolute;width:76px;height:auto;left:-14px;top:-40px;transform:translateZ(10px) rotate(-14deg);transform-origin:70% 90%;filter:drop-shadow(0 4px 5px rgba(0,0,0,.35));pointer-events:none}
@@ -43,6 +41,7 @@
       @keyframes spShine{0%{left:-60%}55%,100%{left:130%}}
       @keyframes spRise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
       @keyframes spBar{0%{transform:translateX(-110%)}100%{transform:translateX(280%)}}
+      html[data-theme="dark"] #splash{background:#0B1540}@media (prefers-color-scheme:dark){html:not([data-theme="light"]) #splash{background:#0B1540}}
       @media (prefers-reduced-motion:reduce){#splash .sp-3d,#splash .sp-glow,#splash .sp-ring,#splash .sp-shine:after,#splash .sp-bar i{animation:none}#splash .sp-name,#splash .sp-tag,#splash .sp-nets,#splash .sp-line{animation:none;opacity:1}}
     </style>
     <!--HEAD-->
@@ -54,7 +53,7 @@
     <!--ASSETS-->
   </head>
   <body>
-    <div id="splash" aria-hidden="true"><div class="sp-stage"><div class="sp-glow"></div><div class="sp-ring"></div><div class="sp-ring r2"></div><div class="sp-3d"><img class="sp-logo" src="/icons/icon-192.png" width="104" height="104" alt=""><div class="sp-shine"></div><svg class="xhat" viewBox="0 0 120 96" aria-hidden="true" focusable="false"><path d="M10 78C14 42 40 12 76 10c20-1 34 11 38 32-10-9-24-9-31 0-6 9-4 22 13 36z" fill="#D7262D"/><path d="M10 78C14 42 40 12 76 10c-22 12-34 36-34 68z" fill="#B3161B" opacity=".55"/><path d="M52 24c8-5 18-8 26-9-8 10-12 22-12 38-6-3-12-4-18-4 0-10 1-19 4-25z" fill="#E8474D" opacity=".5"/><rect x="2" y="68" width="116" height="24" rx="12" fill="#F8F5EE"/><path d="M6 80c20 6 70 7 108 0" fill="none" stroke="#DAD3C3" stroke-width="3" stroke-linecap="round"/><circle cx="106" cy="40" r="12" fill="#F8F5EE"/><circle cx="102" cy="37" r="4" fill="#fff" opacity=".7"/></svg></div></div><div class="sp-name">RICHIE’S <b>Data</b> Center</div><div class="sp-tag">Data bundles for MTN, Telecel and AirtelTigo</div><div class="sp-nets sp-more"><span class="n1">MTN</span><span class="n2">Telecel</span><span class="n3">AirtelTigo</span></div><div class="sp-line sp-more">Fair prices. Fast delivery.</div><div class="sp-bar"><i></i></div></div>
+    <div id="splash" aria-hidden="true"><div class="sp-stage"><div class="sp-glow"></div><div class="sp-ring"></div><div class="sp-ring r2"></div><div class="sp-3d"><img class="sp-logo" src="/icons/icon-192.png" width="104" height="104" alt=""><div class="sp-shine"></div><svg class="xhat" viewBox="0 0 120 96" aria-hidden="true" focusable="false"><path d="M10 78C14 42 40 12 76 10c20-1 34 11 38 32-10-9-24-9-31 0-6 9-4 22 13 36z" fill="#D7262D"/><path d="M10 78C14 42 40 12 76 10c-22 12-34 36-34 68z" fill="#B3161B" opacity=".55"/><path d="M52 24c8-5 18-8 26-9-8 10-12 22-12 38-6-3-12-4-18-4 0-10 1-19 4-25z" fill="#E8474D" opacity=".5"/><rect x="2" y="68" width="116" height="24" rx="12" fill="#F8F5EE"/><path d="M6 80c20 6 70 7 108 0" fill="none" stroke="#DAD3C3" stroke-width="3" stroke-linecap="round"/><circle cx="106" cy="40" r="12" fill="#F8F5EE"/><circle cx="102" cy="37" r="4" fill="#fff" opacity=".7"/></svg></div></div><div class="sp-name">RICHIE’S <b>Data</b> Center</div><div class="sp-tag">Get more for less</div><div class="sp-nets sp-more"><span class="sp-n1">MTN</span><span class="sp-n2">Telecel</span><span class="sp-n3">AirtelTigo</span></div><div class="sp-line sp-more">Fair prices. Fast delivery.</div><div class="sp-bar"><i></i></div></div>
     <div id="root"></div>
     <noscript><div style="padding:24px;font-family:sans-serif">RICHIE’S DATA CENTER needs JavaScript to buy data. Please enable it in your browser.</div></noscript>
   </body>
