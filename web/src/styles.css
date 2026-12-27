@@ -3997,5 +3997,14 @@ body:has(.claim-fab) .share-fab, body:has(.install-banner) .share-fab, body:has(
 .htrack.is-small .htrack-head { margin-bottom: 10px; }
 .htrack-mini { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
 .htrack-mini > div { display: grid; justify-items: center; gap: 3px; padding: 9px 4px; border-radius: 12px; background: rgba(255,255,255,.1); text-align: center; }
-.htrack-mini span:not(.net-badge) { font-size: .75rem; color: rgba(255,255,255,.86); }
+.htrack-mini > div > span:not(.net-badge) { font-size: .75rem; color: rgba(255,255,255,.86); }
 .htrack-mini b { font-size: .92rem; color: #fff; font-variant-numeric: tabular-nums; }
+.htrack.is-small .htrack-head { justify-content: flex-start; gap: 8px; }
+.htrack.is-small .htrack-head > b { color: #FFD66B; white-space: nowrap; }
+.htrack.is-small .htrack-live { margin-left: auto; }
+.hm-bolt { width: 26px; height: 26px; flex: none; display: grid; place-items: center; border-radius: 50%; background: linear-gradient(145deg, #F5D98B, #D9A53A); color: #3A2A06; }
+.hm-fast { display: inline-flex; align-items: center; gap: 3px; padding: 2px 8px 2px 6px; border-radius: 99px; background: #FFD66B; color: #3A2A06; font-size: .68rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.htrack-mini b { white-space: nowrap; }
+.hm-fire { display: inline-block; margin-left: 3px; transform-origin: 50% 90%; }
+@media (prefers-reduced-motion: no-preference) { .hm-fire { animation: dfire 1.6s ease-in-out infinite; } }
+@media (max-width: 350px) { .htrack-mini { gap: 5px; } .htrack-mini b { font-size: .78rem; } .hm-fast { display: none; } }
