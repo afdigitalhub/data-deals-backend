@@ -4,7 +4,6 @@ import { DashHero, OrderTiles } from '../components/DashHero';
 import { Marquee } from '../components/Marquee';
 import { AgentAnnouncements } from '../components/Announcements';
 import { OrderCard, type OrderCardData } from '../components/OrderCard';
-import { ServicePrices } from './storeservices';
 import { FlyerManager, StoreFlyers } from '../components/Flyers';
 import { SpinPromoManager } from '../components/SpinPromoManager';
 import { AgentRewardWheel } from '../components/AgentWheel';
@@ -665,7 +664,6 @@ export function AgentProducts({ embed }: { embed?: 'sub' } = {}) {
         {dirty && <button className="btn btn-yellow btn-block btn-lg" disabled={busy} onClick={save}>{busy ? <Spinner /> : 'Save prices'}</button>}
       </div> : null}
       <p className="tiny muted" style={{ marginTop: 10 }}>All amounts in GHS. Type a new price and press Save prices.</p>
-      {!embed && <ServicePrices />}
       {markup && (
         <Modal title="Apply markup to all bundles" onClose={() => setMarkup(null)}>
           <p className="small muted" style={{ marginTop: 0 }}>Sets {target === 'sell' ? 'your store price' : 'the sub agent price'} for every bundle, on every network, to your cost plus this markup.</p>
@@ -1329,7 +1327,7 @@ function PostLinks({ base }: { base: string }) {
 
 // ---------- Store settings ----------
 export function AgentSettings() {
-  const { agent, refreshAgent } = useApp();
+  const { agent, refreshAgent, config } = useApp();
   const [f, setF] = useState<{ store_name: string; whatsapp: string; store_open: boolean; logo: string | null; spin_enabled: boolean; invite_enabled: boolean; whatsapp_group: string; store_description: string } | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<unknown>(null);
@@ -1361,11 +1359,11 @@ export function AgentSettings() {
           <span className="switch-label">Store is open</span>
           <span className={`switch ${f.store_open ? 'on' : ''}`}><input type="checkbox" role="switch" checked={f.store_open} onChange={(e) => setF({ ...f, store_open: e.target.checked })} /><span className="switch-track" aria-hidden="true"><span className="switch-knob" /></span><span className="switch-state" aria-hidden="true">{f.store_open ? 'On' : 'Off'}</span></span>
         </label>
-        <label className="switch-row" style={{ marginBottom: 6 }}>
+        {config?.spinOn !== false && <><label className="switch-row" style={{ marginBottom: 6 }}>
           <span className="switch-label">Spin & win for my buyers</span>
           <span className={`switch ${f.spin_enabled ? 'on' : ''}`}><input type="checkbox" role="switch" checked={f.spin_enabled} onChange={(e) => setF({ ...f, spin_enabled: e.target.checked })} /><span className="switch-track" aria-hidden="true"><span className="switch-knob" /></span><span className="switch-state" aria-hidden="true">{f.spin_enabled ? 'On' : 'Off'}</span></span>
         </label>
-        <p className="tiny muted" style={{ margin: '0 0 14px' }}>After paying, your customers spin the wheel. They win free data only from the budget you put in here. If you do not buy spins for them, they see "Try again" and nothing is taken from your profit.</p>
+        <p className="tiny muted" style={{ margin: '0 0 14px' }}>After paying, your customers spin the wheel. They win free data only from the budget you put in here. If you do not buy spins for them, they see "Try again" and nothing is taken from your profit.</p></>}
         <label className="switch-row" style={{ marginBottom: 6 }}>
           <span className="switch-label">Invite a friend discount</span>
           <span className={`switch ${f.invite_enabled ? 'on' : ''}`}><input type="checkbox" role="switch" checked={f.invite_enabled} onChange={(e) => setF({ ...f, invite_enabled: e.target.checked })} /><span className="switch-track" aria-hidden="true"><span className="switch-knob" /></span></span>

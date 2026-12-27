@@ -3999,4 +3999,10 @@ html body .chan-fab.chan-drag.is-home:not(.placed) { left: 10px; right: auto; bo
   .rh-links { flex-wrap: nowrap; justify-content: space-between; gap: 10px; } html body .rh-main { padding: 0 18px; font-size: .95rem; white-space: nowrap; } .rh-link { font-size: .95rem; white-space: nowrap; }
 }
 /* Chat with the phone keyboard open: it takes exactly the space above the keyboard */
-@media (max-width: 640px) { .kb-open .chat-panel { inset: auto 0 auto 0; top: var(--kb-t, 0); height: var(--kb-h, 100dvh); animation: none; } }
+@media (max-width: 640px) { .kb-open .chat-panel { inset: auto 0 auto 0; top: var(--kb-t, 0); height: var(--kb-h, 100dvh); animation: none; } .kb-open .chat-foot { display: none; } }
+/* Very small phones: the whole name fits */
+@media (max-width: 345px) { html body .site-header.r-head .logo, html body .site-header.r-head .logo-name { font-size: 1.08rem; } html body .site-header.r-head .logo-tile, html body .site-header.r-head .logo-tile svg { width: 32px; height: 32px; } html body .site-header.r-head .inner { gap: 6px; } }
+/* Very big screens: the picture reaches the edge of the blue panel */
+@media (min-width: 1880px) { .rh .hero-person { margin-right: calc(-72px - max(0px, 50vw - 950px)); } }
+/* The small phone in "How to buy": name and step on one line */
+.demo-top { gap: 6px; } html body .demo-logo { font-size: .7rem; letter-spacing: -.01em; white-space: nowrap; } html body .demo-step { flex: none; font-size: .64rem; padding: 3px 8px; white-space: nowrap; }
