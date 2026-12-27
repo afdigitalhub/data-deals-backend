@@ -87,7 +87,7 @@ export function OrdersPage({ queue }: { queue?: 'manual' | 'review' | 'failed' |
         <div className="row" style={{ gap: 8 }}>{q2 === 'trial' ? <Link to="/admin/orders" className="btn btn-light btn-sm">All orders</Link> : <Link to="/admin/orders?queue=trial" className="btn btn-light btn-sm">Trial orders</Link>}<button className="btn btn-light btn-sm" onClick={reload}>{loading ? <Spinner /> : 'Refresh'}</button></div>
       </div>
       {q2 === 'trial' && <Alert kind="info">Orders up to 1GB placed to unverified numbers after the customer accepted the warning. If one fails, open it, send it to another supplier, or mark it refunded after you send the money. Once one is delivered, the number becomes verified by itself.</Alert>}
-      {q2 === 'manual' && <Alert kind="info">Paid orders waiting for an admin to deliver them. Oldest first. Only record a delivery after the recipient actually received it.</Alert>}
+      {q2 === 'manual' && <Alert kind="info">Paid orders waiting for an admin to deliver them. Newest first. Only record a delivery after the recipient actually received it.</Alert>}
       {q2 === 'cancelled' && <Alert kind="info">Held orders that an agent cancelled for a refund, newest first. Each shows who cancelled. Open the order to approve the refund request.</Alert>}
       {q2 === 'review' && <Alert kind="warn">These orders have an uncertain supplier result or a payment issue. Check with the supplier or Paystack before marking them delivered or failed. Never send them again blindly.</Alert>}
       <div className="toolbar" style={{ marginTop: 12 }}>

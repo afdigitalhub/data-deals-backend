@@ -25,7 +25,7 @@ export function WaitingOrders({ page = false }: { page?: boolean }) {
             {s.emailUrl && <a className="btn btn-light btn-sm" href={s.emailUrl}>Email</a>}
             <CopyButton text={s.codes} label="Copy codes only" />
             <button type="button" className="btn btn-ghost btn-sm" aria-expanded={open === s.id} onClick={() => setOpen(open === s.id ? null : s.id)}>{open === s.id ? 'Hide orders' : 'See orders'}</button></div>
-          {open === s.id && <ul className="wo-list">{s.orders.map((o: any) => <li key={o.supplierReference}><Link to={`/admin/orders/${o.reference}`} className="link">{o.reference}</Link><span className="mono">{o.supplierReference}</span><span>{o.bundle}, {o.phone}</span><time>{dateTime(o.at)}</time></li>)}</ul>}
+          {open === s.id && <ul className="wo-list">{[...s.orders].sort((x: any, y: any) => Date.parse(y.at) - Date.parse(x.at)).map((o: any) => <li key={o.supplierReference}><Link to={`/admin/orders/${o.reference}`} className="link">{o.reference}</Link><span className="mono">{o.supplierReference}</span><span>{o.bundle}, {o.phone}</span><time>{dateTime(o.at)}</time></li>)}</ul>}
         </div>
       ))}
       {total > 0 && <p className="wo-note">Do not refund or send these again until the supplier answers. They may still deliver. <button type="button" className="linklike" onClick={() => reload()}>Check again</button></p>}

@@ -92,6 +92,11 @@ test('hold list groups held orders by number; bulk send to a supplier, mark deli
   const reg = await owner.post('/api/admin/orders/bulk', { references: [b], action: 'registering', note: 'First-time number' });
   assert.equal(reg.data.ok, 1);
   const holds = (await owner.get('/api/admin/holds?test=1')).data;
+  const newestFirst = (l, k) => l.every((x, i) => !i || !x[k] || !l[i - 1][k] || Date.parse(l[i - 1][k]) >= Date.parse(x[k]));
+  const at = (r) => holds.groups.flatMap((x) => x.orders).findIndex((o) => o.reference === r);
+  assert.ok(at(d) >= 0 && at(d) < at(c) && at(c) < at(b) && at(b) < at(a), 'hold list: newest first');
+  assert.ok((await owner.get('/api/admin/orders?queue=manual')).data.orders.length > 1);
+  for (const u of ['', '?queue=review', '?queue=manual', '?queue=failed', '?queue=escalated']) assert.ok(newestFirst((await owner.get('/api/admin/orders' + u)).data.orders, 'createdAt'), 'newest first ' + u);
   const g = holds.groups.find((x) => x.phone === '0241000040');
   assert.equal(g.orders.length, 2);
   assert.equal(g.firstTime, true);

@@ -79,7 +79,7 @@ async function heldOrders(where: string, params: unknown[]) {
       NOT EXISTS (SELECT 1 FROM orders d WHERE d.recipient_phone = o.recipient_phone AND d.status = 'successful') AS first_time
     FROM orders o LEFT JOIN suppliers s ON s.id = o.supplier_id LEFT JOIN suppliers rs ON rs.id = o.route_supplier_id
       LEFT JOIN users u ON u.id = o.user_id LEFT JOIN agents ag ON ag.id = o.agent_id AND o.via_store
-    WHERE (${HELD}) ${where} ORDER BY o.paid_at NULLS LAST, o.id LIMIT 500`, params);
+    WHERE (${HELD}) ${where} ORDER BY o.paid_at DESC NULLS LAST, o.id DESC LIMIT 500`, params);
 }
 
 const zRefs = z.array(z.string().trim().toUpperCase().regex(/^[A-Z0-9]{6,20}$/)).min(1, 'Select at least one order').max(100, 'At most 100 orders at a time');

@@ -253,7 +253,7 @@ export function registerAdminRoutes(r: Router) {
         AND ($11::bigint IS NULL OR (o.via_store AND o.agent_id = $11))
         AND ($4::text IS NULL OR ($4 = 'manual' AND o.status = 'queued' AND o.fulfilment_mode = 'manual') OR ($4 = 'review' AND o.status = 'needs_review') OR ($4 = 'failed' AND o.status = 'failed') OR ($4 = 'escalated' AND o.escalated AND o.status NOT IN ('successful','refunded')) OR ($4 = 'cancelled' AND o.cancelled_at IS NOT NULL) OR ($4 = 'trial' AND o.product_snapshot ? 'trial'))
         AND o.created_at BETWEEN $5 AND $6 AND ($7 OR NOT o.is_test)
-      ORDER BY o.created_at ${queue ? 'ASC' : 'DESC'} LIMIT $8 OFFSET $9`, [status, network, search, queue || null, from, to, includeTest, limit, offset, sellerMode, sellerId]);
+      ORDER BY o.created_at DESC, o.id DESC LIMIT $8 OFFSET $9`, [status, network, search, queue || null, from, to, includeTest, limit, offset, sellerMode, sellerId]);
     const sellers = await q(`SELECT id, store_name, (parent_agent_id IS NOT NULL) AS reseller FROM agents WHERE slug IS NOT NULL AND status <> 'rejected' ORDER BY store_name`);
     return { orders: rows.map((o) => adminOrderRow(o, ctx)), sellers: sellers.map((x: any) => ({ id: Number(x.id), name: x.store_name, reseller: !!x.reseller })), page: pg, pageSize, total: rows[0]?.total ?? 0 };
   });
