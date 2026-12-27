@@ -119,6 +119,7 @@ export function registerPublicRoutes(r: Router) {
       agentsEnabled: !!s.agents?.enabled,
       communityOn: s.community?.enabled !== false,
       offers: { spin: s.offers?.spin !== false, promo: s.offers?.promo !== false, free: s.offers?.free !== false },
+      spinOn: s.rewards?.spin?.enabled !== false, spinMinOrderMinor: Number(s.rewards?.spin?.min_order_minor ?? 0),
       shaizyOn: s.shaizy?.enabled !== false,
       wallet: { enabled: !!s.wallet?.enabled, minDepositMinor: s.wallet?.min_deposit_minor ?? 100, maxDepositMinor: s.wallet?.max_deposit_minor ?? 500000 },
       refundWindowDays: s.policies.refund_window_days,

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { get, post, safeStorage } from '../lib/api';
 import { useApp } from '../lib/app-state';
 import { dataSize, dateOnly, ghs } from '../lib/format';
@@ -9,6 +9,7 @@ import { IcGift, IcLock, IcTag, IcTrophy, IcUsers, IcWallet, IcWhatsApp } from '
 import { ClaimForm, GiftMark } from '../components/Claim';
 import { PrizeClaim } from '../components/PrizeClaim';
 
+const DataRun = lazy(() => import('../game/DataRun'));
 const wa = (text: string) => `https://wa.me/?text=${encodeURIComponent(text)}`;
 
 function RewardsShell({ title, icon, lead, children }: { title: string; icon: ReactNode; lead: string; children: ReactNode }) {
@@ -418,6 +419,8 @@ export function OrderSpinCard({ reference, token }: { reference: string; token?:
   const [result, setResult] = useState<any>(null);
   const [err, setErr] = useState<string | null>(null);
   const timer = useRef<number | undefined>(undefined);
+  // The same single prize can be opened with the wheel or by finishing level 1 of the game.
+  const [game, setGame] = useState(false); const asked = useRef(false); const prizeBox = useRef<HTMLDivElement>(null);
   useEffect(() => {
     get(`/api/orders/${encodeURIComponent(reference)}/spin${qs}`).then((r) => { setSt(r.spin); if (r.spin.state === 'spun') setResult(r.spin.result); }).catch(() => setSt(null));
     return () => clearTimeout(timer.current);
@@ -442,6 +445,11 @@ export function OrderSpinCard({ reference, token }: { reference: string; token?:
       timer.current = window.setTimeout(() => { setSpinning(false); setResult(r.result); }, reduced ? 50 : 4300);
     } catch (e) { setErr(errMsg(e)); setSpinning(false); }
   };
+  const open = async () => {
+    if (asked.current || result) return; asked.current = true; setErr(null); setSpinning(true);
+    try { const r = await post(`/api/orders/${encodeURIComponent(reference)}/spin${qs}`); setResult(r.result); window.setTimeout(() => prizeBox.current?.scrollIntoView({ block: 'nearest', behavior: reduced ? 'auto' : 'smooth' }), 80); }
+    catch (e) { asked.current = false; setErr(errMsg(e)); } finally { setSpinning(false); }
+  };
   const until = (d: string | null) => (d ? dateOnly(d) : '');
   if (st.state === 'progress' && !result) {
     return (
@@ -460,20 +468,24 @@ export function OrderSpinCard({ reference, token }: { reference: string; token?:
     <div className="card ospin" id="spin">
       <div className="ospin-head">
         <span className="ospin-ic"><IcGift /></span>
-        <div><h2>Spin and see your luck</h2><p>{result ? 'Your spin for this order' : 'Your payment is confirmed. This order comes with one free spin.'}</p></div>
+        <div><h2>{game ? 'Play for your prize' : 'Spin or play for your prize'}</h2><p>{result ? 'Your prize for this order' : game ? 'Finish level 1 and your prize opens.' : 'Your payment is confirmed. This order comes with one free try.'}</p></div>
       </div>
-      {!result && (
+      {game && <Suspense fallback={<Loading />}><DataRun prize={!result} onFinish={(level: number) => { if (level === 0) void open(); }} /></Suspense>}
+      {game && !result && <p className="drun-list"><b>What can open:</b> {st.prizes.map((p: any) => p.label).join(', ')}.</p>}
+      {game && !result && <button type="button" className="btn btn-light btn-block" style={{ marginTop: 12 }} disabled={spinning} onClick={() => setGame(false)}>Spin the wheel instead</button>}
+      {!result && !game && (
         <>
           <Wheel prizes={st.prizes} rotation={rotation} spinning={spinning && !reduced} />
           <button className="btn btn-yellow btn-block btn-lg" disabled={spinning} onClick={go}>{spinning ? <><Spinner /> Spinning…</> : 'Spin the wheel'}</button>
-          <p className="tiny muted" style={{ textAlign: 'center', margin: '10px 0 0' }}>One spin per order. The prize is decided by our system, not by your phone.</p>
+          <button type="button" className="btn btn-light btn-block btn-lg" style={{ marginTop: 10 }} disabled={spinning} onClick={() => setGame(true)}>Play Data Run instead</button>
+          <p className="tiny muted" style={{ textAlign: 'center', margin: '10px 0 0' }}>One prize for each order, with the wheel or the game. The prize and the chances are the same, and our system decides, not your phone.</p>
         </>
       )}
       {err && <div style={{ marginTop: 12 }}><Alert>{err}</Alert></div>}
       {result && (
-        <div className={`spin-result ospin-result ${result.kind === 'none' ? 'is-none' : ''}`} role="status">
+        <div ref={prizeBox} className={`spin-result ospin-result ${result.kind === 'none' ? 'is-none' : ''}`} role="status">
           <b>{result.kind === 'none' ? 'Not this time' : result.kind === 'wallet' && result.guest ? `You won ${ghs(result.creditMinor)} off your next bundle` : `You won: ${result.label}`}</b>
-          {result.kind === 'none' && <span>Better luck on your next order. Every qualifying order comes with a spin.</span>}
+          {result.kind === 'none' && <span>Better luck on your next order. Every qualifying order comes with a free try.</span>}
           {result.kind === 'wallet' && (result.guest
             ? <span>{ghs(result.creditMinor)} comes off your next bundle for {result.phone}, automatically, on AIG Data and every AIG Data store{result.creditExpiresAt ? `, until ${until(result.creditExpiresAt)}` : ''}.{result.creditStatus === 'used' ? ' Already used.' : result.creditStatus === 'void' ? ' This prize was cancelled because the order was refunded.' : ''}</span>
             : <span>{ghs(result.creditMinor)} has been added to your wallet.</span>)}

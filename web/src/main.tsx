@@ -52,6 +52,7 @@ const InviteLanding = lazy(() => import('./pages/rewards').then((m) => ({ defaul
 const ClaimPage = lazy(() => import('./pages/rewards').then((m) => ({ default: m.ClaimPage as ComponentType<any> })));
 const PromosPage = lazy(() => import('./pages/rewards').then((m) => ({ default: m.PromosPage as ComponentType<any> })));
 const ReferPage = lazy(() => import('./pages/rewards').then((m) => ({ default: m.ReferPage as ComponentType<any> })));
+const PlayPage = lazy(() => import('./pages/play').then((m) => ({ default: m.PlayPage as ComponentType<any> })));
 const SpinPage = lazy(() => import('./pages/rewards').then((m) => ({ default: m.SpinPage as ComponentType<any> })));
 const AboutPage = lazy(() => import('./pages/content').then((m) => ({ default: m.AboutPage as ComponentType<any> })));
 const ContactPage = lazy(() => import('./pages/content').then((m) => ({ default: m.ContactPage as ComponentType<any> })));
@@ -71,6 +72,7 @@ const routes: R[] = [
   ['/', () => <HomePage />],
   ['/airtime', () => <AirtimePage />],
   ['/app', () => <InstallPage />],
+  ['/play', () => <PlayPage />],
   ['/result-checkers', () => <ResultCheckersPage />],
   ['/afa', () => <AfaPage />],
   ['/mashup', () => <MashupPage />],

@@ -43,6 +43,7 @@ export function buildMenu(v: MenuViewer): MenuGroup[] {
   g.push({ title: 'More services', fold: true, items: [...MORE_SERVICES, ...COMING_SOON] });
   g.push({ title: 'Rewards', fold: true, items: [
     ...(v.offers?.spin === false ? [] : [{ to: '/rewards/spin', label: 'Spin & win', icon: 'spin' as const }]),
+    { to: '/play', label: 'Data Run game', icon: 'trophy' },
     { to: '/rewards/refer', label: 'Refer & earn', icon: 'gift' },
     { to: '/rewards/leaderboard', label: 'Leaderboard', icon: 'trophy' },
     ...(v.offers?.promo === false ? [] : [{ to: '/rewards/promos', label: 'Promo codes', icon: 'ticket' as const }, { to: '/rewards/claim', label: 'Claim a code', icon: 'claim' as const }]),
