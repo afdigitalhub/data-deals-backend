@@ -3907,3 +3907,9 @@ a.bulk-line { color: inherit; text-decoration: none; }
 .bulk-line.error { border-bottom-color: color-mix(in srgb, var(--danger-ink, #B42318) 25%, transparent); }
 .home-agent > svg { color: var(--cm-icon, var(--brand-text)); }
 @media (min-width: 980px) { html body .home-hero-copy > .home-agent { margin: 4px 0 16px; max-width: 460px; } }
+/* Shaizy with the phone keyboard open */
+@media (max-width: 640px) {
+  .kb-open .chat-panel { inset: auto 0 auto 0; top: var(--kb-t, 0); height: var(--kb-h, 100dvh); animation: none; }
+  .kb-open .szp-chat { position: fixed; left: 0; right: 0; top: var(--kb-t, 0); height: var(--kb-h, 100dvh) !important; z-index: 95; border: 0; border-radius: 0; }
+  .kb-open .bottom-nav { display: none; } .kb-open .chat-foot { display: none; }
+}

@@ -7,6 +7,23 @@ import { Spinner } from './ui';
 interface Reply { reply: string; links: Array<{ label: string; to: string }>; handoff: boolean; chips?: string[] }
 interface Line { role: 'user' | 'assistant'; content: string; links?: Reply['links']; handoff?: boolean; chips?: string[] }
 
+/**
+ * When the phone keyboard opens, the chat takes exactly the space that is left above it. Without this the phone pushes the whole page
+ * up or down and the person has to scroll back to the box.
+ */
+function useKeyboardRoom() {
+  useEffect(() => {
+    const v = window.visualViewport; const root = document.documentElement; if (!v) return;
+    const fit = () => {
+      const box = document.activeElement; const typing = !!box && (box.tagName === 'TEXTAREA' || box.tagName === 'INPUT') && !!box.closest('.chat-panel, .szp-chat');
+      const open = typing && window.matchMedia('(max-width: 640px)').matches && v.scale < 1.05 && window.innerHeight - v.height > 120;
+      root.classList.toggle('kb-open', open); root.style.setProperty('--kb-h', `${Math.round(v.height)}px`); root.style.setProperty('--kb-t', `${Math.round(v.offsetTop)}px`);
+    };
+    v.addEventListener('resize', fit); v.addEventListener('scroll', fit); document.addEventListener('focusout', fit);
+    return () => { v.removeEventListener('resize', fit); v.removeEventListener('scroll', fit); document.removeEventListener('focusout', fit); root.classList.remove('kb-open'); };
+  }, []);
+}
+
 /** Shaizy: checks orders, gives live prices, helps people buy, and calls the team when a person is needed. */
 export function AssistantView({ onTeam, onNavigate, orderRef, orderToken, owner }: { onTeam?: (said: string) => void; onNavigate?: () => void; orderRef?: string; orderToken?: string; owner?: boolean }) {
   const { user, agent } = useApp(); const first = user?.fullName.split(' ')[0]; const isAgent = !!agent && ['active', 'paused'].includes(agent.status);
@@ -18,11 +35,13 @@ export function AssistantView({ onTeam, onNavigate, orderRef, orderToken, owner 
   const [busy, setBusy] = useState(false);
   const body = useRef<HTMLDivElement>(null);
   const all = [hello, ...lines];
-  // While waiting, show the end. When the answer comes, start at the question, so a long answer is read from its first line.
+  // While waiting, show the end. When the answer comes, show it from its first line; a short one is seen whole, with the box to type under it.
   useEffect(() => {
-    const el = body.current; if (!el || !lines.length) return; const mine = [...el.querySelectorAll<HTMLElement>('.chat-msg.me')].pop();
+    const el = body.current; if (!el || !lines.length) return; const mine = [...el.querySelectorAll<HTMLElement>('.chat-msg.them')].pop();
     const top = busy || !mine ? el.scrollHeight : el.scrollTop + mine.getBoundingClientRect().top - el.getBoundingClientRect().top - 12; el.scrollTo({ top, behavior: 'smooth' });
   }, [lines, busy]);
+
+  useKeyboardRoom();
 
   const ask = async (text: string) => {
     const t = text.trim(); if (!t || busy) return;
