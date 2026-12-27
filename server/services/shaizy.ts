@@ -243,7 +243,7 @@ async function agentAnswer(t: string, v: Viewer): Promise<ShaizyReply | null> {
   if (/\b(profit|balance|earn(ed|ings)?|commission|made|make|sales|sold|orders? today|today|how is my store|my store)\b/.test(t) && !/\bprice\b/.test(t)) {
     const [bal, d] = await Promise.all([agentBalance(Number(a.id)), todayTotals({ userId: v.userId ?? undefined, agentId: Number(a.id) })]);
     const p = (await one(`SELECT COALESCE(sum(CASE WHEN agent_id = $1 THEN agent_profit_minor ELSE parent_profit_minor END), 0)::bigint AS today FROM orders WHERE via_store AND (agent_id = $1 OR parent_agent_id = $1) AND status = 'successful' AND delivered_at >= date_trunc('day', now())`, [a.id]))!;
-    const way = (await one(`SELECT COALESCE(sum(CASE WHEN agent_id = $1 THEN agent_profit_minor ELSE parent_profit_minor END), 0)::bigint AS p FROM orders WHERE via_store AND (agent_id = $1 OR parent_agent_id = $1) AND status IN ('paid','queued','processing','needs_review') AND NOT is_test`, [a.id]))!;
+    const way = (await one(`SELECT COALESCE(sum(CASE WHEN agent_id = $1 THEN agent_profit_minor ELSE parent_profit_minor END), 0)::bigint AS p FROM orders WHERE via_store AND (agent_id = $1 OR parent_agent_id = $1) AND status IN ('paid','processing') AND NOT is_test`, [a.id]))!;
     return out(`Your store today:\nOrders: ${d.orders} (${(d.dataMb / 1024).toLocaleString('en-GB', { maximumFractionDigits: 1 })}GB)\nDelivered: ${d.delivered}\nOn the way: ${d.onTheWay}\nProfit from delivered orders: ${ghs(Number(p.today))}\n\nMy profit: ${ghs(bal + Number(way.p))}\nReady to withdraw: ${ghs(bal)}\nStill being sent: ${ghs(Number(way.p))}`, [L.profit, L.agentOrders]);
   }
   if (/\bsub ?agents?\b/.test(t) && !a.parent_agent_id) {

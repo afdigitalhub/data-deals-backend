@@ -182,8 +182,10 @@ test('profit split: reseller and parent agent are credited on delivery, exactly 
   assert.equal(Number(row.agent_id), ap.data.agent.id);
   assert.equal(row.ap, 200); assert.equal(row.pp, 50);
   assert.equal((await ledger(ap.data.agent.id)).length, 0, 'nothing before delivery');
+  await sql(`UPDATE orders SET status = 'processing' WHERE reference = $1`, [o.data.reference]);
   const pend = (await sub.get('/api/agent/dashboard')).data.money;
   assert.equal(pend.pendingMinor, 200);
+  await sql(`UPDATE orders SET status = 'queued' WHERE reference = $1`, [o.data.reference]); assert.equal((await sub.get('/api/agent/dashboard')).data.money.pendingMinor, 0, 'on hold: not counted');
   await deliver(o.data.reference);
   assert.deepEqual((await ledger(ap.data.agent.id)).at(-1), { type: 'sale_profit', amt: 200 });
   assert.deepEqual(await ledger(parent.agentId), [{ type: 'sub_fee', amt: 700 }, { type: 'sub_profit', amt: 50 }]);

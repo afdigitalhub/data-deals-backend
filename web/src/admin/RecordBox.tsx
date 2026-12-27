@@ -28,6 +28,8 @@ export function RecordBox() {
   const all0 = range === 'all';
   // Profit on orders still being sent counts now (Mohammed's rule). It leaves by itself when an order fails or is refunded.
   const way = d && d.to >= today && d.comingOrders > 0 ? Math.max(0, d.comingMinor) : 0;
+  // The agents' part of the same orders. It is not theirs to withdraw until the order is delivered.
+  const wayA = d && d.to >= today ? d.comingAgentsMinor ?? 0 : 0, wayS = d && d.to >= today ? d.comingSubAgentsMinor ?? 0 : 0;
   // On "Total", every box also shows today, the same figures as the Daily tab.
   const now = all0 && d?.range === 'all' ? d.days?.[d.days.length - 1] : null;
   const Now = ({ children }: { children: ReactNode }) => (now ? <span className="rec-now"><em>Today</em>{children}</span> : null);
@@ -78,9 +80,10 @@ export function RecordBox() {
         <div className="rec-card">
           <h2>{all ? 'Agents’ profit so far' : 'Money to put aside'}</h2>
           <ul className="rec-list">
-            <Cols /><Line name="Agents' profit" v={d?.agentsMinor ?? 0} k={now?.agentsMinor} /><Line name="Sub agents' profit" v={d?.subAgentsMinor ?? 0} k={now?.subAgentsMinor} />
-            <Line sum name={all ? 'Total for agents' : `Put aside ${latest ? w : ''}`} v={(d?.agentsMinor ?? 0) + (d?.subAgentsMinor ?? 0)} k={now ? now.agentsMinor + now.subAgentsMinor : undefined} />
+            <Cols /><Line name="Agents' profit" v={(d?.agentsMinor ?? 0) + wayA} k={now ? now.agentsMinor + wayA : undefined} /><Line name="Sub agents' profit" v={(d?.subAgentsMinor ?? 0) + wayS} k={now ? now.subAgentsMinor + wayS : undefined} />
+            <Line sum name={all ? 'Total for agents' : `Put aside ${latest ? w : ''}`} v={(d?.agentsMinor ?? 0) + (d?.subAgentsMinor ?? 0) + wayA + wayS} k={now ? now.agentsMinor + now.subAgentsMinor + wayA + wayS : undefined} />
           </ul>
+          {wayA + wayS > 0 && <p className="small muted" style={{ margin: '8px 0 0' }}>GHS {cedis(wayA + wayS)} of this is on orders still being sent. It leaves if an order fails, goes on hold or under review.</p>}
         </div>
         <div className="rec-card">
           <h2>{all ? 'From Paystack so far' : 'Paystack will pay you'}</h2>

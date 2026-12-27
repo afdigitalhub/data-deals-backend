@@ -60,6 +60,8 @@ test('an agent sees the profit as soon as the order is paid; it leaves when the 
   const o = (await checkout(new Client(), product, { recipient_phone: '0241280001' })).data.reference;
   await sql(`UPDATE orders SET via_store = true, agent_id = $2, agent_profit_minor = 150, status = 'processing', paid_at = now() WHERE reference = $1`, [o, id]);
   assert.deepEqual(await at(), [0, 150, 150, 150]);
+  for (const st of ['queued', 'needs_review']) { await sql('UPDATE orders SET status = $2 WHERE reference = $1', [o, st]); assert.deepEqual(await at(), [0, 0, 0, 0], st + ' adds nothing'); }
+  await sql(`UPDATE orders SET status = 'processing' WHERE reference = $1`, [o]); assert.deepEqual(await at(), [0, 150, 150, 150]);
   const w = await c.post('/api/agent/withdrawals', { amount_minor: 100, network: 'MTN', number: '0245550555', name: 'Ama Agent' }); assert.ok(w.status >= 400, 'profit of an order still being sent cannot leave');
   await sql(`UPDATE orders SET status = 'failed' WHERE reference = $1`, [o]); assert.deepEqual(await at(), [0, 0, 0, 0]);
 });

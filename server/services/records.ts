@@ -70,14 +70,15 @@ function finish(r: RecordDay): RecordDay {
  * The profit still to come: orders paid and sent to the supplier (whatever day they were paid) that are not delivered yet.
  * The cost is what the supplier last charged for the same bundle; an order with no known cost is left out, never guessed.
  */
-export async function comingProfit(): Promise<{ comingOrders: number; comingMinor: number }> {
-  const r = (await one(`SELECT count(*) FILTER (WHERE cost IS NOT NULL)::int AS n, COALESCE(sum(total_minor - cost - agents - fee) FILTER (WHERE cost IS NOT NULL), 0)::bigint AS m FROM (
+export async function comingProfit(): Promise<{ comingOrders: number; comingMinor: number; comingAgentsMinor: number; comingSubAgentsMinor: number }> {
+  const r = (await one(`SELECT count(*) FILTER (WHERE cost IS NOT NULL)::int AS n, COALESCE(sum(total_minor - cost - agents - fee) FILTER (WHERE cost IS NOT NULL), 0)::bigint AS m, COALESCE(sum(agents - subs), 0)::bigint AS a, COALESCE(sum(subs), 0)::bigint AS s FROM (
       SELECT o.total_minor, COALESCE(o.actual_cost_minor, o.expected_cost_minor, (SELECT x.actual_cost_minor FROM orders x WHERE x.network_code = o.network_code AND x.kind = o.kind AND x.product_snapshot->>'data_mb' = o.product_snapshot->>'data_mb' AND x.actual_cost_minor > 0
             ORDER BY (x.supplier_id = o.supplier_id) DESC NULLS LAST, x.id DESC LIMIT 1)) AS cost,
         COALESCE(CASE WHEN NOT o.via_store THEN o.agent_commission_minor WHEN o.parent_agent_id IS NULL THEN o.agent_profit_minor ELSE o.parent_profit_minor + o.agent_profit_minor END, 0) AS agents,
+        CASE WHEN o.via_store AND o.parent_agent_id IS NOT NULL THEN COALESCE(o.agent_profit_minor, 0) ELSE 0 END AS subs,
         COALESCE((SELECT sum(COALESCE(p.provider_fees_minor, round(p.amount_minor * ${RATE}))) FROM payments p WHERE p.order_id = o.id AND p.status = 'success'), 0) AS fee
       FROM orders o WHERE o.status IN ('paid','processing') AND o.kind = 'data' AND ($1 OR NOT o.is_test)) t`, [paymentsMode() !== 'live']))!;
-  return { comingOrders: r.n, comingMinor: Number(r.m) };
+  return { comingOrders: r.n, comingMinor: Number(r.m), comingAgentsMinor: Number(r.a), comingSubAgentsMinor: Number(r.s) };
 }
 
 export type BusinessRecord = RecordDay & { range: 'day' | 'week' | 'all'; from: string; to: string; days: RecordDay[] };

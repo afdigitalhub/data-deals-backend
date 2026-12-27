@@ -201,7 +201,7 @@ export function registerAgentRoutes(r: Router) {
         COALESCE(sum(amount_minor) FILTER (WHERE type = 'sub_profit'), 0)::bigint AS sub_profit
       FROM agent_ledger WHERE agent_id = $1`, [a.id]);
     const pending = await one(`SELECT COALESCE(sum(CASE WHEN agent_id = $1 THEN agent_profit_minor ELSE 0 END + CASE WHEN parent_agent_id = $1 THEN parent_profit_minor ELSE 0 END), 0)::bigint AS p
-      FROM orders WHERE (agent_id = $1 OR parent_agent_id = $1) AND via_store AND status IN ('paid','queued','processing','needs_review') AND ($2 OR NOT is_test)`, [a.id, includeTest]);
+      FROM orders WHERE (agent_id = $1 OR parent_agent_id = $1) AND via_store AND status IN ('paid','processing') AND ($2 OR NOT is_test)`, [a.id, includeTest]);
     const subs = await one(`SELECT count(*) FILTER (WHERE status = 'active')::int AS active, count(*) FILTER (WHERE status IN ('pending','pending_payment'))::int AS pending,
         (SELECT COALESCE(sum(total_minor), 0)::bigint FROM orders WHERE parent_agent_id = $1 AND status = 'successful' AND ($2 OR NOT is_test)) AS sub_sales
       FROM agents WHERE parent_agent_id = $1`, [a.id, includeTest]);
@@ -416,11 +416,11 @@ export function registerAgentRoutes(r: Router) {
         COALESCE(-sum(amount_minor) FILTER (WHERE type = 'withdrawal'), 0)::bigint AS withdrawn
       FROM agent_ledger WHERE agent_id = $1`, [a.id]);
     const pending = await one(`SELECT COALESCE(sum(CASE WHEN agent_id = $1 THEN agent_profit_minor ELSE 0 END + CASE WHEN parent_agent_id = $1 THEN parent_profit_minor ELSE 0 END), 0)::bigint AS p
-      FROM orders WHERE (agent_id = $1 OR parent_agent_id = $1) AND via_store AND status IN ('paid','queued','processing','needs_review') AND NOT is_test`, [a.id]);
+      FROM orders WHERE (agent_id = $1 OR parent_agent_id = $1) AND via_store AND status IN ('paid','processing') AND NOT is_test`, [a.id]);
     const rows = await q(`SELECT l.id, l.type, l.amount_minor, l.note, l.created_at FROM agent_ledger l WHERE l.agent_id = $1 ORDER BY l.id DESC LIMIT 100`, [a.id]);
     const waiting = await q(`SELECT reference, product_snapshot->>'name' AS product, recipient_phone, status, created_at,
         (CASE WHEN agent_id = $1 THEN agent_profit_minor ELSE 0 END + CASE WHEN parent_agent_id = $1 THEN parent_profit_minor ELSE 0 END)::bigint AS profit
-      FROM orders WHERE (agent_id = $1 OR parent_agent_id = $1) AND via_store AND status IN ('paid','queued','processing','needs_review') AND NOT is_test ORDER BY created_at DESC LIMIT 50`, [a.id]);
+      FROM orders WHERE (agent_id = $1 OR parent_agent_id = $1) AND via_store AND status IN ('paid','processing') AND NOT is_test ORDER BY created_at DESC LIMIT 50`, [a.id]);
     const s = await getSetting('agents');
     return {
       waiting: waiting.filter((w: any) => Number(w.profit) > 0).map((w: any) => ({ reference: w.reference, product: w.product, phone: w.recipient_phone, profitMinor: Number(w.profit), createdAt: w.created_at })),
@@ -672,9 +672,10 @@ export function registerAgentRoutes(r: Router) {
 }
 
 /** Profit on paid orders that are still being sent. It shows in the agent's profit at once, and leaves by itself when an order fails or is refunded. */
+/** Profit on orders being sent right now. An order that is on hold, under review or failed adds nothing until it is sending again or delivered (Mohammed's rule, same as the admin box). */
 async function sendingProfit(agentId: number, since: string): Promise<number> {
   const x = await one(`SELECT COALESCE(sum(CASE WHEN agent_id = $1 THEN agent_profit_minor ELSE 0 END + CASE WHEN parent_agent_id = $1 THEN parent_profit_minor ELSE 0 END), 0)::bigint AS p
-    FROM orders WHERE (agent_id = $1 OR parent_agent_id = $1) AND via_store AND status IN ('paid','queued','processing','needs_review') AND paid_at >= ${since} AND ($2 OR NOT is_test)`, [agentId, paymentsMode() !== 'live']);
+    FROM orders WHERE (agent_id = $1 OR parent_agent_id = $1) AND via_store AND status IN ('paid','processing') AND paid_at >= ${since} AND ($2 OR NOT is_test)`, [agentId, paymentsMode() !== 'live']);
   return Number(x?.p ?? 0);
 }
 function agentOrderRow(o: any) {

@@ -45,7 +45,8 @@ test('daily: orders, GB, agents, sub agents, held money, my profit and the Payst
 test('a new order never lowers the profit: it shows as coming, and is added when delivered', async () => {
   const at = async () => (await owner.get('/api/admin/records?range=day')).data.record; const before = await at();
   const id = await add({ total: 1000, fee: 20, gb: 2, status: 'processing', agent, ap: 50 });
-  let r = await at(); assert.equal(r.profitMinor, before.profitMinor); assert.deepEqual([r.comingOrders, r.comingMinor], [1, 1000 - 800 - 50 - 20]); assert.equal(r.paystackFeeMinor, before.paystackFeeMinor + 20);
+  let r = await at(); assert.equal(r.profitMinor, before.profitMinor); assert.deepEqual([r.comingOrders, r.comingMinor], [1, 1000 - 800 - 50 - 20]); assert.equal(r.comingAgentsMinor, 50, 'the agent part of a sending order shows too'); assert.equal(r.agentsMinor, before.agentsMinor);
+  for (const st of ['queued', 'needs_review', 'failed']) { await sql('UPDATE orders SET status = $2 WHERE id = $1', [id, st]); const h = await at(); assert.deepEqual([h.comingOrders, h.comingMinor, h.comingAgentsMinor], [0, 0, 0], st + ' adds nothing'); } assert.equal(r.paystackFeeMinor, before.paystackFeeMinor + 20);
   await sql(`UPDATE orders SET status = 'successful', actual_cost_minor = 800, delivered_at = now() WHERE id = $1`, [id]);
   r = await at(); assert.equal(r.profitMinor, before.profitMinor + 130); assert.equal(r.comingOrders, 0);
   await sql('DELETE FROM payments WHERE order_id = $1', [id]); await sql('DELETE FROM orders WHERE id = $1', [id]);
