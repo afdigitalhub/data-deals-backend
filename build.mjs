@@ -35,10 +35,8 @@ if (!serverOnly) {
   // Self-hosted fonts from npm (no Google Fonts): hashed woff2 files under /assets (cached forever),
   // @font-face inlined into the page head and the two Latin files preloaded so text paints in the brand faces at once.
   const fontFiles = [
-    { family: 'Red Hat Display', file: '@fontsource-variable/red-hat-display/files/red-hat-display-latin-wght-normal.woff2', range: 'latin', preload: true },
-    { family: 'Red Hat Display', file: '@fontsource-variable/red-hat-display/files/red-hat-display-latin-ext-wght-normal.woff2', range: 'latin-ext' },
-    { family: 'Red Hat Text', file: '@fontsource-variable/red-hat-text/files/red-hat-text-latin-wght-normal.woff2', range: 'latin', preload: true },
-    { family: 'Red Hat Text', file: '@fontsource-variable/red-hat-text/files/red-hat-text-latin-ext-wght-normal.woff2', range: 'latin-ext' },
+    { family: 'Inter', file: '@fontsource-variable/inter/files/inter-latin-wght-normal.woff2', range: 'latin', preload: true },
+    { family: 'Inter', file: '@fontsource-variable/inter/files/inter-latin-ext-wght-normal.woff2', range: 'latin-ext' },
   ];
   const RANGES = {
     latin: 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD',

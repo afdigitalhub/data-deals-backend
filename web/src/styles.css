@@ -1226,8 +1226,8 @@ table.table { width: 100%; border-collapse: collapse; font-size: var(--fs-ui); }
 
 /* ===================================================================
    Stage 4: AIG type system and identity
-   Display: Red Hat Display (self-hosted, bold, tight, sentence case)
-   Text and UI: Red Hat Display. Numbers: tabular figures everywhere.
+   Display: Inter (self-hosted, bold, tight, sentence case)
+   Text and UI: Inter. Numbers: tabular figures everywhere.
    =================================================================== */
 :root {
   --font-display: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
@@ -2292,7 +2292,7 @@ b, strong { font-weight: 650; }
 .phone-name b{color:var(--ink);font-weight:650}
 
 
-/* ===== Stage 14: deep green + bright yellow, bold Red Hat Display headings (DataSika / cheap-data shop look) ===== */
+/* ===== Stage 14: deep green + bright yellow, bold headings (DataSika / cheap-data shop look) ===== */
 :root { --heading: #0F172A; }
 h1, h2, h3, h4, .display, .logo, .home-hero h1 { font-family: var(--font-display); }
 h1, .home-hero h1 { font-weight: 800; letter-spacing: -0.035em; }
@@ -2888,7 +2888,7 @@ html body .home-lady-card { border-radius: 24px; box-shadow: 0 2px 4px rgba(16,2
 .wd-preview .wd-get b{color:var(--success,#112267);font-size:1.08rem}
 
 /* ===================== Editorial refresh: real photo, 3D slips, new type (same green and gold) ===================== */
-:root { --font: 'Red Hat Text', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; --font-display: 'Red Hat Display', 'Red Hat Text', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+:root { --font: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; --font-display: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
 html body h1, html body h2, html body h3, html body h4, html body .display, html body .logo, html body .home-hero h1 { font-family: var(--font-display); }
 html body h1, html body .home-hero h1 { font-weight: 600; }
 html body h2, html body h3 { font-weight: 600; }
@@ -3013,12 +3013,12 @@ html body .cc-banner h1, html body .dw-h { font-feature-settings: normal; font-k
 @media (prefers-reduced-motion: reduce) { .chan-btn, .free-fab, .free-live, .dh-tile.t-gift .dh-tile-ic, .dh-tile.t-gift .dh-tile-ic svg { animation: none; } }
 
 /* Home hero: headline and live delivery tracker */
-.home-hero h1.hero-h1 { font-family: 'Red Hat Display', var(--font-display); font-weight: 750; letter-spacing: -0.045em; line-height: 1; font-size: clamp(2.5rem, 9.5vw, 4.3rem); margin: 0 0 14px; }
+.home-hero h1.hero-h1 { font-family: var(--font-display); font-weight: 750; letter-spacing: -0.045em; line-height: 1; font-size: clamp(2.5rem, 9.5vw, 4.3rem); margin: 0 0 14px; }
 .home-hero h1.hero-h1 em { font-style: normal; color: var(--aig-gold); position: relative; white-space: nowrap; }
 .home-hero h1.hero-h1 em::after { content: ''; position: absolute; left: 0; right: 0; bottom: -.06em; height: .09em; border-radius: 4px; background: currentColor; opacity: .45; }
 .htrack { margin: 22px 0 0; max-width: 520px; padding: 16px 16px 14px; border-radius: 20px; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.16); backdrop-filter: blur(6px); }
 .htrack-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
-.htrack-head b { font-family: 'Red Hat Display', var(--font-display); font-size: 1.02rem; letter-spacing: -.01em; color: #fff; }
+.htrack-head b { font-family: var(--font-display); font-size: 1.02rem; letter-spacing: -.01em; color: #fff; }
 .htrack-live { display: inline-flex; align-items: center; gap: 6px; font-size: .72rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #BFE8CF; }
 .htrack-live i { width: 8px; height: 8px; border-radius: 50%; background: #3DDC84; animation: attn-blink 1.4s ease-in-out infinite; }
 .htrack-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 9px; }
@@ -3041,11 +3041,11 @@ html body .cc-banner h1, html body .dw-h { font-feature-settings: normal; font-k
 .abnd.is-reseller { background: linear-gradient(135deg, #123B4A 0%, #1B5A66 100%); }
 .abnd-copy { position: relative; z-index: 2; flex: 1 1 auto; min-width: 0; padding-bottom: 18px; max-width: 62%; }
 .abnd-role { display: inline-block; padding: 4px 11px; border-radius: 999px; background: #D6E0FF; color: #2A2208; font-weight: 800; font-size: .7rem; letter-spacing: .1em; text-transform: uppercase; }
-.abnd h1 { margin: 10px 0 6px; font-family: 'Red Hat Display', var(--font-display); font-weight: 700; font-size: clamp(1.5rem, 6.4vw, 2.1rem); letter-spacing: -.03em; line-height: 1.05; color: #FBF7EC; overflow-wrap: anywhere; }
+.abnd h1 { margin: 10px 0 6px; font-family: var(--font-display); font-weight: 700; font-size: clamp(1.5rem, 6.4vw, 2.1rem); letter-spacing: -.03em; line-height: 1.05; color: #FBF7EC; overflow-wrap: anywhere; }
 .abnd p { margin: 0 0 14px; font-size: .86rem; line-height: 1.4; color: rgba(251,247,236,.82); }
 .abnd-stats { display: flex; gap: 18px; }
 .abnd-stats span { display: block; font-size: .68rem; letter-spacing: .08em; text-transform: uppercase; color: rgba(251,247,236,.66); }
-.abnd-stats b { font-family: 'Red Hat Display', var(--font-display); font-size: 1.15rem; color: #F5D98B; }
+.abnd-stats b { font-family: var(--font-display); font-size: 1.15rem; color: #F5D98B; }
 .abnd-photo { position: absolute; right: 0; bottom: 0; height: 100%; width: 42%; object-fit: cover; object-position: center top; -webkit-mask-image: linear-gradient(to right, transparent 0, #000 38%); mask-image: linear-gradient(to right, transparent 0, #000 38%); }
 .agent-tool-ic { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; margin-bottom: 6px; background: linear-gradient(160deg, color-mix(in srgb, var(--tc) 82%, #fff), var(--tc)); box-shadow: 0 6px 12px color-mix(in srgb, var(--tc) 30%, transparent), inset 0 1px 0 rgba(255,255,255,.25); }
 .agent-tool .agent-tool-ic svg { color: #fff; }
@@ -3109,7 +3109,7 @@ html body .mq-item::after { content: ''; display: inline-block; width: 6px; heig
 .htrack-pick:focus-visible { outline: 2px solid #F5D98B; }
 .htrack-rows li.on .htrack-pick { background: rgba(255,255,255,.1); box-shadow: inset 0 0 0 1px rgba(245,217,139,.5); }
 .htrack-detail { margin-top: 10px; padding: 12px; border-radius: 14px; background: rgba(0,0,0,.2); border: 1px solid rgba(255,255,255,.12); color: #F4F1E8; display: grid; gap: 8px; font-size: .84rem; }
-.htrack-detail-head { display: grid; gap: 2px; } .htrack-detail-head > b { font-family: 'Red Hat Display', var(--font-display); font-size: .98rem; color: #fff; } .htrack-detail-head span b { color: #F5D98B; }
+.htrack-detail-head { display: grid; gap: 2px; } .htrack-detail-head > b { font-family: var(--font-display); font-size: .98rem; color: #fff; } .htrack-detail-head span b { color: #F5D98B; }
 .htrack-detail.slow .htrack-detail-head span b { color: #F0A55C; }
 .htrack-detail-lane { display: grid; gap: 1px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,.1); } .htrack-detail-lane b { color: #9BE8B9; } .htrack-detail-lane em { font-style: normal; font-size: .74rem; opacity: .7; font-family: var(--font-mono, monospace); } .htrack-detail-lane span { opacity: .8; font-size: .78rem; }
 .htrack-detail-flight, .htrack-detail-checked { font-size: .76rem; opacity: .75; }
@@ -3128,12 +3128,12 @@ html body .mq-item::after { content: ''; display: inline-block; width: 6px; heig
 .dcard { position: relative; padding: 16px 16px 14px; border-radius: 20px; border: 0; color: #F4F1E8; background: linear-gradient(150deg, #0E1946 0%, #162560 100%); box-shadow: 0 14px 30px rgba(14,70,48,.28); overflow: hidden; }
 .dcard:after { content: ''; position: absolute; right: -40px; top: -40px; width: 160px; height: 160px; border-radius: 50%; background: radial-gradient(circle, rgba(245,217,139,.22), transparent 70%); pointer-events: none; }
 .dcard.slow { background: linear-gradient(150deg, #5A3A10 0%, #8A5A1C 100%); box-shadow: 0 14px 30px rgba(138,90,28,.28); }
-.dcard-title { display: inline-flex; align-items: center; gap: 8px; color: #fff; font-family: 'Red Hat Display', var(--font-display); font-size: 1rem; letter-spacing: -.01em; text-transform: none; }
+.dcard-title { display: inline-flex; align-items: center; gap: 8px; color: #fff; font-family: var(--font-display); font-size: 1rem; letter-spacing: -.01em; text-transform: none; }
 .dcard.slow .dcard-title, .dcard.slow .dcard-live { color: #fff; }
 .dcard-live { background: rgba(255,255,255,.12); color: #BFE8CF; border: 0; text-transform: uppercase; letter-spacing: .08em; font-size: .7rem; padding: 4px 10px; border-radius: 99px; }
 .dcard-live i { background: #3DDC84; }
 .dcard-lead { color: rgba(244,241,232,.82); margin-top: 12px; font-size: .9rem; }
-.dcard-head { color: #fff; font-family: 'Red Hat Display', var(--font-display); }
+.dcard-head { color: #fff; font-family: var(--font-display); }
 .dcard-head b, .dcard.slow .dcard-head b { color: #F5D98B; }
 .dcard-latest, .dcard-sentence { color: rgba(244,241,232,.9); }
 .dcard-latest b { color: #9BE8B9; }
@@ -3172,7 +3172,7 @@ html body .mq-item::after { content: ''; display: inline-block; width: 6px; heig
 .instant-ic { position: relative; width: 38px; height: 38px; flex: none; border-radius: 50%; display: grid; place-items: center; background: linear-gradient(145deg, #F5D98B, #D9A53A); color: #3a2a06; }
 .instant-ic:after { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid rgba(245,217,139,.55); animation: instant-ring 1.8s ease-out infinite; }
 @keyframes instant-ring { 0% { transform: scale(.85); opacity: 1; } 100% { transform: scale(1.35); opacity: 0; } }
-.instant-tx { display: grid; gap: 1px; min-width: 0; flex: 1; } .instant-tx b { font-family: 'Red Hat Display', var(--font-display); font-size: 1.02rem; color: #F5D98B; } .instant-tx span { font-size: .8rem; opacity: .88; line-height: 1.3; }
+.instant-tx { display: grid; gap: 1px; min-width: 0; flex: 1; } .instant-tx b { font-family: var(--font-display); font-size: 1.02rem; color: #F5D98B; } .instant-tx span { font-size: .8rem; opacity: .88; line-height: 1.3; }
 .instant-bars { display: flex; align-items: flex-end; gap: 3px; height: 18px; flex: none; } .instant-bars i { width: 4px; border-radius: 2px; background: #3DDC84; animation: instant-bar 1.2s ease-in-out infinite; } .instant-bars i:nth-child(1) { height: 7px; } .instant-bars i:nth-child(2) { height: 12px; animation-delay: .15s; } .instant-bars i:nth-child(3) { height: 18px; animation-delay: .3s; }
 @keyframes instant-bar { 0%,100% { opacity: .45; } 50% { opacity: 1; } }
 .instant-live { display: inline-flex; align-items: center; gap: 6px; flex: none; font-size: .66rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; padding: 4px 9px; border-radius: 99px; background: rgba(255,255,255,.12); color: #BFE8CF; } .instant-live i { width: 7px; height: 7px; border-radius: 50%; background: #3DDC84; animation: attn-blink 1.4s ease-in-out infinite; }
@@ -3719,7 +3719,7 @@ html body .dw-h { font-size: clamp(1.6rem, 7vw, 2.1rem); letter-spacing: -0.02em
 /* =====================================================================
    Richie's own look. Blue and white, wide and calm: a white floating bar,
    a tall blue opening with the person in full view, one long buy bar,
-   prices as tiles, pill buttons. Lettering: Red Hat Display and Text.
+   prices as tiles, pill buttons. Lettering: Inter.
    ===================================================================== */
 :root { --r-ink: #0B1330; --r-soft: #F1F5FF; --r-line: #DDE5F8; }
 :root[data-theme="light"] { --bg: #fff; --line: #DDE5F8; --soft: #F1F5FF; }
@@ -3980,3 +3980,5 @@ html:root[data-theme="dark"] .switch.on .switch-track { background: #3F63F5; }
 .wtch { border-radius: 14px; margin: 0 0 14px; } .wtch.is-ok { display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: var(--surface); border: 1px solid var(--line); font-size: .92rem; color: var(--muted); } .wtch.is-ok i { width: 9px; height: 9px; border-radius: 50%; background: var(--success); flex: none; }
 .wtch.is-bad { background: var(--surface); border: 2px solid var(--danger); padding: 14px 16px; } .wtch h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 1.1rem; color: var(--danger); } .wtch ul { list-style: none; margin: 6px 0 0; padding: 0; }
 .wtch li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 12px 0; border-top: 1px solid var(--line); } .wtch li:first-child { border-top: 0; } .wtch li > div { flex: 1 1 260px; min-width: 0; } .wtch li p { margin: 2px 0 0; font-size: .92rem; color: var(--muted); } .wtch > .link { min-height: 44px; }
+/* Sub-agents on a phone: the money box gets the full width, so a big amount is never cut */
+@media (max-width: 640px) { html body .sub-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } html body .sub-summary .is-earn { grid-column: 1 / -1; } }
