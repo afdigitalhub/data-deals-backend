@@ -57,6 +57,7 @@ function NetDot({ code }: { code: string }) {
 }
 
 import { ThemeToggle } from './ThemeToggle';
+import { TextSize } from './TextSize';
 
 /** The store's own mark in the header: its logo (or first letter) and its name. No AIG Data wording. */
 function StoreMark({ brand, light = false }: { brand: StoreBrand; light?: boolean }) {
@@ -155,6 +156,7 @@ export function Header({ onYellow = false }: { onYellow?: boolean }) {
                 <Link to="/login" className="btn btn-on-dark">Log in</Link>
               </div>
             )}
+            <TextSize className="in-drawer" />
             <div className="drawer-body">
               {brand && storeMenu(brand).map((g) => (
                 <div key={g.title} className="drawer-group">
@@ -226,6 +228,7 @@ export function Footer() {
             <ul><li><Link to="/about">About</Link></li>{config?.communityOn !== false && <li><Link to="/community">Agent community</Link></li>}<li><Link to="/terms">Terms</Link></li><li><Link to="/privacy">Privacy</Link></li><li><Link to="/refund-policy">Refund policy</Link></li></ul>
           </div>
         </div>
+        <TextSize className="in-footer" />
         <div className="small" style={{ borderTop: '1px solid var(--line)', marginTop: 32, paddingTop: 18 }}>
           © {new Date().getFullYear()} {b?.name || 'AIG Data Solution'}. MTN, Telecel and AT are trademarks of their respective owners. AIG Data Solution is an independent reseller and is not affiliated with any network.
         </div>

@@ -3920,3 +3920,9 @@ html body .chan-fab.chan-drag.is-home:not(.placed) { left: 10px; right: auto; bo
 .nl-list .is-ready :is(svg, em) { color: var(--cm-ok); } .nl-list .is-checking :is(svg, em) { color: var(--cm-warn); } .nl-list .is-refused :is(svg, em) { color: var(--danger-text, var(--muted)); }
 /* Install bar on the home page: nothing sits on top of it. The channel button waits until the bar is closed. */
 html body .install-banner ~ .chan-fab.is-home { display: none; }
+/* Text size: makes what is on the page smaller or bigger; the top bar, menu and floating buttons keep their size */
+html:not(.kb-open) #main, .site-footer { zoom: var(--ts, 1); } #main .modal { max-height: calc(92vh / var(--ts, 1)); }
+.tsize { display: flex; align-items: center; gap: 6px; } .tsize-l { flex: 1; font-weight: 700; font-size: .92rem; } .tsize i { font-style: normal; }
+.tsize button { min-width: 46px; height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); font: inherit; font-weight: 800; font-size: .95rem; cursor: pointer; } .tsize button:disabled { opacity: .4; cursor: default; } .tsize .tsize-now { min-width: 58px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.tsize.in-drawer { padding: 10px 16px; border-bottom: 1px solid var(--line); } .tsize.in-footer { max-width: 300px; margin-top: 26px; }
+.tsize button:focus-visible { outline: 3px solid var(--brand-text); outline-offset: 2px; }
