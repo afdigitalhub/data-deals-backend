@@ -46,6 +46,8 @@ test('the owner can test it from the dashboard while customers cannot see it, an
   const id = (await list()).products[0].id; await sql('UPDATE suppliers SET balance_minor = 50000 WHERE id = $1', [sup.id]);
   const other = (await sql(`SELECT id FROM suppliers WHERE code = 'datamart'`))[0];
   if (other) assert.ok((await owner.post('/api/admin/send-from-supplier', { supplier_id: Number(other.id), product_id: id, phones: ['0241234564'], batch_key: 'exbatch-a1', confirm: false })).status >= 400);
+  const opt = (await owner.get('/api/admin/send-options')).data;
+  assert.equal(opt.products.filter((p) => p.express).length, 15); assert.deepEqual(opt.suppliers.filter((s) => s.express).map((s) => s.name), ['DataBossHub']);
   const r = await owner.post('/api/admin/send-from-supplier', { supplier_id: Number(sup.id), product_id: id, phones: ['0241234564'], batch_key: 'exbatch-b1', confirm: true });
   assert.equal(r.data.ok, 1, JSON.stringify(r.data));
   assert.deepEqual(orders().at(-1).b, { network: 'Express(MTN)', data_plan: '1GB', beneficiary: '0241234564' });
