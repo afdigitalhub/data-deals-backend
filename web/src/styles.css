@@ -3977,3 +3977,9 @@ html body .drun-over .btn { background: #FFD34D; border-color: #FFD34D; color: #
 .exp-chip { flex: none; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
 .net-tabs .exp-tab { grid-column: 1 / -1; white-space: nowrap; }
 .exp-jump { margin: 0 0 10px; }
+/* Share and earn: comes and goes, bottom left */
+.share-fab { position: fixed; left: 12px; bottom: calc(86px + env(safe-area-inset-bottom)); z-index: 45; display: grid; place-items: center; width: 46px; height: 46px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); box-shadow: 0 6px 18px rgba(16,24,32,.16); cursor: pointer; animation: chan-in .35s ease-out; } .share-fab svg { color: var(--brand-text); }
+html body .share-fab:focus-visible { outline: 3px solid var(--brand-text); outline-offset: 2px; }
+@media (min-width: 900px) { .share-fab { left: 24px; bottom: 24px; } }
+@media (prefers-reduced-motion: reduce) { .share-fab { animation: none; } }
+body:has(.claim-fab) .share-fab, body:has(.install-banner) .share-fab, body:has(.chat-panel) .share-fab, body:has(.szp) .share-fab, body:has(.free-fab) .share-fab { display: none; }

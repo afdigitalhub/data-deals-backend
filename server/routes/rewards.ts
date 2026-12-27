@@ -57,6 +57,24 @@ export function registerRewardRoutes(r: Router) {
     return { invite: { token, link, amountMinor: s.invite.amount_minor, paidByStore: !!store } };
   });
 
+  /** The share button on the pages: the visitor's own invite link, for the website or for the store they are looking at. Known by the account, or for a guest by their last paid order. */
+  r.get('/api/invite', rateLimit('invite-link', 60, 60_000), async (ctx) => {
+    const s = await getSetting('rewards');
+    if (!s?.invite?.enabled) return { invite: null };
+    let phone = ctx.user?.phone ?? null; let userId = ctx.user?.id ?? null;
+    const ref = (ctx.query.get('ref') || '').slice(0, 20);
+    if (!phone && ref) {
+      const o = await loadOrderForViewer(ctx, ref).catch(() => null);
+      if (o && !['pending_payment', 'payment_failed', 'expired'].includes(o.status)) { phone = o.contact_phone || o.recipient_phone; userId = userId ?? o.user_id ?? null; }
+    }
+    if (!phone) return { invite: null };
+    const slug = (ctx.query.get('store') || '').toLowerCase().slice(0, 40);
+    const store = slug ? await one(`SELECT slug, invite_enabled FROM agents WHERE slug = $1 AND status = 'active'`, [slug]) : null;
+    if (slug && (!store || store.invite_enabled === false)) return { invite: null };
+    const token = await inviteTokenFor(phone, userId);
+    return { invite: { link: `${config.publicBaseUrl}/i/${token}${store ? `?store=${store.slug}` : ''}`, amountMinor: s.invite.amount_minor, paidByStore: !!store } };
+  });
+
   // ---------- Admin ----------
   r.get('/api/admin/rewards/referrals', requirePerm('customers.view'), async (ctx) => {
     const { limit, offset, page: pg, pageSize } = page(ctx.query, 30);

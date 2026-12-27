@@ -117,6 +117,11 @@ test('invite a friend: first-time buyers only, credit applied at the sharer\'s n
   const inv = await sharer.get(`/api/orders/${o.data.reference}/invite?t=${o.data.accessToken}`);
   assert.equal(inv.data.invite.amountMinor, 100);
   const token = inv.data.invite.token;
+  // The share button on the pages gives the same link, for the site or for the store being looked at, and only to a real buyer.
+  const link0 = `ref=${o.data.reference}&t=${encodeURIComponent(o.data.accessToken)}`;
+  assert.ok((await new Client().get(`/api/invite?${link0}`)).data.invite.link.endsWith(`/i/${token}`));
+  assert.ok((await new Client().get(`/api/invite?${link0}&store=akosua-data`)).data.invite.link.endsWith(`/i/${token}?store=akosua-data`));
+  for (const bad of ['', `?ref=${o.data.reference}`, `?ref=${o.data.reference}&t=wrong`, `?${link0}&store=no-such-store`]) assert.equal((await new Client().get(`/api/invite${bad}`)).data.invite, null, bad);
   // A first-time guest buys through the link on Akosua's store (profit GHS 2.00 there).
   await A.put('/api/agent/prices', { items: [{ product_id: product.id, price_minor: 1000 }] });
   const f = await buy(new Client(), { recipient_phone: '0559990002', invite_token: token, store_slug: 'akosua-data' });

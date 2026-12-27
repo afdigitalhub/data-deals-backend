@@ -1,6 +1,7 @@
 import { ChatWidget } from './ChatWidget';
 import { ClaimFab } from './Claim';
 import { ChannelFab } from './ChannelFab';
+import { ShareFab } from './ShareFab';
 import { getStoreJoin } from '../lib/storejoin';
 import { useStoreBrand, useAppColor, type StoreBrand } from '../lib/storebrand';
 import { InstallBanner } from './InstallBanner';
@@ -277,6 +278,7 @@ export function SiteLayout({ children, onYellow = false }: { children: ReactNode
       {!brand && <InstallBanner />}
       <ClaimFab />
       <ChannelFab />
+      <ShareFab />
       {!brand && <ChatWidget />}
       <BottomNav />
     </div>
