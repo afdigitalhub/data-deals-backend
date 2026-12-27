@@ -39,18 +39,20 @@ test('an order the supplier finishes after 10 hours turns Delivered by itself', 
   status[o.ds] = 'delivered'; await age(o.ref, 10); await recheckOpenDeliveries();
   assert.equal(await orderStatus(o.ref), 'successful');
 });
-test('after 24 hours it goes under review, and still turns Delivered by itself', async () => {
+test('while the supplier says it is working on it, it stays Sending for 3 days, then goes under review, and still turns Delivered by itself', async () => {
   const o = await buy('0241280002'); await age(o.ref, 26); await recheckOpenDeliveries();
+  assert.equal(await orderStatus(o.ref), 'processing', 'a day old, but the supplier has it: nothing for the admin to do');
+  await age(o.ref, 73); await recheckOpenDeliveries();
   assert.equal(await orderStatus(o.ref), 'needs_review');
-  status[o.ds] = 'delivered'; await age(o.ref, 50); await recheckOpenDeliveries();
+  status[o.ds] = 'delivered'; await age(o.ref, 75); await recheckOpenDeliveries();
   assert.equal(await orderStatus(o.ref), 'successful');
 });
-test('an old order the admin moves to Sending stays there for a day, keeps its reference, and still finishes by itself', async () => {
-  const o = await buy('0241280092'); await age(o.ref, 54); await recheckOpenDeliveries(); assert.equal(await orderStatus(o.ref), 'needs_review');
+test('an old order the admin moves to Sending stays there for a week, keeps its reference, and still finishes by itself', async () => {
+  const o = await buy('0241280092'); await age(o.ref, 74); await recheckOpenDeliveries(); assert.equal(await orderStatus(o.ref), 'needs_review');
   const ref = async () => (await sql(`SELECT supplier_reference AS r FROM delivery_attempts WHERE order_id = (SELECT id FROM orders WHERE reference = $1)`, [o.ref]))[0].r; const was = await ref(); assert.ok(was);
-  const r = await owner.post(`/api/admin/orders/${o.ref}/sending`, {}); assert.equal(r.status, 200, JSON.stringify(r.data)); assert.equal(r.data.tracked, true); await mod.jobs.drainJobs(); await age(o.ref, 54); await recheckOpenDeliveries();
+  const r = await owner.post(`/api/admin/orders/${o.ref}/sending`, {}); assert.equal(r.status, 200, JSON.stringify(r.data)); assert.equal(r.data.tracked, true); await mod.jobs.drainJobs(); await age(o.ref, 76); await recheckOpenDeliveries();
   assert.equal(await orderStatus(o.ref), 'processing', 'not put back under review'); assert.equal(await ref(), was);
-  await sql('ALTER TABLE order_events DISABLE TRIGGER USER'); await sql(`UPDATE order_events SET created_at = now() - interval '25 hours' WHERE event_type = 'admin_sending'`); await sql('ALTER TABLE order_events ENABLE TRIGGER USER'); await age(o.ref, 80); await recheckOpenDeliveries(); assert.equal(await orderStatus(o.ref), 'needs_review', 'a day later he is asked again');
+  await sql('ALTER TABLE order_events DISABLE TRIGGER USER'); await sql(`UPDATE order_events SET created_at = now() - interval '8 days' WHERE event_type = 'admin_sending'`); await sql('ALTER TABLE order_events ENABLE TRIGGER USER'); await age(o.ref, 80); await recheckOpenDeliveries(); assert.equal(await orderStatus(o.ref), 'needs_review', 'a week later he is asked again');
   status[o.ds] = 'delivered'; await age(o.ref, 81); await recheckOpenDeliveries(); assert.equal(await orderStatus(o.ref), 'successful');
 });
 test('called failed first, delivered later: corrected once, and a refunded order is left alone', async () => {

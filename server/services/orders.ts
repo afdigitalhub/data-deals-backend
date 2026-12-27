@@ -738,8 +738,8 @@ const QUICK_CHECKS = 60;
  * in case the supplier delivered them after all. It only reads the supplier's status; it never sends or charges anything.
  */
 export async function recheckOpenDeliveries(max = 20) {
-  const due = await q(`SELECT a.id, o.id AS order_id, o.status, a.status AS attempt_status, a.started_at < now() - interval '24 hours'
-        AND NOT EXISTS (SELECT 1 FROM order_events e WHERE e.order_id = o.id AND e.event_type = 'admin_sending' AND e.created_at > now() - interval '24 hours') AS day_old
+  const due = await q(`SELECT a.id, o.id AS order_id, o.status, a.status AS attempt_status, a.started_at < now() - interval '3 days' AS very_old, a.started_at < now() - interval '24 hours'
+        AND NOT EXISTS (SELECT 1 FROM order_events e WHERE e.order_id = o.id AND e.event_type = 'admin_sending' AND e.created_at > now() - interval '7 days') AS day_old
       FROM delivery_attempts a JOIN orders o ON o.id = a.order_id JOIN suppliers s ON s.id = a.supplier_id
      WHERE a.started_at BETWEEN now() - interval '14 days' AND now() - interval '30 minutes'
        AND (a.supplier_reference IS NOT NULL OR split_part(s.adapter, ':', 1) = 'datamart')
@@ -752,10 +752,13 @@ export async function recheckOpenDeliveries(max = 20) {
   for (const a of due) {
     try {
       await checkDelivery(Number(a.id), QUICK_CHECKS);
-      // A full day without a final answer (or a full day after the admin said it is sending): show it to the admin. It is still checked, and still turns Delivered by itself.
-      if (a.day_old && a.status === 'processing') await tx(async (db) => {
+      // Under review only when a person can really do something: a full day without a clear answer from the supplier, or three days when the
+      // supplier keeps saying it is working on it. Once the admin has said it is sending, it does not come back for a week.
+      // It is still checked, and still turns Delivered by itself.
+      const working = a.day_old && !a.very_old && (await one(`SELECT 1 FROM delivery_attempts WHERE id = $1 AND status = 'pending' AND response_summary->>'outcome' = 'pending'`, [a.id]));
+      if (a.day_old && !working && a.status === 'processing') await tx(async (db) => {
         const o = (await one('SELECT * FROM orders WHERE id = $1 FOR UPDATE', [a.order_id], db))!;
-        if (o.status === 'processing') await transition(db, o, 'needs_review', { type: 'system' }, 'review_required', 'The supplier has not confirmed delivery after 24 hours. We keep checking, and it turns to Delivered by itself if they deliver it.');
+        if (o.status === 'processing') await transition(db, o, 'needs_review', { type: 'system' }, 'review_required', `The supplier has not confirmed delivery after ${a.very_old ? '3 days' : '24 hours'}. We keep checking, and it turns to Delivered by itself if they deliver it.`);
       });
     } catch (e) { log.warn('delivery recheck failed', { attemptId: Number(a.id), err: e }); }
   }
