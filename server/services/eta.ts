@@ -7,7 +7,8 @@ export interface Eta { network: EtaNetwork; minutes: number; seconds: number; so
 
 /** At least this many recent deliveries are needed before real times replace the typed estimate. */
 export const ETA_MIN_SAMPLE = 5;
-const RECENT_WINDOW = 20;
+/** Only the newest orders count, so yesterday's slow night does not frighten today's customers. */
+const RECENT_WINDOW = 5;
 const CACHE_MS = 60_000;
 const cache = new Map<string, { at: number; value: Eta }>();
 
@@ -46,8 +47,8 @@ export function durationText(seconds: number): string {
 
 /**
  * Estimated delivery time for a network, or null when the owner has switched estimates off.
- * With "use real recent times" on, it is the median paid→delivered time of the last 20 delivered orders
- * on that network; with fewer than 5 such orders it falls back to the typed minutes.
+ * With "use real recent times" on, it is the median paid→delivered time of the 5 newest orders that were delivered
+ * on that network (or the tracker's longer time while the network is slow); with fewer than 5 such orders it falls back to the typed minutes.
  */
 export async function estimateDelivery(network: string): Promise<Eta | null> {
   const s = await getSetting('eta');
@@ -67,12 +68,15 @@ export async function estimateDelivery(network: string): Promise<Eta | null> {
     const r = await one<{ n: number; median: number | null }>(`SELECT count(*)::int AS n, percentile_cont(0.5) WITHIN GROUP (ORDER BY secs) AS median FROM (
         SELECT extract(epoch FROM delivered_at - paid_at) AS secs FROM orders
         WHERE network_code = $1 AND status = 'successful' AND paid_at IS NOT NULL AND delivered_at >= paid_at AND ($2 OR NOT is_test OR product_snapshot->>'admin_placed' = 'true') AND NOT EXISTS (SELECT 1 FROM order_events ev WHERE ev.order_id = orders.id AND ev.event_type IN ('delivery_failed','review_required','admin_requeued','review_resolved_delivered')) AND delivered_at > now() - interval '24 hours' AND ${BY_SUPPLIER(3)}
-        ORDER BY delivered_at DESC LIMIT ${RECENT_WINDOW}) t`, [net, includeTest, sup]);
+        ORDER BY paid_at DESC LIMIT ${RECENT_WINDOW}) t`, [net, includeTest, sup]);
     if (r && r.n >= ETA_MIN_SAMPLE && r.median !== null) {
       const secs = Math.max(0, Math.round(Number(r.median)));
       value = { network: net, minutes: Math.max(1, Math.ceil(secs / 60)), seconds: secs, source: 'recent', sample: r.n,
         text: secs < 60 ? 'Recent orders arrived in under a minute' : `Recent orders arrived in ${durationText(secs)}` };
     }
+    // Finished orders alone hide a network that has just slowed down. When the tracker says slow (orders are waiting), the longer time is shown.
+    const live = await liveDelivery(net);
+    if (live?.state === 'slow' && live.minutes * 60 > value.seconds) value = { network: net, minutes: live.minutes, seconds: live.minutes * 60, source: 'recent', sample: r?.n ?? 0, text: `Estimated delivery: ${durationText(live.minutes * 60)}` };
   }
   cache.set(key, { at: Date.now(), value });
   return value;
@@ -114,8 +118,8 @@ const liveCache = new Map<string, { at: number; value: LiveDelivery }>();
 export function clearLiveCache() { liveCache.clear(); }
 
 /**
- * What the delivery card shows for a network. Normal: the median time of recent deliveries (last 20 in the past
- * 24 hours, at least 3), rounded up, or the owner's typed minutes. Slow: the last 2 hours run well above the typed
+ * What the delivery card shows for a network. Normal: the median time of the 5 newest orders delivered in the past
+ * 3 hours (at least 3; by when they were paid, so an old order that finally arrives does not count as today's speed), rounded up, or the owner's typed minutes. Slow: the last 2 hours run well above the typed
  * time (more than double and 15+ minutes over), 5+ paid orders are waiting on that network, or 2+ paid orders have waited far longer than usual without being delivered.
  */
 export async function liveDelivery(network: string): Promise<LiveDelivery | null> {
@@ -131,16 +135,16 @@ export async function liveDelivery(network: string): Promise<LiveDelivery | null
   const supRow = sup ? await one<{ adapter: string }>('SELECT adapter FROM suppliers WHERE id = $1', [sup]) : null;
   const supStyle: 'datasika' | 'datamart' = String(supRow?.adapter ?? '').startsWith('datamart') ? 'datamart' : 'datasika';
   const stats = (window: string) => one<{ n: number; median: number | null; n2: number; median2: number | null; last_secs: number | null; last_at: Date | null; held: number; waiting: number; wait_median: number | null; recent: { secs: number; at: string; ref: string }[] | null; flight_ref: string | null; flight_at: Date | null }>(`
-    WITH d AS (SELECT extract(epoch FROM delivered_at - paid_at) AS secs, delivered_at, reference AS ref FROM orders
+    WITH d AS (SELECT extract(epoch FROM delivered_at - paid_at) AS secs, delivered_at, paid_at, reference AS ref FROM orders
                WHERE network_code = $1 AND status = 'successful' AND paid_at IS NOT NULL AND delivered_at >= paid_at AND ($2 OR NOT is_test OR product_snapshot->>'admin_placed' = 'true') AND NOT EXISTS (SELECT 1 FROM order_events ev WHERE ev.order_id = orders.id AND ev.event_type IN ('delivery_failed','review_required','admin_requeued','review_resolved_delivered'))
-                 AND delivered_at > now() - interval '${window}' AND ${BY_SUPPLIER(3)} ORDER BY delivered_at DESC LIMIT 10)
+                 AND delivered_at > now() - interval '${window}' AND ${BY_SUPPLIER(3)} ORDER BY paid_at DESC LIMIT 5)
     SELECT (SELECT count(*)::int FROM d) AS n,
            (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY secs) FROM d) AS median,
            (SELECT count(*)::int FROM d WHERE delivered_at > now() - interval '2 hours') AS n2,
            (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY secs) FROM d WHERE delivered_at > now() - interval '2 hours') AS median2,
-           (SELECT secs FROM d ORDER BY delivered_at DESC LIMIT 1) AS last_secs,
-           (SELECT delivered_at FROM d ORDER BY delivered_at DESC LIMIT 1) AS last_at,
-           (SELECT COALESCE(json_agg(x), '[]'::json) FROM (SELECT secs, delivered_at AS at, right(ref, 4) AS ref FROM d ORDER BY delivered_at DESC LIMIT 2) x) AS recent,
+           (SELECT secs FROM d ORDER BY paid_at DESC LIMIT 1) AS last_secs,
+           (SELECT delivered_at FROM d ORDER BY paid_at DESC LIMIT 1) AS last_at,
+           (SELECT COALESCE(json_agg(x), '[]'::json) FROM (SELECT secs, delivered_at AS at, right(ref, 4) AS ref FROM d ORDER BY paid_at DESC LIMIT 2) x) AS recent,
            (SELECT right(reference, 4) FROM orders WHERE network_code = $1 AND status = 'processing' AND paid_at > now() - interval '3 hours' AND ($2 OR NOT is_test OR product_snapshot->>'admin_placed' = 'true') AND ${BY_SUPPLIER(3)} ORDER BY paid_at DESC LIMIT 1) AS flight_ref,
            (SELECT paid_at FROM orders WHERE network_code = $1 AND status = 'processing' AND paid_at > now() - interval '3 hours' AND ($2 OR NOT is_test OR product_snapshot->>'admin_placed' = 'true') AND ${BY_SUPPLIER(3)} ORDER BY paid_at DESC LIMIT 1) AS flight_at,
            (SELECT count(*)::int FROM orders WHERE network_code = $1 AND status IN ('processing','needs_review') AND paid_at < now() - make_interval(mins => $4::int) AND paid_at > now() - interval '6 hours' AND ($2 OR NOT is_test OR product_snapshot->>'admin_placed' = 'true') AND ${BY_SUPPLIER(3)} AND ${NOT_OVERTAKEN} AND ${NOT_NUMBER_ISSUE}) AS waiting,

@@ -171,7 +171,7 @@ export function CheckoutPage() {
                   </label>
                 ))}
               </div>
-              {storeSlug && <p className="small" style={{ margin: '12px 0 0' }}>{check && !quote.express && eta?.enabled && eta.networks[network] ? <>Your data arrives {eta.networks[network].text ? `in about ${eta.networks[network].text}` : 'shortly'} after you pay.</> : 'Your data is sent to the number above as soon as payment is confirmed.'} You will enter your Mobile Money number once, on Paystack.</p>}
+              {storeSlug && <p className="small" style={{ margin: '12px 0 0' }}>{check && !quote.express && eta?.enabled && eta.networks[network] ? <>{liveEtaText(delivery, network) || eta.networks[network].text}.</> : 'Your data is sent to the number above as soon as payment is confirmed.'} You will enter your Mobile Money number once, on Paystack.</p>}
               <p className="tiny muted" style={{ margin: '10px 0 0' }}>{method === 'wallet' ? 'The amount is taken from your AIG Data Solution wallet straight away. If the order fails, it goes back into your wallet.' : "You'll confirm the payment on Paystack's secure page. AIG Data Solution never sees your Mobile Money PIN or card details."}</p>
             </div>
 

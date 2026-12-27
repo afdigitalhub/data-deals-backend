@@ -259,6 +259,8 @@ test('estimated delivery time: off shows nothing; typed minutes; real recent tim
 
   // Real recent times: fewer than 5 delivered MTN orders -> typed minutes; 5 or more -> median of real times.
   assert.equal((await owner.put('/api/admin/settings/eta', { enabled: true, use_recent: true, minutes: { MTN: 7, AT: 3, TELECEL: 9 } })).status, 200);
+  assert.match((await c.get('/api/public/eta')).data.networks.MTN.text, /about 30 minutes/, 'five or more paid orders waiting: the same slow time as the tracker');
+  await sql(`UPDATE orders SET paid_at = now() - interval '2 days' WHERE status IN ('queued','needs_review')`); mod.orders.clearEtaCache();
   assert.equal((await c.get('/api/public/eta')).data.networks.MTN.source, 'typical');
   const refs = [];
   for (let i = 0; i < 5; i++) {
@@ -277,6 +279,21 @@ test('estimated delivery time: off shows nothing; typed minutes; real recent tim
   mod.orders.clearEtaCache();
   assert.equal((await c.get('/api/public/eta')).data.networks.MTN.text, 'Recent orders arrived in about 6 minutes');
   assert.equal((await c.get('/api/public/eta')).data.networks.AT.source, 'typical', 'other networks keep the typed time');
+  // Yesterday's slow orders that arrive this morning do not frighten new customers: only the newest orders count.
+  const late = [];
+  for (let i = 0; i < 8; i++) { const x = await checkout(c, product, { recipient_phone: `024123470${i}` }); await payOrder(x.data.reference); late.push(x.data.reference); }
+  await mod.jobs.drainJobs();
+  await sql(`UPDATE orders SET status = 'successful', paid_at = now() - interval '12 hours', delivered_at = now() - interval '1 minute' WHERE reference = ANY($1)`, [late]);
+  mod.orders.clearEtaCache();
+  assert.equal((await c.get('/api/public/eta')).data.networks.MTN.text, 'Recent orders arrived in about 6 minutes');
+  assert.equal((await c.get('/api/public/delivery')).data.networks.MTN.state, 'normal', 'the tracker agrees');
+  // The network slows down now: orders wait, nothing new is delivered, so the longer time is shown by itself.
+  await sql(`UPDATE orders SET paid_at = now() - interval '5 hours', delivered_at = now() - interval '4 hours 54 minutes' WHERE reference = ANY($1)`, [refs]);
+  await sql(`UPDATE orders SET delivered_at = now() - interval '5 hours' WHERE reference = ANY($1)`, [late]);
+  await sql(`UPDATE orders SET paid_at = now() - interval '2 days', delivered_at = now() - interval '47 hours' WHERE status = 'successful' AND NOT reference = ANY($1)`, [[...refs, ...late]]);
+  await sql(`UPDATE orders SET status = 'processing', delivered_at = NULL, paid_at = now() - interval '3 hours' WHERE reference = ANY($1)`, [late.slice(0, 2)]);
+  mod.orders.clearEtaCache();
+  assert.match((await c.get('/api/public/eta')).data.networks.MTN.text, /^Estimated delivery: about 3 hours/);
 });
 
 test('number check before payment: verified after a delivery, otherwise not verified', async () => {
