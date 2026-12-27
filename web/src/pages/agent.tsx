@@ -6,7 +6,7 @@ import { DashHero, OrderTiles } from '../components/DashHero';
 import { Marquee } from '../components/Marquee';
 import { AgentAnnouncements } from '../components/Announcements';
 import { OrderCard, type OrderCardData } from '../components/OrderCard';
-import { ServicePrices } from './storeservices';
+import { StoreExtras, useStoreExtras, ServicePrices } from './storeservices';
 import { FlyerManager, StoreFlyers } from '../components/Flyers';
 import { SpinPromoManager } from '../components/SpinPromoManager';
 import { AgentRewardWheel } from '../components/AgentWheel';
@@ -1456,6 +1456,7 @@ export function StorePage({ slug }: { slug: string }) {
   useEffect(() => { get(`/api/store/${encodeURIComponent(slug)}`).then((r) => { setStoreJoin(r.store?.joinSlug || null); if (r.store) rememberStoreBrand(r.store); setD(r); }).catch((e) => setErr(errMsg(e))); return () => setStoreJoin(null); }, [slug]);
   usePageTitle(d?.store?.storeName || 'Store');
   const { config } = useApp();
+  const extras = useStoreExtras(slug, !!d && !d.store?.closedReason);
   const all: StoreProduct[] = useMemo(() => d?.products || [], [d]);
   const netCodes: string[] = useMemo(() => { const c = (config?.networks || []).map((n) => n.code); return (c.length ? c : ['MTN', 'TELECEL', 'AT']).filter((code) => all.some((p) => p.network === code)); }, [config, all]);
   // The network tabs follow the scrolling: MTN, then Telecel, then AirtelTigo, all on one page.
@@ -1464,7 +1465,7 @@ export function StorePage({ slug }: { slug: string }) {
     const io = new IntersectionObserver((es) => { const v = es.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0]; if (v) setNet((v.target as HTMLElement).dataset.net || null); }, { rootMargin: '-130px 0px -60% 0px' });
     document.querySelectorAll('.store-net').forEach((el) => io.observe(el));
     return () => io.disconnect();
-  }, [d, netCodes]);
+  }, [d, netCodes, extras]);
   const jump = (code: string) => { setNet(code); document.getElementById(`store-net-${code}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
   if (err) return <SiteLayout><div className="container section"><Empty icon={<IcStore />} title="Store not found">{err}</Empty><div className="row" style={{ justifyContent: 'center' }}><Link to="/" className="btn btn-dark">Go to AIG Data Solution</Link></div></div></SiteLayout>;
   if (!d) return <SiteLayout><Loading /></SiteLayout>;
@@ -1505,6 +1506,10 @@ export function StorePage({ slug }: { slug: string }) {
             <Link to={`/store/${s.slug}/bulk`} className="store-many"><IcList width={20} height={20} /><span><b>Buying for many numbers?</b><small>Paste your list and pay once</small></span><em aria-hidden="true">›</em></Link>
             <div className="store-tabs"><NetworkPicker value={net} onChange={jump} /></div>
             {all.some((p) => p.category === 'express') && <button type="button" className="chip exp-chip exp-jump" onClick={() => document.getElementById('store-express')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>MTN Express<IcArrow aria-hidden="true" width={14} height={14} /></button>}
+            {extras && (extras.mashup.length > 0 || extras.afaMinor !== null) && <div className="sx-jumps">
+              {extras.mashup.length > 0 && <button type="button" className="chip exp-chip" onClick={() => document.getElementById('store-mashup')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>MTN MashUp<IcArrow aria-hidden="true" width={14} height={14} /></button>}
+              {extras.afaMinor !== null && <button type="button" className="chip exp-chip" onClick={() => document.getElementById('store-afa')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>AFA registration<IcArrow aria-hidden="true" width={14} height={14} /></button>}
+            </div>}
             <p className="store-facts"><span>{all.length} bundle{all.length === 1 ? '' : 's'}</span><span>Fast delivery</span><span>Pay with MoMo</span></p>
             {all.length === 0 ? <div className="card-soft small">No bundles in this store yet.</div> : netCodes.map((code) => {
               const items = all.filter((p) => p.network === code && p.category !== 'express');
@@ -1522,7 +1527,8 @@ export function StorePage({ slug }: { slug: string }) {
                   <div className="bcard-grid store-grid">
                     {ex.map((p) => <BundleCard key={p.id} p={{ ...p, feeMinor: 0 } as any} onBuy={() => { setFormErr(null); setPick(p.id); }} />)}
                   </div>
-                </section>}</Fragment>
+                </section>}
+                {code === 'MTN' && extras && <StoreExtras slug={s.slug} x={extras} />}</Fragment>
               );
             })}
             <Link to={`/store/${s.slug}/numbers`} className="store-many"><IcCheckCircle width={20} height={20} /><span><b>Verify many numbers</b><small>We keep checking until they are ready</small></span><em aria-hidden="true">›</em></Link>

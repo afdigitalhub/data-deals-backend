@@ -2,9 +2,10 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { get, post, put } from '../lib/api';
 import { ghs } from '../lib/format';
-import { usePageTitle } from '../lib/router';
+import { Link, usePageTitle } from '../lib/router';
 import { SiteLayout } from '../components/layout';
-import { Alert, Field, Input, Loading, Select, Spinner, errMsg, fieldErr } from '../components/ui';
+import { Alert, Field, Input, Loading, NetworkBadge, Select, Spinner, errMsg, fieldErr } from '../components/ui';
+import { SizeText } from '../components/delivery';
 
 const mbText = (mb: number) => (mb >= 1024 ? `${(mb / 1024).toFixed(2).replace(/\.?0+$/, '')} GB` : `${mb} MB`);
 
@@ -97,10 +98,56 @@ export function StoreChecker({ slug }: { slug: string }) {
   );
 }
 
+/** What the store sells besides bundles, for the store page. Null until known; only services that are on sale right now. */
+export function useStoreExtras(slug: string, on: boolean): { mashup: any[]; afaMinor: number | null } | null {
+  const [x, setX] = useState<{ mashup: any[]; afaMinor: number | null } | null>(null);
+  useEffect(() => {
+    if (!on) return;
+    let off = false;
+    get(`/api/store/${encodeURIComponent(slug)}/services`).then((r) => { if (!off) setX({ mashup: r.mashup?.available ? r.mashup.items : [], afaMinor: r.afa?.available ? r.afa.priceMinor : null }); }).catch(() => {});
+    return () => { off = true; };
+  }, [slug, on]);
+  return x;
+}
+
+/** MTN MashUp packages and AFA registration, shown as cards next to the MTN bundles on a store link. */
+export function StoreExtras({ slug, x }: { slug: string; x: { mashup: any[]; afaMinor: number | null } }) {
+  const q = `?store=${encodeURIComponent(slug)}`;
+  return (
+    <>
+      {x.mashup.length > 0 && <section id="store-mashup" data-net="MTN" className="store-net">
+        <div className="store-net-head"><NetworkBadge code="MTN" /><h3>MTN MashUp</h3><span>{x.mashup.length} package{x.mashup.length === 1 ? '' : 's'}</span></div>
+        <p className="small muted" style={{ margin: '-4px 0 10px' }}>Data, calls and SMS in one package.</p>
+        <div className="bcard-grid store-grid">
+          {x.mashup.map((i) => (
+            <div key={i.comboCost} className="bcard" data-net="MTN">
+              <SizeText mb={i.mb} />
+              <span className="sx-in">{i.onnetMins} MTN mins, {i.offnetMins} other mins, {i.sms} SMS</span>
+              <span className="bcard-chip">{i.validityDays} days</span>
+              <div className="bcard-bottom"><b className="bcard-price">{ghs(i.priceMinor)}</b><Link to={`/mashup${q}&pick=${encodeURIComponent(i.comboCost)}`} className="btn btn-yellow btn-sm" aria-label={`Buy MTN MashUp for ${ghs(i.priceMinor)}`}>Buy</Link></div>
+            </div>
+          ))}
+        </div>
+      </section>}
+      {x.afaMinor !== null && <section id="store-afa" data-net="MTN" className="store-net">
+        <div className="store-net-head"><NetworkBadge code="MTN" /><h3>AFA registration</h3></div>
+        <div className="bcard-grid store-grid sx-one">
+          <div className="bcard" data-net="MTN">
+            <div className="size-text"><b>MTN AFA</b></div>
+            <span className="sx-in">Register your MTN number for AFA with your Ghana Card</span>
+            <div className="bcard-bottom"><b className="bcard-price">{ghs(x.afaMinor)}</b><Link to={`/afa${q}`} className="btn btn-yellow btn-sm" aria-label={`Register for AFA for ${ghs(x.afaMinor)}`}>Register</Link></div>
+          </div>
+        </div>
+      </section>}
+    </>
+  );
+}
+
 export function StoreMashup({ slug }: { slug: string }) {
   const { cat: all, err: loadErr } = useStoreCatalog(slug);
   const cat = all?.mashup;
-  const [pick, setPick] = useState<number | null>(null);
+  // Coming from a card on the store page: that package is already chosen.
+  const [pick, setPick] = useState<number | null>(() => Number(new URLSearchParams(location.search).get('pick')) || null);
   const [phone, setPhone] = useState('');
   const { busy, err, go } = usePayFlow(slug, 'mashup');
   const item = cat?.items?.find((i: any) => i.comboCost === pick);
@@ -111,7 +158,7 @@ export function StoreMashup({ slug }: { slug: string }) {
         <>
           <div className="stack" style={{ gap: 10 }}>
             {cat.items.map((i: any) => (
-              <button type="button" key={i.comboCost} onClick={() => setPick(i.comboCost)} className="card" style={{ textAlign: 'left', cursor: 'pointer', borderColor: pick === i.comboCost ? '#0D4F38' : undefined, borderWidth: pick === i.comboCost ? 2 : 1 }}>
+              <button type="button" key={i.comboCost} aria-pressed={pick === i.comboCost} ref={(el) => { if (el && pick === i.comboCost && !el.dataset.seen) { el.dataset.seen = '1'; el.scrollIntoView({ block: 'center' }); } }} onClick={() => setPick(i.comboCost)} className="card" style={{ textAlign: 'left', cursor: 'pointer', borderColor: pick === i.comboCost ? '#0D4F38' : undefined, borderWidth: pick === i.comboCost ? 2 : 1 }}>
                 <div className="row" style={{ justifyContent: 'space-between' }}><b style={{ fontSize: '1.15rem' }}>{ghs(i.priceMinor)}</b><span className="tiny muted">{i.validityDays} days</span></div>
                 <div className="small" style={{ marginTop: 6 }}>{mbText(i.mb)} data · {i.onnetMins} MTN mins · {i.offnetMins} other-network mins · {i.sms} SMS</div>
               </button>

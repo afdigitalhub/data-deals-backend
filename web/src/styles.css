@@ -4009,3 +4009,10 @@ body:has(.claim-fab) .share-fab, body:has(.install-banner) .share-fab, body:has(
 @media (prefers-reduced-motion: no-preference) { .hm-fire { animation: dfire 1.6s ease-in-out infinite; } }
 @media (max-width: 350px) { .htrack-mini { gap: 5px; } .htrack-mini b { font-size: .78rem; } .hm-fast { display: none; } }
 .dcard-last { margin-top: 4px; font-size: .78rem; line-height: 1.35; color: rgba(255,255,255,.86); }
+
+/* MashUp and AFA on a store page */
+.sx-jumps { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; }
+.sx-in { font-size: .78rem; line-height: 1.35; font-weight: 600; }
+.sx-one .size-text b { font-size: 1.25rem; }
+.store-net#store-mashup, .store-net#store-afa { scroll-margin-top: 190px; }
+.sx-jumps .chip { padding-left: 11px; padding-right: 11px; font-size: .84rem; }
