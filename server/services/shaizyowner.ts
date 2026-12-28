@@ -66,11 +66,11 @@ async function refunds(p: Period): Promise<OwnerReply> {
   const w = await q(`SELECT o.reference, r.amount_minor AS m, r.payout_momo, o.payment_source AS s FROM refunds r JOIN orders o ON o.id = r.order_id WHERE r.status IN ('requested','approved','processing') AND NOT o.is_test ORDER BY r.id LIMIT 10`);
   return { reply: `${p.name}\nRefunds sent: ${r.done} (${ghs(Number(r.donem))})\nRejected: ${r.no}\n\nWaiting now: ${w.length}${w.length ? `\n${w.map((x: any) => `• ${x.reference}: ${ghs(Number(x.m))}${x.s === 'wallet' ? ', to the wallet' : x.payout_momo ? ', MoMo number received' : ', waiting for their MoMo number'}`).join('\n')}` : ''}`, links: [to('Cancelled and refunds', '/admin/cancelled')] };
 }
-async function byStatus(p: Period | null, kind: 'failed' | 'waiting' | 'done'): Promise<OwnerReply> {
+async function byStatus(p: Period | null, kind: 'failed' | 'waiting' | 'done', all = false): Promise<OwnerReply> {
   const S = { failed: `('failed')`, waiting: `('paid','queued','processing','needs_review')`, done: `('successful')` }[kind]; const name = { failed: 'failed', waiting: 'not finished yet', done: 'delivered' }[kind]; const use = p ?? null;
   const w = use ? `AND ${IN(kind === 'done' ? 'o.delivered_at' : 'o.paid_at')}` : ''; const a = use ? [use.from, use.to] : [];
   const c = (await one(`SELECT count(*)::int AS n, COALESCE(sum(o.total_minor),0)::bigint AS m FROM orders o WHERE ${PAID} AND o.status IN ${S} ${w}`, a))!;
-  const rows = kind === 'done' ? [] : await q(`SELECT o.reference, o.network_code AS c, o.product_snapshot->>'name' AS name, o.recipient_phone AS ph, o.status, o.paid_at FROM orders o WHERE ${PAID} AND o.status IN ${S} ${w} ORDER BY o.paid_at LIMIT 8`, a);
+  const rows = kind === 'done' ? [] : await q(`SELECT o.reference, o.network_code AS c, o.product_snapshot->>'name' AS name, o.recipient_phone AS ph, o.status, o.paid_at FROM orders o WHERE ${PAID} AND o.status IN ${S} ${w} ORDER BY o.paid_at LIMIT ${all ? 40 : 8}`, a);
   const age = (d: string) => { const m = Math.round((Date.now() - new Date(d).getTime()) / 60_000); return m < 60 ? n(m, 'minute') : m < 2880 ? n(Math.round(m / 60), 'hour') : n(Math.round(m / 1440), 'day'); };
   return { reply: `${use ? use.name : 'Right now'}: ${n(c.n, 'order')} ${name}, ${ghs(Number(c.m))}.${rows.length ? `\n\nOldest first:\n${rows.map((x: any) => `• ${x.reference}: ${net(x.c)} ${x.name} to ${x.ph}${x.status === 'needs_review' ? ', reviewing' : ''}, paid ${age(x.paid_at)} ago`).join('\n')}${c.n > rows.length ? `\nand ${c.n - rows.length} more` : ''}` : ''}`,
     links: [kind === 'failed' ? to('Failed orders', '/admin/failed') : to('Orders', '/admin/orders'), ...(kind === 'waiting' ? [to('Reviewing', '/admin/review')] : [])] };
@@ -83,10 +83,14 @@ async function complaints(p: Period | null): Promise<OwnerReply> {
 
 /** Things only the owner may do, and only with his own hands on the page. */
 const ACTION = /^(please |pls |can you |could you |kindly |shaizy )*(refund|approve|reject|pay|send|change|set|increase|reduce|delete|remove|block|unblock|cancel|give|transfer|deliver|mark)\b/;
+/** "Send me the failed numbers" asks to see a list. "Send me money" or "send me 5GB" does not. */
+const SHOW_ME = /^\W*(please |pls |can you |could you |kindly |shaizy )*(send|give) (me|us)\b.*\b(failed|pending|undelivered|delivered|refund(ed|s)?|unverified|complain\w*|numbers?|list|orders?|transactions?|agents?|customers?|sales|sold|profit|records?|reports?|summary)\b/;
+const WANTS_GOODS = /\b(money|cash|momo|cedis?|ghs|free|code|codes|\d+(\.\d+)? ?(gb|mb))\b/;
 export async function ownerReport(t: string, raw: string): Promise<OwnerReply | null> {
   const s = ` ${raw.toLowerCase()} ${t} `; const p = periodIn(s); const today = periodIn('today')!;
   if (/\b(password|api key|secret|token|database|sql|server key|env)\b/.test(s) && !/\b(change|forgot|reset|my) (my )?password\b/.test(s)) return { reply: 'I do not have passwords, keys or database access, so I cannot show or run them, even for you. That keeps the business safe if someone gets into your account.', links: [to('Security', '/admin/security')] };
-  if (ACTION.test(raw.trim().toLowerCase()) && !/\breport|record|summary\b/.test(s)) {
+  const low = raw.trim().toLowerCase(); const showMe = SHOW_ME.test(low) && !WANTS_GOODS.test(low); const all = /\b(all|every|numbers?|list)\b/.test(low);
+  if (!showMe && ACTION.test(low) && !/\breport|record|summary\b/.test(s)) {
     const ref = /\bAIG[A-Z0-9]{7}\b/i.exec(raw)?.[0]?.toUpperCase();
     return { reply: 'I do not move money, change prices or approve anything by myself. That stays in your hands, so no mistake or trick can do it. Open the page below and tap the button there.', links: [ref ? to(`Open ${ref}`, `/admin/orders/${ref}`) : /withdraw/.test(s) ? to('Withdrawals', '/admin/agents?tab=withdrawals') : /price/.test(s) ? to('Products and prices', '/admin/products') : /refund/.test(s) ? to('Cancelled and refunds', '/admin/cancelled') : to('Dashboard', '/admin')] };
   }
@@ -98,8 +102,8 @@ export async function ownerReport(t: string, raw: string): Promise<OwnerReply | 
   if (/\b(new|how many|number of|total)\b.*\b(customers?|users?|accounts?|people)\b/.test(s)) return customers(p ?? today);
   if (/\b(most|best|top)\b.*\b(sold|selling|bundle|size|product)\b|\bwhich (network|bundle|size)\b.*\b(sell|sold|buy|more|most|best)\w*\b/.test(s)) return bestSellers(p ?? periodIn('this month')!);
   if (/\b(successful|delivered|completed)\b/.test(s) && /\b(orders?|transactions?|how many|sales)\b/.test(s)) return byStatus(p ?? today, 'done');
-  if (/\bfailed\b/.test(s)) return byStatus(p, 'failed');
-  if (/\b(pending|not delivered|undelivered|unfinished|still sending|processing|on the way)\b/.test(s) && /\b(orders?|transactions?|how many|what|list|show)\b/.test(s)) return byStatus(p, 'waiting');
+  if (/\bfailed\b/.test(s)) return byStatus(p, 'failed', all);
+  if (/\b(pending|not delivered|undelivered|unfinished|still sending|processing|on the way)\b/.test(s) && /\b(orders?|transactions?|how many|what|list|show|numbers?)\b/.test(s)) return byStatus(p, 'waiting', all);
   if (/\b(report|summary|record|statement)\b/.test(s)) { const r = await summary(p ?? today); return { reply: `${r.reply}\n\nI also put the daily record in your inbox every night, and the full week every Monday.`, links: [...r.links, to('My inbox', '/account/inbox')] }; }
   if (p && /\b(sales?|sold|profit|made?|make|earn\w*|revenue|income|orders?|business|money|how (is|was|much|many)|going)\b/.test(s)) return summary(p);
   if (/^(sales|my sales|profit|my profit|total profit|total sales|how is business|how is the business)\b/.test(raw.trim().toLowerCase())) return summary(p ?? today);

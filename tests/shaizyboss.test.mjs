@@ -64,3 +64,10 @@ test('a question from the owner that Shaizy does not know goes to the rest of th
   const n = await sql(`SELECT body FROM notifications WHERE user_id = $1 AND type = 'admin_alert' AND title LIKE '%asked me something%'`, [u.id]); assert.equal(n.length, 1); assert.match(n[0].body, /repair my fridge/);
   await ask(Q, guest); assert.equal((await sql(`SELECT count(*)::int AS n FROM notifications WHERE title LIKE '%asked me something%'`))[0].n, 1, 'a visitor never sends one');
 });
+test('"send me" a list is answered; "send me" money or data is still refused', async () => {
+  const f = await sql(`SELECT reference, recipient_phone AS ph FROM orders WHERE status = 'failed' AND NOT is_test AND paid_at IS NOT NULL ORDER BY paid_at LIMIT 40`);
+  for (const q of ['Send me all failed numbers', 'send me the failed orders', 'please give me failed numbers', 'pls send me the list of failed orders']) { const r = await ask(q); assert.doesNotMatch(r.reply, /do not move money/, q); assert.match(r.reply, /failed/, q); for (const x of f) assert.ok(r.reply.includes(x.reference) && r.reply.includes(x.ph), `${q}: ${r.reply}`); }
+  assert.match((await ask('send me the pending numbers')).reply, /not finished yet/); assert.doesNotMatch((await ask('send me sales report')).reply, /do not move money/);
+  for (const q of ['send me money', 'send me 5GB', 'give me 200 cedis from sales', 'send all failed orders', 'send the failed orders again', 'refund all failed orders', 'pay my agents']) { const r = await ask(q); assert.ok(!/Oldest first/.test(r.reply) || !/^send me/.test(q), `${q}: ${r.reply}`); }
+  assert.match((await ask('refund all failed orders')).reply, /do not move money/); for (const x of f) assert.ok(!(await ask('Send me all failed numbers', guest)).reply.includes(x.reference));
+});
