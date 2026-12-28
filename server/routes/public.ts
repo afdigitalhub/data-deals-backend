@@ -1,3 +1,4 @@
+import { servicesOnSale } from '../services/serviceorders.js';
 import { creditView } from '../services/credit.js';
 import { memo } from '../lib/memo.js';
 import { z } from 'zod';
@@ -124,6 +125,7 @@ export function registerPublicRoutes(r: Router) {
       networks,
       payments: { enabled: mode !== 'not_configured', testMode: mode !== 'live' },
       hasAirtime,
+      services: servicesOnSale(),
       pointsOn: !!s.rewards?.points?.enabled || !!s.rewards?.milestone?.enabled,
       communityOn: s.community?.enabled !== false,
       referralOn: s.rewards?.referral?.enabled !== false,

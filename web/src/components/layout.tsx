@@ -37,7 +37,7 @@ const MENU_ICON: Record<MenuIcon, ReactNode> = {
 function useMenu(): { title: string; items: DrawerItem[] }[] {
   const { user, agent, config } = useApp();
   const isAgent = !!agent && !['rejected', 'pending', 'pending_payment'].includes(agent.status);
-  return buildMenu({ signedIn: !!user, isAgent, isSubAgent: !!agent?.isSubAgent, whatsapp: config?.business.whatsappNumber, community: config?.communityOn !== false, airtime: !!config?.hasAirtime, moreServices: false, points: !!config?.pointsOn, spin: config?.spinOn !== false, leaderboard: config?.leaderboardOn !== false, priceLock: !!config?.priceLockOn, payLater: !!user?.payLater }).map((g) => ({
+  return buildMenu({ signedIn: !!user, isAgent, isSubAgent: !!agent?.isSubAgent, whatsapp: config?.business.whatsappNumber, community: config?.communityOn !== false, airtime: !!config?.hasAirtime, services: config?.services, points: !!config?.pointsOn, spin: config?.spinOn !== false, leaderboard: config?.leaderboardOn !== false, priceLock: !!config?.priceLockOn, payLater: !!user?.payLater }).map((g) => ({
     title: g.title, items: g.items.map((i) => ({ ...i, icon: MENU_ICON[i.icon] })),
   }));
 }

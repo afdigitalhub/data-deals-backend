@@ -152,11 +152,11 @@ test('menu and quick actions by role: customer, agent, visitor', async () => {
   assert.ok(cust.includes('Become an agent') && !cust.includes('Agent store'));
   assert.ok(agent.includes('Agent store') && !agent.includes('Become an agent'));
   assert.ok(!guest.includes('Transactions') && !titles({ signedIn: false, isAgent: false }).includes('Account') && guest.includes('Become an agent'));
-  assert.deepEqual(titles({ signedIn: true, isAgent: false, whatsapp: '024' }), ['Main', 'Buy', 'More services', 'Rewards', 'Money and orders', 'Earn', 'Account', 'Help']);
+  assert.deepEqual(titles({ signedIn: true, isAgent: false, whatsapp: '024', services: { checker: true } }), ['Main', 'Buy', 'More services', 'Rewards', 'Money and orders', 'Earn', 'Account', 'Help']);
   assert.ok(cust.includes('WhatsApp us') && cust.indexOf('Spin & win') < cust.indexOf('MTN data'));
-  const more = m.buildMenu({ signedIn: true, isAgent: false }).find((g) => g.title === 'More services').items;
-  assert.ok(more.filter((i) => i.soon).every((i) => ['MTN Express', 'ECG electricity', 'Ghana Water'].includes(i.label)));
-  assert.ok(['/afa', '/result-checkers'].every((to) => more.some((i) => i.to === to && !i.soon)));
+  // Only what is on sale now is shown; AFA has no supplier yet.
+  assert.ok(!titles({ signedIn: true, isAgent: false }).includes('More services')); assert.ok(!titles({ signedIn: true, isAgent: false, services: { mashup: false, checker: false } }).includes('More services'));
+  assert.deepEqual(m.servicesNow({ mashup: true, checker: true }).map((x) => x.to), ['/mashup', '/result-checkers']); assert.deepEqual(m.servicesNow({ checker: true }).map((x) => x.to), ['/result-checkers']);
   for (const bad of ['WhatsApp bot', 'Boosting', 'Pay bills']) assert.ok(!cust.some((l) => l.includes(bad)));
   assert.deepEqual(m.quickActions({ isAgent: false }).map((a) => a.label), ['Deposit', 'Orders', 'Transactions', 'Bulk', 'Become an agent']);
   assert.equal(m.quickActions({ isAgent: true }).at(-1).label, 'Agent store');

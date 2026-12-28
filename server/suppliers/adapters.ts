@@ -1050,7 +1050,7 @@ export async function datamartCheckers(adapterKey: string): Promise<{ ok: boolea
   try {
     const { http, json } = await dmCall(dmCheckerEnv(adapterKey), 'GET', '/products');
     if (http !== 200 || json?.status !== 'success' || !Array.isArray(json.data)) { log.warn('datamart checkers list unavailable', { http, code: String(json?.code ?? '').slice(0, 40) }); return { ok: false, message: `DataMart checker list unavailable (${json?.message || `HTTP ${http}`})`, checkers: [], checkersOn: false }; }
-    const checkers = json.data.map((d: any): DsChecker => ({ id: DM_CHECKER_ID + String(d.name || '').toUpperCase(), name: `${String(d.name || '').toUpperCase()} result checker`, costMinor: toMinor(d.price) ?? 0, inStock: d.inStock === true && d.stockCount !== 0, stock: typeof d.stockCount === 'number' ? d.stockCount : null })).filter((c: DsChecker) => /^datamart:(WAEC|BECE)$/.test(c.id) && c.costMinor > 0);
+    const checkers = json.data.map((d: any): DsChecker => ({ id: DM_CHECKER_ID + String(d.name || '').toUpperCase(), name: `${String(d.name || '').toUpperCase()} checker`, costMinor: toMinor(d.price) ?? 0, inStock: d.inStock === true && d.stockCount !== 0, stock: typeof d.stockCount === 'number' ? d.stockCount : null })).filter((c: DsChecker) => /^datamart:(WAEC|BECE)$/.test(c.id) && c.costMinor > 0);
     return { ok: true, message: 'ok', checkers, checkersOn: checkers.length > 0 };
   } catch { return { ok: false, message: 'Could not reach DataMart', checkers: [], checkersOn: false }; }
 }

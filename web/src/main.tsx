@@ -44,6 +44,8 @@ const NotificationsPage = lazy(() => import('./pages/track').then((m) => ({ defa
 const BulkPage = lazy(() => import('./pages/tools').then((m) => ({ default: m.BulkPage as ComponentType<any> })));
 const NumberCheckPage = lazy(() => import('./pages/tools').then((m) => ({ default: m.NumberCheckPage as ComponentType<any> })));
 const ServiceOrderPage = lazy(() => import('./pages/services').then((m) => ({ default: m.ServiceOrderPage as ComponentType<any> })));
+const ResultCheckersPage = lazy(() => import('./pages/services').then((m) => ({ default: m.ResultCheckersPage as ComponentType<any> })));
+const MashupPage = lazy(() => import('./pages/services').then((m) => ({ default: m.MashupPage as ComponentType<any> })));
 const InstallPage = lazy(() => import('./pages/app').then((m) => ({ default: m.InstallPage as ComponentType<any> })));
 const AgentRoute = lazy(() => import('./pages/agent').then((m) => ({ default: m.AgentRoute as ComponentType<any> })));
 const JoinPage = lazy(() => import('./pages/agent').then((m) => ({ default: m.JoinPage as ComponentType<any> })));
@@ -72,9 +74,9 @@ const routes: R[] = [
   ['/', () => <HomePage />],
   ['/airtime', () => <AirtimePage />],
   ['/app', () => <InstallPage />],
-  ['/result-checkers', () => <Redirect to="/data-bundles" />],
+  ['/result-checkers', () => <ResultCheckersPage />],
   ['/afa', () => <Redirect to="/data-bundles" />],
-  ['/mashup', () => <Redirect to="/data-bundles" />],
+  ['/mashup', () => <MashupPage />],
   ['/electricity', () => <Redirect to="/data-bundles" />],
   ['/water', () => <Redirect to="/data-bundles" />],
   ['/service/:ref', (p) => <ServiceOrderPage key={p.ref} reference={p.ref.toUpperCase()} />],

@@ -26,7 +26,8 @@ test.before(async () => { await start(); owner = await makeOwner(); await sql(`U
 test.after(async () => { await stop(); srv.close(); });
 
 test('only cards in stock are on sale, at their price plus the profit', async () => {
-  const k = (await new Client().get('/api/services')).data.checker; assert.equal(k.available, true); assert.deepEqual(k.items, [{ id: 'datamart:WAEC', name: 'WAEC result checker', priceMinor: PRICE }]); assert.equal(calls[0].key, 'dm_test_key');
+  const k = (await new Client().get('/api/services')).data.checker; assert.equal(k.available, true); assert.deepEqual(k.items, [{ id: 'datamart:WAEC', name: 'WAEC checker', priceMinor: PRICE }]); assert.equal(calls[0].key, 'dm_test_key');
+  assert.deepEqual((await new Client().get('/api/public/config')).data.services, { mashup: false, checker: true }, 'the menu shows only what is on sale');
 });
 test('one card, then several: serial and PIN shown, paid once, cost kept; a text only when a number was typed', async () => {
   const b0 = await bal(); calls.length = 0; const r = await buy(); assert.equal(r.status, 201, JSON.stringify(r.data)); assert.equal(r.data.order.status, 'delivered'); assert.deepEqual(r.data.order.items, [{ serial: 'WEC1', pin: '991' }]); assert.equal(await bal(), b0 - PRICE);

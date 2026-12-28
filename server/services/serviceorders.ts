@@ -3,6 +3,7 @@
 import { one, q, tx, type Queryable } from '../db/pool.js';
 import { humanCode } from '../lib/crypto.js';
 import { log } from '../lib/log.js';
+import { config } from '../config.js';
 import { formatGhs, normalizeGhPhone } from '../lib/util.js';
 import { HttpError, conflict, notFound } from '../http/core.js';
 import { datamartBuyChecker, datamartCheckerStatus, datamartCheckers, datamartMashupBuy, datamartMashupCatalog, datamartMashupStatus, datamartReady, datasikaAfaRegister, datasikaBuyChecker, datasikaEcgMeters, datasikaPayEcg, datasikaPayWater, datasikaWaterVerify, datasikaServiceReady, datasikaServiceStatus, datasikaServices, type ServiceBuy } from '../suppliers/adapters.js';
@@ -65,6 +66,13 @@ async function catalogFor(adapter: string) {
   return load;
 }
 
+/** Which extra services are on sale, for the menu. Kept from the last look at the suppliers and refreshed behind the page, so no page ever waits for a supplier. */
+let onSale = { mashup: false, checker: false }, onSaleAt = 0;
+export function servicesOnSale() {
+  if (!config.isTest && Date.now() - onSaleAt > 120_000) { onSaleAt = Date.now(); void servicesCatalog().catch(() => {}); }
+  return onSale;
+}
+
 /** What customers see: what is on sale and the price. Prices are cost + the admin's markup. */
 export async function servicesCatalog() {
   const s: any = await getSetting('services');
@@ -109,6 +117,7 @@ export async function servicesCatalog() {
       if (!out.afa.available) out.afa.reason = 'AFA registration is not available right now.';
     }
   }
+  onSale = { mashup: !!out.mashup.available, checker: !!out.checker.available }; onSaleAt = Date.now();
   return out;
 }
 export const publicCatalog = async () => {

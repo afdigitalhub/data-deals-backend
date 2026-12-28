@@ -4,7 +4,7 @@ export type MenuIcon = 'home' | 'spin' | 'store' | 'mtn' | 'at' | 'telecel' | 'p
   | 'app' | 'bell' | 'call' | 'bolt' | 'adduser' | 'grad' | 'users' | 'msg' | 'ticket' | 'receipt' | 'verify';
 export interface MenuItem { to: string; label: string; icon: MenuIcon; external?: boolean; soon?: boolean }
 export interface MenuGroup { title: string; items: MenuItem[] }
-export interface MenuViewer { signedIn: boolean; isAgent: boolean; isSubAgent?: boolean; whatsapp?: string | null; airtime?: boolean; moreServices?: boolean; points?: boolean; spin?: boolean; leaderboard?: boolean; community?: boolean; priceLock?: boolean; payLater?: boolean }
+export interface MenuViewer { signedIn: boolean; isAgent: boolean; isSubAgent?: boolean; whatsapp?: string | null; airtime?: boolean; /** The extra services on sale now. */ services?: { mashup?: boolean; checker?: boolean }; points?: boolean; spin?: boolean; leaderboard?: boolean; community?: boolean; priceLock?: boolean; payLater?: boolean }
 
 /** Nothing unfinished is shown to customers: a service joins MORE_SERVICES when it is on sale. */
 export const COMING_SOON: MenuItem[] = [];
@@ -14,6 +14,9 @@ export const MORE_SERVICES: MenuItem[] = [
   { to: '/afa', label: 'AFA registration', icon: 'adduser' },
   { to: '/result-checkers', label: 'Result checkers', icon: 'grad' },
 ];
+
+/** Only what the supplier has on sale right now. AFA joins when a supplier for it is connected. */
+export const servicesNow = (s?: { mashup?: boolean; checker?: boolean }): MenuItem[] => MORE_SERVICES.filter((i) => (i.to === '/mashup' && s?.mashup) || (i.to === '/result-checkers' && s?.checker));
 
 export function buildMenu(v: MenuViewer): MenuGroup[] {
   const wa = v.whatsapp ? `https://wa.me/${v.whatsapp.replace(/\D/g, '').replace(/^0/, '233')}` : null;
@@ -35,7 +38,7 @@ export function buildMenu(v: MenuViewer): MenuGroup[] {
     ...(v.priceLock && !v.isAgent ? [{ to: '/price-lock', label: 'Price lock', icon: 'shield' as const }] : []),
     { to: '/data-calculator', label: 'Data calculator', icon: 'list' },
   ] });
-  if (v.moreServices !== false) g.push({ title: 'More services', items: [...MORE_SERVICES, ...COMING_SOON] });
+  const more = servicesNow(v.services); if (more.length) g.push({ title: 'More services', items: more });
   if (v.isAgent) g.push({ title: 'My business', items: [
     { to: '/agent/products', label: 'Prices', icon: 'tag' },
     ...(v.isSubAgent ? [] : [{ to: '/agent/subagents', label: 'Sub agents', icon: 'users' as const }]),
