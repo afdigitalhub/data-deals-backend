@@ -9,6 +9,7 @@ export interface PublicConfig {
   offers?: { spin: boolean; promo: boolean; free: boolean };
   spinOn?: boolean; spinMinOrderMinor?: number;
   notice?: { enabled: boolean; message: string };
+  netBreak?: { title: string; text: string };
   noCharge?: { enabled: boolean; message: string };
   networks: Network[];
   payments: { enabled: boolean; testMode: boolean };

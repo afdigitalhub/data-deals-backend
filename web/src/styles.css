@@ -4046,3 +4046,5 @@ body:has(.claim-fab) .share-fab, body:has(.install-banner) .share-fab, body:has(
 .nbreak-nets { display: inline-flex; flex: none; } .nbreak-nets .net-badge + .net-badge { margin-left: 4px; }
 .nbreak-acts { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin-top: 14px; } .nbreak-acts .nbreak-join { margin-top: 0; }
 .nbreak-buy { display: flex; align-items: center; justify-content: center; min-height: 50px; border: 1px solid var(--line); border-radius: 12px; color: var(--ink); font-weight: 700; text-decoration: none; } .nbreak-buy:focus-visible { outline: 3px solid var(--brand-text); outline-offset: 2px; }
+
+.nbreak-words { white-space: pre-line; overflow-wrap: anywhere; }

@@ -166,7 +166,14 @@ export function SettingsPage() {
     <>
       <div className="admin-head"><h1>Settings</h1></div>
       {!canEdit && <div style={{ marginBottom: 12 }}><Alert kind="info">You can view settings but only admins and owners can change them.</Alert></div>}
-      <JumpBar items={[['s-limits', 'Purchase limit'], ['s-verified', 'Always verified'], ['alert', 'Delivery alert'], ['s-business', 'Business'], ['s-eta', 'Delivery time & tracker colour'], ['s-wallet', 'Wallet'], ['s-nocharge', 'No extra charges'], ['s-notice', 'Notice bar'], ['s-maintenance', 'Maintenance'], ['s-messaging', 'SMS'], ['s-policies', 'Refund policy'], ['s-notifications', 'Notifications'], ['s-push', 'Daily phone messages'], ['s-agents', 'Agents & fees']]} />
+      <JumpBar items={[['s-netbreak', 'Short break notice'], ['s-limits', 'Purchase limit'], ['s-verified', 'Always verified'], ['alert', 'Delivery alert'], ['s-business', 'Business'], ['s-eta', 'Delivery time & tracker colour'], ['s-wallet', 'Wallet'], ['s-nocharge', 'No extra charges'], ['s-notice', 'Notice bar'], ['s-maintenance', 'Maintenance'], ['s-messaging', 'SMS'], ['s-policies', 'Refund policy'], ['s-notifications', 'Notifications'], ['s-push', 'Daily phone messages'], ['s-agents', 'Agents & fees']]} />
+      <SettingForm k="netbreak" title="Short break notice" value={s.netbreak ?? NO_WORDS} canEdit={canEdit} onSaved={reload} render={(v: any, set) => (
+        <>
+          <p className="small muted" style={{ marginTop: 0 }}>Shows at the top of the home page and on every dashboard, only while all the data of a network is out of stock. Write your own words here, or leave a box empty and the site writes it for you.</p>
+          <Field label="Heading" hint="Empty: the site names the networks that are out of stock."><Input value={v.title} maxLength={90} placeholder="MTN and AirtelTigo data are taking a short break" onChange={(e) => set({ ...v, title: e.target.value })} /></Field>
+          <Field label="Message"><Textarea value={v.text} maxLength={240} placeholder="They come back as soon as our supplier is ready. Already paid? Your money is safe." onChange={(e) => set({ ...v, text: e.target.value })} style={{ minHeight: 80 }} /></Field>
+        </>
+      )} />
       <SettingForm k="limits" title="Purchase limits" value={s.limits} canEdit={canEdit} onSaved={reload} render={(v, set) => (
         <div className="grid-3">
           <Field label="Maximum order (GHS)"><MoneyInput inputMode="decimal" minor={v.max_order_minor} onMinor={(m) => set({ ...v, max_order_minor: m })} /></Field>
@@ -380,6 +387,7 @@ function AlwaysVerified({ canEdit }: { canEdit: boolean }) {
   );
 }
 
+const NO_WORDS = { title: '', text: '' };
 function SettingForm<T>({ k, title, value, canEdit, onSaved, render }: { k: string; title: string; value: T; canEdit: boolean; onSaved: () => void; render: (v: T, set: (v: T) => void) => ReactNode }) {
   const [v, setV] = useState<T>(value);
   const [msg, setMsg] = useState<string | null>(null);

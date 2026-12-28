@@ -35,7 +35,7 @@ export function BreakNews() {
   const names = off.map((c) => NAME[c]); const who = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]; const many = names.length > 1;
   return (
     <section className="nbreak nbreak-news" role="status">
-      <div className="nbreak-top"><span className="nbreak-nets">{off.map((c) => <NetworkBadge key={c} code={c} />)}</span><div><b>{who} data {many ? 'are' : 'is'} taking a short break</b><p>{many ? 'They come' : 'It comes'} back as soon as our supplier is ready. Already paid? Your money is safe.</p></div></div>
+      <div className="nbreak-top"><span className="nbreak-nets">{off.map((c) => <NetworkBadge key={c} code={c} />)}</span><div><b>{config?.netBreak?.title || `${who} data ${many ? 'are' : 'is'} taking a short break`}</b><p className="nbreak-words">{config?.netBreak?.text || `${many ? 'They come' : 'It comes'} back as soon as our supplier is ready. Already paid? Your money is safe.`}</p></div></div>
       <div className="nbreak-acts">
         {url && <a className="nbreak-join" href={url} target="_blank" rel="noopener"><IcWhatsApp width={20} height={20} aria-hidden="true" />Join our WhatsApp channel</a>}
         {on.length > 0 && <Link className="nbreak-buy" to={`/data-bundles?network=${on[0]}`}>Buy {NAME[on[0]!]} now</Link>}

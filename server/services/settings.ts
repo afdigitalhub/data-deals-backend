@@ -64,6 +64,8 @@ export const settingSchemas = {
   morning_report: z.object({ enabled: z.boolean(), hour: z.number().int().min(4).max(11), email: z.boolean(), phone: z.boolean() }),
   maintenance: z.object({ enabled: z.boolean(), message: z.string().trim().max(300) }),
   notice: z.object({ enabled: z.boolean(), message: z.string().trim().max(240) }),
+  // His own words for the short break card. Empty = the site writes it, naming the networks by itself.
+  netbreak: z.object({ title: z.string().trim().max(90, 'Keep the heading to 90 letters'), text: z.string().trim().max(240, 'Keep the message to 240 letters') }),
   nocharge: z.object({ enabled: z.boolean(), message: z.string().trim().max(160) }),
   policies: z.object({ refund_window_days: z.number().int().min(0).max(90), refund_by_hand: z.boolean().optional() }),
   notifications: z.object({ email_enabled: z.boolean(), sms_enabled: z.boolean(), admin_alert_email: optStr(400) }),
