@@ -8,6 +8,7 @@ import { Alert, CopyButton, Empty, Loading, Spinner, StatusPill, errMsg } from '
 import { IcGift, IcLock, IcTag, IcTrophy, IcUsers, IcWallet, IcWhatsApp } from '../components/icons';
 import { ClaimForm, GiftMark } from '../components/Claim';
 import { PrizeClaim } from '../components/PrizeClaim';
+import { GiftPanel } from '../components/ReferGift';
 
 const DataRun = lazy(() => import('../game/DataRun'));
 const wa = (text: string) => `https://wa.me/?text=${encodeURIComponent(text)}`;
@@ -76,10 +77,11 @@ export function ReferPage() {
     setBusy(true); try { const x = await post('/api/rewards/referral/choice', { choice }); setD({ ...d, referral: x.referral }); } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); }
   };
   return (
-    <RewardsShell title="Refer & earn" icon={<IcGift />} lead="Invite people and earn on what they buy.">
+    <RewardsShell title="Refer & earn" icon={<IcGift />} lead={r?.gift ? 'Bring new friends and win free data.' : 'Invite people and earn on what they buy.'}>
       {err && <Alert>{err}</Alert>}
       {!r ? <Loading /> : !r.enabled ? <div className="card-soft">Refer & earn is switched off at the moment.</div> : (
         <>
+          {r.gift ? <GiftPanel g={r.gift} code={r.code} link={link} /> : <>
           <div className="card rw-code-card">
             <span className="small muted">Your referral code</span>
             <div className="rw-code">{r.code}</div>
@@ -121,6 +123,8 @@ export function ReferPage() {
             </div>
           )}
 
+          </>}
+
           <h2 className="rw-h2">Open a store for free</h2>
           <div className="card">
             <p className="small" style={{ marginTop: 0 }}>When your friends buy {ghs(r.freeStore.targetMinor)} in total, from at least {r.freeStore.targetBuyers} different people, you can open your own agent store without paying the joining fee.</p>
@@ -139,7 +143,7 @@ export function ReferPage() {
               </div>
             ))}
           </div>
-          <p className="tiny muted" style={{ marginTop: 12 }}>Referring yourself, or sending a friend's first bundle to your own number, does not count. Some referrals are checked by our team before commission is paid.</p>
+          <p className="tiny muted" style={{ marginTop: 12 }}>Referring yourself, or sending a friend's first bundle to your own number, does not count.{r.gift ? ' A number that has bought here before is not a new friend. Our team checks accounts that look like the same person.' : ' Some referrals are checked by our team before commission is paid.'}</p>
         </>
       )}
     </RewardsShell>

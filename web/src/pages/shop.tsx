@@ -8,6 +8,7 @@ import { Alert, Empty, Modal, NetText, NetworkBadge } from '../components/ui';
 import { IcArrow, IcBolt, IcGlobe, IcHeadset, IcList, IcPhone, IcSearch, IcShield, IcStore, IcTag, IcWifi } from '../components/icons';
 import { FreeDataButton } from '../components/FreeData';
 import { BreakNews, NetworkBreak } from '../components/NetworkBreak';
+import { ReferCard } from '../components/ReferGift';
 import { DeliveryCard, NumberCheckLink, SizeText, validityChip } from '../components/delivery';
 import { useDelivery } from '../lib/delivery';
 import { ChannelCard } from '../components/layout';
@@ -146,6 +147,7 @@ export function HomePage() {
           <BuyWidget />
         </div>
       </section>
+      <div className="container rgift-home"><ReferCard /></div>
       <FacesStrip />
       <section className="home-sec"><div className="container"><ChannelCard /></div></section>
       {!!hp?.flyers?.length && <section className="home-sec"><div className="container"><FlyerSlider /></div></section>}

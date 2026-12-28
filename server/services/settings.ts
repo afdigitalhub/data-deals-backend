@@ -151,6 +151,11 @@ export const settingSchemas = {
         valid_days: z.number().int().min(1).max(365),
         max_per_day: z.number().int().min(1).max(1000),
       }).default({ enabled: false, kind: 'wallet', amount_minor: 100, discount_bps: 2000, network: 'MTN', data_mb: 1024, valid_days: 30, max_per_day: 10 }),
+      // Refer friends, get free data. While it is on, customers get this instead of the sign-up prize, the commission and the discount.
+      gift: z.object({
+        enabled: z.boolean(), friends: z.number().int().min(1, 'At least 1 friend').max(100), data_mb: z.number().int().min(100).max(51_200), network: z.enum(['MTN', 'AT', 'TELECEL']),
+        min_order_minor: z.number().int().min(0).max(1_000_000), valid_days: z.number().int().min(7, 'At least 7 days').max(365),
+      }).optional(),
     }),
     invite: z.object({ enabled: z.boolean(), amount_minor: z.number().int().min(1).max(10_000), min_order_minor: z.number().int().min(0).max(1_000_000).default(0) }),
     promos: z.object({ allow_stacking: z.boolean() }),

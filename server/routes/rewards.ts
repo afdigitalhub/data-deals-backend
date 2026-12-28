@@ -4,6 +4,7 @@ import { one, q } from '../db/pool.js';
 import { zText, zNetwork, zPhone, page } from '../lib/util.js';
 import { adminClaims, claimAvailability, claimCode } from '../services/claims.js';
 import { claimFree, freeAvailable } from '../services/freecodes.js';
+import { adminGifts, claimGift } from '../services/refgift.js';
 import { conflict, notFound, type Router } from '../http/core.js';
 import { rateLimit } from '../http/security.js';
 import { requirePerm, requireUser } from '../auth/sessions.js';
@@ -20,6 +21,11 @@ import {
 export function registerRewardRoutes(r: Router) {
   // ---------- Customers, agents and resellers ----------
   r.get('/api/rewards/referral', requireUser, async (ctx) => ({ referral: await referralSummary(ctx.user!.id), link: `${config.publicBaseUrl}/register?ref=` }));
+  r.post('/api/rewards/gifts/:id/claim', requireUser, rateLimit('prize-claim', 15, 10 * 60_000), async (ctx) => {
+    const b = z.object({ phone: zPhone.nullable().optional() }).parse(ctx.body || {});
+    return { claim: await claimGift(ctx, Number(ctx.params.id) || 0, b.phone ?? null) };
+  });
+  r.get('/api/admin/rewards/gifts', requirePerm('customers.view'), async () => ({ gifts: await adminGifts() }));
   r.post('/api/rewards/referral/choice', requireUser, async (ctx) => {
     const b = z.object({ choice: z.enum(['commission', 'discount']) }).parse(ctx.body);
     await setRewardChoice(ctx.user!.id, b.choice);

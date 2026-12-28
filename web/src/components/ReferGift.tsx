@@ -1,0 +1,55 @@
+// Refer friends, get free data: the card on the home page and in a customer's account, and the page behind it. Never shown to agents.
+import { useApp } from '../lib/app-state';
+import { ghs } from '../lib/format';
+import { Link } from '../lib/router';
+import { IcArrow, IcCheckCircle, IcGift, IcUsers, IcWhatsApp } from './icons';
+import { PrizeClaim } from './PrizeClaim';
+import { CopyButton } from './ui';
+
+const NAME: Record<string, string> = { MTN: 'MTN', TELECEL: 'Telecel', AT: 'AirtelTigo' };
+const size = (mb: number) => (mb >= 1024 ? `${mb / 1024}GB` : `${mb}MB`);
+
+export function ReferCard() {
+  const { config, agent, user, userLoaded } = useApp(); const g = config?.referGift;
+  if (!g || agent || !userLoaded || (user && user.role !== 'customer')) return null;
+  return (
+    <section className="rgift" aria-label="Refer friends">
+      <span className="rgift-ic" aria-hidden="true"><IcGift width={26} height={26} /></span>
+      <div className="rgift-t"><b>Refer {g.friends} friends, get {size(g.dataMb)} free</b><p>When {g.friends} new friends join with your link and buy{g.minOrderMinor > 0 ? ` ${ghs(g.minOrderMinor)} or more` : ''}, you win {size(g.dataMb)} {NAME[g.network] ?? g.network} data.</p></div>
+      <Link to="/rewards/refer" className="rgift-btn">Get my link<IcArrow width={18} height={18} aria-hidden="true" /></Link>
+    </section>
+  );
+}
+
+export function GiftPanel({ g, code, link }: { g: any; code: string; link: string }) {
+  const prize = `${size(g.dataMb)} ${NAME[g.network] ?? g.network}`; const left = g.friends - g.have;
+  const text = `I buy my data on AIG Data. Sign up with my link and buy yours: ${link}`;
+  const min = g.minOrderMinor > 0 ? ` of ${ghs(g.minOrderMinor)} or more` : '';
+  return (
+    <>
+      {g.gifts.map((x: any) => (
+        <div key={x.id} className="card rgift-won">
+          <b className="rgift-won-h"><IcGift width={20} height={20} aria-hidden="true" />You won {x.label} free</b>
+          {x.resting && x.claim.state === 'ready' ? <p className="small muted">{x.label.split(' ').slice(1).join(' ')} data is taking a short break. Your gift is safe. Come back and claim it when the network is back.</p>
+            : <PrizeClaim prize={x.claim} url={`/api/rewards/gifts/${x.id}/claim`} label={x.label} />}
+        </div>
+      ))}
+      <div className="card rgift-panel">
+        <h2>Refer {g.friends} friends, get {prize} free</h2>
+        <div className="rgift-steps" role="progressbar" aria-valuemin={0} aria-valuemax={g.friends} aria-valuenow={g.have} aria-label="Friends who bought">
+          {g.friends <= 10 && Array.from({ length: g.friends }, (_, i) => <span key={i} className={i < g.have ? 'on' : ''}>{i < g.have ? <IcCheckCircle width={20} height={20} /> : <IcUsers width={18} height={18} />}</span>)}
+        </div>
+        <p className="rgift-count"><b>{g.have} of {g.friends} friends bought.</b> {left} more to win.</p>
+        <div className="rgift-code"><span>Your code</span><b>{code}</b><CopyButton text={code} label="Copy code" /></div>
+        <div className="store-link-bar flat"><span className="mono">{link.replace(/^https?:\/\//, '')}</span><CopyButton text={link} label="Copy link" /></div>
+        <a className="btn btn-whatsapp btn-block btn-lg" href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer"><IcWhatsApp width={20} height={20} aria-hidden="true" />Share on WhatsApp</a>
+      </div>
+      <h2 className="rw-h2">How it works</h2>
+      <ol className="rgift-how">
+        <li><b>Share your link</b><span>Send it to friends who have never bought here.</span></li>
+        <li><b>They sign up and buy</b><span>A friend counts when their bundle{min} is delivered.</span></li>
+        <li><b>You claim your data</b><span>After {g.friends} friends, choose the number to get your {prize}. Then you can start again.</span></li>
+      </ol>
+    </>
+  );
+}

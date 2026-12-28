@@ -12,6 +12,7 @@ import { NotifyCard } from '../components/NotifyCard';
 import { ClaimNudge } from '../components/Claim';
 import { DashHero, OrderTiles, QuickTiles } from '../components/DashHero';
 import { BreakNews } from '../components/NetworkBreak';
+import { ReferCard } from '../components/ReferGift';
 import { HeroTracker } from '../components/HeroTracker';
 import { MembershipSection, SecurityLinkCard } from './membership';
 import { twiGreeting } from '../lib/greeting';
@@ -101,6 +102,7 @@ export function AccountHome() {
       <BreakNews />
       <DashHero />
       <OrderTiles />
+      <ReferCard />
       <DayBox role="customer" depositOn={walletOn} />
       {failed && <div style={{ marginBottom: 16 }}><Alert kind="warn">We could not load your figures. Check your connection and refresh the page.</Alert></div>}
       {d && d.inProgress > 0 && (

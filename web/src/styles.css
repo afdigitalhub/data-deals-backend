@@ -4049,3 +4049,20 @@ body:has(.claim-fab) .share-fab, body:has(.install-banner) .share-fab, body:has(
 
 .nbreak-words { white-space: pre-line; overflow-wrap: anywhere; }
 .find-box { display: flex; margin: 0 0 14px; } .find-box input { min-height: 48px; padding-left: 40px; border-radius: 12px; font-size: 16px; color: var(--ink); } .find-box svg { left: 13px; }
+
+/* Refer friends, get free data */
+.rgift { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 4px 14px; align-items: center; background: var(--aig-dark); color: #fff; border-radius: 16px; padding: 16px; margin: 0 0 16px; }
+.rgift-ic { width: 52px; height: 52px; border-radius: 14px; background: var(--aig-gold); color: var(--aig-dark); display: grid; place-items: center; }
+.rgift-t b { display: block; font-size: 1.1rem; line-height: 1.3; } .rgift-t p { margin: 4px 0 0; color: #D6E3DA; font-size: var(--fs-small); line-height: 1.45; }
+.rgift-btn { grid-column: 1 / -1; margin-top: 10px; min-height: 48px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: 12px; background: var(--aig-gold); color: #10261B; font-weight: 700; text-decoration: none; padding: 0 22px; }
+.rgift-btn:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.rgift-home { padding-top: 16px; }
+@media (min-width: 720px) { .rgift { grid-template-columns: 52px minmax(0, 1fr) auto; padding: 18px 22px; } .rgift-btn { grid-column: auto; margin-top: 0; } }
+.rgift-panel { text-align: center; } .rgift-panel h2 { margin: 4px 0 14px; font-size: 1.3rem; text-wrap: balance; }
+.rgift-steps { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; } .rgift-steps span { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; border: 1.5px solid var(--line); color: var(--muted); }
+.rgift-steps span.on { background: var(--aig-green); border-color: var(--aig-green); color: #fff; }
+.rgift-count { margin: 12px 0 16px; color: var(--ink); } .rgift-panel .btn-whatsapp { margin-top: 12px; }
+.rgift-code { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; } .rgift-code > span { color: var(--muted); font-size: var(--fs-small); } .rgift-code > b { font-size: 1.25rem; letter-spacing: .08em; }
+.rgift-won { margin-bottom: 12px; border-color: var(--aig-gold); } .rgift-won-h { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.rgift-how { list-style: none; counter-reset: h; margin: 0; padding: 0; display: grid; gap: 12px; } .rgift-how li { counter-increment: h; display: grid; grid-template-columns: 32px minmax(0, 1fr); column-gap: 12px; }
+.rgift-how li::before { content: counter(h); grid-row: span 2; width: 32px; height: 32px; border-radius: 50%; background: var(--aig-green); color: #fff; display: grid; place-items: center; font-weight: 700; } .rgift-how span { color: var(--muted); font-size: var(--fs-small); }

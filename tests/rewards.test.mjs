@@ -9,6 +9,8 @@ before(async () => {
   product = await liveDataProduct(owner, { name: '2GB R', price_minor: 1000 });                      // MTN GHS 10.00
   at = await liveDataProduct(owner, { name: '1GB AT', network_code: 'AT', data_mb: 1024, price_minor: 500 });
   await owner.put('/api/admin/agent-pricing', { items: [{ product_id: product.id, price_minor: 800 }] });
+  // These tests are about commission, discounts and sign-up prizes. The free data gift replaces them for customers and has its own test.
+  await rewards({ referral: { gift: { enabled: false, friends: 5, data_mb: 4096, network: 'MTN', min_order_minor: 1000, valid_days: 60 } } });
 });
 after(async () => { await stop(); });
 

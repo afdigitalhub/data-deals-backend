@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { post, put } from '../lib/api';
 import { useApp } from '../lib/app-state';
 import { cedisToMinor, dateTime, ghs, minorToCedis } from '../lib/format';
-import { usePageTitle } from '../lib/router';
+import { Link, usePageTitle } from '../lib/router';
 import { Alert, Field, Input, Loading, Modal, Select, Spinner, StatusPill, Textarea, errMsg, MoneyInput } from '../components/ui';
 import { Panel, useLoad } from './common';
 import { ReasonAction } from './orders';
@@ -67,6 +67,20 @@ function RewardSettings() {
           <Field label="Free store: from at least (people)"><Input inputMode="numeric" value={String(r.free_store_min_buyers)} onChange={(e) => set('referral', { free_store_min_buyers: int(e.target.value) })} /></Field>
         </div>
       </> })}
+      {Box({ title: 'Refer friends, get free data', children: (() => {
+        const g = r.gift ?? { enabled: false, friends: 5, data_mb: 4096, network: 'MTN', min_order_minor: 1000, valid_days: 60 }; const upd = (patch: any) => set('referral', { gift: { ...g, ...patch } });
+        return <>
+          <Toggle on={g.enabled} set={(x) => upd({ enabled: x })} label="Customers win free data when their friends buy" />
+          <div className="grid-3">
+            <Field label="New friends needed"><Input inputMode="numeric" value={String(g.friends)} onChange={(e) => upd({ friends: int(e.target.value) })} /></Field>
+            <Field label="Free data (GB)" hint="You must sell this size on that network"><Input inputMode="numeric" value={String(g.data_mb / 1024)} onChange={(e) => upd({ data_mb: int(e.target.value) * 1024 })} /></Field>
+            <Field label="Network"><Select value={g.network} onChange={(e) => upd({ network: e.target.value })}><option value="MTN">MTN</option><option value="AT">AirtelTigo</option><option value="TELECEL">Telecel</option></Select></Field>
+            <Field label="Friend must buy at least (GHS)" hint="Protects your profit. 0 means any bundle."><MoneyInput inputMode="decimal" minor={g.min_order_minor} onMinor={(m) => upd({ min_order_minor: m })} /></Field>
+            <Field label="Days to claim the prize"><Input inputMode="numeric" value={String(g.valid_days)} onChange={(e) => upd({ valid_days: int(e.target.value) })} /></Field>
+          </div>
+          <p className="muted small" style={{ marginBottom: 0 }}>For customers only, not agents or sub agents. While it is on, customers do not get the sign-up prize, the commission or the cheaper prices. You pay for the free data.</p>
+        </>;
+      })() })}
       {Box({ title: 'Prize when someone joins with a referral code or link', children: (() => {
         const jb = r.join_bonus ?? { enabled: false, kind: 'wallet', amount_minor: 100, discount_bps: 2000, network: 'MTN', data_mb: 1024, valid_days: 30, max_per_day: 10 };
         const upd = (patch: any) => set('referral', { join_bonus: { ...jb, ...patch } });
@@ -169,9 +183,10 @@ function RewardSettings() {
 function Referrals() {
   const [status, setStatus] = useState('');
   const { data, error, reload } = useLoad<any>(`/api/admin/rewards/referrals${status ? `?status=${status}` : ''}`);
-  const [act, setAct] = useState<any>(null);
+  const [act, setAct] = useState<any>(null); const { data: won } = useLoad<any>('/api/admin/rewards/gifts');
   return (
     <>
+      {won?.gifts?.length > 0 && <Panel title={`Free data won (${won.gifts.length})`}>{won.gifts.map((g: any) => <div key={g.id} className="list-row"><div style={{ flex: 1, minWidth: 0 }}><b>{g.name}</b><div className="tiny muted">{g.phone} · {g.prize} for {g.friends} friends · won {dateTime(g.wonAt)}</div></div><span className="small">{g.reference ? <Link to={`/admin/orders/${g.reference}`} className="link">Sent to {g.sentTo}</Link> : g.expired ? 'Expired' : 'Not claimed yet'}</span></div>)}</Panel>}
       <div className="toolbar"><select className="select" value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Filter"><option value="">All referrals</option><option value="joined">Joined</option><option value="verified">Verified</option><option value="blocked">Blocked</option><option value="flagged">Flagged</option></select></div>
       {error && <Alert>{error}</Alert>}
       {!data ? <Loading /> : data.referrals.length === 0 ? <div className="panel empty">No referrals yet.</div> : (

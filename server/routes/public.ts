@@ -14,6 +14,7 @@ import { audit } from '../services/audit.js';
 import { alertAdmins, emailConfigured, sendEmail } from '../services/notify.js';
 import { confirmPayment, createOrder, customerRequestRefund, priceOrder, refundOffer, retryPayment, stillWaiting, withRefundState, refundWordsFor } from '../services/orders.js';
 import { attachReferral } from '../services/rewards.js';
+import { publicGift } from '../services/refgift.js';
 import { customerStatus, customerTimeline } from '../services/status.js';
 import { estimateAll, estimateDelivery } from '../services/eta.js';
 import { trackServices } from '../services/serviceorders.js';
@@ -116,6 +117,7 @@ export function registerPublicRoutes(r: Router) {
       business: { name: s.business.name, tagline: s.business.tagline, supportEmail: s.business.support_email, supportPhone: s.business.support_phone, whatsappNumber: s.business.whatsapp_number, whatsappChannel: channelOf(s.business), address: s.business.address, showFounders: s.business.show_founders, founders: s.business.show_founders ? foundersOf(s.business) : [] },
       maintenance: s.maintenance,
       notice: s.notice?.enabled && s.notice.message ? { enabled: true, message: s.notice.message } : { enabled: false, message: '' },
+      referGift: await publicGift(),
       netBreak: { title: s.netbreak?.title || '', text: s.netbreak?.text || '' },
       noCharge: s.nocharge?.enabled !== false && s.nocharge?.message ? { enabled: true, message: s.nocharge.message } : { enabled: false, message: '' },
       networks,

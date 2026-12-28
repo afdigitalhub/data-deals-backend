@@ -7,6 +7,7 @@ import { bpsOf, formatGhs } from '../lib/util.js';
 import { HttpError, conflict, notFound, type Ctx } from '../http/core.js';
 import { audit } from './audit.js';
 import { alertAdmins, notify } from './notify.js';
+import { awardGifts, giftOnDelivered, giftOnRefund, giftRuleFor, giftSummary } from './refgift.js';
 import { getSetting } from './settings.js';
 import { lockWallet, walletBalance } from './wallet.js';
 import { phoneCreditDelivered, releasePhoneCredit, spinAllowance, voidSpinFromOrder } from './orderspin.js';
@@ -84,7 +85,7 @@ export async function attachReferral(db: Queryable, newUser: { id: number; phone
   if (!ref || ref.id === newUser.id) return null;
   if (ref.phone && newUser.phone && ref.phone === newUser.phone) return null;
   const ins = await one<{ id: number }>('INSERT INTO referrals (referrer_user_id, referred_user_id) VALUES ($1,$2) ON CONFLICT (referred_user_id) DO NOTHING RETURNING id', [ref.id, newUser.id], db);
-  if (ins) await joinBonus(db, ref.id, Number(ins.id), newUser.id, s.referral.join_bonus);
+  if (ins && !(await giftRuleFor(ref.id, db))) await joinBonus(db, ref.id, Number(ins.id), newUser.id, s.referral.join_bonus);
   return ref.id;
 }
 
@@ -132,6 +133,8 @@ async function referralOnDelivered(db: Queryable, order: any) {
   if (!s.referral.enabled) return;
   const r = await one('SELECT * FROM referrals WHERE referred_user_id = $1 FOR UPDATE', [order.user_id], db);
   if (!r || r.status === 'blocked') return;
+  const gift = await giftRuleFor(Number(r.referrer_user_id), db);
+  if (gift) return giftOnDelivered(db, order, r, gift);
   if (r.status === 'joined') {
     // Anti-abuse: the first delivery must not go to one of the referrer's own numbers.
     const mine = await referrerNumbers(db, Number(r.referrer_user_id));
@@ -155,6 +158,7 @@ async function referralOnDelivered(db: Queryable, order: any) {
 }
 
 async function referralOnRefund(db: Queryable, order: any) {
+  await giftOnRefund(db, order);
   const c = await one(`SELECT * FROM referral_commissions WHERE order_id = $1 FOR UPDATE`, [order.id], db);
   if (!c || c.status === 'reversed') return;
   await db.query(`UPDATE referral_commissions SET status = 'reversed', reversed_at = now() WHERE id = $1`, [c.id]);
@@ -174,7 +178,7 @@ export async function referralSummary(userId: number) {
       COALESCE((SELECT sum(amount_minor) FROM referral_commissions c WHERE c.referral_id = r.id AND c.status = 'paid'), 0)::bigint AS earned
     FROM referrals r JOIN users u ON u.id = r.referred_user_id WHERE r.referrer_user_id = $1 ORDER BY r.id DESC LIMIT 50`, [userId]);
   return {
-    enabled: s.referral.enabled, code, choice: u.reward_choice as 'commission' | 'discount',
+    enabled: s.referral.enabled, gift: await giftSummary(userId), code, choice: u.reward_choice as 'commission' | 'discount',
     joined: counts.joined, verified: counts.verified, earnedMinor: Number(money.paid), heldMinor: Number(money.held),
     pendingMinor: s.referral.commission_bps ? bpsOf(Number(pending.t), s.referral.commission_bps) : 0,
     joinBonus: s.referral.join_bonus?.enabled ? { kind: s.referral.join_bonus.kind, amountMinor: s.referral.join_bonus.amount_minor, discountPercent: s.referral.join_bonus.discount_bps / 100, network: s.referral.join_bonus.network, dataMb: s.referral.join_bonus.data_mb } : null,
@@ -195,7 +199,7 @@ export async function rewardDiscountBps(userId: number | null | undefined, db?: 
   const s = await rewardsSettings();
   if (!s.referral.enabled || s.referral.discount_bps <= 0) return 0;
   const u = await one('SELECT reward_choice FROM users WHERE id = $1', [userId], db);
-  if (u?.reward_choice !== 'discount') return 0;
+  if (u?.reward_choice !== 'discount' || await giftRuleFor(userId, db)) return 0;
   const n = await one<{ n: number }>(`SELECT count(*)::int AS n FROM referrals WHERE referrer_user_id = $1 AND status = 'verified'`, [userId], db);
   return n!.n >= s.referral.discount_min_referrals ? s.referral.discount_bps : 0;
 }
@@ -224,6 +228,7 @@ export async function adminFlagReferral(ctx: Ctx, id: number, flagged: boolean, 
         await db.query(`UPDATE referral_commissions SET status = 'paid', paid_at = now() WHERE id = $1`, [c.id]);
         await creditReward(db, Number(c.referrer_user_id), Number(c.amount_minor), `refc:${c.order_id}`, `Referral commission on ${c.reference} (after review)`);
       }
+      const gift = await giftRuleFor(Number(r.referrer_user_id), db); if (gift) await awardGifts(db, Number(r.referrer_user_id), gift);
     }
     await audit(ctx, flagged ? 'referral.flag' : 'referral.unflag', 'referral', id, { flagged: r.flagged }, { flagged, note }, db);
   });
