@@ -190,6 +190,14 @@ test('cancelled orders show who cancelled; refunds list across suppliers with me
   assert.equal((await c.get('/api/account/wallet')).data.balanceMinor, 5000 - 1000);
   assert.equal((await owner.get('/api/admin/refunds/all?method=paystack')).data.refunds.filter((r) => [x, y].includes(r.reference)).length, 0);
 
+  // The search box: order number in any case, phone in any style, and nothing for a word that is not there.
+  const find = async (v, path = 'refunds/all') => { const d = (await owner.get(`/api/admin/${path}?q=${encodeURIComponent(v)}`)).data; return (d.refunds ?? d.cancelled).map((r) => r.reference); };
+  const ph = (await sql('SELECT recipient_phone FROM orders WHERE reference = $1', [y]))[0].recipient_phone;
+  for (const p of ['refunds/all', 'cancelled']) {
+    assert.deepEqual(await find(y.toLowerCase(), p), [y]);
+    for (const v of [ph, ph.slice(-6), `+233 ${ph.slice(1, 3)} ${ph.slice(3, 6)} ${ph.slice(6)}`]) assert.ok((await find(v, p)).includes(y), `${p} ${v}`);
+    for (const v of ['%', '_', "nobody'here"]) assert.deepEqual(await find(v, p), [], v);
+  }
   const csv = await fetch(`${base}/api/admin/refunds/all?format=csv`, { headers: { Cookie: owner.cookie, 'X-Requested-With': 'datadeals' } });
   assert.match(csv.headers.get('content-type'), /text\/csv/);
   const text = await csv.text();

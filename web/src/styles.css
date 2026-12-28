@@ -4048,3 +4048,4 @@ body:has(.claim-fab) .share-fab, body:has(.install-banner) .share-fab, body:has(
 .nbreak-buy { display: flex; align-items: center; justify-content: center; min-height: 50px; border: 1px solid var(--line); border-radius: 12px; color: var(--ink); font-weight: 700; text-decoration: none; } .nbreak-buy:focus-visible { outline: 3px solid var(--brand-text); outline-offset: 2px; }
 
 .nbreak-words { white-space: pre-line; overflow-wrap: anywhere; }
+.find-box { display: flex; margin: 0 0 14px; } .find-box input { min-height: 48px; padding-left: 40px; border-radius: 12px; font-size: 16px; color: var(--ink); } .find-box svg { left: 13px; }
