@@ -86,7 +86,7 @@ export async function dailyMessage(now = new Date()): Promise<PushMessage> {
   const cheapest = await one(`SELECT min(price_minor + fee_minor)::bigint AS p FROM products WHERE status = 'live' AND NOT sold_out AND kind = 'data'`);
   const from = cheapest?.p ? ` from ${ghs(Number(cheapest.p))}` : '';
   const list: Array<[string, string]> = [
-    [`${g}! 📶 Data finish?`, `Top up MTN, Telecel or AT in seconds${from}. Pay with MoMo.`],
+    [`${g}! 📶 Data finish?`, `Top up MTN, Telecel or AT${from}. Pay with MoMo.`],
     [`${g}! Stay connected today`, `Bundles go straight to your phone. Buy for yourself or someone you love.`],
     [`Wo data te sɛn? 🤔`, `How's your data? Don't get caught without it. MTN, Telecel & AT${from}.`],
     [`Yɛda wo ase! 🙏`, `Thanks for choosing RICHIE’S DATA CENTER. Need data today? It takes less than a minute.`],

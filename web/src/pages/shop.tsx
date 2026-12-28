@@ -137,7 +137,7 @@ export function HomePage() {
         <div className="rh-panel">
           <div className="container rh-in">
             <div className="rh-copy">
-              <h1><HeadlineText text={hp?.headline || 'Data bundles, sent to any number in minutes.'} /></h1>
+              <h1><HeadlineText text={hp?.headline || 'Cheap data bundles, sent to any number.'} /></h1>
               <p>{hp?.lead ?? 'Pay with Mobile Money or card. Your bundle goes straight to the number, and you can track every order.'}</p>
               <div className="rh-links"><Link to="/data-bundles" className="btn rh-main">See all bundles</Link><Link to="/track" className="rh-link">Track an order <IcArrow width={16} height={16} /></Link></div>
               <div className="rh-quick"><InstallInvite />{config?.communityOn !== false && <Link to="/community" className="rh-q"><IcUsers width={22} height={22} /><span><b>Our community</b><small>Agents ask and share</small></span></Link>}</div>

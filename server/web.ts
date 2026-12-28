@@ -21,7 +21,7 @@ const TYPES: Record<string, string> = {
 interface PageMeta { title: string; description: string; index: boolean }
 const DEFAULT_DESC = 'Buy MTN, Telecel and AirtelTigo data bundles in Ghana. Pay with Mobile Money or card and track every order.';
 const PAGES: Record<string, PageMeta> = {
-  '/': { title: 'RICHIE’S DATA CENTER | Cheap data bundles', description: 'Buy MTN, Telecel and AirtelTigo data in Ghana. Pay with Mobile Money and get it in minutes.', index: true },
+  '/': { title: 'RICHIE’S DATA CENTER | Cheap data bundles', description: 'Buy MTN, Telecel and AirtelTigo data in Ghana. Pay with Mobile Money and track every order.', index: true },
   '/airtime': { title: 'Buy Airtime Online — MTN, Telecel, AT | RICHIE’S DATA CENTER', description: 'Top up airtime for any MTN, Telecel or AT number in Ghana. Pay with Mobile Money or card.', index: true },
   '/data-bundles': { title: 'Data Bundles — MTN, Telecel, AT | RICHIE’S DATA CENTER', description: 'Browse daily, weekly and monthly data bundles for MTN, Telecel and AT. Clear prices, no surprises.', index: true },
   '/rates': { title: 'Rates & Prices | RICHIE’S DATA CENTER', description: 'Current RICHIE’S DATA CENTER prices for data bundles on MTN, Telecel and AT.', index: true },
@@ -106,7 +106,7 @@ async function renderIndex(ctx: Ctx, path: string, opts: { admin?: boolean; notF
     if (a) {
       const nm = String(a.store_name || a.name);
       title0 = path.startsWith('/join/') ? `Join ${nm} as a reseller` : `${nm} | Cheap data bundles`;
-      desc0 = String(a.store_description || '').trim() || `Buy MTN, Telecel and AirtelTigo data from ${nm}. Pay with Mobile Money and get it in minutes.`;
+      desc0 = String(a.store_description || '').trim() || `Buy MTN, Telecel and AirtelTigo data from ${nm}. Pay with Mobile Money and track every order.`;
       image0 = OFFICIAL_LOGO; // shared store and join links always show the official logo
     }
   }

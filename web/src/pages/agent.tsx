@@ -1372,13 +1372,13 @@ export function AgentSettings() {
         <Field label="Store name" error={fieldErr(err, 'store_name')}><Input value={f.store_name} onChange={(e) => setF({ ...f, store_name: e.target.value })} maxLength={40} /></Field>
         <Field label="WhatsApp number" error={fieldErr(err, 'whatsapp')}><Input inputMode="tel" value={f.whatsapp} onChange={(e) => setF({ ...f, whatsapp: e.target.value })} /></Field>
         <Field label="Store description" error={fieldErr(err, 'store_description')} hint="Write what you want people to read when they see your link on WhatsApp, and at the top of your store. Up to 160 characters.">
-          <Textarea rows={3} maxLength={160} value={f.store_description} onChange={(e) => setF({ ...f, store_description: e.target.value })} placeholder="Cheap MTN, Telecel and AirtelTigo data. Pay with MoMo, delivered in minutes." />
+          <Textarea rows={3} maxLength={160} value={f.store_description} onChange={(e) => setF({ ...f, store_description: e.target.value })} placeholder="Cheap MTN, Telecel and AirtelTigo data. Pay with MoMo and track every order." />
         </Field>
         <div className="link-preview" aria-label="How your link looks when shared">
           <div className="link-preview-cap">How your link looks on WhatsApp</div>
           <div className="link-preview-card">
             <img src="/images/app-icon.png" alt="" />
-            <div><b>{f.store_name || 'Your store'} | Cheap data bundles</b><span>{f.store_description.trim() || `Buy MTN, Telecel and AirtelTigo data from ${f.store_name || 'your store'}. Pay with Mobile Money and get it in minutes.`}</span><em>{location.host}</em></div>
+            <div><b>{f.store_name || 'Your store'} | Cheap data bundles</b><span>{f.store_description.trim() || `Buy MTN, Telecel and AirtelTigo data from ${f.store_name || 'your store'}. Pay with Mobile Money and track every order.`}</span><em>{location.host}</em></div>
           </div>
         </div>
         <Field label="Your WhatsApp group or channel link (optional)" error={fieldErr(err, 'whatsapp_group')} hint="Customers see a Join button on your store, instead of the RICHIE’S DATA CENTER group. Paste the invite link from WhatsApp."><Input inputMode="url" value={f.whatsapp_group} onChange={(e) => setF({ ...f, whatsapp_group: e.target.value })} placeholder="https://chat.whatsapp.com/..." /></Field>
@@ -1468,7 +1468,7 @@ export function StorePage({ slug }: { slug: string }) {
             <p className="muted store-shop-sub">Pick a bundle, enter the number and pay. Scroll for every network.</p>
             <div className="store-tabs"><NetworkPicker value={net} onChange={jump} /></div>
             <DeliveryCard network={net} info={delivery} />
-            <p className="store-facts"><span>{all.length} bundle{all.length === 1 ? '' : 's'}</span><span>Fast delivery</span><span>Pay with MoMo</span></p>
+            <p className="store-facts"><span>{all.length} bundle{all.length === 1 ? '' : 's'}</span><span>Track every order</span><span>Pay with MoMo</span></p>
             {all.length === 0 ? <div className="card-soft small">No bundles in this store yet.</div> : netCodes.map((code) => {
               const items = all.filter((p) => p.network === code);
               return (

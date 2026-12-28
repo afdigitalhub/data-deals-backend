@@ -32,7 +32,7 @@ export function HowItWorksPage() {
 }
 
 export const FAQ: [string, ReactNode][] = [
-  ['How long does delivery take?', 'Most orders arrive within minutes of payment. Your order page updates live. Keep the link to check later.'],
+  ['How long does delivery take?', 'It depends on the network. Many orders arrive quickly, but some take longer when a network or supplier is slow. The delivery tracker shows the latest real time, and your order page updates live.'],
   ['Which payment methods can I use?', 'Mobile Money (MTN MoMo, Telecel Cash, AT Money) and Visa or Mastercard, through Paystack.'],
   ['Can I buy for someone else?', 'Yes. Enter their number at checkout. With an account you can save numbers.'],
   ['I paid but my order still says "Awaiting payment".', 'Stay on the order page for a minute. We check with Paystack automatically. If it does not update, send us your order reference and we will check it.'],

@@ -8,7 +8,7 @@ const STEPS = [
   { title: 'Choose your network', text: 'Tap MTN, Telecel or AirtelTigo.' },
   { title: 'Type the number', text: 'Yours or anyone you want to send data to.' },
   { title: 'Pick a bundle', text: 'See the full price before you pay.' },
-  { title: 'Pay with MoMo', text: 'Approve on your phone. Data lands in minutes.' },
+  { title: 'Pay with MoMo', text: 'Approve on your phone. Then follow your order live.' },
 ];
 const DEMO_NUMBER = '024 123 4567';
 const STEP_MS = 3400;

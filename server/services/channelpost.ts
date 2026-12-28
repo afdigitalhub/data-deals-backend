@@ -50,7 +50,7 @@ export async function buildChannelPost(now = new Date()): Promise<string> {
     case 5:
       return `${head}\n\nGood morning. Stock up before the weekend.\n\n${block}\n\nBuying for many numbers? Use bulk orders: ${site}/bulk\n\n${foot}`;
     case 6:
-      return `${head}\n\nWeekend rates. Fast delivery, clear prices, a real person on support.\n\n${block}\n\n${foot}`;
+      return `${head}\n\nWeekend rates. Clear prices, live order tracking, a real person on support.\n\n${block}\n\n${foot}`;
     default:
       return `${head}\n\nGood morning, and thank you for choosing RICHIE’S DATA CENTER. This week's starting prices:\n\n${block}\n\n${foot}`;
   }
