@@ -3163,7 +3163,7 @@ html body .mq-item::after { content: ''; display: inline-block; width: 6px; heig
 .ncheck .ncheck-link b { color: var(--ink, #111); font-weight: 800; }
 .ncheck-ic { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; flex: none; background: linear-gradient(145deg, #3D8FD6, #2468A8); color: #fff; box-shadow: 0 2px 5px rgba(36,104,168,.35); }
 .ncheck-chev { margin-left: auto; flex: none; transition: transform .2s; color: var(--ink-2, #3a3a35); } .ncheck.open .ncheck-chev { transform: rotate(180deg); }
-.ncheck-body { padding: 4px 14px 14px; display: grid; gap: 10px; }
+.ncheck-body { padding: 4px 14px 14px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; } .bw-foot .ncheck { min-width: 0; } .bw-foot .ncheck.open { flex: 1 1 100%; } .bw-foot .ncheck-body { padding: 4px 0 0; }
 .ncheck-form { display: flex; gap: 8px; } .ncheck-form input { flex: 1; min-width: 0; height: 46px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--line, #d8d5cb); background: var(--surface-2, #faf9f5); color: var(--ink, #111); font: inherit; font-size: 1rem; }
 .ncheck-form button { height: 46px; padding: 0 20px; border-radius: 12px; border: 0; background: var(--aig-green, #142258); color: var(--aig-gold, #D6E0FF); font-weight: 800; cursor: pointer; } .ncheck-form button:disabled { opacity: .55; }
 .ncheck-err { margin: 0; color: #B3261E; font-size: .86rem; } .ncheck-note { margin: 0; font-size: .76rem; color: var(--muted, #6b6b63); }
