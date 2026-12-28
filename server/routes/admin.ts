@@ -740,6 +740,7 @@ export function registerAdminRoutes(r: Router) {
     const token = randomToken(32);
     const inv = await one(`INSERT INTO admin_invites (token_hash, role, label, expires_at, created_by_user_id) VALUES ($1,$2,$3, now() + interval '72 hours', $4) RETURNING id, expires_at`, [sha256(token), b.role, b.label, ctx.user!.id]);
     await audit(ctx, 'team.invite', 'admin_invite', inv.id, null, b);
+    alertAdmins('New team invite made', `${ctx.user!.full_name} made an invite link for "${b.label}" as ${b.role}. If this was not you, change your password now and tell us at once, before the link is used.`);
     return { link: `${config.publicBaseUrl}/admin/invite/${token}`, expiresAt: inv.expires_at };
   });
 
@@ -757,6 +758,7 @@ export function registerAdminRoutes(r: Router) {
       await db.query('UPDATE users SET role = $2, updated_at = now() WHERE id = $1', [id, b.role]);
       await revokeAllSessions(id, null, db);
       await audit(ctx, 'team.role_change', 'user', id, { role: u.role }, { role: b.role }, db);
+      alertAdmins('A team role was changed', `${ctx.user!.full_name} changed ${u.full_name} from ${u.role} to ${b.role}. If this was not you, change your password now.`);
     });
     return { ok: true };
   });
