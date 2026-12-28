@@ -1,3 +1,4 @@
+import { backupMissing, queueBackup } from './services/autobackup.js';
 import { config, assertProductionConfig, paymentsMode } from './config.js';
 import { migrate } from './db/migrate.js';
 import { pool } from './db/pool.js';
@@ -50,6 +51,9 @@ async function main() {
       asking = true;
       try { await checkDueNumbers(); } catch (e) { log.warn('number list check failed', { err: e }); } finally { asking = false; }
     }, 20_000).unref();
+    // The nightly copy of every record, locked and emailed to the owner.
+    const backup = () => { queueBackup().then(() => backupMissing()).catch((e) => log.warn('backup check failed', { err: e })); };
+    setTimeout(backup, 45_000).unref(); setInterval(backup, 5 * 60_000).unref();
     setInterval(() => { chatReminders().catch((e) => log.warn('chat reminders failed', { err: e })); }, 60_000).unref();
   }
 

@@ -12,7 +12,7 @@ export function emailConfigured() {
 export const alertEmailList = (v: unknown): string[] => [...new Set(String(v || '').split(/[\s,;]+/).map((e) => e.trim().toLowerCase()).filter((e) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)))].slice(0, 5);
 
 /** Sends an email through Resend when configured. Returns false (never throws) when email is unavailable. */
-export async function sendEmail(to: string, subject: string, text: string): Promise<boolean> {
+export async function sendEmail(to: string, subject: string, text: string, file?: { name: string; base64: string }): Promise<boolean> {
   if (!emailConfigured() || config.isTest || /@noemail\.aigdatasolution\.com$/i.test(to)) return false;
   try {
     if (!config.email.resendApiKey && config.email.brevoApiKey) {
@@ -22,8 +22,8 @@ export async function sendEmail(to: string, subject: string, text: string): Prom
       const r = await fetch('https://api.brevo.com/v3/smtp/email', {
         method: 'POST',
         headers: { 'api-key': config.email.brevoApiKey, 'Content-Type': 'application/json', accept: 'application/json' },
-        body: JSON.stringify({ sender, to: [{ email: to }], subject, textContent: text }),
-        signal: AbortSignal.timeout(10_000),
+        body: JSON.stringify({ sender, to: [{ email: to }], subject, textContent: text, ...(file ? { attachment: [{ name: file.name, content: file.base64 }] } : {}) }),
+        signal: AbortSignal.timeout(file ? 90_000 : 10_000),
       });
       if (!r.ok) { log.warn('email send failed', { status: r.status }); return false; }
       return true;
@@ -31,8 +31,8 @@ export async function sendEmail(to: string, subject: string, text: string): Prom
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: { Authorization: `Bearer ${config.email.resendApiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from: config.email.from, to: [to], subject, text }),
-      signal: AbortSignal.timeout(10_000),
+      body: JSON.stringify({ from: config.email.from, to: [to], subject, text, ...(file ? { attachments: [{ filename: file.name, content: file.base64 }] } : {}) }),
+      signal: AbortSignal.timeout(file ? 90_000 : 10_000),
     });
     if (!res.ok) { log.warn('email send failed', { status: res.status }); return false; }
     return true;
