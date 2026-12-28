@@ -118,6 +118,7 @@ export function HomePage() {
   return (
     <SiteLayout onYellow>
       <div className="container nbreak-home"><BreakNews /></div>
+      <div className="container rgift-home"><ReferCard /></div>
       <Marquee />
       <section className="home-hero">
         <div className="container home-hero-inner">
@@ -147,7 +148,6 @@ export function HomePage() {
           <BuyWidget />
         </div>
       </section>
-      <div className="container rgift-home"><ReferCard /></div>
       <FacesStrip />
       <section className="home-sec"><div className="container"><ChannelCard /></div></section>
       {!!hp?.flyers?.length && <section className="home-sec"><div className="container"><FlyerSlider /></div></section>}

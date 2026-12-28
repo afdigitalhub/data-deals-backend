@@ -20,10 +20,10 @@ export async function giftRule(): Promise<GiftRule | null> {
   const r = (await getSetting('rewards'))?.referral as any;
   return r?.enabled && r.gift?.enabled ? r.gift : null;
 }
-/** The rule for this person. Agents and sub agents keep their own programme, so it is null for them. */
+/** The rule for this person. Agents and sub agents keep their own programme, so it is null for them. The owner and the team can always see and test it. */
 export async function giftRuleFor(userId: number, db?: Queryable): Promise<GiftRule | null> {
   const g = await giftRule(); if (!g) return null;
-  return (await one('SELECT 1 AS x FROM agents WHERE user_id = $1', [userId], db)) ? null : g;
+  return (await one(`SELECT 1 AS x FROM agents a JOIN users u ON u.id = a.user_id WHERE a.user_id = $1 AND u.role = 'customer'`, [userId], db)) ? null : g;
 }
 /** What everybody may see: the offer itself. */
 export async function publicGift() { const g = await giftRule(); return g ? { friends: g.friends, dataMb: g.data_mb, network: g.network, minOrderMinor: g.min_order_minor } : null; }

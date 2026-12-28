@@ -11,11 +11,12 @@ const size = (mb: number) => (mb >= 1024 ? `${mb / 1024}GB` : `${mb}MB`);
 
 export function ReferCard() {
   const { config, agent, user, userLoaded } = useApp(); const g = config?.referGift;
-  if (!g || agent || !userLoaded || (user && user.role !== 'customer')) return null;
+  // Agents and sub agents never see it. The owner and the team do, even with a store of their own, so they can check it.
+  const staff = !!user && user.role !== 'customer'; if (!g || !userLoaded || (agent && !staff)) return null;
   return (
     <section className="rgift" aria-label="Refer friends">
       <span className="rgift-ic" aria-hidden="true"><IcGift width={26} height={26} /></span>
-      <div className="rgift-t"><b>Refer {g.friends} friends, get {size(g.dataMb)} free</b><p>When {g.friends} new friends join with your link and buy{g.minOrderMinor > 0 ? ` ${ghs(g.minOrderMinor)} or more` : ''}, you win {size(g.dataMb)} {NAME[g.network] ?? g.network} data.</p></div>
+      <div className="rgift-t"><em>{size(g.dataMb)} reward</em><b>Refer {g.friends} friends, get {size(g.dataMb)} free</b><p>When {g.friends} new friends join with your link and buy{g.minOrderMinor > 0 ? ` ${ghs(g.minOrderMinor)} or more` : ''}, you win {size(g.dataMb)} {NAME[g.network] ?? g.network} data.</p></div>
       <Link to="/rewards/refer" className="rgift-btn">Get my link<IcArrow width={18} height={18} aria-hidden="true" /></Link>
     </section>
   );
