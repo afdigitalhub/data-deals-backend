@@ -4,13 +4,18 @@ const VERSION = '__VERSION__';
 const SHELL = `dd-shell-${VERSION}`;
 const a2 = (t, r) => new Response(t, { status: r.status, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 const ASSETS = __ASSETS__;
+// Some phones have no storage for saved pages (an iPhone in Lockdown Mode). There we step aside and every page comes straight from the internet.
+const SAVES = typeof caches !== 'undefined';
 self.addEventListener('install', (e) => {
+  if (!SAVES) { e.waitUntil(self.skipWaiting()); return; }
   e.waitUntil(caches.open(SHELL).then((c) => c.addAll([...ASSETS, '/icons/icon-192.png', '/manifest.webmanifest', '/theme.js'])).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
+  if (!SAVES) { e.waitUntil(self.clients.claim()); return; }
   e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== SHELL).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', (e) => {
+  if (!SAVES) return;
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
   if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/admin')) return; // always network
@@ -29,7 +34,7 @@ self.addEventListener('fetch', (e) => {
     const OFFLINE = () => new Response('<!doctype html><meta name=viewport content="width=device-width"><body style="font-family:sans-serif;padding:32px;text-align:center"><h2>You are offline</h2><p>Check your internet connection and try again.</p>', { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
     const KEY = url.origin + url.pathname;
     e.respondWith((async () => {
-      const cache = await caches.open(SHELL);
+      const cache = await caches.open(SHELL).catch(() => null); if (!cache) return fetch(e.request);
       const net = fetch(e.request).then((res) => {
         if (res && res.ok) {
           const a = res.clone();
