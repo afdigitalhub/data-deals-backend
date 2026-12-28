@@ -49,6 +49,7 @@ const TONE_BY_LABEL: Record<string, (typeof TONES)[number]> = {
   'MTN MashUp': 'gold', 'MTN Express': 'orange', 'AFA registration': 'violet', 'Result checkers': 'blue', 'Agent store': 'violet', Prices: 'gold', 'Sub agents': 'teal', Customers: 'blue', Messages: 'green',
   'Free data codes': 'rose', 'Profit & withdrawals': 'green', 'Refer & earn': 'rose', Leaderboard: 'gold', 'Data Run game': 'violet', 'Promo codes': 'orange', 'Claim a code': 'violet',
   Transactions: 'orange', Orders: 'blue', 'Track an order': 'teal', 'Verify numbers': 'blue', 'Become an agent': 'violet', 'Agent login': 'violet', 'Security & two-step': 'green', Profile: 'blue', Support: 'rose', 'WhatsApp us': 'green',
+  'Products & prices': 'gold', 'Store settings': 'orange', 'My flyers': 'rose', 'Store promo codes': 'orange', 'My spin wheel': 'violet', 'Hold list': 'teal', 'Best agents': 'gold', 'Store app': 'blue', 'Buying account': 'green', 'My own orders': 'blue',
   Community: 'orange', 'Agent community': 'orange', 'Buy for many numbers': 'violet',
 };
 const toneOf = (to: string, label: string) => TONE_BY_LABEL[label] ?? TONES[[...(to + label)].reduce((a, c) => a + c.charCodeAt(0), 0) % TONES.length];
@@ -140,7 +141,7 @@ export function Header({ onYellow = false }: { onYellow?: boolean }) {
           </div>
         </div>
       </header>
-      {open && !brand && user && agent && !agent.lapsed && !['rejected', 'pending', 'pending_payment'].includes(agent.status) ? <AgentMenu icons={MENU_ICON} path={path} staff={!!isStaff} onClose={() => setOpen(false)} /> : open && (
+      {open && !brand && user && agent && !agent.lapsed && !['rejected', 'pending', 'pending_payment'].includes(agent.status) ? <AgentMenu icons={MENU_ICON} tone={toneOf} path={path} staff={!!isStaff} onClose={() => setOpen(false)} /> : open && (
         <div className="drawer-wrap" role="dialog" aria-modal="true" aria-label="Menu">
           <div className="drawer-backdrop" onClick={() => setOpen(false)} />
           <nav className="drawer" aria-label="App menu">

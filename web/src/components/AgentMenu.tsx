@@ -9,7 +9,7 @@ import { IcArrow, IcLogout, IcSettings, IcStore, IcX } from './icons';
 import { TextSize } from './TextSize';
 import { CopyButton, Logo } from './ui';
 
-export function AgentMenu({ icons, path, staff, onClose }: { icons: Record<MenuIcon, ReactNode>; path: string; staff: boolean; onClose: () => void }) {
+export function AgentMenu({ icons, tone, path, staff, onClose }: { icons: Record<MenuIcon, ReactNode>; tone: (to: string, label: string) => string; path: string; staff: boolean; onClose: () => void }) {
   const { user, agent, config, logout } = useApp();
   const [money, setMoney] = useState<{ availableMinor: number; minWithdrawalMinor: number } | null>(null); const [bad, setBad] = useState(false);
   // The same balance the withdrawal itself is checked against, read fresh every time the menu opens.
@@ -17,9 +17,10 @@ export function AgentMenu({ icons, path, staff, onClose }: { icons: Record<MenuI
   if (!user || !agent) return null;
   const groups = agentMenu({ signedIn: true, isAgent: true, isSubAgent: agent.isSubAgent, whatsapp: config?.business.whatsappNumber, community: config?.communityOn !== false, shaizy: config?.shaizyOn !== false, express: !!config?.expressOn, offers: config?.offers });
   const open = !agent.closedReason; const min = money?.minWithdrawalMinor ?? 0;
+  const tile = (i: { to: string; label: string; icon: MenuIcon }) => <span className="di-ic" data-tone={tone(i.to, i.label)} aria-hidden="true">{icons[i.icon]}</span>;
   const row = (i: { to: string; label: string; icon: MenuIcon; external?: boolean }) => i.external
-    ? <a key={i.label} href={i.to} target="_blank" rel="noopener" className="am-i">{icons[i.icon]}<span>{i.label}</span></a>
-    : <Link key={i.label} to={i.to} className={`am-i${path === i.to ? ' on' : ''}`} aria-current={path === i.to ? 'page' : undefined}>{icons[i.icon]}<span>{i.label}</span></Link>;
+    ? <a key={i.label} href={i.to} target="_blank" rel="noopener" className="am-i">{tile(i)}<span>{i.label}</span></a>
+    : <Link key={i.label} to={i.to} className={`am-i${path === i.to ? ' on' : ''}`} aria-current={path === i.to ? 'page' : undefined}>{tile(i)}<span>{i.label}</span></Link>;
   return (
     <div className="drawer-wrap" role="dialog" aria-modal="true" aria-label="Menu">
       <div className="drawer-backdrop" onClick={onClose} />
