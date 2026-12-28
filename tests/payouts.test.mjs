@@ -57,3 +57,9 @@ test('the owner sets the limits himself, and can download every record', async (
   assert.equal((await new Client().put('/api/admin/withdraw-limits', { min_minor: 100, max_minor: 0 })).status, 401); assert.equal((await new Client().get('/api/admin/withdrawals/records')).status, 401);
   const n = (await sql('SELECT count(*)::int AS n FROM agent_withdrawals'))[0].n; const csv = await (await fetch(`${base}/api/admin/withdrawals/records`, { headers: { Cookie: owner.cookie, 'X-Requested-With': 'datadeals' } })).text(); assert.equal(csv.trim().split('\n').length, n + 1); assert.match(csv, /Kojo Data/); assert.match(csv, /Paystack/); assert.match(csv, /By hand/);
 });
+test('two withdrawals close together are two alerts, never one', async () => {
+  const A = await import('../dist/server/services/agents.js'); await owner.put('/api/admin/withdraw-limits', { min_minor: 100, max_minor: 0 }); const ids = [];
+  for (const m of [700, 800]) ids.push((await A.requestWithdrawal(agentId, { amountMinor: m, network: 'MTN', number: '0551234567', name: 'Kojo Agent' })).id);
+  let n = []; for (let i = 0; i < 40 && n.length < 2; i++) { await new Promise((r) => setTimeout(r, 50)); n = await sql(`SELECT title FROM notifications WHERE type = 'admin_alert' AND title LIKE 'Withdrawal request %' ORDER BY id`); }
+  assert.deepEqual(n.map((x) => x.title), [`Withdrawal request ${ids[0]}: Kojo Data, GHS 7.00`, `Withdrawal request ${ids[1]}: Kojo Data, GHS 8.00`]);
+});

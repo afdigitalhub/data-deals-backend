@@ -496,7 +496,8 @@ export async function requestWithdrawal(agentId: number, input: { amountMinor: n
     const w = await one(`INSERT INTO agent_withdrawals (agent_id, amount_minor, fee_minor, momo_number, momo_network, momo_name) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
       [agentId, input.amountMinor, fee, input.number, input.network, input.name], db);
     await db.query(`INSERT INTO agent_ledger (agent_id, withdrawal_id, type, amount_minor, note) VALUES ($1,$2,'withdrawal',$3,'Withdrawal request')`, [agentId, w.id, -input.amountMinor]);
-    alertAdmins('Agent withdrawal request', `${a.store_name || a.name} asked to withdraw ${formatGhs(input.amountMinor)}. Send ${formatGhs(input.amountMinor - fee)} (after the ${formatGhs(fee)} service charge) to ${input.network} ${input.number}.`);
+    // The number makes every request its own alert: alerts with the same title are sent once an hour, and money must never wait for that.
+    alertAdmins(`Withdrawal request ${w.id}: ${a.store_name || a.name}, ${formatGhs(input.amountMinor)}`, `${a.store_name || a.name} asked to withdraw ${formatGhs(input.amountMinor)}. Send ${formatGhs(input.amountMinor - fee)} (after the ${formatGhs(fee)} service charge) to ${input.network} ${input.number}.`);
     return { id: Number(w.id), balanceMinor: bal - input.amountMinor, feeMinor: fee, netMinor: input.amountMinor - fee };
   });
 }
