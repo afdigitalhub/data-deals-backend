@@ -246,6 +246,9 @@ export function registerPublicRoutes(r: Router) {
     if (!rows.length && !services.length) throw notFound(ref ? 'We could not find an order with that number.' : 'No data was ordered for that number in the last 60 days. Type the number that was to get the data, or the order number.');
     const words = await refundWordsFor(rows as any[]);
     const data = (await withRefundState(rows as any[])).map((o: any) => { const s = customerStatus(o.status, o.refund_state, !!o.free_code_id); return { refundState: o.status === 'failed' ? o.refund_state ?? null : null, refundMinor: o.status === 'failed' && o.refund_state ? Number(o.total_minor) : null, reference: o.reference, status: s.status, statusLabel: s.label, refundNote: s.refundNote, refundReason: words.get(o.reference) ?? null, refundSlow: o.via_paystack === true, network: o.network_code, product: o.product, placedAt: o.created_at, paidAt: o.paid_at ?? null, deliveredAt: o.delivered_at ?? null, recipient: o.recipient_phone ? String(o.recipient_phone).replace(/^(\d{3})\d+(\d{3})$/, '$1****$2') : null }; });
+    // The owner's rule: a customer reads "Delivered" here without the hour. Agents, sub agents and the team also see when.
+    const seesTime = !!ctx.user && (ctx.user.role !== 'customer' || !!(await one(`SELECT 1 AS x FROM agents WHERE user_id = $1 AND status IN ('active','paused')`, [ctx.user.id])));
+    if (!seesTime) for (const o of [...data, ...services] as any[]) o.deliveredAt = null;
     return { orders: [...data, ...services].sort((x: any, y: any) => new Date(y.placedAt).getTime() - new Date(x.placedAt).getTime()).slice(0, 10) };
   });
 
