@@ -4,7 +4,7 @@ import { getSetting } from './settings.js';
 import { activeSupplierId } from './eta.js';
 
 export type NumberStatus = 'verified' | 'not_verified';
-export interface NumberCheck { phone: string; status: NumberStatus; source: 'history' | 'supplier'; /** DataSika is still checking this number: try again in a minute or two. */ pending?: boolean; /** DataSika did not answer in time. Its answer is still being fetched and is used on the next check. */ slow?: boolean; /** Still being checked after two minutes: the customer may go on, but the number is NOT called verified. */ letIn?: boolean }
+export interface NumberCheck { phone: string; status: NumberStatus; source: 'history' | 'supplier'; /** DataSika is still checking this number: try again in a minute or two. */ pending?: boolean; /** DataSika did not answer in time. Its answer is still being fetched and is used on the next check. */ slow?: boolean; /** Still being checked after two minutes: the customer may go on, but the number is NOT called verified. */ letIn?: boolean; /** The supplier was asked and gave no clear answer, so nothing is known. */ noAnswer?: boolean }
 
 /** The one word every page uses for a number. 'unverified' is the network's final no; 'checking' means it has not answered yet; 'new' means nobody could tell us. */
 export type NumberState = 'verified' | 'checking' | 'unverified' | 'new';
@@ -39,6 +39,8 @@ function askSika(phone: string) {
 const CHECK_WAIT_MS = 3_500;
 /** Before money is taken we wait longer for the real answer, so a slow reply never lets an unverified number through. */
 export const PAY_WAIT_MS = 12_000;
+/** Someone who tapped "Check" is waiting for the answer itself, so we give the supplier time to reply. */
+export const ASK_WAIT_MS = 10_000;
 async function rememberNo(phone: string) {
   await q(`INSERT INTO blocked_numbers (phone, network_code, last_source, blocked, state, refused_at) VALUES ($1,'MTN','check',true,'unverified',now())
       ON CONFLICT (phone, network_code) DO UPDATE SET refused_at = now()`, [phone]).catch(() => {});
@@ -76,7 +78,7 @@ async function refreshSika() {
  * DataMart's own number check, used while DataMart delivers MTN and DataSika's check is not connected. Numbers asked at the same moment
  * travel together in one question (they allow 10 questions a minute, 100 numbers each). Nothing is ordered or charged.
  */
-const DM_PER_MINUTE = 9; const DM_YES_MS = 30 * 60_000, DM_NO_MS = 10 * 60_000;
+const DM_PER_MINUTE = 9; const DM_AGAIN_MS = 1_200; const DM_YES_MS = 30 * 60_000, DM_NO_MS = 10 * 60_000;
 const dmSeen = new Map<string, { at: number; status: NumberStatus }>(); const dmAsking = new Map<string, Promise<NumberStatus | null>>();
 let dmQueue: { phone: string; adapter: string; done: (s: NumberStatus | null) => void }[] = []; let dmTimer: NodeJS.Timeout | null = null; let dmSent: number[] = [];
 export function clearDatamartNumbers() { dmSeen.clear(); dmSent = []; }
@@ -88,6 +90,12 @@ async function dmFlush() {
   dmSent.push(now); const mine = dmQueue.filter((x) => x.adapter === adapter).slice(0, 100); dmQueue = dmQueue.filter((x) => !mine.includes(x));
   if (dmQueue.length) dmTimer = setTimeout(() => void dmFlush(), 50);
   const got = await datamartVerifyNumbers(adapter, mine.map((x) => x.phone)).catch(() => new Map<string, NumberStatus>());
+  // "Check unavailable" often clears in a moment, so the ones without an answer are asked once more.
+  const left = mine.filter((x) => !got.has(x.phone.slice(-9)));
+  if (left.length && dmSent.filter((t) => Date.now() - t < 60_000).length < DM_PER_MINUTE) {
+    await new Promise((r) => setTimeout(r, DM_AGAIN_MS)); dmSent.push(Date.now());
+    for (const [k, v] of await datamartVerifyNumbers(adapter, left.map((x) => x.phone)).catch(() => new Map<string, NumberStatus>())) got.set(k, v);
+  }
   if (dmSeen.size > 5000) dmSeen.clear();
   for (const x of mine) { const s = got.get(x.phone.slice(-9)) ?? null; if (s) dmSeen.set(x.phone, { at: Date.now(), status: s }); x.done(s); }
 }
@@ -136,7 +144,7 @@ export async function checkNumber(phone: string, network: string | null = null, 
   if (dm) {
     const d = await Promise.race([askDatamart(phone, dm), new Promise<'slow'>((r) => setTimeout(() => r('slow'), waitMs).unref())]);
     if (d === 'slow') return { phone, status: 'not_verified', source: 'supplier', pending: true, slow: true };
-    if (d) return { phone, status: d, source: 'supplier' };
+    return d ? { phone, status: d, source: 'supplier' } : { phone, status: 'not_verified', source: 'history', noAnswer: true };
   }
   return { phone, status: 'not_verified', source: 'history' };
 }

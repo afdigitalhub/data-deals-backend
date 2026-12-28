@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { get, post } from '../lib/api';
 import { useApp } from '../lib/app-state';
+import { useAskAgain } from '../lib/number-check';
 import { dateOnly, ghs, randomKey } from '../lib/format';
 import { Link, navigate, useLocation, usePageTitle } from '../lib/router';
 import { SiteLayout } from '../components/layout';
@@ -24,6 +25,7 @@ export function NumberCheckPage() {
     e.preventDefault(); setBusy(true); setErr(null); setRes(null);
     try { setRes(await post('/api/public/number-check', { phone, network: network || null })); } catch (x) { setErr(x); } finally { setBusy(false); }
   };
+  useAskAgain(res?.state === 'checking', phone, async () => { const r = await post('/api/public/number-check', { phone, network: network || null }); setRes((cur: any) => (cur ? r : cur)); });
   return (
     <SiteLayout>
       <div className="container" style={{ maxWidth: 580, padding: '24px 16px 48px' }}>
@@ -31,7 +33,7 @@ export function NumberCheckPage() {
         <h1>Verify a number</h1>
         <p className="muted">Check if a number is verified before you order. Verified means it can receive data. Checking means the network has not answered yet. Unverified means the network refused it. We only show that one number.</p>
         <form className="card" onSubmit={check} noValidate>
-          <Field label="Phone number"><Input inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="0244123456" /></Field>
+          <Field label="Phone number"><Input inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => { setPhone(e.target.value); setRes(null); }} placeholder="0244123456" /></Field>
           <p className="tiny muted" style={{ margin: '0 0 12px' }}>Verification is for MTN numbers only.</p>
           {err ? <div style={{ marginBottom: 12 }}><Alert>{errMsg(err)}</Alert></div> : null}
           <button className="btn btn-dark btn-block btn-lg" disabled={busy || phone.replace(/\D/g, '').length < 9}>{busy ? <Spinner /> : 'Verify number'}</button>

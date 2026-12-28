@@ -96,7 +96,7 @@ test('number check: network detected, mismatch warning, verified status, only th
   assert.equal((await c.post('/api/public/number-check', { phone: '12345' })).status, 400);
   await withLimits(async () => {
     const x = new Client();
-    for (let i = 0; i < 12; i++) assert.equal((await x.post('/api/public/number-check', { phone: '0241500001' })).status, 200);
+    for (let i = 0; i < 40; i++) assert.equal((await x.post('/api/public/number-check', { phone: '0241500001' })).status, 200);
     assert.equal((await x.post('/api/public/number-check', { phone: '0241500001' })).status, 429);
   });
 });

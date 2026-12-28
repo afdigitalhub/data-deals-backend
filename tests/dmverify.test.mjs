@@ -2,10 +2,11 @@
 import http from 'node:http';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-const asked = []; let mode = 'ok';
-const srv = http.createServer((req, res) => { let b = ''; req.on('data', (d) => (b += d)); req.on('end', () => {
+const asked = []; let mode = 'ok', delay = 0;
+const srv = http.createServer((req, res) => { let b = ''; req.on('data', (d) => (b += d)); req.on('end', async () => { if (delay) await new Promise((r) => setTimeout(r, delay));
   res.setHeader('content-type', 'application/json'); if (!req.url.endsWith('/verify-number/bulk')) { res.statusCode = 404; return res.end('{}'); }
   const numbers = JSON.parse(b).numbers; asked.push(numbers); if (mode === 'down') { res.statusCode = 503; return res.end(JSON.stringify({ status: 'error', code: 'VERIFY_UNAVAILABLE' })); }
+  if (mode === 'flaky' && asked.length === 1) return res.end(JSON.stringify({ status: 'success', results: numbers.map((n) => ({ number: n, normalized: n, accepted: false, reason: 'check_unavailable' })) }));
   res.end(JSON.stringify({ status: 'success', results: numbers.map((n) => (n.endsWith('99') ? { number: n, normalized: n, accepted: false, reason: `The beneficiary phone number ${n} is not allowed.` } : n.endsWith('88') ? { number: n, normalized: n, accepted: false, reason: 'out of stock' } : { number: n, normalized: n, accepted: true, reason: null })) })); }); });
 await new Promise((r) => srv.listen(0, '127.0.0.1', r));
 process.env.DMVER_API_KEY = 'test-key-not-real'; process.env.DMVER_API_BASE_URL = `http://127.0.0.1:${srv.address().port}`;
@@ -32,4 +33,16 @@ test('no clear answer never refuses a customer', async () => {
   clearDatamartNumbers(); assert.equal(numberState(await checkNumber('0241700088', 'MTN')), 'new'); mode = 'down'; assert.equal(numberState(await checkNumber('0241700077', 'MTN')), 'new');
   assert.ok((await checkout(new Client(), bundle, { recipient_phone: '0241700066' })).status < 300);
   clearDatamartNumbers(); asked.length = 0; for (let i = 0; i < 12; i++) await checkNumber(`024190000${i % 10}`.slice(0, 9) + (i % 10), 'MTN'); assert.ok(asked.length <= 9, 'never over their limit'); mode = 'ok';
+});
+test('the check page waits for a slow answer, says "checking" when there is none, and never shuts anyone out', async () => {
+  const security = await import('../dist/server/http/security.js'); clearDatamartNumbers(); mode = 'ok'; const c = new Client(); const ask = (phone, h, who = c) => who.post('/api/public/number-check', { phone, network: 'MTN' }, h);
+  delay = 4500; assert.equal((await ask('0241500001')).data.state, 'verified', 'four and a half seconds is waited for'); delay = 0;
+  assert.equal((await ask('0241500088')).data.state, 'checking', 'no clear answer'); assert.equal((await ask('0241500088')).data.blocked, false);
+  asked.length = 0; clearDatamartNumbers(); mode = 'flaky'; assert.equal((await ask('0241500002')).data.state, 'verified', 'asked once more'); assert.equal(asked.length, 2); mode = 'ok';
+  process.env.RATE_LIMITS = 'on'; security.resetRateLimits();
+  try {
+    const h = { 'x-forwarded-for': '203.0.113.41' }; let over = 0; for (let i = 0; i < 60; i++) { const r = await ask('0241500001', h); if (r.status === 429) { over++; assert.match(r.data.error.message, /Please wait/); } }
+    assert.equal(over, 20, 'forty in ten minutes'); assert.equal((await c.get('/api/public/delivery', h)).status, 200, 'going over does not shut him out of the website');
+    for (let i = 0; i < 60; i++) assert.equal((await ask('0241500001', { 'x-forwarded-for': '203.0.113.42' }, owner)).status, 200, 'the team has no limit');
+  } finally { delete process.env.RATE_LIMITS; security.resetRateLimits(); }
 });

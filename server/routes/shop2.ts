@@ -4,11 +4,11 @@ import { memo } from '../lib/memo.js';
 import { z } from 'zod';
 import { q } from '../db/pool.js';
 import { maskPhone, zNetwork } from '../lib/util.js';
-import { HttpError, type Router } from '../http/core.js';
+import { HttpError, type Ctx, type Router } from '../http/core.js';
 import { rateLimit } from '../http/security.js';
 import { requireUser } from '../auth/sessions.js';
 import { bundleTimes, liveDelivery, type EtaNetwork } from '../services/eta.js';
-import { checkNumber, numberBlocked, numberState } from '../services/numbers.js';
+import { ASK_WAIT_MS, checkNumber, numberBlocked, numberState, type NumberCheck } from '../services/numbers.js';
 import { customerStatus } from '../services/status.js';
 import { getSetting } from '../services/settings.js';
 import { CART_MAX, checkBulk, checkCart, detectNetwork, getBatch, startBulk, zBulkText } from '../services/bulk.js';
@@ -19,6 +19,11 @@ const phoneIn = z.string().trim().max(20).transform((v, c) => {
   if (!/^0[2-5]\d{8}$/.test(local)) { c.addIssue({ code: 'custom', message: 'Enter a Ghana number like 0244123456' }); return z.NEVER; }
   return local;
 });
+
+/** Limits for visitors only. The team checks customers' numbers all day, and many phones share one network address, so going over is never treated as an attack. */
+const visitorLimit = (name: string, max: number, ms: number) => { const l = rateLimit(name, max, ms); return (ctx: Ctx) => { if (!ctx.user || ctx.user.role === 'customer') l(ctx); }; };
+/** What the check page says: with no answer from the supplier the number is "checking", never called new or refused. */
+const askedState = (c: NumberCheck) => (c.noAnswer ? 'checking' : numberState(c));
 
 export function registerShopRoutes(r: Router) {
   // The delivery card above the bundles: per network, live from recent deliveries, or the owner's typed minutes.
@@ -34,16 +39,16 @@ export function registerShopRoutes(r: Router) {
 
   // Number check: the network the number belongs to, Verified / Not verified, and anything on hold for that
   // number only (masked). Tight limits stop anyone from scraping numbers.
-  r.post('/api/public/number-check', rateLimit('number-check', 12, 10 * 60_000), rateLimit('number-check-day', 60, 24 * 3600_000), async (ctx) => {
+  r.post('/api/public/number-check', visitorLimit('number-check', 40, 10 * 60_000), visitorLimit('number-check-day', 300, 24 * 3600_000), async (ctx) => {
     const b = z.object({ phone: phoneIn, network: zNetwork.optional().nullable() }).parse(ctx.body);
     const detected = await detectNetwork(b.phone);
-    const c = await checkNumber(b.phone, b.network ?? detected);
+    const c = await checkNumber(b.phone, b.network ?? detected, ASK_WAIT_MS);
     const held = await q(`SELECT status, network_code, product_snapshot->>'name' AS product, paid_at FROM orders
       WHERE recipient_phone = $1 AND status IN ('queued','needs_review') AND paid_at > now() - interval '30 days' ORDER BY paid_at DESC LIMIT 10`, [b.phone]);
     return {
       phone: maskPhone(b.phone), detectedNetwork: detected, chosenNetwork: b.network ?? null,
       networkMatches: !b.network || !detected ? null : b.network === detected,
-      state: numberState(c), blocked: await numberBlocked(c), status: c.status, verified: c.status === 'verified',
+      state: askedState(c), blocked: await numberBlocked(c), status: c.status, verified: c.status === 'verified',
       onHold: held.length > 0, held: held.map((o) => { const s = customerStatus(o.status); return { network: o.network_code, product: o.product, status: s.status, label: s.label, since: o.paid_at }; }),
     };
   });

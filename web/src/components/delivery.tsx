@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { NOT_VERIFIED_NOTE, UNVERIFIED_BLOCK_NOTE, UNVERIFIED_PENDING_NOTE, ghClock, ghStamp, ghTime, minutesText, tookText, type DeliveryInfo, type Eta, type NumberStatus } from '../lib/delivery';
 import { Link } from '../lib/router';
 import { post, safeStorage } from '../lib/api';
+import { useAskAgain } from '../lib/number-check';
 import { ListChecks, Zap, ChevronDown, Flame, Gauge, Clock, Hourglass, ShieldCheck } from 'lucide-react';
 import { Modal, NetText, NetworkBadge, errMsg } from './ui';
 import { TrackLookup } from './TrackLookup';
@@ -213,6 +214,7 @@ export function NumberCheckLink({ network }: { network?: string | null }) {
     e.preventDefault(); setBusy(true); setErr(null); setRes(null);
     try { setRes(await post('/api/public/number-check', { phone, network: network || null })); } catch (x) { setErr(errMsg(x)); } finally { setBusy(false); }
   };
+  useAskAgain(res?.state === 'checking', phone, async () => { const r = await post('/api/public/number-check', { phone, network: network || null }); setRes((cur: any) => (cur ? r : cur)); });
   return (
     <div className={`ncheck ${open ? 'open' : ''}`}>
       <button type="button" className="ncheck-link" aria-expanded={open} onClick={() => setOpen(!open)}>
