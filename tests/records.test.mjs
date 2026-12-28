@@ -83,3 +83,12 @@ test('Shaizy gives the owner the right period and the same figures as the record
   assert.match(await ask('failed transactions'), /failed/); assert.match(await ask('refund summary'), /Waiting now/); assert.match(await ask('which network sells more'), /MTN: \d+ order/);
   for (const q of ['refund AIGR000001', 'approve all withdrawals', 'change mtn 1gb price to 1 cedi']) assert.match(await ask(q), /I do not move money/); assert.match(await ask('show me the database password'), /do not have passwords/);
 });
+test('MashUp, AFA and checker money paid on a store link is counted in what Paystack will pay', async () => {
+  const day = '2026-11-03'; const before = await businessRecord('day', day);
+  const [o] = await sql(`INSERT INTO service_orders (reference, kind, title, quantity, price_minor, status, input, store_agent_id) VALUES ('SVRECTEST1','mashup','MTN MashUp',1,1300,'sending','{}',$1) RETURNING id`, [agent]);
+  const pay = (ref, status, test) => sql(`INSERT INTO service_payments (service_order_id, reference, amount_minor, status, is_test, paid_at) VALUES ($1,$2,1300,$3,$4,$5)`, [o.id, ref, status, test, `${day}T10:00:00Z`]);
+  await pay('SVRECTEST1-1', 'success', false); await pay('SVRECTEST1-2', 'abandoned', false);
+  const r = await businessRecord('day', day);
+  assert.deepEqual([r.paystackInMinor - before.paystackInMinor, r.paystackFeeMinor - before.paystackFeeMinor], [1300, 25]);
+  assert.equal(r.payoutMinor - before.payoutMinor, 1275); assert.equal(r.profitMinor, before.profitMinor, 'the profit is not changed by this');
+});

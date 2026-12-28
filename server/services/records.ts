@@ -40,7 +40,8 @@ export async function recordDays(from: string, to: string): Promise<RecordDay[]>
     pay AS (SELECT day, sum(amt) AS amt, sum(fee) AS fee FROM (
         SELECT paid_at::date AS day, amount_minor AS amt, COALESCE(provider_fees_minor, round(amount_minor * ${RATE})) AS fee FROM payments WHERE status = 'success' AND ${range('paid_at')} AND ($3 OR NOT is_test)
         UNION ALL SELECT paid_at::date, amount_minor, COALESCE(provider_fees_minor, round(amount_minor * ${RATE})) FROM wallet_deposits WHERE status = 'success' AND ${range('paid_at')} AND ($3 OR NOT is_test)
-        UNION ALL SELECT paid_at::date, amount_minor, round(amount_minor * ${RATE}) FROM agent_fee_payments WHERE status = 'success' AND method = 'paystack' AND ${range('paid_at')} AND ($3 OR NOT is_test)) x GROUP BY day),
+        UNION ALL SELECT paid_at::date, amount_minor, round(amount_minor * ${RATE}) FROM agent_fee_payments WHERE status = 'success' AND method = 'paystack' AND ${range('paid_at')} AND ($3 OR NOT is_test)
+        UNION ALL SELECT paid_at::date, amount_minor, round(amount_minor * ${RATE}) FROM service_payments WHERE status = 'success' AND provider = 'paystack' AND ${range('paid_at')} AND ($3 OR NOT is_test)) x GROUP BY day),
     pf AS (SELECT order_id, sum(COALESCE(provider_fees_minor, round(amount_minor * ${RATE}))) AS fee FROM payments WHERE status = 'success' GROUP BY order_id),
     fe AS (SELECT day, sum(fee) AS fee FROM (
         SELECT o.delivered_at::date AS day, pf.fee FROM orders o JOIN pf ON pf.order_id = o.id WHERE o.status = 'successful' AND ${range('o.delivered_at')} AND ($3 OR NOT o.is_test)
