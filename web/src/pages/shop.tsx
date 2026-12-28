@@ -7,7 +7,7 @@ import { BuyWidget, PhoneInput, checkoutUrl, productLabel } from '../components/
 import { Alert, Empty, Modal, NetText, NetworkBadge } from '../components/ui';
 import { IcArrow, IcBolt, IcGlobe, IcHeadset, IcList, IcPhone, IcSearch, IcShield, IcStore, IcTag, IcWifi } from '../components/icons';
 import { FreeDataButton } from '../components/FreeData';
-import { NetworkBreak } from '../components/NetworkBreak';
+import { BreakNews, NetworkBreak } from '../components/NetworkBreak';
 import { DeliveryCard, NumberCheckLink, SizeText, validityChip } from '../components/delivery';
 import { useDelivery } from '../lib/delivery';
 import { ChannelCard } from '../components/layout';
@@ -116,6 +116,7 @@ export function HomePage() {
   }, [products]);
   return (
     <SiteLayout onYellow>
+      <div className="container nbreak-home"><BreakNews /></div>
       <Marquee />
       <section className="home-hero">
         <div className="container home-hero-inner">

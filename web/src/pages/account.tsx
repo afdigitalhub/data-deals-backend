@@ -11,6 +11,7 @@ import { TrackForm } from './track';
 import { NotifyCard } from '../components/NotifyCard';
 import { ClaimNudge } from '../components/Claim';
 import { DashHero, OrderTiles, QuickTiles } from '../components/DashHero';
+import { BreakNews } from '../components/NetworkBreak';
 import { HeroTracker } from '../components/HeroTracker';
 import { MembershipSection, SecurityLinkCard } from './membership';
 import { twiGreeting } from '../lib/greeting';
@@ -97,6 +98,7 @@ export function AccountHome() {
   const walletOn = config?.wallet?.enabled !== false;
   return (
     <AccountShell title="My account">
+      <BreakNews />
       <DashHero />
       <OrderTiles />
       <DayBox role="customer" depositOn={walletOn} />

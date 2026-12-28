@@ -4042,3 +4042,7 @@ body:has(.claim-fab) .share-fab, body:has(.install-banner) .share-fab, body:has(
 .nbreak-else { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); } .nbreak-else > span { font-size: .88rem; font-weight: 600; margin-right: 2px; } .nbreak-else button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px 0 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); font-weight: 700; cursor: pointer; }
 .nbreak-join:focus-visible, .nbreak-else button:focus-visible { outline: 3px solid var(--brand-text); outline-offset: 2px; }
 .nbreak-top .net-badge { flex: none; }
+.nbreak-home:empty { display: none; } .nbreak-home { padding-top: 14px; } .nbreak-home .nbreak { margin-bottom: 14px; }
+.nbreak-nets { display: inline-flex; flex: none; } .nbreak-nets .net-badge + .net-badge { margin-left: 4px; }
+.nbreak-acts { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin-top: 14px; } .nbreak-acts .nbreak-join { margin-top: 0; }
+.nbreak-buy { display: flex; align-items: center; justify-content: center; min-height: 50px; border: 1px solid var(--line); border-radius: 12px; color: var(--ink); font-weight: 700; text-decoration: none; } .nbreak-buy:focus-visible { outline: 3px solid var(--brand-text); outline-offset: 2px; }
