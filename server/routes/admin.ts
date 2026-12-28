@@ -1121,16 +1121,14 @@ export function registerAdminRoutes(r: Router) {
   // Payout receipt: one tap sends the agent an app notification, a phone push and a text message.
   r.post('/api/admin/withdrawals/:id/receipt', requirePerm('agents.manage'), async (ctx) => {
     const id = zId.parse(ctx.params.id);
-    const w = await one(`SELECT w.*, a.user_id AS agent_user_id, a.name AS agent_name, a.store_name, a.phone AS agent_phone,
-        COALESCE((SELECT sum(amount_minor) FROM agent_ledger l WHERE l.agent_id = a.id AND l.type IN ('sale_profit','sub_profit','sub_fee','profit_reversal')),0)::bigint AS earned_minor
+    const w = await one(`SELECT w.*, a.user_id AS agent_user_id, a.name AS agent_name, a.store_name, a.phone AS agent_phone
       FROM agent_withdrawals w JOIN agents a ON a.id = w.agent_id WHERE w.id = $1`, [id]);
     if (!w) throw notFound('Withdrawal not found');
     if (w.status !== 'paid') throw conflict('Mark the withdrawal as paid first');
     const business = (w.store_name || w.agent_name || 'Agent').toString().slice(0, 40);
     const paid = formatGhs(Number(w.amount_minor) - Number(w.fee_minor || 0));
-    const earned = formatGhs(Number(w.earned_minor));
     const title = 'Payment sent to your Mobile Money';
-    const body = `${business}: you have earned ${earned} so far. ${paid} has been paid to ${w.momo_number}. Payment ID: ${w.payout_reference}.`;
+    const body = `${business}: ${paid} has been paid to ${w.momo_number}. Payment ID: ${w.payout_reference}.`;
     const smsOnly = !!(ctx.body as any)?.smsOnly;
     if (w.agent_user_id && !smsOnly) {
       await notify({ userId: Number(w.agent_user_id), type: 'withdrawal', title, body });

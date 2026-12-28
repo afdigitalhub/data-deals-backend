@@ -63,3 +63,8 @@ test('two withdrawals close together are two alerts, never one', async () => {
   let n = []; for (let i = 0; i < 40 && n.length < 2; i++) { await new Promise((r) => setTimeout(r, 50)); n = await sql(`SELECT title FROM notifications WHERE type = 'admin_alert' AND title LIKE 'Withdrawal request %' ORDER BY id`); }
   assert.deepEqual(n.map((x) => x.title), [`Withdrawal request ${ids[0]}: Kojo Data, GHS 7.00`, `Withdrawal request ${ids[1]}: Kojo Data, GHS 8.00`]);
 });
+test('the payment message says what was paid, where and the payment ID, and never what the agent has earned', async () => {
+  const [w] = await sql(`SELECT id FROM agent_withdrawals WHERE status = 'paid' ORDER BY id DESC LIMIT 1`); await sql(`UPDATE agent_withdrawals SET amount_minor = 100, fee_minor = 2, momo_number = '0551234567', payout_reference = 'PAY123' WHERE id = $1`, [w.id]);
+  const r = await owner.post(`/api/admin/withdrawals/${w.id}/receipt`, {}); assert.equal(r.status, 200);
+  const [n] = await sql(`SELECT body FROM notifications WHERE type = 'withdrawal' AND title = 'Payment sent to your Mobile Money' ORDER BY id DESC LIMIT 1`); assert.equal(n.body, 'Kojo Data: GHS 0.98 has been paid to 0551234567. Payment ID: PAY123.');
+});
