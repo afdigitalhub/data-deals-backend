@@ -23,9 +23,11 @@ import { RewardsAdminPage } from './rewards';
 import { PaymentsPage, SettingsPage, AuditPage } from './system';
 import { DailyReportCard } from './report';
 import { CommandCenter } from './command';
+import { AlertsPage } from './alerts';
 
 const NAV: { to: string; label: string; icon: ReactNode; perm: string; group?: string }[] = [
   { to: '/admin', label: 'Command center', icon: <IcGauge />, perm: 'orders.view' },
+  { to: '/admin/alerts', label: 'Alerts', icon: <IcBell />, perm: 'orders.view' },
   { to: '/admin/orders', label: 'Orders', icon: <IcCart />, perm: 'orders.view' },
   { to: '/admin/queue', label: 'Manual delivery', icon: <IcClock />, perm: 'orders.view' },
   { to: '/admin/review', label: 'Needs review', icon: <IcAlert />, perm: 'orders.view' },
@@ -76,6 +78,9 @@ export default function AdminApp() {
     const tick = () => { if (document.visibilityState === 'visible') get('/api/admin/chat-unread').then(setUnread).catch(() => {}); };
     tick(); const t = setInterval(tick, 12000); return () => clearInterval(t);
   }, [user?.id, path]);
+  // The bell: how many alerts nobody has opened yet, looked at again every 30 seconds while the page is in view.
+  const [alerts, setAlerts] = useState(0); const loadAlerts = () => { if (document.visibilityState === 'visible') get('/api/admin/alerts/count').then((r) => setAlerts(r.unread)).catch(() => {}); };
+  useEffect(() => { if (!user || user.role === 'customer') return; loadAlerts(); const t = setInterval(loadAlerts, 30_000); document.addEventListener('visibilitychange', loadAlerts); return () => { clearInterval(t); document.removeEventListener('visibilitychange', loadAlerts); }; }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const community = useCommunityUnread(!!user && user.permissions.includes('agents.manage'), path);
   const sec = useLoad<any>(user && (user.role === 'owner' || user.role === 'admin') && !user.twoStep ? '/api/admin/security' : null, [user?.id]);
   if (!userLoaded) return <Loading text="Checking your access…" />;
@@ -88,6 +93,7 @@ export default function AdminApp() {
   let page: ReactNode = <div className="panel">Page not found.</div>;
   const m = (p: string) => match(p, path);
   if (path === '/admin') page = <CommandCenter />;
+  else if (path === '/admin/alerts') page = <AlertsPage onRead={loadAlerts} />;
   else if (path === '/admin/orders') page = <OrdersPage />;
   else if (path === '/admin/queue') page = <OrdersPage queue="manual" />;
   else if (path === '/admin/review') page = <OrdersPage queue="review" />;
@@ -127,6 +133,7 @@ export default function AdminApp() {
   else if (path === '/admin/settings') page = <SettingsPage />;
 
   const badge = (to: string) => {
+    if (to === '/admin/alerts' && alerts) return <span className="badge-count cnt">{alerts > 99 ? '99+' : alerts}</span>;
     if (to === '/admin/community' && community) return <span className="badge-count cnt">{community}</span>;
     if (to === '/admin/holds' && (q?.manual_queue || q?.reviews)) return <span className="badge-count cnt">{(q.manual_queue || 0) + (q.reviews || 0)}</span>;
     if (to === '/admin/queue' && q?.manual_queue) return <span className="badge-count cnt">{q.manual_queue}</span>;
@@ -143,6 +150,7 @@ export default function AdminApp() {
         <button className="icon-btn admin-menu-btn" aria-label="Menu" onClick={() => setOpen(!open)}><IcMenu /></button>
         <Link to="/admin" className="logo"><Shield style={{ width: 24, height: 28 }} /><span>AIG <span className="deals">Data</span></span></Link>
         <div className="admin-user">
+          <Link to="/admin/alerts" className="icon-btn admin-bell" aria-label={alerts ? `Alerts, ${alerts} new` : 'Alerts'}><IcBell />{alerts > 0 && <span aria-hidden="true">{alerts > 99 ? '99+' : alerts}</span>}</Link>
           <div className="desktop-only" style={{ flexDirection: 'column', alignItems: 'flex-end', lineHeight: 1.2 }}><b>{user.fullName}</b><span style={{ color: '#9FA2A8', textTransform: 'capitalize' }}>{user.role}</span></div>
           <div className="avatar">{user.fullName.split(' ').map((s) => s[0]).slice(0, 2).join('').toUpperCase()}</div>
           <button className="icon-btn" aria-label="Log out" title="Log out" onClick={async () => { await logout(); navigate('/login'); }}><IcLogout /></button>
