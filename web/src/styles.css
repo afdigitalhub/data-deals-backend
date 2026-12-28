@@ -4015,7 +4015,8 @@ body:has(.claim-fab) .share-fab, body:has(.install-banner) .share-fab, body:has(
 .sx-in { font-size: .78rem; line-height: 1.35; font-weight: 600; }
 .sx-one .size-text b { font-size: 1.25rem; }
 .store-net#store-mashup, .store-net#store-afa { scroll-margin-top: 190px; }
-.sx-jumps .chip, .sx-jumps .chip:hover:not(.active) { justify-content: center; padding: 10px 8px; min-height: 48px; border-color: #E0B400; border-radius: 12px; background: #FFCC00; color: #1B1600; font-size: .9rem; font-weight: 700; }
+.sx-jumps .chip, .sx-jumps .chip:hover:not(.active) { justify-content: center; gap: 4px; padding: 10px 6px; min-height: 48px; border-color: #E0B400; border-radius: 12px; background: #FFCC00; color: #1B1600; font-size: .86rem; font-weight: 700; }
+.sx-jumps .chip svg { flex: none; }
 .sx-jumps .chip:focus-visible { outline: 3px solid var(--brand-text); outline-offset: 2px; }
 
 /* "My money" on the owner's dashboard */
