@@ -2,6 +2,7 @@ import { paymentsMode } from '../config.js';
 import { one, q } from '../db/pool.js';
 import { supplierDown } from './watch.js';
 import { getSetting } from './settings.js';
+import { datamartLastDelivery, type LastDelivery } from '../suppliers/adapters.js';
 
 export type EtaNetwork = 'MTN' | 'AT' | 'TELECEL';
 export interface Eta { network: EtaNetwork; minutes: number; seconds: number; source: 'recent' | 'typical'; sample: number; text: string }
@@ -105,6 +106,8 @@ export interface LiveDelivery {
   /** The latest two delivered orders (short reference, how long, when), newest first. */
   recent: { ref: string; tookSeconds: number; deliveredAt: string }[];
   /** The newest order still being delivered right now. */
+  /** The supplier's own latest delivery, shown (and named as theirs) only while we have no fresh delivery of our own. */
+  supplier?: LastDelivery | null;
   inFlight: { ref: string; since: string } | null;
   checkedAt: string;
   /** Which supplier's way of showing times the card follows. */
@@ -139,6 +142,18 @@ export function clearLiveCache() { liveCache.clear(); }
  * 24 hours, at least 3), rounded up, or the owner's typed minutes. Slow: the last 2 hours run well above the typed
  * time (more than double and 15+ minutes over), 5+ paid orders are waiting on that network, or 2+ paid orders have waited far longer than usual without being delivered.
  */
+const theirs = new Map<string, { at: number; busy: boolean; value: LastDelivery | null }>();
+const THEIRS_MAX_AGE = 24 * 3600_000;
+/** Kept for a minute and refreshed in the background, so a slow supplier never holds up a page. The first caller waits at most 2 seconds. */
+export async function supplierLast(adapter: string, read: (a: string) => Promise<LastDelivery | null> = datamartLastDelivery): Promise<LastDelivery | null> {
+  const c = theirs.get(adapter) ?? { at: 0, busy: false, value: null }; theirs.set(adapter, c);
+  if (!c.busy && Date.now() - c.at > 60_000) {
+    c.busy = true; const job = read(adapter).then((v) => { c.value = v; }).catch(() => { /* the last answer stays until it is too old */ }).finally(() => { c.at = Date.now(); c.busy = false; });
+    if (!c.at) await Promise.race([job, new Promise((r) => setTimeout(r, 2000))]);
+  }
+  return c.value && Date.now() - new Date(c.value.deliveredAt).getTime() < THEIRS_MAX_AGE ? c.value : null;
+}
+
 export async function liveDelivery(network: string): Promise<LiveDelivery | null> {
   const s = await getSetting('eta');
   if (!s?.enabled) return null;
@@ -180,11 +195,15 @@ export async function liveDelivery(network: string): Promise<LiveDelivery | null
   const slowByWait = ((r?.waiting ?? 0) >= 2 || ((r?.waiting ?? 0) >= 1 && (r?.n2 ?? 0) === 0)) && r?.wait_median != null;
   const waitMin = slowByWait ? Math.ceil(Number(r!.wait_median) / 60) : 0;
   const slow = slowByTime || slowByQueue || slowByWait;
-  const slowMin = Math.max(recentMin ?? 0, slowByQueue ? Math.max(typed * 2, 30) : 0, waitMin, typed);
+  // Nothing of our own to measure yet: DataMart's live tracker (its MTN line) says how long the last order there really took.
+  const theirLast = net === 'MTN' && supStyle === 'datamart' && !r?.last_at ? await supplierLast(String(supRow!.adapter)) : null;
+  const theirMin = theirLast ? Math.max(1, Math.ceil(theirLast.tookSeconds / 60)) : null; const theirSlow = theirMin !== null && theirMin > typed * 2 && theirMin - typed >= 15;
+  const slowMin = Math.max(recentMin ?? 0, slowByQueue ? Math.max(typed * 2, 30) : 0, waitMin, theirSlow ? theirMin! : 0, typed);
   const value: LiveDelivery = {
-    network: net, state: slow ? 'slow' : 'normal',
-    minutes: slow ? Math.ceil(slowMin / 5) * 5 : bucketUp(Math.max(medMin, 10)), source: useRecent ? 'recent' : 'typical',
+    network: net, state: slow || theirSlow ? 'slow' : 'normal',
+    minutes: slow || theirSlow ? Math.ceil(slowMin / 5) * 5 : bucketUp(Math.max(medMin, 10)), source: useRecent ? 'recent' : 'typical',
     lastOrder: r?.last_at ? { tookSeconds: Math.max(0, Math.round(Number(r.last_secs))), deliveredAt: new Date(r.last_at).toISOString() } : null,
+    supplier: theirLast,
     held: r?.held ?? 0, down: !!sup && supplierDown(sup),
     recent: (r?.recent ?? []).map((x) => ({ ref: x.ref, tookSeconds: Math.max(0, Math.round(Number(x.secs))), deliveredAt: new Date(x.at).toISOString() })),
     inFlight: r?.flight_ref && r.flight_at ? { ref: r.flight_ref, since: new Date(r.flight_at).toISOString() } : null,

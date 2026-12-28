@@ -79,11 +79,13 @@ export function DeliveryCard({ network, info }: { network: string | null; info: 
   const slow = d.state === 'slow';
   const pct = Math.max(12, Math.min(100, 100 - d.minutes * 6));
   const rows = info.mode === 'fixed' ? [] : (d.recent?.length ? d.recent : d.lastOrder ? [{ ref: '', tookSeconds: d.lastOrder.tookSeconds, deliveredAt: d.lastOrder.deliveredAt }] : []);
-  const lastSecs = rows.length ? rows[0].tookSeconds : null;
+  // No fresh delivery of our own yet: the supplier's real last delivery is shown, and named as theirs.
+  const their = info.mode !== 'fixed' && !rows.length ? d.supplier ?? null : null;
+  const lastSecs = rows.length ? rows[0].tookSeconds : their ? their.tookSeconds : null;
   // The headline is the real time of the latest delivery when there is one. Fire shows for anything up to 15 minutes.
   const headMin = lastSecs === null ? null : lastSecs < 60 ? 0 : Math.round(lastSecs / 60);
   // Nothing delivered lately: the time is the owner's estimate, and the card says so instead of praising the speed.
-  const guess = !slow && !rows.length && d.source !== 'recent';
+  const guess = !slow && !rows.length && !their && d.source !== 'recent';
   const hot = !slow && !guess && (headMin === null ? d.minutes <= 15 : headMin <= 15);
   const fast = !slow && !guess && d.minutes <= 10 && (headMin === null || headMin <= 15);
   // The card changes colour and wording with the real delivery time. Calm colours only: nothing here should scare a buyer.
@@ -109,7 +111,7 @@ export function DeliveryCard({ network, info }: { network: string | null; info: 
       <div className="dcard-tag"><TierIcon aria-hidden="true" size={14} strokeWidth={2.4} />{TIERS.tag}</div>
       <div className="dcard-big-row">
         <div>
-          <div className="dcard-big">{slow ? '~' + minutesText(d.minutes) : headMin === null ? '< ' + minutesText(d.minutes) : headMin === 0 ? 'Instant' : '~' + (headMin < 60 ? headMin + ' min' : minutesText(headMin))}{hot ? <span className="dcard-fire" role="img" aria-label="Fast">🔥</span> : null}</div>
+          <div className="dcard-big">{their ? tookText(their.tookSeconds) : slow ? '~' + minutesText(d.minutes) : headMin === null ? '< ' + minutesText(d.minutes) : headMin === 0 ? 'Instant' : '~' + (headMin < 60 ? headMin + ' min' : minutesText(headMin))}{hot ? <span className="dcard-fire" role="img" aria-label="Fast">🔥</span> : null}</div>
           <div className="dcard-sub">{TIERS.text}</div>
         </div>
         {info.mode !== 'fixed' && rows.length > 0 && <button type="button" className="dcard-details" aria-expanded={open} onClick={() => setOpen(!open)}>Details <i aria-hidden="true">{open ? '▴' : '▾'}</i></button>}
@@ -119,6 +121,12 @@ export function DeliveryCard({ network, info }: { network: string | null; info: 
           <div><span>Placed</span><b>{ghStamp(new Date(new Date(rows[0].deliveredAt).getTime() - rows[0].tookSeconds * 1000).toISOString())}</b></div>
           <div><span>Delivered</span><b>{ghStamp(rows[0].deliveredAt)}</b></div>
           <div><span>Took</span><b>{tookText(rows[0].tookSeconds)}</b></div>
+        </div>
+      )}
+      {their && (
+        <div className="dcard-their" aria-label="Supplier's last delivery">
+          <div className="dcard-lane-top"><b>Supplier’s last delivery · {tookText(their.tookSeconds)}</b>{their.ref ? <span className="dcard-ref">#{their.ref}</span> : null}</div>
+          <div className="dcard-lane-sub">Placed {ghStamp(their.placedAt)} → Delivered {ghStamp(their.deliveredAt)}</div>
         </div>
       )}
       {info.mode !== 'fixed' && open && (

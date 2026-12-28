@@ -129,6 +129,31 @@ function datamartEnv(prefix: string | null): DmEnv {
   };
 }
 
+export interface LastDelivery { ref: string; placedAt: string; deliveredAt: string; tookSeconds: number }
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+/** "Apr 03, 10:03 AM" or "27 Dec, 01:32 pm" in Ghana time (UTC). They do not send the year, so the newest date that is not in the future is used. */
+function dmStamp(text: string, now: Date): Date | null {
+  const m = /([a-z]{3})[a-z]*\.?\s+(\d{1,2})|(\d{1,2})\s+([a-z]{3})/i.exec(text); const h = /(\d{1,2}):(\d{2})(?::\d{2})?\s*(am|pm)?/i.exec(text); if (!m || !h) return null;
+  const mon = MONTHS.indexOf((m[1] ?? m[4])!.toLowerCase()); const day = Number(m[2] ?? m[3]); let hr = Number(h[1]); if (mon < 0 || day < 1 || day > 31 || hr > 23) return null;
+  if (h[3]) hr = (hr % 12) + (h[3].toLowerCase() === 'pm' ? 12 : 0);
+  let d = new Date(Date.UTC(now.getUTCFullYear(), mon, day, hr, Number(h[2]))); if (d.getTime() > now.getTime() + 3600_000) d = new Date(Date.UTC(now.getUTCFullYear() - 1, mon, day, hr, Number(h[2])));
+  return d;
+}
+/** The last delivery in DataMart's own live tracker. Null when anything is missing or does not make sense: a time is never guessed. */
+export function readDatamartTracker(json: any, now = new Date()): LastDelivery | null {
+  const l = json?.data?.lastDelivered; const m = /placed(?:\s+at)?\s+(.+?)[\s,]*(?:→|->|-)?\s*delivered(?:\s+at)?\s+(.+)$/i.exec(String(l?.summary ?? '')); if (json?.status !== 'success' || !m) return null;
+  const a = dmStamp(m[1]!, now), b = dmStamp(m[2]!, now); if (!a || !b) return null; const took = Math.round((b.getTime() - a.getTime()) / 1000);
+  if (took < 0 || took > 7 * 86_400 || b.getTime() > now.getTime() + 600_000) return null;
+  return { ref: String(l.trackingId ?? '').replace(/[^\w-]/g, '').slice(0, 20), placedAt: a.toISOString(), deliveredAt: b.toISOString(), tookSeconds: took };
+}
+/** GET /delivery-tracker (DataMart's documents, "Method 2"). Read only. Asked from our server, so the key never reaches a browser. */
+export async function datamartLastDelivery(adapterCode: string): Promise<LastDelivery | null> {
+  const [type, prefix = null] = adapterCode.split(':'); const env = datamartEnv(prefix); if (type !== 'datamart' || !env.apiKey) return null;
+  const { http, json } = await dmCall(env, 'GET', '/delivery-tracker'); const d = http === 200 ? readDatamartTracker(json) : null;
+  if (!d) log.info('datamart tracker not used', { http, fields: Object.keys(json?.data ?? {}).slice(0, 12), summary: String(json?.data?.lastDelivered?.summary ?? '').slice(0, 120) });
+  return d;
+}
+
 async function dmCall(env: DmEnv, method: 'GET' | 'POST', path: string, body?: unknown, idempotencyKey?: string): Promise<{ http: number; json: any }> {
   const headers: Record<string, string> = { 'X-API-Key': env.apiKey, Accept: 'application/json' };
   if (env.apiSecret) headers['X-API-Secret'] = env.apiSecret;
