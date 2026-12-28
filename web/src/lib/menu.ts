@@ -59,6 +59,44 @@ export function buildMenu(v: MenuViewer): MenuGroup[] {
   return g;
 }
 
+/** The menu of an agent or sub agent: the store first, then selling, then the rest folded. Nothing from the old menu is lost. */
+export function agentMenu(v: MenuViewer): MenuGroup[] {
+  const old = buildMenu({ ...v, isAgent: true }); const fold = (t: string) => old.find((g) => g.title === t)?.items ?? [];
+  return [
+    { title: 'My store', items: [
+      { to: '/agent', label: 'Dashboard', icon: 'home' },
+      { to: '/agent/orders', label: 'Orders', icon: 'list' },
+      { to: '/agent/products', label: 'Products & prices', icon: 'tag' },
+      { to: '/agent/customers', label: 'Customers', icon: 'users' },
+      { to: '/agent/messages', label: 'Messages', icon: 'msg' },
+      ...(v.isSubAgent ? [] : [{ to: '/agent/subagents', label: 'Sub agents', icon: 'team' as const }]),
+      { to: '/agent/profit', label: 'Profit & withdrawals', icon: 'wallet' },
+      { to: '/agent/settings', label: 'Store settings', icon: 'store' },
+    ] },
+    { title: 'Buy and check', items: [
+      { to: '/data-bundles', label: 'Buy data', icon: 'bolt' }, { to: '/airtime', label: 'Buy airtime', icon: 'call' },
+      { to: '/result-checkers', label: 'Result checkers', icon: 'grad' }, { to: '/mashup', label: 'MTN MashUp', icon: 'bolt' }, { to: '/afa', label: 'AFA registration', icon: 'adduser' },
+      ...(v.express ? [{ to: '/express', label: 'MTN Express', icon: 'bolt' as const }] : []),
+      { to: '/track', label: 'Track an order', icon: 'truck' }, { to: '/number-check', label: 'Verify numbers', icon: 'verify' },
+    ] },
+    { title: 'Store tools', fold: true, items: [
+      { to: '/agent/flyers', label: 'My flyers', icon: 'receipt' },
+      ...(v.offers?.promo === false ? [] : [{ to: '/agent/promos', label: 'Store promo codes', icon: 'ticket' as const }]),
+      ...(v.offers?.free === false ? [] : [{ to: '/agent/free', label: 'Free data codes', icon: 'gift' as const }]),
+      ...(v.offers?.spin === false ? [] : [{ to: '/agent/spin', label: 'My spin wheel', icon: 'spin' as const }]),
+      { to: '/agent/holds', label: 'Hold list', icon: 'clock' }, { to: '/agent/leaderboard', label: 'Best agents', icon: 'trophy' },
+      ...(v.community === false ? [] : [{ to: '/agent/community', label: 'Community', icon: 'users' as const }]),
+      { to: '/agent/app', label: 'Store app', icon: 'app' },
+    ] },
+    { title: 'My account', fold: true, items: [
+      { to: '/account', label: 'Buying account', icon: 'user' }, { to: '/account/orders', label: 'My own orders', icon: 'list' }, { to: '/account/transactions', label: 'Transactions', icon: 'receipt' },
+      ...fold('Account and help'),
+    ] },
+    { title: 'Rewards', fold: true, items: fold('Rewards') },
+    { title: 'Help', items: [{ to: '/support', label: 'Support', icon: 'help' }] },
+  ];
+}
+
 /** Quick actions on the dashboard hero. */
 export function quickActions(v: { isAgent: boolean; onAgentPortal?: boolean; slug?: string | null }) {
   return [

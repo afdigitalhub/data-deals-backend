@@ -144,6 +144,8 @@ test('menu and quick actions by role: customer, agent, visitor', async () => {
   const out = join(mkdtempSync(join(tmpdir(), 'menu-')), 'menu.mjs');
   await esbuild.build({ entryPoints: [new URL('../web/src/lib/menu.ts', import.meta.url).pathname], bundle: true, format: 'esm', platform: 'neutral', outfile: out, logLevel: 'silent' });
   const m = await import(pathToFileURL(out).href);
+  // The agent menu is a new order, not a smaller menu: every place an agent could go before is still in it.
+  for (const isSubAgent of [false, true]) { const v = { signedIn: true, isAgent: true, isSubAgent, whatsapp: '0240000000', express: true, offers: { spin: true, promo: true, free: true } }; const now = m.agentMenu(v).flatMap((g) => g.items.map((i) => i.to)); for (const g of m.buildMenu(v)) for (const i of g.items) assert.ok(now.includes(i.to), i.to); assert.equal(now.includes('/agent/subagents'), !isSubAgent); }
   const labels = (v) => m.buildMenu(v).flatMap((g) => g.items.map((i) => i.label));
   const titles = (v) => m.buildMenu(v).map((g) => g.title);
   const cust = labels({ signedIn: true, isAgent: false, whatsapp: '0241112233' });

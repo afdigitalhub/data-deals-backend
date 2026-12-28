@@ -11,6 +11,7 @@ import { useApp } from '../lib/app-state';
 import { Logo, NetText } from './ui';
 import { House, Dices, Store, Smartphone, Clock, Gift, Trophy, Tag, BadgeCheck, Wallet, PackageSearch, Truck, ShieldCheck, UserRound, Headphones, MessageCircle, Users, BellRing, PhoneCall, Zap, UserPlus, GraduationCap, MessageSquare, Ticket, ReceiptText, ScanSearch } from 'lucide-react';
 import { buildMenu, type MenuIcon } from '../lib/menu';
+import { AgentMenu } from './AgentMenu';
 import { IcArrow, IcChat, IcGift, IcHeadset, IcHome, IcList, IcLogout, IcMenu, IcPhone, IcReceipt, IcSpin, IcTag, IcTrophy, IcSettings, IcStore, IcTruck, IcUser, IcWallet, IcWhatsApp, IcWifi, IcX, IcClock, IcShield } from './icons';
 
 const NAV = [
@@ -139,7 +140,7 @@ export function Header({ onYellow = false }: { onYellow?: boolean }) {
           </div>
         </div>
       </header>
-      {open && (
+      {open && !brand && user && agent && !agent.lapsed && !['rejected', 'pending', 'pending_payment'].includes(agent.status) ? <AgentMenu icons={MENU_ICON} path={path} staff={!!isStaff} onClose={() => setOpen(false)} /> : open && (
         <div className="drawer-wrap" role="dialog" aria-modal="true" aria-label="Menu">
           <div className="drawer-backdrop" onClick={() => setOpen(false)} />
           <nav className="drawer" aria-label="App menu">
