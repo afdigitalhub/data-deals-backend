@@ -14,7 +14,8 @@ import { rememberStoreBrand, useStoreManifest } from '../lib/storebrand';
 import { useInstall } from '../components/InstallBanner';
 import { NotifyCard } from '../components/NotifyCard';
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
-import { get, patch, post, put, safeStorage } from '../lib/api';
+import { ApiError, get, patch, post, put, safeStorage } from '../lib/api';
+import { Lock, Mail, Phone, Store, User as UserIcon } from 'lucide-react';
 import { useApp, type MyAgent } from '../lib/app-state';
 import { NETWORK_META, dataSize, dateTime, ghs, normalizePhone } from '../lib/format';
 import { Link, navigate, useLocation, usePageTitle } from '../lib/router';
@@ -265,8 +266,7 @@ export function AgentHome() {
           : agent?.status === 'pending' ? <ApplicationStatus agent={agent} />
             : agent?.status === 'rejected' ? <div className="card"><h2>Application not approved</h2><p className="muted">Please contact support if you think this is a mistake.</p></div>
               : agent?.status === 'pending_payment' ? <PayFee agent={agent} prog={prog} />
-                : user ? <ApplyForm prog={prog} />
-                  : <div className="card apply-card"><h2>Open your store</h2><p className="muted">Create a free account or log in first. It takes a minute.</p><div className="row"><Link to="/register?next=/agent" className="btn btn-yellow">Create account</Link><Link to="/login?next=/agent" className="btn btn-outline">Log in</Link></div></div>}
+                : <ApplyForm prog={prog} />}
         <HowItWorks prog={prog} />
       </div>
     </SiteLayout>
@@ -303,9 +303,9 @@ function ApplicationStatus({ agent }: { agent: MyAgent }) {
   );
 }
 
-function PayMethodPicker({ value, onChange, walletLabel }: { value: string; onChange: (v: 'wallet' | 'mobile_money' | 'card') => void; walletLabel?: string }) {
+function PayMethodPicker({ value, onChange, walletLabel, noWallet }: { value: string; noWallet?: boolean; onChange: (v: 'wallet' | 'mobile_money' | 'card') => void; walletLabel?: string }) {
   const { config } = useApp();
-  const opts = ([['wallet', 'Wallet', walletLabel || 'Pay from your wallet balance', <IcWallet key="w" />], ['mobile_money', 'Mobile Money', 'MTN MoMo, Telecel Cash or AT Money', <IcPhone key="m" />], ['card', 'Card', 'Visa or Mastercard', <IcCard key="c" />]] as const).filter(([m]) => config?.payMethods?.[m] !== false);
+  const opts = ([['wallet', 'Wallet', walletLabel || 'Pay from your wallet balance', <IcWallet key="w" />], ['mobile_money', 'Mobile Money', 'MTN MoMo, Telecel Cash or AT Money', <IcPhone key="m" />], ['card', 'Card', 'Visa or Mastercard', <IcCard key="c" />]] as const).filter(([m]) => config?.payMethods?.[m] !== false && !(noWallet && m === 'wallet'));
   useEffect(() => { if (opts.length && !opts.some(([m]) => m === value)) onChange(opts[0]![0]); }, [config, value]);
   return (
     <div className="stack" role="radiogroup" aria-label="Pay with">
@@ -336,9 +336,13 @@ function PayFee({ agent, prog }: { agent: MyAgent; prog: Programme }) {
   );
 }
 
+/** One form opens a store, for agents and for sub agents. A new person's account is made from the same form, before the store. */
 export function ApplyForm({ prog, parentSlug, fee }: { prog: Programme | null; parentSlug?: string; fee?: number }) {
-  const { user, refreshAgent } = useApp();
-  const [f, setF] = useState({ store_name: user ? `${user.fullName.split(' ')[0]} Data` : '', whatsapp: user?.phone || '', slug: user ? `${user.fullName.split(' ')[0]} Data`.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) : '' });
+  const { user, refreshAgent, setUser } = useApp();
+  const [me, setMe] = useState({ full_name: '', email: '', phone: '', password: '', again: '' }); const [agree, setAgree] = useState(false);
+  const typed = (k: keyof typeof me) => (e: React.ChangeEvent<HTMLInputElement>) => setMe({ ...me, [k]: e.target.value });
+  // Nothing is filled in for them: the store name is always the one the person types.
+  const [f, setF] = useState({ store_name: '', whatsapp: user?.phone || '', slug: '' });
   const [method, setMethod] = useState<'wallet' | 'mobile_money' | 'card'>('mobile_money');
   const [slugTouched, setSlugTouched] = useState(false);
   const [slugMsg, setSlugMsg] = useState<{ ok: boolean; reason: string | null } | null>(null);
@@ -354,9 +358,28 @@ export function ApplyForm({ prog, parentSlug, fee }: { prog: Programme | null; p
     return () => clearTimeout(t);
   }, [f.slug]);
   const submit = async (e: FormEvent) => {
-    e.preventDefault(); setErr(null); setBusy(true);
+    e.preventDefault(); setErr(null);
+    // Everything is checked before the account is made, so a typing mistake never leaves an account without its store.
+    const whatsapp = f.whatsapp.trim() || (user ? user.phone || '' : me.phone); const bad: Record<string, string> = {};
+    if (f.store_name.trim().length < 3) bad.store_name = 'Type your store name, at least 3 letters';
+    if (!user) {
+      if (me.full_name.trim().length < 2) bad.full_name = 'Type your full name';
+      if (!/^\S+@\S+\.\S+$/.test(me.email.trim())) bad.email = 'Enter a valid email';
+      if (!normalizePhone(me.phone)) bad.phone = 'Enter a Ghana number like 0241234567';
+      if (me.password.length < 8 || !/[a-zA-Z]/.test(me.password) || !/\d/.test(me.password)) bad.password = 'Use at least 8 characters, with letters and a number';
+      else if (me.password !== me.again) bad.again = 'The two passwords are not the same';
+    }
+    if (!bad.phone && !normalizePhone(whatsapp)) bad.whatsapp = 'Enter a Ghana number like 0241234567';
+    if (f.slug.length < 3) bad.slug = 'Use 3 to 30 letters, numbers or dashes';
+    if (Object.keys(bad).length) { setErr(new ApiError(400, 'Please check the boxes marked in red', 'validation', bad)); window.setTimeout(() => document.querySelector('.apply-card .err')?.closest('.field')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 50); return; }
+    if (!user && !agree) { setErr(new Error('Please accept the Terms and Privacy policy')); return; }
+    setBusy(true);
     try {
-      const r = await post('/api/agent/apply', { ...f, parent_slug: parentSlug, group_slug: safeStorage().get('dd_grp') || undefined, pay_with: amount > 0 && !useCode ? method : undefined, code: useCode ? code : undefined });
+      if (!user) {
+        const a = await post<{ user: any }>('/api/auth/register', { full_name: me.full_name, email: me.email, phone: me.phone, password: me.password, ref: safeStorage().get('dd_refer') || undefined }).catch((x) => { if (fieldErr(x, 'ref')) safeStorage().remove('dd_refer'); throw x; });
+        safeStorage().remove('dd_refer'); setUser(a.user);
+      }
+      const r = await post('/api/agent/apply', { ...f, whatsapp, parent_slug: parentSlug, group_slug: safeStorage().get('dd_grp') || undefined, pay_with: amount > 0 && !useCode ? method : undefined, code: useCode ? code : undefined });
       if (r.payment?.authorizationUrl) { location.href = r.payment.authorizationUrl; return; }
       await refreshAgent(); navigate('/agent');
     } catch (e2) { setErr(e2); setBusy(false); }
@@ -364,8 +387,18 @@ export function ApplyForm({ prog, parentSlug, fee }: { prog: Programme | null; p
   return (
     <form className="card apply-card" onSubmit={submit} noValidate>
       <h2>{parentSlug ? 'Join as a reseller' : 'Open your store'}</h2>
-      <Field label="Store name" error={fieldErr(err, 'store_name')} hint="Customers see this on your store"><Input value={f.store_name} onChange={(e) => { const v = e.target.value; setF((c) => ({ ...c, store_name: v, slug: slugTouched ? c.slug : v.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) })); }} maxLength={40} /></Field>
-      <Field label="WhatsApp number" error={fieldErr(err, 'whatsapp')} hint="Shown on your store so customers can reach you"><Input inputMode="tel" value={f.whatsapp} onChange={(e) => setF({ ...f, whatsapp: e.target.value })} placeholder="e.g. 0241234567" /></Field>
+      {!user && <div className="apply-login"><span>Already have an account?</span><Link to={`/login?next=${encodeURIComponent(parentSlug ? `/join/${parentSlug}` : '/agent')}`} className="btn btn-light btn-sm">Log in</Link></div>}
+      <Field label="Store name *" error={fieldErr(err, 'store_name')} hint="Customers see this on your store"><span className="ic-in"><Store aria-hidden="true" /><Input placeholder="e.g. John's Data Hub" value={f.store_name} onChange={(e) => { const v = e.target.value; setF((c) => ({ ...c, store_name: v, slug: slugTouched ? c.slug : v.toLowerCase().replace(/['’`]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) })); }} maxLength={40} /></span></Field>
+      {!user && <>
+        <Field label="Your full name *" error={fieldErr(err, 'full_name')}><span className="ic-in"><UserIcon aria-hidden="true" /><Input autoComplete="name" placeholder="Your full name" value={me.full_name} onChange={typed('full_name')} maxLength={80} /></span></Field>
+        <Field label="Email address *" error={fieldErr(err, 'email')}><span className="ic-in"><Mail aria-hidden="true" /><Input type="email" inputMode="email" autoComplete="email" placeholder="your@email.com" value={me.email} onChange={typed('email')} /></span></Field>
+        <Field label="Phone number *" error={fieldErr(err, 'phone')}><span className="ic-in"><Phone aria-hidden="true" /><Input inputMode="tel" autoComplete="tel" placeholder="0241234567" value={me.phone} onChange={typed('phone')} /></span></Field>
+      </>}
+      <Field label="WhatsApp number (optional)" error={fieldErr(err, 'whatsapp')} hint="Shown on your store so customers can reach you"><span className="ic-in"><Phone aria-hidden="true" /><Input inputMode="tel" value={f.whatsapp} onChange={(e) => setF({ ...f, whatsapp: e.target.value })} placeholder="Same as phone if empty" /></span></Field>
+      {!user && <>
+        <Field label="Password *" error={fieldErr(err, 'password')} hint="At least 8 characters, with letters and a number"><span className="ic-in"><Lock aria-hidden="true" /><Input type="password" autoComplete="new-password" placeholder="At least 8 characters" value={me.password} onChange={typed('password')} /></span></Field>
+        <Field label="Confirm password *" error={fieldErr(err, 'again')}><span className="ic-in"><Lock aria-hidden="true" /><Input type="password" autoComplete="new-password" placeholder="Confirm your password" value={me.again} onChange={typed('again')} /></span></Field>
+      </>}
       <Field label="Store link" error={fieldErr(err, 'slug') || (slugMsg && !slugMsg.ok ? slugMsg.reason : null)} hint={slugMsg?.ok ? 'This link is free' : 'Letters, numbers and dashes'}>
         <div className="prefix-input slug-input"><span>/store/</span><input value={f.slug} onChange={(e) => { setSlugTouched(true); setF({ ...f, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '') }); }} placeholder="your-store-name" maxLength={30} autoCapitalize="none" autoComplete="off" /></div>
       </Field>
@@ -378,8 +411,9 @@ export function ApplyForm({ prog, parentSlug, fee }: { prog: Programme | null; p
             : <button type="button" className="btn btn-dark btn-block" onClick={() => setHasCode(true)}>Yes, I have a code</button>}
         </div>
       )}
-      {amount > 0 && !useCode && <><div className="step-label">Pay {ghs(amount)} with</div><PayMethodPicker value={method} onChange={setMethod} /></>}
-      {err && !fieldErr(err, 'slug') && !fieldErr(err, 'store_name') && !fieldErr(err, 'whatsapp') ? <div style={{ marginTop: 12 }}><Alert>{errMsg(err)}</Alert></div> : null}
+      {amount > 0 && !useCode && <><div className="step-label">Pay {ghs(amount)} with</div><PayMethodPicker value={method} onChange={setMethod} noWallet={!user} /></>}
+      {!user && <label className="check" style={{ marginTop: 14 }}><input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} /><span>I agree to the <Link to="/terms" className="link" target="_blank">Terms</Link> and <Link to="/privacy" className="link" target="_blank">Privacy policy</Link>.</span></label>}
+      {err && !['slug', 'store_name', 'whatsapp', 'full_name', 'email', 'phone', 'password', 'again'].some((k) => fieldErr(err, k)) ? <div style={{ marginTop: 12 }}><Alert>{errMsg(err)}</Alert></div> : null}
       <button className="btn btn-yellow btn-block btn-lg" style={{ marginTop: 16 }} disabled={busy || (slugMsg !== null && !slugMsg.ok)}>{busy ? <Spinner /> : useCode ? 'Use code and open my store' : amount > 0 ? `Pay ${ghs(amount)} and apply` : 'Apply now'}</button>
     </form>
   );
@@ -1504,7 +1538,7 @@ export function StorePage({ slug }: { slug: string }) {
 
 // ---------- Recruitment page ----------
 export function JoinPage({ slug }: { slug: string }) {
-  const { user, agent } = useApp();
+  const { userLoaded, agent } = useApp();
   const [d, setD] = useState<any>(null);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => { get(`/api/join/${encodeURIComponent(slug)}`).then((r) => setD(r.team)).catch((e) => setErr(errMsg(e))); }, [slug]);
@@ -1521,7 +1555,7 @@ export function JoinPage({ slug }: { slug: string }) {
       <div className="container agent-apply-wrap">
         {err ? <Empty icon={<IcTeam />} title="This link is not active">{err}</Empty> : !d ? <Loading /> : d.full ? <div className="card-soft">This team is full right now. Ask {d.storeName} to make room.</div>
           : agent ? <div className="card apply-card"><h2>You already have a store</h2><p className="muted">You are already an agent on RICHIE’S DATA CENTER.</p><Link to="/agent" className="btn btn-dark">Go to my store</Link></div>
-            : !user ? <div className="card apply-card"><h2>Create your account first</h2><p className="muted">It takes a minute. Then come back to this page to join.</p><div className="row"><Link to={`/register?next=/join/${slug}`} className="btn btn-yellow">Create account</Link><Link to={`/login?next=/join/${slug}`} className="btn btn-outline">Log in</Link></div></div>
+            : !userLoaded ? <Loading />
               : <ApplyForm prog={null} parentSlug={slug} fee={d.feeMinor} />}
         {d && <div className="join-facts">
           <div><IcCheckCircle /><span>{d.feeMinor ? `Registration fee ${ghs(d.feeMinor)}${', paid once'}` : 'Free to join'}</span></div>

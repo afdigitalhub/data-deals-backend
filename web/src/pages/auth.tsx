@@ -92,6 +92,8 @@ export function RegisterPage() {
   const { setUser } = useApp();
   const [f, setF] = useState({ full_name: '', email: '', phone: '', password: '', ref: (search.get('ref') || safeStorage().get('dd_refer') || '').toUpperCase().slice(0, 12) });
   useEffect(() => { const r = search.get('ref'); if (r && /^[A-Za-z0-9]{4,12}$/.test(r)) safeStorage().set('dd_refer', r.toUpperCase()); }, [search]);
+  // Somebody who came to open a store gets the store form, which makes the account too.
+  const store = /^\/(agent$|join\/)/.test(search.get('next') || ''); useEffect(() => { if (store) navigate(safeNext(search.get('next'), '/agent'), { replace: true }); }, [store]); // eslint-disable-line react-hooks/exhaustive-deps
   const [agree, setAgree] = useState(false);
   const [err, setErr] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
