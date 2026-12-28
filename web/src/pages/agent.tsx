@@ -16,7 +16,7 @@ import { setStoreJoin } from '../lib/storejoin';
 import { rememberStoreBrand, useStoreManifest } from '../lib/storebrand';
 import { useInstall } from '../components/InstallBanner';
 import { NotifyCard } from '../components/NotifyCard';
-import { Fragment, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { ApiError, get, patch, post, put, safeStorage } from '../lib/api';
 import { useApp, type MyAgent } from '../lib/app-state';
 import { NETWORK_META, dataSize, dateTime, ghs, normalizePhone } from '../lib/format';
@@ -24,11 +24,12 @@ import { Link, navigate, useLocation, usePageTitle } from '../lib/router';
 import { SiteLayout } from '../components/layout';
 import { useChannelOverride } from '../components/ChannelFab';
 import { Alert, CopyButton, Empty, Field, Input, Loading, Modal, NetText, NetworkBadge, Select, Spinner, StatusPill, Textarea, errMsg, fieldErr } from '../components/ui';
-import { NetworkPicker, PhoneInput, checkoutUrl } from '../components/BuyWidget';
+import { NetworkPicker } from '../components/BuyWidget';
 import { NumberCheckLink, SizeText, validityChip } from '../components/delivery';
 import { RewardsRow } from './account';
 import { BundleCard } from './shop';
 import { NetworkBreak, onBreak } from '../components/NetworkBreak';
+import { QuickPay } from '../components/QuickPay';
 import { StoreActions, StorePopular, StoreSpeed } from '../components/StoreTop';
 import { IcArrow, IcGift, IcBox, IcCard, IcChart, IcChat, IcCheckCircle, IcClock, IcList, IcPhone, IcSearch, IcShare, IcStore, IcTag, IcTeam, IcTrophy, IcUsers, IcWallet, IcWhatsApp, IcWifi } from '../components/icons';
 
@@ -1454,7 +1455,7 @@ export function StorePage({ slug }: { slug: string }) {
   useChannelOverride(d ? d.store?.whatsappGroup || '' : undefined);
   const [phone, setPhone] = useState('');
   const [pick, setPick] = useState<number | null>(null);
-  const [formErr, setFormErr] = useState<string | null>(null);
+  const closePick = useCallback(() => setPick(null), []);
   useEffect(() => { get(`/api/store/${encodeURIComponent(slug)}`).then((r) => { setStoreJoin(r.store?.joinSlug || null); if (r.store) rememberStoreBrand(r.store); setD(r); }).catch((e) => setErr(errMsg(e))); return () => setStoreJoin(null); }, [slug]);
   usePageTitle(d?.store?.storeName || 'Store');
   const { config } = useApp();
@@ -1473,14 +1474,6 @@ export function StorePage({ slug }: { slug: string }) {
   if (!d) return <SiteLayout><Loading /></SiteLayout>;
   const s = d.store;
   const wa = s.whatsapp ? `https://wa.me/233${String(s.whatsapp).replace(/\D/g, '').replace(/^0/, '')}` : null;
-  const go = () => {
-    setFormErr(null);
-    const n = normalizePhone(phone);
-    const chosen = all.find((p) => p.id === pick);
-    if (!chosen) return setFormErr('Choose a bundle');
-    if (!n) return setFormErr('Enter a valid Ghana mobile number, e.g. 0241234567');
-    navigate(checkoutUrl({ productId: chosen.id, network: chosen.network, phone: n }) + `&store=${encodeURIComponent(s.slug)}`);
-  };
   return (
     <SiteLayout>
             {s.joinSlug && !s.ownStore && <Link to={`/join/${s.joinSlug}`} className="store-join"><IcTeam width={18} height={18} /><span><b>Become a reseller</b> and earn on every sale</span><em>Join</em></Link>}
@@ -1502,7 +1495,7 @@ export function StorePage({ slug }: { slug: string }) {
         ) : (
           <>
           <StoreSpeed network={[net ?? 'MTN', ...netCodes].find((c) => netCodes.includes(c) && !onBreak(all as any, c)) ?? net ?? 'MTN'} />
-          <StorePopular list={all} onPick={(id) => { setFormErr(null); setPick(id); }} />
+          <StorePopular list={all} onPick={setPick} />
           <StoreFlyers slug={s.slug} />
           <div className="store-shop" id="store-buy">
             <FreeDataButton storeSlug={s.slug} />
@@ -1521,14 +1514,14 @@ export function StorePage({ slug }: { slug: string }) {
                   <div className="store-net-head"><NetworkBadge code={code} /><h3>{NET_NAME(code)}</h3><span>{items.length} bundle{items.length === 1 ? '' : 's'}</span></div>
                   <NetworkBreak code={code} list={all as any} onPick={jump} url={s.whatsappGroup} store />
                   <div className="bcard-grid store-grid">
-                    {items.map((p) => <BundleCard key={p.id} p={{ ...p, feeMinor: 0 } as any} onBuy={() => { setFormErr(null); setPick(p.id); }} />)}
+                    {items.map((p) => <BundleCard key={p.id} p={{ ...p, feeMinor: 0 } as any} onBuy={() => setPick(p.id)} />)}
                   </div>
                 </section>}
                 {ex.length > 0 && <section id="store-express" data-net="MTN" className="store-net">
                   <div className="store-net-head"><NetworkBadge code="MTN" /><h3>MTN Express</h3><span>{ex.length} bundle{ex.length === 1 ? '' : 's'}</span></div>
                   <p className="small muted" style={{ margin: '-4px 0 10px' }}>A separate MTN package with its own prices.</p>
                   <div className="bcard-grid store-grid">
-                    {ex.map((p) => <BundleCard key={p.id} p={{ ...p, feeMinor: 0 } as any} onBuy={() => { setFormErr(null); setPick(p.id); }} />)}
+                    {ex.map((p) => <BundleCard key={p.id} p={{ ...p, feeMinor: 0 } as any} onBuy={() => setPick(p.id)} />)}
                   </div>
                 </section>}
                 {code === 'MTN' && extras && <StoreExtras slug={s.slug} x={extras} />}</Fragment>
@@ -1537,16 +1530,7 @@ export function StorePage({ slug }: { slug: string }) {
             <Link to={`/store/${s.slug}/numbers`} className="store-many"><IcCheckCircle width={20} height={20} /><span><b>Verify many numbers</b><small>We keep checking until they are ready</small></span><em aria-hidden="true">›</em></Link>
             <div style={{ marginTop: 12 }}><NumberCheckLink network={net} /></div>
             <p className="tiny muted" style={{ textAlign: 'center', margin: '14px 0 0' }}>Pay with Mobile Money or card.</p>
-            {pick && (() => { const sel = all.find((p) => p.id === pick); return sel ? (
-              <Modal title={`${sel.category !== 'express' && sel.dataMb ? dataSize(sel.dataMb) : sel.name} · ${ghs(sel.priceMinor)}`} onClose={() => setPick(null)}>
-                <div className="store-modal" data-net={sel.network}>
-                  <label className="step-label" htmlFor="store-phone" style={{ display: 'block' }}>Number to receive the data</label>
-                  <div style={{ marginBottom: 14 }}><PhoneInput id="store-phone" value={phone} onChange={setPhone} network={sel.network} /></div>
-                  {formErr && <div style={{ marginBottom: 12 }}><Alert>{formErr}</Alert></div>}
-                  <button className="btn btn-yellow btn-block btn-lg" onClick={go}>Buy for {ghs(sel.priceMinor)}</button>
-                  <p className="tiny muted" style={{ textAlign: 'center', margin: '10px 0 0' }}>You will pay with Mobile Money or card on the next step.</p>
-                </div>
-              </Modal>) : null; })()}
+            {pick && (() => { const sel = all.find((p) => p.id === pick); return sel ? <QuickPay key={sel.id} slug={s.slug} phone={phone} setPhone={setPhone} onClose={closePick} item={{ id: sel.id, network: sel.network, priceMinor: sel.priceMinor, validity: (sel as any).validity ?? null, express: sel.category === 'express', title: sel.category === 'express' || !sel.dataMb ? sel.name : `${NET_NAME(sel.network)} ${dataSize(sel.dataMb)}` }} /> : null; })()}
           </div>
           </>
         )}
