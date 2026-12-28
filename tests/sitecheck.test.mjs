@@ -22,3 +22,16 @@ test('a supplier that stopped: every order counted once, however often it was tr
   await order('successful', 1, 1, 0.05); assert.ok(!(await keys()).includes('stop')); await W.watchSite(); assert.equal(await alerts('Fixed:%has stopped delivering'), 1);
 });
 test('agents paying more than customers', async () => { await sql(`INSERT INTO agent_cost_prices (product_id, price_minor) VALUES ($1, 960) ON CONFLICT (product_id) DO UPDATE SET price_minor = 960`, [p.id]); assert.ok((await keys()).includes('agent')); });
+test('a supplier that is switched off while orders still go to it, and paid orders nobody sent', async () => {
+  const none = { default_supplier_id: null, networks: { MTN: null, AT: null, TELECEL: null } }; const has = async (k) => (await W.findProblems()).find((x) => x.key === k);
+  const [was] = await sql('SELECT is_enabled FROM suppliers WHERE id = $1', [sup]);
+  assert.equal((await owner.put('/api/admin/routing', { ...none, networks: { ...none.networks, MTN: sup } })).status, 200);
+  await sql('UPDATE suppliers SET is_enabled = true WHERE id = $1', [sup]); assert.equal(await has('off:MTN'), undefined);
+  await sql('UPDATE suppliers SET is_enabled = false WHERE id = $1', [sup]); const x = await has('off:MTN'); assert.match(x.title, /MTN orders are not being sent/); assert.match(x.body, /switched off/);
+  await W.watchSite(); await W.watchSite(); assert.equal(await alerts('MTN orders are not being sent'), 1, 'told once');
+  await sql('UPDATE suppliers SET is_enabled = true WHERE id = $1', [sup]); await W.watchSite(); assert.equal(await alerts('Fixed: MTN orders are not being sent%'), 1);
+  await sql('UPDATE suppliers SET is_enabled = $2 WHERE id = $1', [sup, was.is_enabled]); assert.equal((await owner.put('/api/admin/routing', none)).status, 200);
+  assert.equal(await has('held'), undefined); await order('queued', 1, 0); await sql(`UPDATE orders SET fulfilment_mode = 'auto' WHERE status = 'queued'`); assert.equal(await has('held'), undefined, 'waiting to be tried again is not stuck');
+  await sql(`UPDATE orders SET fulfilment_mode = 'manual' WHERE status = 'queued'`); assert.match((await has('held')).body, /1 order .*not sent to any supplier/);
+  await sql(`UPDATE orders SET paid_at = now() WHERE status = 'queued'`); assert.equal(await has('held'), undefined, 'the first 10 minutes are quiet');
+});
