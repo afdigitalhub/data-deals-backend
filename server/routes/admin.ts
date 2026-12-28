@@ -835,6 +835,22 @@ export function registerAdminRoutes(r: Router) {
   });
 
 
+  // ---------- Alerts for the owner and admins ----------
+  // The same alerts that go to email and phone. Each person reads and clears only their own. Stopped hacking attempts are kept apart so they never hide money.
+  const HACK = `n.title = 'Blocked a hacking attempt'`; const MINE = `n.user_id = $1 AND n.channel = 'in_app' AND n.type IN ('admin_alert','owner_report','subagent_applied')`;
+  const zKind = z.enum(['work', 'security']).catch('work');
+  r.get('/api/admin/alerts/count', requireStaff, async (ctx) => ({ unread: (await one<{ n: number }>(`SELECT count(*)::int AS n FROM notifications n WHERE ${MINE} AND NOT ${HACK} AND n.read_at IS NULL`, [ctx.user!.id]))!.n }));
+  r.get('/api/admin/alerts', requireStaff, async (ctx) => {
+    const kind = zKind.parse(ctx.query.get('kind') ?? 'work');
+    const rows = await q(`SELECT n.id, n.title, n.body, n.read_at, n.created_at FROM notifications n WHERE ${MINE} AND ${kind === 'security' ? '' : 'NOT '}${HACK} ORDER BY n.id DESC LIMIT 100`, [ctx.user!.id]);
+    return { alerts: rows.map((x: any) => ({ id: Number(x.id), kind, title: x.title, body: x.body, read: !!x.read_at, at: x.created_at })) };
+  });
+  r.post('/api/admin/alerts/read', requireStaff, async (ctx) => {
+    const b = z.object({ kind: z.enum(['work', 'security']), up_to: zId }).parse(ctx.body);
+    await q(`UPDATE notifications n SET read_at = now() WHERE ${MINE} AND ${b.kind === 'security' ? '' : 'NOT '}${HACK} AND n.id <= $2 AND n.read_at IS NULL`, [ctx.user!.id, b.up_to]);
+    return { ok: true };
+  });
+
   // ---------- Announcement banners for agents and resellers ----------
   const annItem = z.object({
     id: z.string().trim().min(1).max(20), title: z.string().trim().max(80), text: z.string().trim().min(1, 'Write the announcement').max(600),
