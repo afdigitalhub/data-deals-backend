@@ -4,6 +4,7 @@ import { one, q } from '../db/pool.js';
 import { config } from '../config.js';
 import { formatGhs } from '../lib/util.js';
 import { alertAdmins } from './notify.js';
+import { getSetting } from './settings.js';
 
 export interface Problem { key: string; title: string; body: string; link: string; label: string; once?: boolean }
 const NET: Record<string, string> = { MTN: 'MTN', TELECEL: 'Telecel', AT: 'AT' }; const at = (d: Date | string) => new Date(d).toLocaleString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true });
@@ -32,6 +33,15 @@ export async function findProblems(): Promise<Problem[]> {
     if (s.last && Date.now() - new Date(s.last).getTime() < 2 * 3600_000) continue;
     out.push({ key: `stop:${s.id}`, title: `${s.name} has stopped delivering`, body: `${orders(s.n)} (${formatGhs(Number(s.m))}) have waited over 2 hours. The oldest was paid ${at(s.oldest)}. ${s.last ? `The last delivery was ${at(s.last)}` : 'No delivery yet'}. Call ${s.name} now, and choose another supplier for new orders. Do not refund or resend before they answer.`, link: '/admin/suppliers', label: 'Open suppliers' });
   }
+  // A network whose supplier is switched off: customers can pay, but nothing is sent.
+  const routing: any = await getSetting('routing');
+  for (const n of await q<any>(`SELECT p.network_code AS net, count(*)::int AS n FROM products p JOIN networks w ON w.code = p.network_code AND w.is_active WHERE p.kind = 'data' AND p.status = 'live' AND NOT p.sold_out AND p.supplier_id IS NULL GROUP BY 1 ORDER BY 1`)) {
+    const id = Number(routing?.networks?.[n.net] ?? routing?.default_supplier_id ?? 0); if (!id) continue;
+    const s = await one<any>('SELECT name, is_enabled, adapter FROM suppliers WHERE id = $1', [id]);
+    if (s && !s.is_enabled && s.adapter !== 'manual') out.push({ key: `off:${n.net}`, title: `${NET[n.net] ?? n.net} orders are not being sent`, body: `${s.name} is switched off, but ${NET[n.net] ?? n.net} orders go to it. Customers can still pay and their orders will wait. Switch ${s.name} on, choose another supplier, or mark ${NET[n.net] ?? n.net} out of stock.`, link: '/admin/suppliers', label: 'Open suppliers' });
+  }
+  const held = (await one<any>(`SELECT count(*)::int AS n, sum(total_minor)::bigint AS m FROM orders WHERE status = 'queued' AND fulfilment_mode = 'manual' AND NOT is_test AND paid_at < now() - interval '10 minutes'`))!;
+  if (held.n) out.push({ key: 'held', title: 'Paid orders are waiting for you', body: `${orders(held.n)} (${formatGhs(Number(held.m))}) paid but not sent to any supplier. Open the hold list and send ${held.n === 1 ? 'it' : 'them'}.`, link: '/admin/holds', label: 'Open hold list' });
   const r = (await one<any>(`SELECT (SELECT count(*)::int FROM orders WHERE status = 'paid' AND NOT is_test AND paid_at < now() - interval '10 minutes') AS paid,
       (SELECT count(*)::int FROM orders WHERE status = 'needs_review' AND NOT is_test AND paid_at < now() - interval '24 hours') AS review, (SELECT count(*)::int FROM agent_withdrawals WHERE status = 'requested' AND created_at < now() - interval '24 hours') AS payouts`))!;
   if (r.paid) out.push({ key: 'paid', title: 'Paid orders are not moving', body: `${orders(r.paid)} paid more than 10 minutes ago and not sent to a supplier yet.`, link: '/admin/orders', label: 'Open orders' });
@@ -49,5 +59,5 @@ export async function watchSite(now = new Date()) {
     const due = !cur.told_at || (!p.once && day && now.getTime() - new Date(cur.told_at).getTime() > 6 * 3600_000); if (!due) continue;
     const [mine] = await q(`UPDATE site_problems SET told_at = $3 WHERE key = $1 AND told_at IS NOT DISTINCT FROM $2 RETURNING key`, [p.key, cur.told_at, now]); if (mine) await alertAdmins(p.title, p.body);
   }
-  for (const f of await q<any>(`UPDATE site_problems SET fixed_at = now() WHERE fixed_at IS NULL AND NOT (key = ANY($1::text[])) RETURNING key, title`, [keys])) if (/^(fee|stop|key|loss):/.test(f.key)) await alertAdmins(`Fixed: ${f.title}`, 'The website checked again and this is okay now.');
+  for (const f of await q<any>(`UPDATE site_problems SET fixed_at = now() WHERE fixed_at IS NULL AND NOT (key = ANY($1::text[])) RETURNING key, title`, [keys])) if (/^(fee|stop|key|loss|off):/.test(f.key)) await alertAdmins(`Fixed: ${f.title}`, 'The website checked again and this is okay now.');
 }

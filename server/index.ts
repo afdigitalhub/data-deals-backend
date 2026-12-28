@@ -8,6 +8,7 @@ import { periodicTasks, reconcileOpenPayments, recheckOpenDeliveries } from './s
 import { log } from './lib/log.js';
 import { databosshubLines, myztaPrices } from './suppliers/adapters.js';
 import { checkDueNumbers } from './services/numberlists.js';
+import { watchSite } from './services/watch.js';
 import { chatReminders } from './services/chat.js';
 import { emailConfigured } from './services/notify.js';
 
@@ -31,6 +32,13 @@ async function main() {
       if (checking) return;
       checking = true;
       try { await recheckOpenDeliveries(); } catch (e) { log.warn('delivery recheck failed', { err: e }); } finally { checking = false; }
+    }, 60_000).unref();
+    // The website looks for its own problems every minute. It only reads and tells.
+    let looking = false;
+    setInterval(async () => {
+      if (looking) return;
+      looking = true;
+      try { await watchSite(); } catch (e) { log.warn('site check failed', { err: e }); } finally { looking = false; }
     }, 60_000).unref();
     // DataBossHub's key is saved but it is not connected yet: read its price list once at start, for comparing. It only reads.
     void (async () => { const [c] = (await pool.query(`SELECT count(*)::int AS n FROM suppliers WHERE adapter LIKE 'databosshub%'`)).rows; if (!c.n) for (const l of await databosshubLines()) log.info('databosshub prices', l); })().catch((e) => log.warn('databosshub prices not read', { err: e }));
