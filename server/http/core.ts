@@ -72,7 +72,9 @@ function parseCookies(header: string | undefined): Record<string, string> {
 export function clientIp(req: IncomingMessage): string {
   const h = req.headers;
   const pick = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v)?.split(',')[0]?.trim();
-  return pick(h['true-client-ip']) || pick(h['cf-connecting-ip']) || pick(h['x-forwarded-for']) || req.socket.remoteAddress || 'unknown';
+  // Our host writes cf-connecting-ip itself on every visit. The others can be typed by a visitor, so they come second:
+  // otherwise somebody could pretend to be a new address each time and guess passwords without a limit.
+  return pick(h['cf-connecting-ip']) || pick(h['true-client-ip']) || pick(h['x-forwarded-for']) || req.socket.remoteAddress || 'unknown';
 }
 
 export function createCtx(req: IncomingMessage, res: ServerResponse): Ctx {

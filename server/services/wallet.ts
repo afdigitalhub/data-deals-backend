@@ -190,6 +190,7 @@ export async function adminAdjustWallet(ctx: Ctx, userId: number, amountMinor: n
     if (before + amountMinor < 0) throw conflict(`This would take the balance below zero. The balance is ${formatGhs(before)}.`, 'insufficient_balance');
     await db.query(`INSERT INTO wallet_ledger (user_id, type, amount_minor, note, created_by) VALUES ($1,'adjustment',$2,$3,$4)`, [userId, amountMinor, reason, ctx.user!.id]);
     await audit(ctx, 'wallet.adjust', 'user', userId, { balance_minor: before }, { amount_minor: amountMinor, balance_minor: before + amountMinor, reason }, db);
+    alertAdmins(amountMinor > 0 ? 'Money added to a wallet by hand' : 'Money taken from a wallet by hand', `${ctx.user!.full_name} ${amountMinor > 0 ? 'added' : 'took'} ${formatGhs(Math.abs(amountMinor))} ${amountMinor > 0 ? 'to' : 'from'} the wallet of ${u.full_name}. Reason: ${reason}. If this was not you or your team, change your password now.`);
     await notify({ userId, type: 'wallet_adjustment', title: `Wallet ${amountMinor > 0 ? 'credited' : 'debited'}: ${formatGhs(Math.abs(amountMinor))}`, body: `${reason} New balance: ${formatGhs(before + amountMinor)}.` }, db);
     return { balanceMinor: before + amountMinor };
   });
