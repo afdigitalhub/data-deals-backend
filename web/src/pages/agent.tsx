@@ -28,7 +28,8 @@ import { NetworkPicker, PhoneInput, checkoutUrl } from '../components/BuyWidget'
 import { NumberCheckLink, SizeText, validityChip } from '../components/delivery';
 import { RewardsRow } from './account';
 import { BundleCard } from './shop';
-import { NetworkBreak } from '../components/NetworkBreak';
+import { NetworkBreak, onBreak } from '../components/NetworkBreak';
+import { StoreActions, StorePopular, StoreSpeed } from '../components/StoreTop';
 import { IcArrow, IcGift, IcBox, IcCard, IcChart, IcChat, IcCheckCircle, IcClock, IcList, IcPhone, IcSearch, IcShare, IcStore, IcTag, IcTeam, IcTrophy, IcUsers, IcWallet, IcWhatsApp, IcWifi } from '../components/icons';
 
 const NET_NAME = (c: string) => (c === 'AT' ? 'AirtelTigo' : NETWORK_META[c]?.name || c);
@@ -1488,6 +1489,7 @@ export function StorePage({ slug }: { slug: string }) {
           <StoreAvatar name={s.storeName} logo={s.logo} size={56} />
           <div style={{ minWidth: 0 }}><h1>{s.storeName}</h1><p><NetText tone="dark">Data bundles for MTN, Telecel and AirtelTigo</NetText></p>{s.whatsappGroup && <a className="store-wa" href={s.whatsappGroup} target="_blank" rel="noopener noreferrer"><IcWhatsApp width={15} height={15} />Join our WhatsApp group</a>}</div>
         </div>
+        {!s.closedReason && <div className="container"><StoreActions slug={s.slug} mashup={!!extras && extras.mashup.length > 0} /></div>}
       </section>
       <div className="container store-body">
         {s.closedReason ? (
@@ -1498,19 +1500,18 @@ export function StorePage({ slug }: { slug: string }) {
             <div className="row" style={{ justifyContent: 'center' }}><Link to="/data-bundles" className="btn btn-yellow">Buy on AIG Data</Link>{wa && <a href={wa} className="btn btn-light" target="_blank" rel="noopener"><IcWhatsApp width={18} height={18} />Message the store</a>}</div>
           </div>
         ) : (
-          <div className="store-shop">
+          <>
+          <StoreSpeed network={[net ?? 'MTN', ...netCodes].find((c) => netCodes.includes(c) && !onBreak(all as any, c)) ?? net ?? 'MTN'} />
+          <StorePopular list={all} onPick={(id) => { setFormErr(null); setPick(id); }} />
+          <StoreFlyers slug={s.slug} />
+          <div className="store-shop" id="store-buy">
             <FreeDataButton storeSlug={s.slug} />
-            <StoreFlyers slug={s.slug} />
             <h2 className="store-shop-h">Buy data</h2>
             {s.description && <p className="store-desc">{s.description}</p>}
             <p className="muted store-shop-sub">Pick a bundle, type the number and pay.</p>
             <Link to={`/store/${s.slug}/bulk`} className="store-many"><IcList width={20} height={20} /><span><b>Buying for many numbers?</b><small>Paste your list and pay once</small></span><em aria-hidden="true">›</em></Link>
             <div className="store-tabs"><NetworkPicker value={net} onChange={jump} /></div>
             {all.some((p) => p.category === 'express') && <button type="button" className="chip exp-chip exp-jump" onClick={() => document.getElementById('store-express')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>MTN Express<IcArrow aria-hidden="true" width={14} height={14} /></button>}
-            {extras && (extras.mashup.length > 0 || extras.afaMinor !== null) && <div className="sx-jumps">
-              {extras.mashup.length > 0 && <button type="button" className="chip exp-chip" onClick={() => document.getElementById('store-mashup')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>MTN MashUp<IcArrow aria-hidden="true" width={14} height={14} /></button>}
-              {extras.afaMinor !== null && <Link to={`/afa?store=${encodeURIComponent(s.slug)}`} className="chip exp-chip">AFA registration<IcArrow aria-hidden="true" width={14} height={14} /></Link>}
-            </div>}
             <p className="store-facts"><span>{all.length} bundle{all.length === 1 ? '' : 's'}</span><span>Fast delivery</span><span>Pay with MoMo</span></p>
             {all.length === 0 ? <div className="card-soft small">No bundles in this store yet.</div> : netCodes.map((code) => {
               const items = all.filter((p) => p.network === code && p.category !== 'express');
@@ -1547,6 +1548,7 @@ export function StorePage({ slug }: { slug: string }) {
                 </div>
               </Modal>) : null; })()}
           </div>
+          </>
         )}
         {wa && !s.closedReason && <a className="btn btn-whatsapp btn-block" style={{ marginTop: 14 }} href={wa} target="_blank" rel="noopener"><IcWhatsApp width={18} height={18} />Chat with {s.storeName} on WhatsApp</a>}
         <div className="row" style={{ justifyContent: 'center', marginTop: 16 }}><Link to={`/track?store=${encodeURIComponent(s.slug)}`} className="link small">Track an order</Link></div>
