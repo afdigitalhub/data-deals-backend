@@ -1484,7 +1484,7 @@ export function StorePage({ slug }: { slug: string }) {
           {asLogo ? <FlyerLogo flyer={asLogo} name={s.storeName} /> : <StoreAvatar name={s.storeName} logo={s.logo} size={64} />}
           <div style={{ minWidth: 0 }}><h1>{s.storeName}</h1><p><NetText tone="dark">Data bundles for MTN, Telecel and AirtelTigo</NetText></p>{s.whatsappGroup && <a className="store-wa" href={s.whatsappGroup} target="_blank" rel="noopener noreferrer"><IcWhatsApp width={15} height={15} />Join our WhatsApp group</a>}</div>
         </div>
-        {!s.closedReason && <div className="container"><StoreActions slug={s.slug} mashup={!!extras && extras.mashup.length > 0} /></div>}
+        {!s.closedReason && <div className="container"><StoreActions slug={s.slug} mashup={!!extras && extras.mashup.length > 0} /><FreeDataButton storeSlug={s.slug} /></div>}
       </section>
       <div className="container store-body">
         {s.closedReason ? (
@@ -1500,7 +1500,6 @@ export function StorePage({ slug }: { slug: string }) {
           <StoreSpeed network={[net ?? 'MTN', ...netCodes].find((c) => netCodes.includes(c) && !onBreak(all as any, c)) ?? net ?? 'MTN'} />
           <StorePopular list={all} onPick={setPick} />
           <div className="store-shop" id="store-buy">
-            <FreeDataButton storeSlug={s.slug} />
             <h2 className="store-shop-h">Buy data</h2>
             {s.description && <p className="store-desc">{s.description}</p>}
             <p className="muted store-shop-sub">Pick a bundle, type the number and pay.</p>

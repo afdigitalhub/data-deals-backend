@@ -4131,3 +4131,7 @@ html body .home-hero-copy > .free-data-btn { margin: 14px auto 24px; } @media (m
 html body .free-data-btn:focus-visible { outline: 3px solid var(--aig-gold); outline-offset: 3px; }
 @keyframes free-glow { 0%, 100% { opacity: .15; transform: scale(.95); } 50% { opacity: 1; transform: scale(1); } }
 @media (prefers-reduced-motion: reduce) { html body .free-data-btn::before { animation: none; opacity: .7; } }
+/* On a store it sits in the coloured top part, right side, under Track order. */
+html body .store-hero .free-data-btn { margin: 22px 8px 0 auto; background: #098A38; border: 2px solid #fff; box-shadow: 0 6px 16px rgba(0,0,0,.22); }
+html body .store-hero .free-data-btn svg { color: #FFE066; }
+html body .store-hero .free-data-btn::before { inset: -2px; box-shadow: 0 0 0 8px rgba(134,239,172,.6), 0 0 22px 8px rgba(134,239,172,.35); }

@@ -1,5 +1,6 @@
 // Customer side: the FREE DATA button and the claim sheet (type the code, enter the number, tap Claim now).
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { get, post, safeStorage } from '../lib/api';
 import { normalizePhone } from '../lib/format';
 import { navigate } from '../lib/router';
@@ -56,7 +57,7 @@ export function FreeDataButton({ storeSlug, floating = false }: { storeSlug?: st
   return (
     <>
       {floating ? <DragPill onOpen={() => setOpen(true)} /> : <button type="button" className="free-data-btn" onClick={() => setOpen(true)}><IcGift width={22} height={22} /><span>FREE DATA</span></button>}
-      {open && (
+      {open && createPortal(
         <div className="fc-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}>
           <div className="fc-card" role="dialog" aria-modal="true" aria-label="Claim free data">
             <div className="fc-head"><div><h3>Claim Free Data</h3><p>Type the code. Pasting is off.</p></div><button type="button" className="fc-x" onClick={close} aria-label="Close"><IcX /></button></div>
@@ -79,8 +80,7 @@ export function FreeDataButton({ storeSlug, floating = false }: { storeSlug?: st
               </form>
             )}
           </div>
-        </div>
-      )}
+        </div>, document.body)}
     </>
   );
 }
