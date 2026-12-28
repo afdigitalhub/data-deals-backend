@@ -3,6 +3,9 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { one, q, tx } from '../db/pool.js';
+import { log } from '../lib/log.js';
+import { alertAdmins } from '../services/notify.js';
+import { writeBackup } from '../services/backup.js';
 import { verifyPassword } from '../lib/crypto.js';
 import { maskPhone, zId, zText } from '../lib/util.js';
 import { HttpError, conflict, forbidden, notFound, type Ctx, type Router } from '../http/core.js';
@@ -488,6 +491,19 @@ export function registerControlRoutes(r: Router) {
     const codes = await replaceBackupCodes(ctx.user!.id);
     await audit(ctx, 'security.backup_codes', 'user', ctx.user!.id, null, { regenerated: true });
     return { backupCodes: codes };
+  });
+
+  // The owner's own copy of everything, whenever he wants it. Owner only, with a fresh code from his Authenticator app.
+  if (base.startsWith('/api/admin')) r.post('/api/admin/backup', guard, rateLimit('backup-file', 6, 60 * 60_000), async (ctx) => {
+    if (ctx.user!.role !== 'owner') throw new HttpError(403, 'Only the owner can download a backup', 'forbidden');
+    const b = z.object({ code: z.string().trim().min(6).max(20) }).parse(ctx.body);
+    if (!(await one('SELECT 1 FROM users WHERE id = $1 AND totp_enabled_at IS NOT NULL', [ctx.user!.id]))) throw new HttpError(400, 'Turn on two-step verification first, then download the backup.', 'need_2fa');
+    if (!(await verifySecondFactor(ctx.user!.id, b.code))) throw new HttpError(400, 'That code is not right', 'bad_code');
+    await audit(ctx, 'backup.download', 'system', null, null, null);
+    alertAdmins('A backup was downloaded', `${ctx.user!.full_name || 'An owner'} downloaded a full copy of the records. If this was not you, change your password now.`).catch(() => {});
+    ctx.sent = true;
+    ctx.res.writeHead(200, { 'Content-Type': 'application/gzip', 'Content-Disposition': `attachment; filename="aig-backup-${new Date().toISOString().slice(0, 10)}.jsonl.gz"`, 'Cache-Control': 'no-store' });
+    try { await writeBackup(ctx.res); } catch (e) { log.warn('backup download stopped', { err: e }); ctx.res.destroy(); }
   });
 
   r.post(`${base}/2fa/disable`, guard, rateLimit('2fa-disable', 5, 60 * 60_000), async (ctx) => {
