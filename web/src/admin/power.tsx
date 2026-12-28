@@ -9,7 +9,7 @@ import { useApp } from '../lib/app-state';
 import { dateOnly, dateTime, ghs, timeAgo } from '../lib/format';
 import { Link, navigate, usePageTitle } from '../lib/router';
 import { Alert, CopyButton, Field, Input, Loading, Modal, NetworkBadge, Select, Spinner, StatusPill, Textarea, errMsg, fieldErr } from '../components/ui';
-import { IcCheck, IcWhatsApp } from '../components/icons';
+import { IcCheck, IcSearch, IcWhatsApp } from '../components/icons';
 import { ReasonAction } from './orders';
 import { PayModeSwitch } from './payouts';
 import { Panel, useLoad } from './common';
@@ -316,6 +316,11 @@ const ROLE_LABEL: Record<string, string> = { customer: 'Customer', agent: 'Agent
 function DateRange({ from, to, set }: { from: string; to: string; set: (f: string, t: string) => void }) {
   return <><input className="input" type="date" aria-label="From" value={from} onChange={(e) => set(e.target.value, to)} /><input className="input" type="date" aria-label="To" value={to} onChange={(e) => set(from, e.target.value)} /></>;
 }
+/** The search box on this page. The list follows a moment after the last letter. */
+function FindBox({ q, set, label }: { q: string; set: (v: string) => void; label: string }) {
+  return <label className="cc-search find-box"><IcSearch width={18} height={18} aria-hidden="true" /><input type="search" value={q} maxLength={80} enterKeyHint="search" onChange={(e) => set(e.target.value)} placeholder="Order number, phone or name" aria-label={label} /></label>;
+}
+const useLater = (v: string) => { const [t, setT] = useState(v); useEffect(() => { const id = setTimeout(() => setT(v.trim()), 350); return () => clearTimeout(id); }, [v]); return t; };
 /** Refund requests to review: what the customer says, what we recorded, and one button that sends the money. */
 function RefundRequests({ items, byHand, canRefund, onDone }: { items: any[]; byHand: boolean; canRefund: boolean; onDone: (m: string) => void }) {
   const [ask, setAsk] = useState<number | null>(null); const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null); const [no, setNo] = useState<any>(null);
@@ -368,17 +373,19 @@ export function CancelledRefundsPage() {
 function CancelledTab() {
   const [role, setRole] = useState('');
   const [r, setR] = useState({ from: '', to: '' });
-  const qs = new URLSearchParams(Object.entries({ role, ...r }).filter(([, v]) => v) as [string, string][]);
+  const [q, setQ] = useState(''); const term = useLater(q);
+  const qs = new URLSearchParams(Object.entries({ role, ...r, q: term }).filter(([, v]) => v) as [string, string][]);
   const { data, error } = useLoad<any>(`/api/admin/cancelled?${qs}`);
   return (
     <>
+      <FindBox q={q} set={setQ} label="Search cancelled orders" />
       <div className="toolbar">
         <select className="select" value={role} onChange={(e) => setRole(e.target.value)} aria-label="Cancelled by"><option value="">Cancelled by anyone</option>{Object.entries(ROLE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
         <DateRange from={r.from} to={r.to} set={(from, to) => setR({ from, to })} />
         <a className="btn btn-light" href={`/api/admin/cancelled?${qs}&format=csv`} download>Download CSV</a>
       </div>
       {error && <Alert>{error}</Alert>}
-      {!data ? <Loading /> : data.cancelled.length === 0 ? <div className="panel empty">No cancelled orders in this period.</div> : (
+      {!data ? <Loading /> : data.cancelled.length === 0 ? <div className="panel empty">{term ? `No cancelled order matches “${term}”.` : 'No cancelled orders in this period.'}</div> : (
         <div className="table-wrap"><table className="table">
           <thead><tr><th>Order</th><th>Cancelled by</th><th>When</th><th>Bundle</th><th className="num">Amount</th><th>Reason</th><th>Refund</th></tr></thead>
           <tbody>{data.cancelled.map((o: any) => (
@@ -399,7 +406,8 @@ function CancelledTab() {
 }
 function RefundsTab() {
   const [f, setF] = useState({ status: '', method: '', supplier: '', from: '', to: '' });
-  const qs = new URLSearchParams(Object.entries(f).filter(([, v]) => v) as [string, string][]);
+  const [q, setQ] = useState(''); const term = useLater(q);
+  const qs = new URLSearchParams(Object.entries({ ...f, q: term }).filter(([, v]) => v) as [string, string][]);
   const { data, error, reload } = useLoad<any>(`/api/admin/refunds/all?${qs}`);
   const [ok, setOk] = useState('');
   const waiting: any[] = (data?.refunds || []).filter((x: any) => ['requested', 'approved'].includes(x.status)).reverse();
@@ -408,6 +416,7 @@ function RefundsTab() {
     <>
       {ok && <div style={{ marginBottom: 12 }}><Alert kind="success">{ok}</Alert></div>}
       {data && <PayModeSwitch what="refunds" paystack={!data.byHand} onChanged={reload} />}
+      <FindBox q={q} set={setQ} label="Search refunds" />
       {data && <RefundRequests items={waiting} byHand={!!data.byHand} canRefund={!!data.canRefund} onDone={(m) => { setOk(m); reload(); }} />}
       <div className="toolbar">
         <select className="select" value={f.status} onChange={set('status')} aria-label="Status"><option value="">All statuses</option>{['requested', 'processing', 'processed', 'rejected', 'failed'].map((s) => <option key={s} value={s}>{s[0].toUpperCase() + s.slice(1)}</option>)}</select>
@@ -420,7 +429,7 @@ function RefundsTab() {
       {!data ? <Loading /> : (
         <>
           <div className="hold-stats"><div><span>Refunds</span><b>{data.totals.count}</b></div><div><span>Total asked</span><b>{ghs(data.totals.amountMinor)}</b></div><div><span>Paid back</span><b>{ghs(data.totals.processedMinor)}</b></div></div>
-          {data.refunds.length === 0 ? <div className="panel empty">No refunds match.</div> : (<>
+          {data.refunds.length === 0 ? <div className="panel empty">{term ? `No refund matches “${term}”. Check the number and try again.` : 'No refunds match.'}</div> : (<>
             <div className="only-narrow ocard-list">{data.refunds.map((x: any) => (
               <article key={x.id} className="ocard" onClick={() => navigate(`/admin/orders/${x.reference}`)}>
                 <header className="ocard-head"><NetworkBadge code={x.network} size="sm" /><div className="ocard-title"><b>{x.product} · {x.recipient}</b><StatusPill status={x.status === 'processed' ? 'success' : x.status === 'requested' ? 'pending' : x.status} label={x.status === 'processed' ? 'Paid back' : x.status === 'requested' ? 'To review' : undefined} /></div><b className="ocard-price">{ghs(x.amountMinor)}</b></header>

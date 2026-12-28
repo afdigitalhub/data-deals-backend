@@ -223,15 +223,21 @@ export function registerControlRoutes(r: Router) {
   });
 
   // ---------- Cancelled orders and refunds ----------
+  /** The search box: any part of an order number, phone number, name, store or Paystack reference. A phone may be typed with spaces or +233. */
+  const findBy = (ctx: Ctx) => {
+    const t = (ctx.query.get('q') || '').trim().slice(0, 80); const esc = (v: string) => `%${v.replace(/[\\%_]/g, '\\$&')}%`; if (!t) return { find: null, phone: null };
+    const d = /^[+\d\s()-]+$/.test(t) ? t.replace(/\D/g, '').replace(/^(00)?233(?=\d)/, '0') : ''; return { find: esc(t), phone: d.length >= 3 ? esc(d) : null };
+  };
   r.get('/api/admin/cancelled', requirePerm('orders.view'), async (ctx) => {
-    const role = ctx.query.get('role');
+    const role = ctx.query.get('role'); const s = findBy(ctx);
     const { from, to } = range(ctx);
     const rows = await q(`SELECT o.reference, o.cancelled_at, o.cancelled_by_role, o.cancel_reason, o.total_minor, o.network_code, o.recipient_phone, o.product_snapshot->>'name' AS product,
         o.status, o.payment_source, cu.full_name AS cancelled_by, ag.store_name, r.status AS refund_status, r.id AS refund_id
       FROM orders o LEFT JOIN users cu ON cu.id = o.cancelled_by_user_id LEFT JOIN agents ag ON ag.id = o.agent_id
         LEFT JOIN LATERAL (SELECT id, status FROM refunds WHERE order_id = o.id ORDER BY id DESC LIMIT 1) r ON true
       WHERE o.cancelled_at IS NOT NULL AND ($1::text IS NULL OR o.cancelled_by_role = $1) AND o.cancelled_at BETWEEN $2 AND $3
-      ORDER BY o.cancelled_at DESC LIMIT 1000`, [role && ['customer', 'agent', 'sub_agent', 'admin'].includes(role) ? role : null, from, to]);
+        AND ($4::text IS NULL OR concat_ws(' ', o.reference, o.recipient_phone, o.contact_phone, cu.full_name, ag.store_name) ILIKE $4 OR ($5::text IS NOT NULL AND (o.recipient_phone LIKE $5 OR o.contact_phone LIKE $5)))
+      ORDER BY o.cancelled_at DESC LIMIT 1000`, [role && ['customer', 'agent', 'sub_agent', 'admin'].includes(role) ? role : null, from, to, s.find, s.phone]);
     const list = rows.map((o) => ({
       reference: o.reference, cancelledAt: o.cancelled_at, role: o.cancelled_by_role || 'agent', by: o.cancelled_by, store: o.store_name, reason: o.cancel_reason,
       totalMinor: Number(o.total_minor), network: o.network_code, recipient: o.recipient_phone, product: o.product, payment: o.payment_source, refundStatus: o.refund_status,
@@ -259,7 +265,7 @@ export function registerControlRoutes(r: Router) {
   r.get('/api/admin/refunds/all', requirePerm('payments.view'), async (ctx) => {
     const status = ctx.query.get('status');
     const method = ctx.query.get('method');
-    const supplierId = Number(ctx.query.get('supplier')) || null;
+    const supplierId = Number(ctx.query.get('supplier')) || null; const s = findBy(ctx);
     const { from, to } = range(ctx);
     const rows = await q(`SELECT r.id, r.amount_minor, r.reason, r.status, r.created_at, r.processed_at, r.requested_by_type, r.provider_refund_id, r.proof_txn, r.proof_time, r.payout_momo, r.payout_name, o.status AS order_status, o.paid_at, o.contact_phone, o.product_snapshot->>'name' AS product, p.provider_reference AS pay_ref, NULLIF(COALESCE(p.payer, (SELECT x.payer FROM payments x WHERE x.order_id = o.id AND x.status = 'success' ORDER BY x.id LIMIT 1)), '') AS payer, r.notes,
         CASE WHEN o.payment_source = 'wallet' THEN 'wallet' ELSE 'paystack' END AS method,
@@ -268,7 +274,9 @@ export function registerControlRoutes(r: Router) {
         LEFT JOIN users rq ON rq.id = r.requested_by_user_id LEFT JOIN users rv ON rv.id = r.reviewed_by_user_id
       WHERE ($1::text IS NULL OR r.status = $1) AND ($2::text IS NULL OR (CASE WHEN o.payment_source = 'wallet' THEN 'wallet' ELSE 'paystack' END) = $2)
         AND ($3::int IS NULL OR o.supplier_id = $3) AND r.created_at BETWEEN $4 AND $5
-      ORDER BY r.id DESC LIMIT 2000`, [status || null, method === 'wallet' || method === 'paystack' ? method : null, supplierId, from, to]);
+        AND ($6::text IS NULL OR concat_ws(' ', o.reference, o.recipient_phone, o.contact_phone, rq.full_name, r.payout_momo, r.payout_name, r.proof_txn, r.provider_refund_id, p.provider_reference, p.payer) ILIKE $6
+          OR ($7::text IS NOT NULL AND (o.recipient_phone LIKE $7 OR o.contact_phone LIKE $7 OR r.payout_momo LIKE $7)))
+      ORDER BY r.id DESC LIMIT 2000`, [status || null, method === 'wallet' || method === 'paystack' ? method : null, supplierId, from, to, s.find, s.phone]);
     const list = rows.map((x) => ({
       id: Number(x.id), reference: x.reference, amountMinor: Number(x.amount_minor), reason: x.reason, status: x.status, method: x.method, createdAt: x.created_at, processedAt: x.processed_at,
       network: x.network_code, recipient: x.recipient_phone, supplier: x.supplier, supplierId: x.supplier_id, requestedBy: x.requested_by || (x.requested_by_type === 'admin' ? 'Admin' : 'Customer'), reviewedBy: x.reviewed_by,
