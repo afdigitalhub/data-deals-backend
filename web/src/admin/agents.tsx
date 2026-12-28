@@ -24,7 +24,7 @@ const pill = (s: string) => (s === 'pending_payment' || s === 'pending' ? 'pendi
 export function AgentsPage() {
   usePageTitle('Agents');
   const { search } = useLocation();
-  const [tab, setTab] = useState<'pending' | 'active' | 'all' | 'withdrawals' | 'leaderboard' | 'fees' | 'groups' | 'free' | 'spin' | 'announce' | 'vouchers'>(() => (['withdrawals', 'fees', 'groups', 'free', 'spin', 'announce', 'active', 'all', 'leaderboard'].includes(search.get('tab') || '') ? search.get('tab') as any : 'pending'));
+  const [tab, setTab] = useState<'pending' | 'active' | 'all' | 'withdrawals' | 'leaderboard' | 'fees' | 'groups' | 'free' | 'spin' | 'announce' | 'vouchers'>(() => (['withdrawals', 'fees', 'groups', 'free', 'spin', 'announce', 'vouchers', 'active', 'all', 'leaderboard'].includes(search.get('tab') || '') ? search.get('tab') as any : 'pending'));
   const list = useLoad<any>(`/api/admin/agents${tab === 'pending' || tab === 'active' ? `?status=${tab}` : ''}`);
   const fees = useLoad<any>(tab === 'fees' ? '/api/admin/sub-fees' : null);
   const [pay, setPay] = useState<any | null>(null);

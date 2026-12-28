@@ -14,6 +14,7 @@ import { getSetting } from './settings.js';
 import { detectNetwork } from './bulk.js';
 import { checkNumber, numberBlocked, numberState } from './numbers.js';
 import { topics, type Topic } from './shaizyknow.js';
+import { asksHow, bossAnswer } from './shaizyboss.js';
 import { ownerReport } from './shaizyowner.js';
 import { todayTotals } from './today.js';
 import { walletBalance } from './wallet.js';
@@ -349,13 +350,14 @@ async function think(history: Turn[], v: Viewer, full: string, angry: boolean): 
 
   const all = await topics(); const pick = (f: (x: Topic) => boolean) => all.find((x) => f(x) && x.on.test(t));
   const tell = (x: Topic) => say(`know:${x.id}`, x.text, x.links ?? [], !!x.team);
-  if (v.owner && OWNER_CHECK.test(t)) {
+  if (v.owner && (OWNER_CHECK.test(t) || /\b(system|site|website|app) (is |s |isn'?t )?(not working|down|spoil(ed|t)?|broken)\b/i.test(raw))) {
     const list = await findProblems(); if (!list.length) return { ...say('owner', 'I checked everything now: your prices, your suppliers, paid orders, orders under review and withdrawals. Nothing is wrong ✅\n\nI check again every minute, and I alert you at once if something breaks.'), chips: ['How is today?', 'My profit this week', 'What needs me now?'] };
     const links = [...new Map(list.map((p) => [p.link, { label: p.label, to: p.link }])).values()].slice(0, 4); const top = list.slice(0, 6);
     return { ...say('owner', `I checked now. ${plural(list.length, 'thing')} to fix:\n\n${top.map((p, i) => `${i + 1}. ${p.title}\n${p.body}`).join('\n\n')}${list.length > top.length ? `\n\nand ${list.length - top.length} more on your Command center.` : ''}`, links), chips: ['What needs me now?', 'Which supplier is fast?', 'How is today?'] };
   }
+  if (v.owner) { const past = [...history.slice(0, -1)].reverse().filter((h) => h.role === 'user').map((h) => h.content); const last = past.find((h) => refIn(h) || phoneIn(h).phone) ?? ''; const b = await bossAnswer(t, raw, ref, num.phone, { ref: refIn(last), phone: phoneIn(last).phone }); if (b) return { ...say('owner', b.reply, b.links), chips: ['What needs me now?', 'Is my supplier working?', 'How much can I take?', 'How is today?'] }; }
   if (v.owner) { const rep = /\bhow (do|can|to) i?\b/.test(t) ? null : await ownerReport(t, raw); if (rep) return { ...say('owner', rep.reply, rep.links), chips: ['Sales this week', 'Sales this month', 'Best agents', 'What needs me now?'] };
-    const how = pick((x) => x.who === 'owner'); if (how) return tell(how); const o = await ownerAnswer(t, raw); if (o) return o; }
+    const how = pick((x) => x.who === 'owner'); if (how) return tell(how); const o = asksHow(raw) ? null : await ownerAnswer(t, raw); if (o) return o; }
   if (!/\bare you\b/.test(t) && /\b(talk|speak|chat|connect|call)\b.*\b(person|human|someone|team|agent|owner|admin|boss|manager|mohammed|support)\b|\b(real|live) (person|human|agent)\b|\bcall me\b|\bhuman\b|\bcustomer (care|service)\b/.test(t))
     return say('person', v.inChat ? 'Okay, I have called the team. Someone will reply here. While you wait, you can type the order number or the phone number and what happened, so they can help you faster.' : 'Okay. Tap the button below to chat with our team. Tell them the order number or the phone number, so they can help you faster.', [], true);
 
