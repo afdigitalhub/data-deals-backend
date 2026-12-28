@@ -154,6 +154,28 @@ export async function datamartLastDelivery(adapterCode: string): Promise<LastDel
   return d;
 }
 
+const last9 = (v: unknown) => String(v ?? '').replace(/\D/g, '').slice(-9);
+/**
+ * Reads DataMart's answer to "Verify Numbers in Bulk". Only a plain yes or a plain no about the number itself counts.
+ * Any other reason (busy, out of stock, a word we do not know) is left out, so a good number is never refused by a guess.
+ */
+export function readDatamartVerify(json: any): Map<string, 'verified' | 'not_verified'> {
+  const out = new Map<string, 'verified' | 'not_verified'>(); if (json?.status !== 'success' || !Array.isArray(json.results)) return out;
+  for (const r of json.results) {
+    const k = last9(r?.normalized ?? r?.number); if (k.length !== 9) continue;
+    if (r.accepted === true) out.set(k, 'verified');
+    else if (r.accepted === false && /beneficiary.*not allowed|activate.?first|new to the network/i.test(String(r.reason ?? ''))) out.set(k, 'not_verified');
+  }
+  return out;
+}
+/** POST /verify-number/bulk: up to 100 MTN numbers in one question. It places no order and charges nothing. */
+export async function datamartVerifyNumbers(adapterCode: string, phones: string[]): Promise<Map<string, 'verified' | 'not_verified'>> {
+  const [type, prefix = null] = adapterCode.split(':'); const env = datamartEnv(prefix); if (type !== 'datamart' || !env.apiKey || !phones.length) return new Map();
+  const { http, json } = await dmCall(env, 'POST', '/verify-number/bulk', { numbers: phones.slice(0, 100) }); const got = http === 200 ? readDatamartVerify(json) : new Map<string, 'verified' | 'not_verified'>();
+  if (got.size < phones.length) log.info('datamart number check: some without an answer', { http, asked: phones.length, answered: got.size, reasons: (Array.isArray(json?.results) ? json.results : []).slice(0, 5).map((r: any) => String(r?.reason ?? '').replace(/\d{6,}/g, '#').slice(0, 80)), code: String(json?.code ?? '').slice(0, 40) });
+  return got;
+}
+
 async function dmCall(env: DmEnv, method: 'GET' | 'POST', path: string, body?: unknown, idempotencyKey?: string): Promise<{ http: number; json: any }> {
   const headers: Record<string, string> = { 'X-API-Key': env.apiKey, Accept: 'application/json' };
   if (env.apiSecret) headers['X-API-Secret'] = env.apiSecret;

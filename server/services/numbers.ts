@@ -1,5 +1,5 @@
 import { one, q } from '../db/pool.js';
-import { datasikaNumberCheckDetail } from '../suppliers/adapters.js';
+import { datasikaNumberCheckDetail, datamartVerifyNumbers } from '../suppliers/adapters.js';
 import { getSetting } from './settings.js';
 import { activeSupplierId } from './eta.js';
 
@@ -72,6 +72,38 @@ async function refreshSika() {
   sikaOn = { at: Date.now(), on: !!r && active === r.id && !!process.env.DATASIKA_API_KEY, avail: !!r && !!process.env.DATASIKA_API_KEY };
 }
 
+/**
+ * DataMart's own number check, used while DataMart delivers MTN and DataSika's check is not connected. Numbers asked at the same moment
+ * travel together in one question (they allow 10 questions a minute, 100 numbers each). Nothing is ordered or charged.
+ */
+const DM_PER_MINUTE = 9; const DM_YES_MS = 30 * 60_000, DM_NO_MS = 10 * 60_000;
+const dmSeen = new Map<string, { at: number; status: NumberStatus }>(); const dmAsking = new Map<string, Promise<NumberStatus | null>>();
+let dmQueue: { phone: string; adapter: string; done: (s: NumberStatus | null) => void }[] = []; let dmTimer: NodeJS.Timeout | null = null; let dmSent: number[] = [];
+export function clearDatamartNumbers() { dmSeen.clear(); dmSent = []; }
+async function dmFlush() {
+  dmTimer = null; const adapter = dmQueue[0]?.adapter; if (!adapter) return;
+  const now = Date.now(); dmSent = dmSent.filter((t) => now - t < 60_000);
+  // Over their limit: nobody is refused because of it, the number is simply shown as not checked.
+  if (dmSent.length >= DM_PER_MINUTE) { const all = dmQueue; dmQueue = []; for (const x of all) x.done(null); return; }
+  dmSent.push(now); const mine = dmQueue.filter((x) => x.adapter === adapter).slice(0, 100); dmQueue = dmQueue.filter((x) => !mine.includes(x));
+  if (dmQueue.length) dmTimer = setTimeout(() => void dmFlush(), 50);
+  const got = await datamartVerifyNumbers(adapter, mine.map((x) => x.phone)).catch(() => new Map<string, NumberStatus>());
+  if (dmSeen.size > 5000) dmSeen.clear();
+  for (const x of mine) { const s = got.get(x.phone.slice(-9)) ?? null; if (s) dmSeen.set(x.phone, { at: Date.now(), status: s }); x.done(s); }
+}
+function askDatamart(phone: string, adapter: string): Promise<NumberStatus | null> {
+  const hit = dmSeen.get(phone); if (hit && Date.now() - hit.at < (hit.status === 'verified' ? DM_YES_MS : DM_NO_MS)) return Promise.resolve(hit.status);
+  let p = dmAsking.get(phone);
+  if (!p) { p = new Promise<NumberStatus | null>((done) => { dmQueue.push({ phone, adapter, done }); dmTimer ??= setTimeout(() => void dmFlush(), 150); }).finally(() => dmAsking.delete(phone)); dmAsking.set(phone, p); }
+  return p;
+}
+/** The DataMart connection that delivers MTN now, or null. */
+async function dmForMtn(): Promise<string | null> {
+  const id = await activeSupplierId('MTN').catch(() => null); if (!id) return null;
+  const s = await one<{ adapter: string }>(`SELECT adapter FROM suppliers WHERE id = $1 AND is_enabled`, [id]).catch(() => null);
+  return s && s.adapter.split(':')[0] === 'datamart' ? s.adapter : null;
+}
+
 export async function checkNumber(phone: string, network: string | null = null, waitMs = CHECK_WAIT_MS): Promise<NumberCheck> {
   if (supplierNumberCheck) {
     const s = await supplierNumberCheck(phone, network).catch(() => null);
@@ -99,6 +131,12 @@ export async function checkNumber(phone: string, network: string | null = null, 
     } else if (d && d.pending && Date.now() - (stillChecking.get(phone) ?? Date.now()) >= 2 * 60_000) return { phone, status: 'not_verified', source: 'supplier', pending: true, letIn: true };
     // While DataMart (or another supplier) delivers, DataSika can only confirm a number is fine. It never blocks or counts against one.
     if (d && (mode === 'active' || d.status === 'verified')) return { phone, status: d.status, source: 'supplier', pending: d.pending };
+  }
+  const dm = network === 'MTN' && !mode ? await dmForMtn() : null;
+  if (dm) {
+    const d = await Promise.race([askDatamart(phone, dm), new Promise<'slow'>((r) => setTimeout(() => r('slow'), waitMs).unref())]);
+    if (d === 'slow') return { phone, status: 'not_verified', source: 'supplier', pending: true, slow: true };
+    if (d) return { phone, status: d, source: 'supplier' };
   }
   return { phone, status: 'not_verified', source: 'history' };
 }
