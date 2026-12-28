@@ -75,7 +75,7 @@ export async function alertAdmins(subject: string, body: string) {
     }
     if (staff.length) {
       // One phone alert per subject every 10 minutes, so a run of failures does not spam the team.
-      await queueUserPush(staff.map((u) => Number(u.id)), { title: `⚠️ ${subject}`, body: body.slice(0, 160), url: '/admin', tag: 'admin-alert' }, `admin-alert:${subject}:${Math.floor(Date.now() / 600_000)}`);
+      await queueUserPush(staff.map((u) => Number(u.id)), { title: `Shaizy: ${subject}`, body: body.slice(0, 160), url: '/admin', tag: 'admin-alert' }, `admin-alert:${subject}:${Math.floor(Date.now() / 600_000)}`);
     }
   } catch (e) { log.warn('admin alert push failed', { error: e instanceof Error ? e.message : String(e) }); }
 }

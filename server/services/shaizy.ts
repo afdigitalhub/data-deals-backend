@@ -7,6 +7,7 @@ import { GREETING, NETWORKS, THANKS, best, facts, gb, ghs, liveProducts, priceAn
 import { agentBalance, withdrawFeeBps, withdrawLimits, type AgentRow } from './agents.js';
 import { staffIds } from './chat.js';
 import { liveDelivery } from './eta.js';
+import { notify } from './notify.js';
 import { refundOffer, withRefundState } from './orders.js';
 import { queueUserPush, sendBroadcast } from './push.js';
 import { businessRecord, comingProfit } from './records.js';
@@ -196,6 +197,15 @@ export function close(a: string, b: string) {
 async function remember(question: string) {
   const n = norm(question); if (n.length < 4 || /\d{6,}/.test(question)) return; // never keep numbers people type
   await q(`INSERT INTO shaizy_questions (norm, question) VALUES ($1,$2) ON CONFLICT (norm) DO UPDATE SET times = shaizy_questions.times + 1, last_at = now()`, [n, question.trim().slice(0, 300)]).catch(() => {});
+}
+
+/** Tells the other owners and admins what was asked. The same question goes out once an hour. Returns their first names. */
+async function passOn(v: Viewer, question: string): Promise<string[]> {
+  const team = await q<{ id: number; full_name: string }>(`SELECT id, full_name FROM users WHERE role IN ('owner','admin') AND status = 'active' AND id <> $1 ORDER BY id LIMIT 5`, [v.userId]); if (!team.length) return [];
+  const title = `${v.name?.split(' ')[0] ?? 'A team member'} asked me something I do not know`; const body = `"${question.slice(0, 300)}"\n\nPlease answer ${v.name?.split(' ')[0] ?? 'them'}. You can also teach me the answer on the Shaizy page.`;
+  for (const u of team) if (!(await one(`SELECT 1 FROM notifications WHERE user_id = $1 AND type = 'admin_alert' AND body = $2 AND created_at > now() - interval '1 hour'`, [u.id, body]))) await notify({ userId: Number(u.id), type: 'admin_alert', title, body }).catch(() => {});
+  await queueUserPush(team.map((u) => Number(u.id)), { title: `Shaizy: ${title}`, body: question.slice(0, 160), url: '/admin/shaizy', tag: 'shaizy-ask' }, `shaizy-ask:${norm(question).slice(0, 80)}:${Math.floor(Date.now() / 3_600_000)}`).catch(() => {});
+  return team.map((u) => u.full_name.split(' ')[0]!);
 }
 
 // ---------- Owner: the business in one question ----------
@@ -430,7 +440,11 @@ async function think(history: Turn[], v: Viewer, full: string, angry: boolean): 
   if (angry && (knownRef || knownPhone || v.orderRef || v.userId)) { const rows = (await ordersFor(v, knownRef ?? v.orderRef ?? null, knownRef || v.orderRef ? null : knownPhone)).filter((o) => WAITING.includes(o.status)); if (rows.length) return orderAnswer(v, rows, true); }
   if (angry) return say('angry', 'Please tell me what happened. Send the order number or the phone number, and I will check it. I have also marked this for the team.', [L.track], true);
   const match = best(t, await facts()) ?? null; if (match && match.score >= 2) return say(`fact:${match.fact.id}`, match.fact.text, match.fact.links ?? []);
-  await remember(raw);
+  // A real question from one of the bosses that Shaizy cannot answer goes to the others on the team, so somebody does.
+  if (v.owner && raw.split(/\s+/).length >= 3) {
+    const who = await passOn(v, raw); await remember(raw);
+    if (who.length) return say('unknown', `I do not know that one yet, so I do not want to guess. I have sent your question to ${who.join(' and ')}, and I will learn the answer.`, [], false, ['What can I ask you?', 'Check my site', 'What needs me now?']);
+  } else await remember(raw);
   if (/^(who|what|when|where|why|how|which|is|are|do|does|did|can|will|should)\b/.test(t) && t.split(' ').length >= 3 && !/(did not understand|outside what I know)/i.test(prev) && !/\b(data|order|pay|account|wallet|agent|refund|number|network|price|buy|website|site)\b/.test(t)) return say('outside', 'That one is outside what I know. I know everything about this website: data, prices, orders, refunds, your wallet, rewards and selling as an agent. Ask me any of those, or tap Our team to ask a person.', [], v.inChat ? true : false, ['Where is my order?', 'Prices', 'How do I become an agent?', 'Talk to a person']);
   const asked = /did not understand|outside what I know/i.test(prev);
   return say('unknown', asked || v.inChat ? `I am not sure about that one, so I do not want to guess. ${v.inChat ? 'I have passed it to the team and they will reply here.' : 'Our team can answer it.'}` : 'I did not understand that well. Can you say it another way? You can also choose one of these.', [], asked || !!v.inChat, ['Where is my order?', 'Prices', 'I want a refund', 'Talk to a person']);

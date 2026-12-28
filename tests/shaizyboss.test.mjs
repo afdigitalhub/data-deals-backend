@@ -57,3 +57,10 @@ test('nobody else can see any of this', async () => {
 test('it only reads', async () => {
   const r = await ask('refund AIGAAAA333'); assert.match(r.reply, /do not move money/); assert.equal((await sql(`SELECT status FROM orders WHERE reference = 'AIGAAAA333'`))[0].status, 'needs_review'); assert.equal((await sql('SELECT count(*)::int AS n FROM refunds'))[0].n, 0);
 });
+test('a question from the owner that Shaizy does not know goes to the rest of the team, once', async () => {
+  const Q = 'can you repair my fridge tomorrow'; const alone = await ask(Q); assert.doesNotMatch(alone.reply, /sent your question/, 'nobody else on the team yet');
+  const [u] = await sql(`INSERT INTO users (email, full_name, password_hash, role) VALUES ('partner@example.com','Adonle Fameye','x','admin') RETURNING id`);
+  const r = await ask(Q); assert.match(r.reply, /sent your question to Adonle/); await ask(Q);
+  const n = await sql(`SELECT body FROM notifications WHERE user_id = $1 AND type = 'admin_alert' AND title LIKE '%asked me something%'`, [u.id]); assert.equal(n.length, 1); assert.match(n[0].body, /repair my fridge/);
+  await ask(Q, guest); assert.equal((await sql(`SELECT count(*)::int AS n FROM notifications WHERE title LIKE '%asked me something%'`))[0].n, 1, 'a visitor never sends one');
+});
