@@ -9,6 +9,15 @@ import { IcArrow, IcLogout, IcSettings, IcStore, IcX } from './icons';
 import { TextSize } from './TextSize';
 import { CopyButton, Logo } from './ui';
 
+/** The shield and bars of the AIG Data logo, drawn as quiet lines behind the store name. */
+const StoreMotif = () => (
+  <svg className="am-motif" viewBox="0 0 200 220" fill="none" aria-hidden="true">
+    <path d="M100 8 184 38v66c0 52-34 88-84 108C50 192 16 156 16 104V38Z" stroke="currentColor" strokeWidth="2.5" />
+    <path d="M100 26 168 50v54c0 42-27 71-68 88-41-17-68-46-68-88V50Z" stroke="currentColor" strokeWidth="1.25" />
+    <g fill="currentColor"><rect x="60" y="112" width="14" height="28" rx="3" /><rect x="82" y="98" width="14" height="42" rx="3" /><rect x="104" y="82" width="14" height="58" rx="3" /><rect x="126" y="64" width="14" height="76" rx="3" /></g>
+  </svg>
+);
+
 export function AgentMenu({ icons, tone, path, staff, onClose }: { icons: Record<MenuIcon, ReactNode>; tone: (to: string, label: string) => string; path: string; staff: boolean; onClose: () => void }) {
   const { user, agent, config, logout } = useApp();
   const [money, setMoney] = useState<{ availableMinor: number; minWithdrawalMinor: number } | null>(null); const [bad, setBad] = useState(false);
@@ -28,6 +37,7 @@ export function AgentMenu({ icons, tone, path, staff, onClose }: { icons: Record
         <div className="drawer-head"><Logo light /><button className="icon-btn drawer-close" aria-label="Close menu" onClick={onClose}><IcX /></button></div>
         <div className="am-body">
           <section className="am-store">
+            <StoreMotif />
             <span className="am-k">{agent.isSubAgent ? 'Your store (sub agent)' : 'Your store'}</span><b>{agent.storeName || 'My store'}</b>
             <span className={`am-open${open ? '' : ' is-shut'}`}><i aria-hidden="true" />{open ? 'Open' : 'Closed'}</span>
             {agent.slug && <div className="am-acts"><Link to={`/store/${agent.slug}`}><IcStore width={17} height={17} aria-hidden="true" />View store</Link><CopyButton text={`${location.origin}/store/${agent.slug}`} label="Copy link" /></div>}
