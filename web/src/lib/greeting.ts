@@ -14,5 +14,5 @@ export const TWI_LINES = [
 ];
 export const dailyTwiLine = (d = new Date()) => TWI_LINES[d.getDate() % TWI_LINES.length];
 
-/** 15 December to 2 January. */
-export const isChristmas = (d = new Date()) => (d.getMonth() === 11 && d.getDate() >= 15) || (d.getMonth() === 0 && d.getDate() <= 2);
+/** 15 to 26 December. The hat on the logo follows the same last day (theme.js). */
+export const isChristmas = (d = new Date()) => d.getMonth() === 11 && d.getDate() >= 15 && d.getDate() <= 26;
