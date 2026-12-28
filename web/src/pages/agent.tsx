@@ -22,7 +22,7 @@ import { SiteLayout } from '../components/layout';
 import { useChannelOverride } from '../components/ChannelFab';
 import { Alert, CopyButton, Empty, Field, Input, Loading, Modal, NetText, NetworkBadge, Select, Spinner, StatusPill, Textarea, errMsg, fieldErr } from '../components/ui';
 import { NetworkPicker, PhoneInput, checkoutUrl } from '../components/BuyWidget';
-import { DeliveryCard, NumberCheckLink, SizeText, validityChip } from '../components/delivery';
+import { BuyNotice, DeliveryCard, NumberCheckLink, SizeText, validityChip } from '../components/delivery';
 import { useDelivery } from '../lib/delivery';
 import { RewardsRow } from './account';
 import { BundleCard } from './shop';
@@ -1450,6 +1450,7 @@ export function StorePage({ slug }: { slug: string }) {
           <div style={{ minWidth: 0 }}><h1>{s.storeName}</h1><p><NetText tone="dark">Data bundles for MTN, Telecel and AirtelTigo</NetText></p>{s.whatsappGroup && <a className="store-wa" href={s.whatsappGroup} target="_blank" rel="noopener noreferrer"><IcWhatsApp width={15} height={15} />Join our WhatsApp group</a>}</div>
         </div>
       </section>
+      {!s.closedReason && <BuyNotice />}
       <div className="container store-body">
         {s.closedReason ? (
           <div className="card-elev status-hero">

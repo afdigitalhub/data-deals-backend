@@ -1,11 +1,11 @@
 import { useState, type ReactNode } from 'react';
 import { NOT_VERIFIED_NOTE, UNVERIFIED_BLOCK_NOTE, UNVERIFIED_PENDING_NOTE, ghClock, ghStamp, ghTime, minutesText, tookText, type DeliveryInfo, type Eta, type NumberStatus } from '../lib/delivery';
 import { Link } from '../lib/router';
-import { post } from '../lib/api';
+import { post, safeStorage } from '../lib/api';
 import { ListChecks, Zap, ChevronDown, Flame, Gauge, Clock, Hourglass, ShieldCheck } from 'lucide-react';
 import { Modal, NetText, NetworkBadge, errMsg } from './ui';
 import { TrackLookup } from './TrackLookup';
-import { IcArrow, IcBadgeCheck, IcClock, IcAlert } from './icons';
+import { IcArrow, IcBadgeCheck, IcCard, IcClock, IcAlert, IcList } from './icons';
 
 /** "Estimated delivery: about 5 minutes" with a clock. Renders nothing when estimates are off. */
 export function EtaLine({ eta, compact = false, live }: { eta: Eta | null | undefined; compact?: boolean; live?: string | null }) {
@@ -144,15 +144,48 @@ export function DeliveryCard({ network, info }: { network: string | null; info: 
   );
 }
 
+const DELAYS: [string, string][] = [
+  ['First-time number verification', 'Some numbers need extra network verification before they receive a particular bundle for the first time.'],
+  ['Network congestion', 'MTN, Telecel or AirtelTigo may have heavy traffic, which makes delivery slower.'],
+  ['Network maintenance', 'Temporary or planned maintenance can interrupt data delivery.'],
+  ['Supplier delays', 'Our wholesale suppliers may have server problems, maintenance or slow processing.'],
+  ['Connection issues', 'A connection problem between our website, our suppliers and the networks can delay an order or its confirmation.'],
+  ['Many orders at once', 'In busy periods, orders wait in a queue.'],
+  ['Bundle eligibility', 'Some numbers do not qualify for some bundles because of network rules or verification.'],
+  ['Incorrect phone number', 'A wrong or inactive number, or the wrong network, can make delivery fail.'],
+  ['Payment confirmation', 'Mobile Money providers, banks or the payment company sometimes take longer to confirm a payment.'],
+  ['Website technical issues', 'A short server or system interruption can affect an order.'],
+];
 export function DelayExplainer({ onClose }: { onClose: () => void }) {
   return (
-    <Modal title="Why data sometimes takes longer" onClose={onClose}>
+    <Modal title="Why orders get delayed" onClose={onClose}>
       <div className="explain">
-        <div><b>A new number</b><p>The first bundle to a number the network has not served this way before can wait while the network registers it. You will see "Reviewing". Later bundles to that number are usually fast.</p></div>
-        <div><b>Network delays</b><p><NetText>MTN, AirtelTigo and Telecel</NetText> sometimes slow down at busy times or during maintenance. Your order keeps its place and is sent as soon as the network accepts it.</p></div>
-        <div><b>If it fails, you get your money back</b><p>If a bundle is held up, the order shows "Pending" while our team looks at it. If it cannot be delivered, we refund you in full: to your wallet straight away, or back to your Mobile Money or card.</p></div>
-        <p className="small muted" style={{ margin: 0 }}>You can follow every order live on its page, or check if your number has anything on hold.</p>
-        <div className="row"><Link to="/number-check" className="btn btn-dark btn-sm" onClick={onClose}>Check a number</Link><button className="btn btn-ghost btn-sm" onClick={onClose}>Close</button></div>
+        <p style={{ margin: 0 }}>At RICHIE’S DATA CENTER, we aim to deliver your data as quickly as possible. Some orders take longer because of the network, the supplier or a technical issue.</p>
+        <ol className="why-list">{DELAYS.map(([t, x]) => <li key={t}><b>{t}</b><p>{x}</p></li>)}</ol>
+        <div className="why-do"><b>If your order is delayed</b>
+          <ol><li>Check your order history.</li><li>Confirm that your phone number and network are correct.</li><li>Do not order the same bundle again while the first one is pending.</li><li>If it passes the estimated time, contact our support team with your order number.</li></ol>
+          <p>If a bundle cannot be delivered, you get your money back.</p>
+        </div>
+        <p className="small muted" style={{ margin: 0 }}>Thank you for choosing RICHIE’S DATA CENTER.</p>
+        <div className="row"><Link to="/track" className="btn btn-dark btn-sm" onClick={onClose}>Track my order</Link><Link to="/support" className="btn btn-light btn-sm" onClick={onClose}>Contact support</Link><button className="btn btn-ghost btn-sm" onClick={onClose}>Close</button></div>
+      </div>
+    </Modal>
+  );
+}
+
+const NOTICE_KEY = 'buy-notice-ok'; const NOTICE_DAYS = 14;
+/** What to know before buying. Shown once on the buying pages, and again after two weeks. */
+export function BuyNotice() {
+  const [open, setOpen] = useState(() => Date.now() - Number(safeStorage().get(NOTICE_KEY) || 0) > NOTICE_DAYS * 86_400_000);
+  const ok = () => { safeStorage().set(NOTICE_KEY, String(Date.now())); setOpen(false); };
+  if (!open) return null;
+  return (
+    <Modal title="Before you buy" onClose={ok}>
+      <div className="bn">
+        <div><IcClock aria-hidden="true" /><div><b>Delivery is not always instant</b><p>Delivery times vary. If you need MTN data right now, dial *138#.</p></div></div>
+        <div><IcCard aria-hidden="true" /><div><b>No hidden charges</b><p>Pay from your wallet, with Mobile Money or by card. The price you see is the price you pay.</p></div></div>
+        <div><IcList aria-hidden="true" /><div><b>Check these first</b><ul><li>Make sure the number is correct. Data delivered to a wrong number cannot be refunded.</li><li>Verify a new MTN number before you pay.</li><li>Turbonet and broadband SIMs cannot receive these bundles.</li><li>Do not order twice while the first order is pending. If both are delivered, there is no refund.</li></ul></div></div>
+        <button type="button" className="btn btn-dark btn-block btn-lg" onClick={ok}>I understand</button>
       </div>
     </Modal>
   );

@@ -7,9 +7,9 @@ import { Link, navigate, useLocation, usePageTitle } from '../lib/router';
 import { SiteLayout } from '../components/layout';
 import { BuyWidget, PhoneInput, checkoutUrl, productLabel } from '../components/BuyWidget';
 import { Alert, Empty, Modal, NetText, NetworkBadge } from '../components/ui';
-import { IcArrow, IcBolt, IcGlobe, IcHeadset, IcList, IcPhone, IcSearch, IcShield, IcTag, IcUsers, IcWifi } from '../components/icons';
+import { IcArrow, IcBolt, IcGlobe, IcHeadset, IcList, IcPhone, IcSearch, IcShield, IcStore, IcTag, IcUsers, IcWifi } from '../components/icons';
 import { FreeDataButton } from '../components/FreeData';
-import { DeliveryCard, NumberCheckLink, SizeText, validityChip } from '../components/delivery';
+import { BuyNotice, DeliveryCard, NumberCheckLink, SizeText, validityChip } from '../components/delivery';
 import { bundleTime, useDelivery } from '../lib/delivery';
 import { ChannelCard } from '../components/layout';
 import { FlyerSlider } from '../components/FlyerSlider';
@@ -44,7 +44,7 @@ function PriceTiles({ products }: { products: Product[] | null | undefined }) {
         </div>
         {!products ? <div className="pt-grid">{[0, 1, 2, 3, 4].map((i) => <div key={i} className="skeleton" style={{ height: 150, borderRadius: 20 }} />)}</div> : (
           <div className="pt-grid">{list.map((p) => (
-            <Link key={p.id} to={`/data-bundles?network=${p.network}&buy=${p.id}`} className="pt-tile" aria-label={`Buy ${dataSize(p.dataMb || 0)} ${cur!.name} for ${ghs((p.priceMinor ?? 0) + p.feeMinor)}`}>
+            <Link key={p.id} to={`/data-bundles?network=${p.network}&buy=${p.id}`} data-net={p.network} className="pt-tile" aria-label={`Buy ${dataSize(p.dataMb || 0)} ${cur!.name} for ${ghs((p.priceMinor ?? 0) + p.feeMinor)}`}>
               <SizeText mb={p.dataMb} name={p.name} />{p.validity && <small>{p.validity}</small>}
               <span className="pt-price">{ghs((p.priceMinor ?? 0) + p.feeMinor)}<i aria-hidden="true"><IcArrow width={16} height={16} /></i></span>
             </Link>))}</div>
@@ -97,7 +97,7 @@ function InstallInvite() {
 
 export function HomePage() {
   usePageTitle('RICHIE’S DATA CENTER | Cheap data for MTN, AirtelTigo and Telecel');
-  const { user, userLoaded, products, loadProducts, config } = useApp();
+  const { user, userLoaded, products, loadProducts, config, agent } = useApp();
   const hp = config?.homepage;
   useEffect(() => { loadProducts().catch(() => {}); }, [loadProducts]);
   // Premium depth: the network tiles and hero picture tilt toward the mouse, a finger on the screen, or the phone's own tilt.
@@ -148,6 +148,8 @@ export function HomePage() {
         </div>
         <div className="container rh-buy"><BuyWidget bar /></div>
       </section>
+
+      {userLoaded && config?.agentsEnabled !== false && !agent && (!user || user.role === 'customer') && <Link to="/agent" className="agent-fab"><IcStore width={18} height={18} aria-hidden="true" />Become an agent</Link>}
 
       <PriceTiles products={products} />
       {!!hp?.flyers?.length && <section className="home-sec"><div className="container"><FlyerSlider /></div></section>}
@@ -293,6 +295,7 @@ export function DataBundlesPage() {
 
   return (
     <SiteLayout>
+      <BuyNotice />
       <div className="container page-head"><div className="eyebrow">Data bundles</div><h1>Pick a bundle</h1></div>
       <div className="container" style={{ paddingBottom: 40 }}>
         <div className="buy-top">

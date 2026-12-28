@@ -4009,3 +4009,35 @@ html body .chan-fab.chan-drag.is-home:not(.placed) { left: 10px; right: auto; bo
 /* Step numbers easy to read */
 html body .steps .s::before { background: #1C3B8C; }
 html body .rw-counters > div { text-align: center; } html body .rw-counters b { white-space: nowrap; } @media (max-width: 400px) { html body .rw-counters > div { padding-left: 6px; padding-right: 6px; } html body .rw-counters b { font-size: 1.05rem; letter-spacing: -.02em; } }
+
+/* Bundles in the colour of their network: MTN yellow, Telecel red, AirtelTigo blue */
+.pt-tile[data-net="MTN"], html body .bcard[data-net="MTN"] { --nt: #FFCC00; --nx: #14161C; --nb: #14286B; --nbx: #fff; }
+.pt-tile[data-net="TELECEL"], html body .bcard[data-net="TELECEL"] { --nt: #C9081A; --nx: #fff; --nb: #fff; --nbx: #A60615; }
+.pt-tile[data-net="AT"], html body .bcard[data-net="AT"] { --nt: #1B4FA8; --nx: #fff; --nb: #fff; --nbx: #163F88; }
+.pt-tile[data-net], html body .bcard[data-net], html body .store-grid .bcard[data-net] { background: var(--nt); color: var(--nx); }
+.pt-tile[data-net] small, html body .bcard[data-net] :is(small, .bcard-net, .bcard-time, .bcard-price, .size-text, .size-text b) { color: var(--nx); }
+html body .pt-tile[data-net] .pt-price i { background: var(--nb); color: var(--nbx); }
+html body .bcard[data-net] .bcard-bottom .btn { background: var(--nb); border-color: var(--nb); color: var(--nbx); }
+html body .bcard[data-net] .bcard-chip { background: rgba(255,255,255,.9); border-color: transparent; color: #14161C; }
+html body .bcard[data-net] .bcard-out { background: rgba(255,255,255,.9); color: #14161C; }
+@media (hover: hover) { .pt-tile[data-net]:hover { background: var(--nt); color: var(--nx); box-shadow: inset 0 0 0 3px var(--nb); } .pt-tile[data-net]:hover small { color: var(--nx); } html body .bcard[data-net]:hover { box-shadow: inset 0 0 0 3px var(--nb); } }
+
+/* "Become an agent" on the home page: bottom left, away from the chat and free data buttons */
+.agent-fab { position: fixed; left: 14px; bottom: calc(158px + env(safe-area-inset-bottom)); z-index: 44; display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 18px 0 14px; border-radius: 999px; background: #14286B; color: #fff; border: 1px solid rgba(255,255,255,.35); font-weight: 700; font-size: .92rem; text-decoration: none; box-shadow: 0 8px 22px rgba(14,27,92,.32); }
+.agent-fab:focus-visible { outline: 3px solid #BFD0FF; outline-offset: 3px; }
+@media (min-width: 900px) { .agent-fab { left: 24px; bottom: 96px; } }
+body:has(.install-banner) .agent-fab, body:has(.claim-fab) .agent-fab, body:has(.chat-panel) .agent-fab, body:has(.modal-backdrop) .agent-fab { display: none; }
+
+/* Why an order may be delayed, and what to know before buying */
+.why-list { margin: 0; padding: 0; list-style: none; counter-reset: w; display: grid; gap: 12px; }
+.why-list li { counter-increment: w; display: grid; grid-template-columns: 28px 1fr; column-gap: 10px; } .why-list li::before { content: counter(w); grid-row: 1 / 3; font-weight: 800; color: var(--brand-text, var(--aig-green)); font-variant-numeric: tabular-nums; }
+.why-list b { font-weight: 700; } .why-list p { margin: 2px 0 0; }
+.explain .why-do { padding: 14px 16px; border-radius: 16px; background: var(--soft); } .why-do ol { margin: 8px 0; padding-left: 20px; display: grid; gap: 6px; font-size: var(--fs-ui); }
+.bn { display: grid; gap: 16px; } .bn > div { display: grid; grid-template-columns: 26px 1fr; gap: 12px; } .bn svg { width: 24px; height: 24px; color: var(--brand-text, var(--aig-green)); }
+.bn b { font-weight: 750; } .bn p { margin: 3px 0 0; color: var(--ink-3); } .bn ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 6px; color: var(--ink-3); }
+.modal:has(.explain, .bn) { max-height: 88vh; overflow-y: auto; }
+/* A window opened from the dark tracker keeps its own text colour */
+.modal { color: var(--ink); }
+/* The network badge stays readable on a tile of the same colour */
+html body .bcard[data-net="MTN"] .net-badge { background: #14161C; color: #FFCC00; } html body .bcard[data-net="TELECEL"] .net-badge { background: #fff; color: #C9081A; } html body .bcard[data-net="AT"] .net-badge { background: #fff; color: #1B4FA8; }
+.pt-price { white-space: nowrap; } @media (max-width: 420px) { .pt-tile { padding: 16px 14px; } .pt-price { font-size: 1rem; } .pt-price i { width: 30px; height: 30px; } }
