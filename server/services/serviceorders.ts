@@ -3,9 +3,9 @@
 import { one, q, tx, type Queryable } from '../db/pool.js';
 import { humanCode } from '../lib/crypto.js';
 import { log } from '../lib/log.js';
-import { formatGhs } from '../lib/util.js';
+import { formatGhs, normalizeGhPhone } from '../lib/util.js';
 import { HttpError, conflict, notFound } from '../http/core.js';
-import { datamartMashupBuy, datamartMashupCatalog, datamartMashupStatus, datamartReady, datasikaAfaRegister, datasikaBuyChecker, datasikaEcgMeters, datasikaPayEcg, datasikaPayWater, datasikaWaterVerify, datasikaServiceReady, datasikaServiceStatus, datasikaServices, type ServiceBuy } from '../suppliers/adapters.js';
+import { datamartBuyChecker, datamartCheckerStatus, datamartCheckers, datamartMashupBuy, datamartMashupCatalog, datamartMashupStatus, datamartReady, datasikaAfaRegister, datasikaBuyChecker, datasikaEcgMeters, datasikaPayEcg, datasikaPayWater, datasikaWaterVerify, datasikaServiceReady, datasikaServiceStatus, datasikaServices, type ServiceBuy } from '../suppliers/adapters.js';
 import { getSetting } from './settings.js';
 import { lockWallet, insufficient } from './wallet.js';
 import { alertAdmins, notify } from './notify.js';
@@ -28,10 +28,23 @@ export async function supplierFor(kind: Kind): Promise<{ id: number; name: strin
   }
   const routing: any = await getSetting('routing').catch(() => null);
   const chosen = routing?.services?.[ROUTE_KEY[kind]] ?? null;
-  const rows = await q<{ id: number; name: string; adapter: string; is_enabled: boolean }>(chosen ? 'SELECT id, name, adapter, is_enabled FROM suppliers WHERE id = $1' : `SELECT id, name, adapter, is_enabled FROM suppliers WHERE adapter LIKE 'datasika%' AND is_enabled ORDER BY id`, chosen ? [chosen] : []);
-  const s = rows.find((r) => r.is_enabled && datasikaServiceReady(r.adapter));
+  // Result checkers can also come from DataMart. Data Sika keeps its place when both are on and nothing was chosen.
+  const rows = await q<{ id: number; name: string; adapter: string; is_enabled: boolean }>(chosen ? 'SELECT id, name, adapter, is_enabled FROM suppliers WHERE id = $1' : `SELECT id, name, adapter, is_enabled FROM suppliers WHERE (adapter LIKE 'datasika%' OR adapter LIKE 'datamart%') AND is_enabled ORDER BY adapter LIKE 'datasika%' DESC, id`, chosen ? [chosen] : []);
+  const s = rows.find((r) => r.is_enabled && (datasikaServiceReady(r.adapter) || (kind === 'checker' && isDatamart(r.adapter) && datamartReady(r.adapter))));
   return s ? { id: Number(s.id), name: s.name, adapter: s.adapter } : null;
 }
+
+const isDatamart = (adapter: string) => adapter.split(':')[0] === 'datamart';
+/** One card or several, from whichever supplier sells them. */
+export async function buyCheckerFrom(adapter: string, reference: string, b: { checkerId: string; quantity: number; phone: string | null; accountPhone?: string | null; email: string | null }): Promise<ServiceBuy> {
+  if (!isDatamart(adapter)) return datasikaBuyChecker(adapter, reference, { checkerId: b.checkerId, quantity: b.quantity, phone: b.phone, email: b.email });
+  // DataMart always wants a number. When the buyer gave none, nobody is texted and the card is shown on the order page.
+  const shop: any = b.phone || b.accountPhone ? null : await getSetting('business').catch(() => null);
+  const phone = b.phone || b.accountPhone || normalizeGhPhone(shop?.support_phone || '') || normalizeGhPhone(shop?.whatsapp_number || '');
+  if (!phone) return { outcome: 'failed', message: 'No phone number to give DataMart (nothing was sent)' };
+  return datamartBuyChecker(adapter, reference, { checkerId: b.checkerId, quantity: b.quantity, phone, text: !!b.phone });
+}
+const askStatus = (o: any) => (o.kind === 'mashup' ? datamartMashupStatus(o.adapter, o.supplier_reference) : o.kind === 'checker' && isDatamart(o.adapter) ? datamartCheckerStatus(o.adapter, o.supplier_reference, Number(o.quantity)) : datasikaServiceStatus(o.adapter, o.supplier_reference));
 
 const mashCache = new Map<string, { at: number; v: any }>();
 async function mashupCatalogFor(adapter: string) {
@@ -46,7 +59,7 @@ const cache = new Map<string, { at: number; v: any }>();
 async function catalogFor(adapter: string) {
   const hit = cache.get(adapter);
   if (hit && Date.now() - hit.at < 60_000) return hit.v;
-  const load = datasikaServices(adapter).then((v) => { cache.set(adapter, { at: Date.now(), v }); return v; });
+  const load = (isDatamart(adapter) ? datamartCheckers(adapter) : datasikaServices(adapter)).then((v) => { cache.set(adapter, { at: Date.now(), v }); return v; });
   // A good list that is a few minutes old is shown at once while the new one loads, so the page never waits for the supplier.
   if (hit?.v?.ok && Date.now() - hit.at < 5 * 60_000) { load.catch(() => {}); return hit.v; }
   return load;
@@ -87,7 +100,7 @@ export async function servicesCatalog() {
     const cat = await catalogFor(sup.adapter);
     if (!cat.ok) { out[kind].reason = 'This service is not reachable right now. Please try again in a few minutes.'; continue; }
     if (kind === 'checker') {
-      out.checker.items = cat.checkers.filter((c: any) => c.inStock).map((c: any) => ({ id: c.id, name: c.name, priceMinor: c.costMinor + cfg.checker_markup_minor, costMinor: c.costMinor }));
+      out.checker.items = cat.checkers.filter((c: any) => c.inStock).map((c: any) => ({ id: c.id, name: c.name, priceMinor: c.costMinor + cfg.checker_markup_minor, costMinor: c.costMinor, stock: c.stock ?? null }));
       out.checker.available = cat.checkersOn && out.checker.items.length > 0;
       if (!out.checker.available) out.checker.reason = 'Result checkers are out of stock right now.';
     } else {
@@ -102,6 +115,9 @@ export const publicCatalog = async () => {
   const c = await servicesCatalog();
   return { checker: { available: c.checker.available, reason: c.checker.reason, items: c.checker.items.map((i: any) => ({ id: i.id, name: i.name, priceMinor: i.priceMinor })) }, afa: { available: c.afa.available, reason: c.afa.reason, priceMinor: c.afa.priceMinor, regions: REGIONS }, bills: { electricity: c.bills.electricity, water: c.bills.water, feeMinor: c.bills.feeMinor, reason: c.bills.reason }, mashup: { available: c.mashup.available, reason: c.mashup.reason, items: c.mashup.items.map((i: any) => ({ comboCost: i.comboCost, title: i.title, mb: i.mb, onnetMins: i.onnetMins, offnetMins: i.offnetMins, sms: i.sms, validityDays: i.validityDays, priceMinor: i.priceMinor })) } };
 };
+
+/** Refused before any money moves when the supplier has fewer cards than asked. */
+export function enoughCards(item: any, quantity: number) { if (typeof item.stock === 'number' && item.stock < quantity) throw new HttpError(409, `Only ${item.stock} left. Choose ${item.stock} or fewer.`, 'low_stock'); }
 
 async function refundOnce(db: Queryable, o: any, adminId: number | null) {
   const cur = await one<any>('SELECT * FROM service_orders WHERE id = $1 FOR UPDATE', [o.id], db);
@@ -134,7 +150,7 @@ export async function settle(orderId: number, r: ServiceBuy | { outcome: 'succes
     } else if (res.outcome === 'pending') {
       await db.query(`UPDATE service_orders SET status = 'sending', supplier_reference = COALESCE($2, supplier_reference), cost_minor = COALESCE($3, cost_minor), note = $4, updated_at = now() WHERE id = $1`, [o.id, res.supplierReference ?? null, res.costMinor ?? null, res.message]);
     } else {
-      await db.query(`UPDATE service_orders SET status = 'unverified', note = $2, updated_at = now() WHERE id = $1`, [o.id, res.message]);
+      await db.query(`UPDATE service_orders SET status = 'unverified', note = $2, supplier_reference = COALESCE(supplier_reference, $3), updated_at = now() WHERE id = $1`, [o.id, res.message, res.supplierReference ?? null]);
     }
   });
   if (res.outcome === 'failed') await refundGuestPayment(orderId).catch((e) => log.warn('guest refund failed', { orderId, err: e }));
@@ -158,9 +174,10 @@ export async function buyChecker(userId: number, email: string | null, b: { chec
   if (!cat.checker.available) throw new HttpError(503, cat.checker.reason || 'Result checkers are not available right now', 'service_off');
   const item = cat.checker.items.find((i: any) => i.id === b.checkerId);
   if (!item) throw notFound('That checker is not on sale right now');
-  const sup = (await supplierFor('checker'))!;
+  enoughCards(item, b.quantity);
+  const sup = (await supplierFor('checker'))!; const me = await one<any>('SELECT phone FROM users WHERE id = $1', [userId]);
   const o = await create(userId, 'checker', item.name, b.quantity, item.priceMinor * b.quantity, { checker_id: item.id, phone: b.phone ?? null }, sup.id);
-  const r = await datasikaBuyChecker(sup.adapter, o.reference, { checkerId: item.id, quantity: b.quantity, phone: b.phone ?? null, email });
+  const r = await buyCheckerFrom(sup.adapter, o.reference, { checkerId: item.id, quantity: b.quantity, phone: b.phone ?? null, accountPhone: me?.phone ?? null, email });
   await settle(Number(o.id), r);
   return viewFor(userId, o.reference);
 }
@@ -232,7 +249,7 @@ export async function pollServiceOrders() {
   const open = await q<any>(`SELECT o.*, s.adapter FROM service_orders o JOIN suppliers s ON s.id = o.supplier_id WHERE o.status = 'sending' AND o.supplier_reference IS NOT NULL AND o.updated_at < now() - interval '50 seconds' ORDER BY o.id LIMIT 30`);
   for (const o of open) {
     try {
-      const r: any = o.kind === 'mashup' ? await datamartMashupStatus(o.adapter, o.supplier_reference) : await datasikaServiceStatus(o.adapter, o.supplier_reference);
+      const r: any = await askStatus(o);
       if (r.outcome === 'success' || r.outcome === 'failed') await settle(Number(o.id), r);
       else await q('UPDATE service_orders SET updated_at = now() WHERE id = $1', [o.id]);
     } catch (e) { log.warn('service poll failed', { ref: o.reference, err: e }); }
@@ -263,7 +280,7 @@ export async function adminServiceAction(ctx: any, id: number, action: 'check' |
   if (!o) throw notFound('Order not found');
   if (action === 'check') {
     if (!o.supplier_reference || !o.adapter) throw conflict('There is no supplier reference to check. Ask the supplier with Report to supplier, then refund or mark delivered.');
-    await settle(id, o.kind === 'mashup' ? await datamartMashupStatus(o.adapter, o.supplier_reference) : await datasikaServiceStatus(o.adapter, o.supplier_reference));
+    await settle(id, await askStatus(o));
   } else if (action === 'refund') {
     if (o.status === 'delivered') throw conflict('This order was delivered');
     if (o.refunded) throw conflict('Already refunded');

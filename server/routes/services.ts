@@ -17,7 +17,7 @@ export function registerServiceRoutes(r: Router) {
   const mustBeActive = (ctx: any) => { if (ctx.user!.status !== 'active') throw new HttpError(403, 'Your account is restricted. Please contact support.', 'restricted'); };
   r.post('/api/services/checker', requireUser, rateLimit('svc-checker', 10, 10 * 60_000), async (ctx) => {
     mustBeActive(ctx);
-    const b = z.object({ checker_id: z.string().trim().min(8).max(80), quantity: z.number().int().min(1).max(25), phone: zPhone.optional().nullable() }).parse(ctx.body);
+    const b = z.object({ checker_id: z.string().trim().min(8).max(80), quantity: z.number().int().min(1).max(20), phone: zPhone.optional().nullable() }).parse(ctx.body);
     const u = await one<any>('SELECT email FROM users WHERE id = $1', [ctx.user!.id]);
     ctx.json(201, { order: await buyChecker(ctx.user!.id, u?.email ?? null, { checkerId: b.checker_id, quantity: b.quantity, phone: b.phone ?? null }) });
   });
@@ -72,7 +72,7 @@ export function registerServiceRoutes(r: Router) {
     ctx.json(201, await startStoreService(String(ctx.params.slug), { kind: 'afa', fullName: b.full_name, phone: b.phone, idNumber: b.id_number, dob: b.dob, region: b.region, town: b.town, occupation: b.occupation }, b.email, b.phone));
   });
   r.post('/api/store/:slug/services/checker', rateLimit('store-svc-checker', 10, 10 * 60_000), async (ctx) => {
-    const b = z.object({ checker_id: z.string().trim().min(8).max(80), quantity: z.number().int().min(1).max(25), phone: zPhone.optional().nullable(), email: zEmail.optional().nullable() }).parse(ctx.body);
+    const b = z.object({ checker_id: z.string().trim().min(8).max(80), quantity: z.number().int().min(1).max(20), phone: zPhone.optional().nullable(), email: zEmail.optional().nullable() }).parse(ctx.body);
     ctx.json(201, await startStoreService(String(ctx.params.slug), { kind: 'checker', checkerId: b.checker_id, quantity: b.quantity, phone: b.phone ?? null }, b.email, b.phone ?? null));
   });
   r.post('/api/store/:slug/services/mashup', rateLimit('store-svc-mashup', 10, 10 * 60_000), async (ctx) => {

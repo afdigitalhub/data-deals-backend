@@ -938,7 +938,7 @@ export type ServiceBuy =
   | { outcome: 'success'; supplierReference: string | null; costMinor: number | null; items?: Array<{ serial: string; pin: string }>; token?: string | null; message: string }
   | { outcome: 'pending'; supplierReference: string | null; costMinor: number | null; message: string }
   | { outcome: 'failed'; lowBalance?: boolean; message: string }
-  | { outcome: 'unknown'; message: string };
+  | { outcome: 'unknown'; message: string; supplierReference?: string | null };
 
 function interpretServiceBuy(http: number, json: any, kind: 'checker' | 'afa' | 'bill'): ServiceBuy {
   const code = dsErr(json); const msg = dsMsg(json, http);
@@ -1042,6 +1042,53 @@ export async function datamartMashupCatalog(adapterKey: string): Promise<{ ok: b
     return { ok: true, open: json.open !== false, message: 'ok', packages };
   } catch (e) { return { ok: false, open: false, message: 'Could not reach DataMart', packages: [] }; }
 }
+// ---------- DataMart result checkers (WAEC and BECE). They sit beside /developer, under /checkers, with the same key and wallet ----------
+const dmCheckerEnv = (adapterKey: string): DmEnv => { const e = dmEnvFor(adapterKey); return { ...e, baseUrl: /\/developer$/.test(e.baseUrl) ? e.baseUrl.replace(/\/developer$/, '/checkers') : `${e.baseUrl}/checkers` }; };
+/** The id we give a DataMart card on our own pages, so the type to buy is always clear. */
+export const DM_CHECKER_ID = 'datamart:';
+export async function datamartCheckers(adapterKey: string): Promise<{ ok: boolean; message: string; checkers: DsChecker[]; checkersOn: boolean }> {
+  try {
+    const { http, json } = await dmCall(dmCheckerEnv(adapterKey), 'GET', '/products');
+    if (http !== 200 || json?.status !== 'success' || !Array.isArray(json.data)) { log.warn('datamart checkers list unavailable', { http, code: String(json?.code ?? '').slice(0, 40) }); return { ok: false, message: `DataMart checker list unavailable (${json?.message || `HTTP ${http}`})`, checkers: [], checkersOn: false }; }
+    const checkers = json.data.map((d: any): DsChecker => ({ id: DM_CHECKER_ID + String(d.name || '').toUpperCase(), name: `${String(d.name || '').toUpperCase()} result checker`, costMinor: toMinor(d.price) ?? 0, inStock: d.inStock === true && d.stockCount !== 0, stock: typeof d.stockCount === 'number' ? d.stockCount : null })).filter((c: DsChecker) => /^datamart:(WAEC|BECE)$/.test(c.id) && c.costMinor > 0);
+    return { ok: true, message: 'ok', checkers, checkersOn: checkers.length > 0 };
+  } catch { return { ok: false, message: 'Could not reach DataMart', checkers: [], checkersOn: false }; }
+}
+const dmCards = (list: any[]) => list.map((c) => ({ serial: String(c?.serialNumber ?? '').trim(), pin: String(c?.pin ?? '').trim() })).filter((c) => c.serial && c.pin);
+/** Buys cards. The buyer is only texted when they typed a number; the serial and PIN are always kept here and shown on the order page. */
+export async function datamartBuyChecker(adapterKey: string, requestId: string, p: { checkerId: string; quantity: number; phone: string; text: boolean }): Promise<ServiceBuy> {
+  const e = dmCheckerEnv(adapterKey); const ref = `${e.refPrefix}${requestId}`;
+  try {
+    const many = p.quantity > 1;
+    const { http, json } = await dmCall(e, 'POST', many ? '/bulk-purchase' : '/purchase', { checkerType: p.checkerId.slice(DM_CHECKER_ID.length), phoneNumber: p.phone, ...(many ? { quantity: p.quantity } : {}), ref, skipSms: !p.text }, ref);
+    const code = typeof json?.code === 'string' ? json.code : ''; const msg = (typeof json?.message === 'string' && json.message) || `HTTP ${http}`;
+    if (http === 200 || http === 201) {
+      const items = dmCards(many ? (Array.isArray(json?.data?.cards) ? json.data.cards : []) : json?.data ? [json.data] : []);
+      if (json?.status === 'success' && items.length === p.quantity) return { outcome: 'success', supplierReference: String((many ? json.data.cards[0]?.reference : json.data.reference) || ref), costMinor: toMinor(many ? json.data.totalCost : json.data.price), items, message: 'DataMart: delivered' };
+      return { outcome: 'unknown', supplierReference: ref, message: `DataMart took the order but the cards were not all in its reply (${msg})` };
+    }
+    // A reference that is already used means our first request may have gone through. Never refund on that.
+    if (/duplicate|already (been )?used|reference.*exist/i.test(`${code} ${msg}`)) return { outcome: 'unknown', supplierReference: ref, message: `DataMart: ${msg}` };
+    // Their documents say nothing is charged on these.
+    if ([400, 401, 403, 404, 429].includes(http) || (http === 500 && json) || code === 'AUTH_BACKEND_UNAVAILABLE') return { outcome: 'failed', lowBalance: /balance/i.test(`${code} ${msg}`), message: `DataMart refused it (nothing was charged): ${msg}${code ? ` [${code}]` : ''}` };
+    return { outcome: 'unknown', supplierReference: ref, message: `DataMart: ${msg}${code ? ` [${code}]` : ''}` };
+  } catch (x) {
+    // No answer in time: ask once whether the card was bought, so a slow line does not leave a buyer waiting.
+    const r = await datamartCheckerStatus(adapterKey, ref, p.quantity);
+    return r.outcome === 'success' ? { ...r, supplierReference: ref, costMinor: r.costMinor ?? null } : { outcome: 'unknown', supplierReference: ref, message: `No answer from DataMart (${x instanceof Error ? x.message : 'error'})` };
+  }
+}
+/** Reads a purchase again, with its serial and PIN. One reference holds one card, so a purchase of several is checked by a person. */
+export async function datamartCheckerStatus(adapterKey: string, reference: string, quantity: number): Promise<{ outcome: 'success' | 'unknown'; message: string; items?: { serial: string; pin: string }[]; costMinor?: number | null }> {
+  if (quantity > 1) return { outcome: 'unknown', message: 'Several cards: look in your DataMart purchase history, then refund or mark it' };
+  try {
+    const { http, json } = await dmCall(dmCheckerEnv(adapterKey), 'GET', `/order-status/${encodeURIComponent(reference)}`);
+    const items = http === 200 && json?.status === 'success' && String(json?.data?.orderStatus ?? '').toLowerCase() === 'completed' ? dmCards([json.data]) : [];
+    if (items.length === 1) return { outcome: 'success', items, costMinor: toMinor(json.data.price), message: 'DataMart: delivered' };
+    return { outcome: 'unknown', message: http === 404 ? 'DataMart has no purchase with this reference' : `DataMart: ${json?.message || `HTTP ${http}`}` };
+  } catch { return { outcome: 'unknown', message: 'Status check failed' }; }
+}
+
 export async function datamartMashupBuy(adapterKey: string, requestId: string, p: { phone: string; comboCost: number }): Promise<ServiceBuy> {
   try {
     const e = dmEnvFor(adapterKey);

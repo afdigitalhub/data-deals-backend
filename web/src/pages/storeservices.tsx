@@ -79,14 +79,14 @@ export function StoreChecker({ slug }: { slug: string }) {
   const { busy, err, go } = usePayFlow(slug, 'checker');
   useEffect(() => { if (cat?.items?.length) setPick((p) => p || cat.items[0].id); }, [cat]);
   const item = cat?.items?.find((i: any) => i.id === pick);
-  const n = Math.max(1, Math.min(25, Number(qty) || 1));
+  const n = Math.max(1, Math.min(20, Number(qty) || 1));
   const submit = (e: FormEvent) => { e.preventDefault(); go({ checker_id: pick, quantity: n, phone: phone.trim() || null }); };
   return (
     <Shell kicker="Exam results" title="Result checkers" text="Buy a WAEC or BECE results checker. The serial and PIN show here the moment it is ready.">
       {loadErr ? <Alert>{errMsg(loadErr)}</Alert> : !cat ? <Loading /> : !cat.available ? <Alert kind="info">{cat.reason || 'Not available right now.'}</Alert> : (
         <form className="card" noValidate onSubmit={submit}>
           <Field label="Which checker"><Select value={pick} onChange={(e) => setPick(e.target.value)}>{cat.items.map((i: any) => <option key={i.id} value={i.id}>{i.name} · {ghs(i.priceMinor)}</option>)}</Select></Field>
-          <Field label="How many (1 to 25)"><Input inputMode="numeric" value={qty} onChange={(e) => setQty(e.target.value.replace(/\D/g, ''))} /></Field>
+          <Field label="How many (1 to 20)"><Input inputMode="numeric" value={qty} onChange={(e) => setQty(e.target.value.replace(/\D/g, ''))} /></Field>
           <Field label="Text the PIN to this number (optional)" error={fieldErr(err, 'phone')}><Input inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="0241234567" /></Field>
           {err && !fieldErr(err, 'phone') ? <div style={{ marginBottom: 12 }}><Alert>{errMsg(err)}</Alert></div> : null}
           <button className="btn btn-dark btn-block" disabled={busy || !item}>{busy ? <Spinner /> : `Pay ${item ? ghs(item.priceMinor * n) : ''}`}</button>

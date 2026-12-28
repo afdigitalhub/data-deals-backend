@@ -7,12 +7,12 @@ import { accessToken, humanCode } from '../lib/crypto.js';
 import { HttpError, notFound } from '../http/core.js';
 import { log } from '../lib/log.js';
 import { paymentProvider, PaymentUnavailable } from '../payments/provider.js';
-import { datamartMashupBuy, datasikaAfaRegister, datasikaBuyChecker } from '../suppliers/adapters.js';
+import { datamartMashupBuy, datasikaAfaRegister } from '../suppliers/adapters.js';
 import { alertAdmins } from './notify.js';
 import { agentBySlug } from './agents.js';
 import { assertPayOpen } from './guard.js';
 import { getSetting } from './settings.js';
-import { present, servicesCatalog, settle, supplierFor, type Kind } from './serviceorders.js';
+import { present, servicesCatalog, settle, supplierFor, type Kind, buyCheckerFrom, enoughCards } from './serviceorders.js';
 
 export const SERVICE_PAY_PREFIX = 'SP';
 export const isServicePayReference = (ref: string) => ref.startsWith(SERVICE_PAY_PREFIX) && !ref.startsWith('SPIN');
@@ -74,7 +74,7 @@ export async function startStoreService(slug: string, b: StoreBuy, emailIn: stri
     if (!cat.checker.available) throw new HttpError(503, cat.checker.reason || 'Result checkers are not available right now', 'service_off');
     const item = cat.checker.items.find((i: any) => i.id === b.checkerId);
     if (!item) throw notFound('That checker is not on sale right now');
-    title = item.name; qty = b.quantity; base = item.priceMinor * qty; markup = m.checker * qty;
+    enoughCards(item, b.quantity); title = item.name; qty = b.quantity; base = item.priceMinor * qty; markup = m.checker * qty;
     input = { checker_id: item.id, phone: b.phone ?? null }; pending = { ...input };
   } else if (b.kind === 'afa') {
     if (!cat.afa.available) throw new HttpError(503, cat.afa.reason || 'AFA registration is not available right now', 'service_off');
@@ -216,7 +216,7 @@ async function runSupplier(orderId: number) {
   const inp = o.pending_input;
   try {
     let r: any;
-    if (o.kind === 'checker') r = await datasikaBuyChecker(o.adapter, o.reference, { checkerId: inp.checker_id, quantity: o.quantity, phone: inp.phone ?? null, email: isNoEmail(o.guest_email) ? null : o.guest_email });
+    if (o.kind === 'checker') r = await buyCheckerFrom(o.adapter, o.reference, { checkerId: inp.checker_id, quantity: o.quantity, phone: inp.phone ?? null, accountPhone: o.guest_phone ?? null, email: isNoEmail(o.guest_email) ? null : o.guest_email });
     else if (o.kind === 'afa') r = await datasikaAfaRegister(o.adapter, o.reference, inp);
     else r = await datamartMashupBuy(o.adapter, o.reference, { phone: inp.phone, comboCost: inp.comboCost });
     await settle(orderId, r);
