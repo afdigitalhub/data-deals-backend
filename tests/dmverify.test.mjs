@@ -46,3 +46,10 @@ test('the check page waits for a slow answer, says "checking" when there is none
     for (let i = 0; i < 60; i++) assert.equal((await ask('0241500001', { 'x-forwarded-for': '203.0.113.42' }, owner)).status, 200, 'the team has no limit');
   } finally { delete process.env.RATE_LIMITS; security.resetRateLimits(); }
 });
+test('many numbers in one check: one question to the supplier, wrong and repeated numbers handled, other networks not asked', async () => {
+  clearDatamartNumbers(); mode = 'ok'; delay = 0; asked.length = 0; const ask = (numbers) => new Client().post('/api/public/number-check/many', { numbers });
+  const good = Array.from({ length: 10 }, (_, i) => `02413000${10 + i}`); const r = await ask([...good, '+233 24 130 0010', '0241300099', '0271300001', '12345']); assert.equal(r.status, 200);
+  const by = Object.fromEntries(r.data.results.map((x) => [x.phone, x.state])); assert.equal(r.data.results.length, 13, 'a repeated number counts once'); for (const g of good) assert.equal(by[g], 'verified');
+  assert.equal(by['0241300099'], 'unverified'); assert.equal(by['0271300001'], 'other'); assert.equal(by['12345'], 'invalid'); assert.equal(asked.length, 1); assert.equal(asked[0].length, 11);
+  assert.equal((await ask(['0241300088'])).data.results[0].state, 'checking'); assert.equal((await ask([])).status, 400); assert.equal((await ask(Array.from({ length: 51 }, (_, i) => `02414000${10 + i}`))).status, 400);
+});

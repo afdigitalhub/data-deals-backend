@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { get, post } from '../lib/api';
 import { useApp } from '../lib/app-state';
 import { useAskAgain } from '../lib/number-check';
+import { ManyCheck } from '../components/ManyCheck';
 import { dateOnly, ghs, randomKey } from '../lib/format';
 import { Link, navigate, useLocation, usePageTitle } from '../lib/router';
 import { SiteLayout } from '../components/layout';
@@ -20,7 +21,7 @@ export function NumberCheckPage() {
   const [res, setRes] = useState<any>(null);
   const [err, setErr] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
-  const [why, setWhy] = useState(false);
+  const [why, setWhy] = useState(false); const [many, setMany] = useState(search.get('many') === '1');
   const check = async (e: FormEvent) => {
     e.preventDefault(); setBusy(true); setErr(null); setRes(null);
     try { setRes(await post('/api/public/number-check', { phone, network: network || null })); } catch (x) { setErr(x); } finally { setBusy(false); }
@@ -31,7 +32,9 @@ export function NumberCheckPage() {
       <div className="container" style={{ maxWidth: 580, padding: '24px 16px 48px' }}>
         <div className="eyebrow">Verify a number</div>
         <h1>Verify a number</h1>
-        <p className="muted">Check if a number is verified before you order. Verified means it can receive data. Checking means the network has not answered yet. Unverified means the network refused it. We only show that one number.</p>
+        <p className="muted">Check if a number is verified before you order. Verified means it can receive data. Checking means the network has not answered yet. Unverified means the network refused it.</p>
+        <div className="mc-tabs" role="tablist" aria-label="How many numbers"><button type="button" role="tab" aria-selected={!many} onClick={() => setMany(false)}>One number</button><button type="button" role="tab" aria-selected={many} onClick={() => setMany(true)}>Many numbers</button></div>
+        {many ? <ManyCheck /> : <>
         <form className="card" onSubmit={check} noValidate>
           <Field label="Phone number"><Input inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => { setPhone(e.target.value); setRes(null); }} placeholder="0244123456" /></Field>
           <p className="tiny muted" style={{ margin: '0 0 12px' }}>Verification is for MTN numbers only.</p>
@@ -51,6 +54,7 @@ export function NumberCheckPage() {
           </div>
         )}
         {why && <DelayExplainer onClose={() => setWhy(false)} />}
+        </>}
       </div>
     </SiteLayout>
   );

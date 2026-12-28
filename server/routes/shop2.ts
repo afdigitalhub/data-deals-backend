@@ -53,6 +53,17 @@ export function registerShopRoutes(r: Router) {
     };
   });
 
+  // Many numbers in one check. The supplier is asked once for the whole list, and nothing is kept or ordered.
+  r.post('/api/public/number-check/many', visitorLimit('number-many', 20, 10 * 60_000), visitorLimit('number-many-day', 100, 24 * 3600_000), async (ctx) => {
+    const b = z.object({ numbers: z.array(z.string().trim().max(40)).min(1, 'Type the numbers first').max(50, 'Up to 50 numbers at a time') }).parse(ctx.body);
+    const seen = new Set<string>(); const list = b.numbers.map((n) => { const p = phoneIn.safeParse(n); return p.success ? { phone: p.data, ok: true } : { phone: n, ok: false }; }).filter((x) => !seen.has(x.phone) && !!seen.add(x.phone));
+    return { results: await Promise.all(list.map(async (x) => {
+      if (!x.ok) return { phone: x.phone, state: 'invalid' };
+      const net = await detectNetwork(x.phone); if (net && net !== 'MTN') return { phone: x.phone, state: 'other' };
+      return { phone: x.phone, state: askedState(await checkNumber(x.phone, net, ASK_WAIT_MS)) };
+    })) };
+  });
+
   // ---------- Bulk orders ----------
   r.post('/api/bulk/check', requireUser, rateLimit('bulk-check', 40, 10 * 60_000), async (ctx) => {
     const b = z.object({ text: zBulkText, network: zNetwork.nullable().optional() }).parse(ctx.body);

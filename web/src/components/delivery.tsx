@@ -232,7 +232,8 @@ export function NumberCheckLink({ network }: { network?: string | null }) {
           {res && (!res.detectedNetwork || res.detectedNetwork === 'MTN'
             ? <NumberStatusNote status={res.status} state={res.state} blocked={res.blocked} phone={res.phone} />
             : <div className="num-check is-verified" role="status"><span className="num-check-badge"><IcBadgeCheck aria-hidden="true" />Ready</span><span className="num-check-text">No verification is needed for this network. Orders are delivered normally.</span></div>)}
-          <p className="ncheck-note">Verification is for MTN numbers. We only show that one number.</p>
+          <p className="ncheck-note">Verification is for MTN numbers.</p>
+          <Link to="/number-check?many=1" className="ncheck-many">Check many numbers at once</Link>
         </div>
       )}
     </div>
