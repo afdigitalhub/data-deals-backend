@@ -55,7 +55,7 @@ export function FreeDataButton({ storeSlug, floating = false }: { storeSlug?: st
   };
   return (
     <>
-      {floating ? <DragPill onOpen={() => setOpen(true)} /> : <button type="button" className="free-data-btn" onClick={() => setOpen(true)}><IcGift width={20} height={20} /><span>FREE DATA</span><i className="free-live" aria-hidden="true">LIVE</i></button>}
+      {floating ? <DragPill onOpen={() => setOpen(true)} /> : <button type="button" className="free-data-btn" onClick={() => setOpen(true)}><IcGift width={22} height={22} /><span>FREE DATA</span></button>}
       {open && (
         <div className="fc-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}>
           <div className="fc-card" role="dialog" aria-modal="true" aria-label="Claim free data">

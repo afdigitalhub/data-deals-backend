@@ -4123,3 +4123,11 @@ html body .nets .net[data-net]:focus-visible { outline: 3px solid var(--aig-gold
 .alist article { padding: 14px 0 14px 14px; border-bottom: 1px solid var(--line-2); border-left: 3px solid transparent; } .alist article:last-child { border-bottom: 0; } .alist article.is-new { border-left-color: var(--aig-gold); } .alist-h { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; } .alist-h b { min-width: 0; overflow-wrap: anywhere; } .alist-h em { flex: none; font-style: normal; font-size: .74rem; font-weight: 700; background: var(--aig-gold); color: #10261B; border-radius: 999px; padding: 2px 9px; }
 .alist time { display: block; color: var(--muted); font-size: .82rem; margin-top: 2px; } .alist p { margin: 6px 0 0; white-space: pre-line; overflow-wrap: anywhere; font-size: .94rem; } .alist .btn { margin-top: 10px; }
 .auth-agent { margin: 18px 0 0; border-color: var(--brand-text); } .auth-agent b { font-size: 1rem; } form + .auth-agent, .auth-card > p + .auth-agent { margin: 12px 0 18px; }
+/* FREE DATA: a green pill with a soft glow that beats. Only opacity and scale move, so it stays light on old phones. */
+html body .free-data-btn { position: relative; isolation: isolate; overflow: visible; width: max-content; max-width: 100%; margin: 14px auto 22px; padding: 14px 26px; gap: 10px; border: 0; border-radius: 999px; background: #0B7F3A; color: #fff; font-weight: 800; font-size: 1.02rem; letter-spacing: .03em; box-shadow: 0 6px 16px rgba(11,127,58,.28); }
+html body .free-data-btn svg { color: #FFD43B; }
+html body .free-data-btn::before { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: 0 0 0 9px rgba(34,197,94,.42), 0 0 20px 8px rgba(34,197,94,.3); pointer-events: none; animation: free-glow 1.3s ease-in-out infinite; }
+html body .home-hero-copy > .free-data-btn { margin: 14px auto 24px; } @media (min-width: 980px) { html body .home-hero-copy > .free-data-btn { margin-left: 12px; } }
+html body .free-data-btn:focus-visible { outline: 3px solid var(--aig-gold); outline-offset: 3px; }
+@keyframes free-glow { 0%, 100% { opacity: .15; transform: scale(.95); } 50% { opacity: 1; transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { html body .free-data-btn::before { animation: none; opacity: .7; } }
