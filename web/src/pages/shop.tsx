@@ -7,6 +7,7 @@ import { BuyWidget, PhoneInput, checkoutUrl, productLabel } from '../components/
 import { Alert, Empty, Modal, NetText, NetworkBadge } from '../components/ui';
 import { IcArrow, IcBolt, IcGlobe, IcHeadset, IcList, IcPhone, IcSearch, IcShield, IcStore, IcTag, IcWifi } from '../components/icons';
 import { FreeDataButton } from '../components/FreeData';
+import { NetworkBreak } from '../components/NetworkBreak';
 import { DeliveryCard, NumberCheckLink, SizeText, validityChip } from '../components/delivery';
 import { useDelivery } from '../lib/delivery';
 import { ChannelCard } from '../components/layout';
@@ -298,6 +299,7 @@ export function DataBundlesPage() {
           </div>
         </div>
         </div>
+        <NetworkBreak code={network} list={products} onPick={(c) => { setNetwork(c); setCat('all'); }} />
         <div className="row buy-find" style={{ marginBottom: 16 }}>
           <div className="filters" style={{ flex: '1 1 260px' }}>
             {['all', ...['daily', 'weekly', 'monthly', 'non_expiry', 'other'].filter((c) => cats.includes(c))].map((c) => (

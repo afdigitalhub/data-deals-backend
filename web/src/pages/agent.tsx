@@ -28,6 +28,7 @@ import { NetworkPicker, PhoneInput, checkoutUrl } from '../components/BuyWidget'
 import { NumberCheckLink, SizeText, validityChip } from '../components/delivery';
 import { RewardsRow } from './account';
 import { BundleCard } from './shop';
+import { NetworkBreak } from '../components/NetworkBreak';
 import { IcArrow, IcGift, IcBox, IcCard, IcChart, IcChat, IcCheckCircle, IcClock, IcList, IcPhone, IcSearch, IcShare, IcStore, IcTag, IcTeam, IcTrophy, IcUsers, IcWallet, IcWhatsApp, IcWifi } from '../components/icons';
 
 const NET_NAME = (c: string) => (c === 'AT' ? 'AirtelTigo' : NETWORK_META[c]?.name || c);
@@ -1517,6 +1518,7 @@ export function StorePage({ slug }: { slug: string }) {
               return (
                 <Fragment key={code}>{items.length > 0 && <section id={`store-net-${code}`} data-net={code} className="store-net">
                   <div className="store-net-head"><NetworkBadge code={code} /><h3>{NET_NAME(code)}</h3><span>{items.length} bundle{items.length === 1 ? '' : 's'}</span></div>
+                  <NetworkBreak code={code} list={all as any} onPick={jump} url={s.whatsappGroup} store />
                   <div className="bcard-grid store-grid">
                     {items.map((p) => <BundleCard key={p.id} p={{ ...p, feeMinor: 0 } as any} onBuy={() => { setFormErr(null); setPick(p.id); }} />)}
                   </div>

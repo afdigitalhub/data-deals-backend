@@ -1,3 +1,4 @@
+import { NetworkBreak } from './NetworkBreak';
 import { useEffect, useMemo, useState } from 'react';
 import { get } from '../lib/api';
 import { useApp, type Product } from '../lib/app-state';
@@ -148,6 +149,7 @@ export function BuyWidget({ initialMode = 'data' }: { initialMode?: Mode }) {
       </div>
       <p className="step-label">1. Select network</p>
       <NetworkPicker value={network} onChange={(c) => { setNetwork(c); setManualNetwork(true); }} />
+      {mode === 'data' && network && <NetworkBreak code={network} list={products} onPick={(c) => { setNetwork(c); setManualNetwork(true); }} />}
       {mode === 'data' && <NumberCheckLink network={network} />}
       <label className="step-label" htmlFor="buy-phone" style={{ display: 'block' }}>2. Enter phone number</label>
       <div style={{ marginBottom: 16 }}><PhoneInput id="buy-phone" value={phone} onChange={setPhone} network={network} /></div>
