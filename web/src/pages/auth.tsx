@@ -5,6 +5,7 @@ import { useApp, type User } from '../lib/app-state';
 import { Link, navigate, useLocation, usePageTitle } from '../lib/router';
 import { Header } from '../components/layout';
 import { Alert, Field, Input, Loading, Logo, Spinner, errMsg, fieldErr } from '../components/ui';
+import { IcArrow, IcStore } from '../components/icons';
 
 function safeNext(n: string | null, fallback: string) {
   return n && n.startsWith('/') && !n.startsWith('//') ? n : fallback;
@@ -23,6 +24,11 @@ function AuthShell({ title, sub, children }: { title: string; sub?: string; chil
       </div>
     </>
   );
+}
+
+/** On the log in and sign up pages, so a new person can open a store even on a phone an agent has used before. */
+function BecomeAgent() {
+  return <Link to="/agent?new=1" className="store-many auth-agent"><IcStore width={24} height={24} aria-hidden="true" /><span><b>Become an agent</b><small>New here? Open your own store and earn</small></span><IcArrow width={18} height={18} aria-hidden="true" /></Link>;
 }
 
 /** Email + password, then (for staff with two-step on) the 6-digit authenticator code or a backup code. */
@@ -94,6 +100,7 @@ export function LoginPage() {
         <Link to="/forgot-password" className="link">Forgot password?</Link>
         {!agentPhone && <span>New here? <Link to={`/register${search.get('next') ? `?next=${encodeURIComponent(search.get('next')!)}` : ''}`} className="link">Create account</Link></span>}
       </div>
+      <BecomeAgent />
     </AuthShell>
   );
 }
@@ -121,6 +128,7 @@ export function RegisterPage() {
   };
   return (
     <AuthShell title="Create your account" sub="Track every order, save numbers and check out faster.">
+      <BecomeAgent />
       <form onSubmit={submit} noValidate>
         <Field label="Full name" error={fieldErr(err, 'full_name')}><Input autoComplete="name" value={f.full_name} onChange={set('full_name')} /></Field>
         <Field label="Email" error={fieldErr(err, 'email')}><Input type="email" autoComplete="email" inputMode="email" value={f.email} onChange={set('email')} /></Field>

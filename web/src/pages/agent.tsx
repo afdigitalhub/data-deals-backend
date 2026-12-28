@@ -246,7 +246,8 @@ export function AgentHome() {
   const [hasStore, setHasStore] = useState(false);
   useEffect(() => { get('/api/agent/programme').then((r) => { setHasStore(!!r.agent); setProg(r.programme); }).catch(() => {}); }, [user?.id]);
   // Somebody who is already an agent never sees the "Become an agent" form: logged out they get the login, logged in they get their dashboard.
-  const toLogin = userLoaded && !user && agentPhone;
+  // A new person on an agent's phone taps "Become an agent" on the login page (?new=1) and gets the form.
+  const fresh = search.get('new') === '1'; const toLogin = userLoaded && !user && agentPhone && !fresh;
   useEffect(() => { if (toLogin) navigate(`/login?next=${encodeURIComponent('/agent' + location.search)}`, { replace: true }); }, [toLogin]);
   useEffect(() => { if (user && hasStore && !agent) refreshAgent(); }, [user, hasStore, agent, refreshAgent]);
   // Coming back from Paystack: check the fee payment until it is confirmed.
@@ -260,7 +261,7 @@ export function AgentHome() {
   const isAgent = !!(userLoaded && user && agent && ['active', 'paused', 'suspended'].includes(agent.status));
   usePageTitle(isAgent ? 'Agent dashboard' : 'Become an agent');
   if (isAgent) return <AgentDashboard />;
-  if (toLogin || (!userLoaded && agentPhone) || (user && !agent && (!prog || hasStore))) return <SiteLayout><Loading /></SiteLayout>;
+  if (toLogin || (!userLoaded && agentPhone && !fresh) || (user && !agent && (!prog || hasStore))) return <SiteLayout><Loading /></SiteLayout>;
   return (
     <SiteLayout>
       <section className="agent-hero">
