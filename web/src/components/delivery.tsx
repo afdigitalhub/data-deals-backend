@@ -91,7 +91,9 @@ export function DeliveryCard({ network, info }: { network: string | null; info: 
   // The card changes colour and wording with the real delivery time. Calm colours only: nothing here should scare a buyer.
   const mins = slow ? d.minutes : (headMin ?? d.minutes);
   const pinned = Number(info.look);
-  const tier = pinned >= 1 && pinned <= 6 ? pinned : mins <= 15 ? 1 : mins <= 30 ? 2 : mins <= 60 ? 3 : mins <= 120 ? 4 : mins <= 240 ? 5 : 6;
+  const real = mins <= 15 ? 1 : mins <= 30 ? 2 : mins <= 60 ? 3 : mins <= 120 ? 4 : mins <= 240 ? 5 : 6;
+  // The owner may fix the colour. The words always follow the real time.
+  const tier = pinned >= 1 && pinned <= 6 ? pinned : real;
   const TIERS = guess ? { tag: 'Estimate', Icon: Clock, text: <>This is our estimate. Real delivery times show here as orders arrive.</> } : [
     { tag: 'Fast', Icon: Flame, text: <><b>Delivering in minutes.</b> Bundles are landing fast.</> },
     { tag: 'Steady', Icon: Gauge, text: <><b>Steady and on time.</b> Most bundles arrive within {minutesText(d.minutes)}.</> },
@@ -99,7 +101,7 @@ export function DeliveryCard({ network, info }: { network: string | null; info: 
     { tag: 'Slower', Icon: Clock, text: <><b>The network is a bit slow right now.</b> Your payment is safe and the bundle will arrive.</> },
     { tag: 'In line', Icon: Hourglass, text: <><b>The network is slow right now.</b> Your order keeps its place and is sent as soon as it can be. Payment is safe.</> },
     { tag: 'Delayed', Icon: ShieldCheck, text: <><b>The network is very slow today.</b> Your order keeps its place. If it cannot be delivered you get a full refund.</> },
-  ][tier - 1];
+  ][real - 1];
   const TierIcon = TIERS.Icon;
   return (
     <div className={`dcard t${tier} ${slow ? 'slow' : ''}${fast ? ' fast' : ''}`} role="status" aria-live="polite" data-tier={tier}>
@@ -143,7 +145,7 @@ export function DeliveryCard({ network, info }: { network: string | null; info: 
       {d.checkedAt && <div className="dcard-checked">Last checked {ghClock(d.checkedAt)}</div>}
       <div className="dcard-bar" aria-hidden="true"><i style={{ width: pct + '%' }} /></div>
       <div className="dcard-foot">
-        <span>{d.lastOrder ? null : slow && d.held ? `${d.held} orders are waiting on ${NET_LABEL[network] || network}. Your payment stays safe.` : 'Usual delivery time for this network'}</span>
+        <span>{d.lastOrder ? null : slow && d.held ? `${d.held} orders are waiting on ${NET_LABEL[network] || network}. Your payment stays safe.` : their ? 'From the supplier’s live tracker' : 'Usual delivery time for this network'}</span>
         <button type="button" className="dcard-why" onClick={() => setWhy(true)}>Why does data sometimes take longer?</button>
       </div>
       <TrackLookup />
