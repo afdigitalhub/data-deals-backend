@@ -67,7 +67,7 @@ setInterval(() => {
 }, 60_000).unref();
 
 // Busy-page limits are just a speed brake: many real customers can share one phone-network address, so these never earn a strike.
-const SOFT_LIMITS = new Set(['api', 'eta', 'delivery', 'presence', 'checkout', 'recipient-check', 'pay-again']);
+const SOFT_LIMITS = new Set(['api', 'eta', 'delivery', 'presence', 'checkout', 'recipient-check', 'pay-again', 'number-check', 'number-check-day', 'number-list', 'number-list-day', 'number-list-view']);
 
 export function rateLimit(name: string, max: number, windowMs: number, keyFn?: (ctx: Ctx) => string) {
   return (ctx: Ctx) => {

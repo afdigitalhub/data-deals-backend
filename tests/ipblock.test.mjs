@@ -45,3 +45,12 @@ test('a hacker is held, then fed a fake file; real visitors are never touched', 
     assert.ok(Date.now() - t2 < 500);
   } finally { delete process.env.RATE_LIMITS; delete process.env.TARPIT_MS; security.resetRateLimits(); }
 });
+test('checking many numbers never shuts anyone out, and the team has no limit', async () => {
+  const { makeOwner } = await import('./helpers.mjs'); const owner = await makeOwner(); process.env.RATE_LIMITS = 'on'; security.resetRateLimits();
+  try {
+    const h = { 'x-forwarded-for': '203.0.113.41' }; const c = new Client(); const ask = (who, hh) => who.post('/api/public/number-check', { phone: '0271500001' }, hh);
+    let over = 0; for (let i = 0; i < 60; i++) if ((await ask(c, h)).status === 429) over++; assert.equal(over, 20, 'forty in ten minutes');
+    assert.equal((await c.get('/api/public/delivery', h)).status, 200, 'still welcome on the website');
+    for (let i = 0; i < 60; i++) assert.equal((await ask(owner, { 'x-forwarded-for': '203.0.113.42' })).status, 200);
+  } finally { delete process.env.RATE_LIMITS; security.resetRateLimits(); }
+});

@@ -4,7 +4,7 @@ import { memo } from '../lib/memo.js';
 import { z } from 'zod';
 import { q } from '../db/pool.js';
 import { maskPhone, zNetwork } from '../lib/util.js';
-import { HttpError, type Router } from '../http/core.js';
+import { HttpError, type Ctx, type Router } from '../http/core.js';
 import { rateLimit } from '../http/security.js';
 import { requireUser } from '../auth/sessions.js';
 import { liveDelivery, type EtaNetwork } from '../services/eta.js';
@@ -22,6 +22,9 @@ const phoneIn = z.string().trim().max(20).transform((v, c) => {
   return local;
 });
 
+/** Limits for visitors only. The team checks customers' numbers all day, and many phones share one network address, so going over is never treated as an attack. */
+const visitorLimit = (name: string, max: number, ms: number) => { const l = rateLimit(name, max, ms); return (ctx: Ctx) => { if (!ctx.user || ctx.user.role === 'customer') l(ctx); }; };
+
 export function registerShopRoutes(r: Router) {
   // The delivery card above the bundles: per network, live from recent deliveries, or the owner's typed minutes.
   r.get('/api/public/delivery', rateLimit('delivery', 120, 60_000), async (ctx) => {
@@ -36,7 +39,7 @@ export function registerShopRoutes(r: Router) {
 
   // Number check: the network the number belongs to, Verified / Not verified, and anything on hold for that
   // number only (masked). Tight limits stop anyone from scraping numbers.
-  r.post('/api/public/number-check', rateLimit('number-check', 12, 10 * 60_000), rateLimit('number-check-day', 60, 24 * 3600_000), async (ctx) => {
+  r.post('/api/public/number-check', visitorLimit('number-check', 40, 10 * 60_000), visitorLimit('number-check-day', 300, 24 * 3600_000), async (ctx) => {
     const b = z.object({ phone: phoneIn, network: zNetwork.optional().nullable() }).parse(ctx.body);
     const detected = await detectNetwork(b.phone);
     const c = await checkNumber(b.phone, b.network ?? detected);
@@ -51,7 +54,7 @@ export function registerShopRoutes(r: Router) {
   });
 
   // ---------- Many numbers: checked in the background until the network answers, even when the page is closed ----------
-  r.post('/api/numbers/lists', rateLimit('number-list', 10, 10 * 60_000), rateLimit('number-list-day', 40, 24 * 3600_000), async (ctx) => {
+  r.post('/api/numbers/lists', visitorLimit('number-list', 10, 10 * 60_000), visitorLimit('number-list-day', 40, 24 * 3600_000), async (ctx) => {
     const b = z.object({ text: z.string().max(6000), store: z.string().trim().max(30).nullable().optional() }).parse(ctx.body);
     return makeNumberList(ctx, b.text, b.store?.toLowerCase() || null);
   });

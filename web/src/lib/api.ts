@@ -27,7 +27,7 @@ export async function api<T = any>(method: string, path: string, body?: unknown,
     const e = data?.error;
     // The login has ended while a page was open: tell the app, so it shows the login instead of an error.
     if (res.status === 401 && e?.code === 'unauthenticated') window.dispatchEvent(new Event('dd-signed-out'));
-    throw new ApiError(res.status, e?.message || (res.status >= 500 ? 'Something went wrong on our side. Please try again.' : 'Request failed'), e?.code, e?.details);
+    throw new ApiError(res.status, e?.message || (res.status >= 500 ? 'Something went wrong on our side. Please try again.' : res.status === 429 ? 'Too many tries from your connection. Please wait some minutes, then try again.' : 'That did not work. Please try again.'), e?.code, e?.details);
   }
   return data as T;
 }
