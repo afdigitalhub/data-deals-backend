@@ -10,9 +10,9 @@ const NAME: Record<string, string> = { MTN: 'MTN', TELECEL: 'Telecel', AT: 'Airt
 const size = (mb: number) => (mb >= 1024 ? `${mb / 1024}GB` : `${mb}MB`);
 
 export function ReferCard() {
-  const { config, agent, user, userLoaded } = useApp(); const g = config?.referGift;
+  const { config, agent, agentKnown, user, userLoaded } = useApp(); const g = config?.referGift;
   // Agents and sub agents never see it. The owner and the team do, even with a store of their own, so they can check it.
-  const staff = !!user && user.role !== 'customer'; if (!g || !userLoaded || (agent && !staff)) return null;
+  const staff = !!user && user.role !== 'customer'; if (!g || !userLoaded || (user && !staff && (!agentKnown || agent))) return null;
   return (
     <section className="rgift" aria-label="Refer friends">
       <span className="rgift-ic" aria-hidden="true"><IcGift width={26} height={26} /></span>

@@ -35,7 +35,7 @@ export interface MyAgent { id: number; status: string; storeName: string | null;
 
 interface State {
   user: User | null; userLoaded: boolean; /** an agent has used this phone */ agentPhone: boolean; config: PublicConfig | null;
-  agent: MyAgent | null; refreshAgent: () => Promise<void>;
+  agent: MyAgent | null; /** the site has answered whether this signed-in person is an agent */ agentKnown: boolean; refreshAgent: () => Promise<void>;
   refreshUser: () => Promise<void>; logout: () => Promise<void>; setUser: (u: User | null) => void;
   products: Product[] | null; loadProducts: (force?: boolean) => Promise<Product[]>;
 }
@@ -52,17 +52,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [userLoaded, setUserLoaded] = useState(false);
   const [config, setConfig] = useState<PublicConfig | null>(null);
   const [products, setProducts] = useState<Product[] | null>(null);
-  const [agent, setAgent] = useState<MyAgent | null>(null);
+  const [agent, setAgent] = useState<MyAgent | null>(null); const [agentKnown, setAgentKnown] = useState(false);
   // This phone has been used by an agent. After a log out it gets the login page, never the "Become an agent" form again.
   const [agentPhone, setAgentPhone] = useState(() => safeStorage().get('dd_agent') === '1');
   const refreshAgent = useCallback(async () => {
     try {
-      const r = await get<{ agent: MyAgent | null }>('/api/agent/programme'); setAgent(r.agent);
+      const r = await get<{ agent: MyAgent | null }>('/api/agent/programme'); setAgent(r.agent); setAgentKnown(true);
       const is = !!r.agent && ['active', 'paused', 'suspended'].includes(r.agent.status);
       setAgentPhone(is); if (is) safeStorage().set('dd_agent', '1'); else safeStorage().remove('dd_agent');
     } catch (e) { if (e instanceof ApiError && (e.status === 401 || e.status === 403)) setAgent(null); }
   }, []);
-  useEffect(() => { if (user) refreshAgent(); else setAgent(null); }, [user, refreshAgent]);
+  useEffect(() => { if (user) refreshAgent(); else { setAgent(null); setAgentKnown(false); } }, [user, refreshAgent]);
 
   const refreshUser = useCallback(async () => {
     const started = Date.now();
@@ -106,7 +106,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (ref && /^[A-Za-z0-9]{4,20}$/.test(ref)) safeStorage().set('dd_ref', ref.toUpperCase());
   }, [refreshUser]);
 
-  return <AppCtx.Provider value={{ user, userLoaded, agentPhone, config, refreshUser, logout, setUser, products, loadProducts, agent, refreshAgent }}>{children}</AppCtx.Provider>;
+  return <AppCtx.Provider value={{ user, userLoaded, agentPhone, config, refreshUser, logout, setUser, products, loadProducts, agent, agentKnown, refreshAgent }}>{children}</AppCtx.Provider>;
 }
 
 export const useApp = () => useContext(AppCtx);
