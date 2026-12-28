@@ -2,7 +2,7 @@
 import { dataSize, ghs, NETWORK_META } from '../lib/format';
 import { ghStamp, minutesText, useDelivery } from '../lib/delivery';
 import { Link } from '../lib/router';
-import { IcArrow, IcBolt, IcCheckCircle, IcClock, IcList, IcUser } from './icons';
+import { IcArrow, IcBolt, IcCheckCircle, IcClock, IcList, IcTruck, IcUser } from './icons';
 
 const name = (c: string) => (c === 'AT' ? 'AirtelTigo' : NETWORK_META[c]?.name || c);
 const go = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -15,6 +15,7 @@ export function StoreActions({ slug, mashup }: { slug: string; mashup: boolean }
       <Link to={`/result-checkers${q}`}><IcList width={18} height={18} aria-hidden="true" />Result checkers</Link>
       {mashup && <button type="button" onClick={() => go('store-mashup')}><IcBolt width={18} height={18} aria-hidden="true" />MashUp packs</button>}
       <Link to={`/afa${q}`}><IcUser width={18} height={18} aria-hidden="true" />AFA registration</Link>
+      <Link to={`/track${q}`}><IcTruck width={18} height={18} aria-hidden="true" />Track order</Link>
     </div>
   );
 }
