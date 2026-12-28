@@ -4011,11 +4011,12 @@ body:has(.claim-fab) .share-fab, body:has(.install-banner) .share-fab, body:has(
 .dcard-last { margin-top: 4px; font-size: .78rem; line-height: 1.35; color: rgba(255,255,255,.86); }
 
 /* MashUp and AFA on a store page */
-.sx-jumps { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; }
+.sx-jumps { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin: 0 0 10px; }
 .sx-in { font-size: .78rem; line-height: 1.35; font-weight: 600; }
 .sx-one .size-text b { font-size: 1.25rem; }
 .store-net#store-mashup, .store-net#store-afa { scroll-margin-top: 190px; }
-.sx-jumps .chip { padding-left: 11px; padding-right: 11px; font-size: .84rem; }
+.sx-jumps .chip, .sx-jumps .chip:hover:not(.active) { justify-content: center; padding: 10px 8px; min-height: 48px; border-color: #E0B400; border-radius: 12px; background: #FFCC00; color: #1B1600; font-size: .9rem; font-weight: 700; }
+.sx-jumps .chip:focus-visible { outline: 3px solid var(--brand-text); outline-offset: 2px; }
 
 /* "My money" on the owner's dashboard */
 .mny { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 16px; margin-bottom: 14px; }

@@ -1508,7 +1508,7 @@ export function StorePage({ slug }: { slug: string }) {
             {all.some((p) => p.category === 'express') && <button type="button" className="chip exp-chip exp-jump" onClick={() => document.getElementById('store-express')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>MTN Express<IcArrow aria-hidden="true" width={14} height={14} /></button>}
             {extras && (extras.mashup.length > 0 || extras.afaMinor !== null) && <div className="sx-jumps">
               {extras.mashup.length > 0 && <button type="button" className="chip exp-chip" onClick={() => document.getElementById('store-mashup')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>MTN MashUp<IcArrow aria-hidden="true" width={14} height={14} /></button>}
-              {extras.afaMinor !== null && <button type="button" className="chip exp-chip" onClick={() => document.getElementById('store-afa')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>AFA registration<IcArrow aria-hidden="true" width={14} height={14} /></button>}
+              {extras.afaMinor !== null && <Link to={`/afa?store=${encodeURIComponent(s.slug)}`} className="chip exp-chip">AFA registration<IcArrow aria-hidden="true" width={14} height={14} /></Link>}
             </div>}
             <p className="store-facts"><span>{all.length} bundle{all.length === 1 ? '' : 's'}</span><span>Fast delivery</span><span>Pay with MoMo</span></p>
             {all.length === 0 ? <div className="card-soft small">No bundles in this store yet.</div> : netCodes.map((code) => {
