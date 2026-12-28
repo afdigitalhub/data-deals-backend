@@ -91,13 +91,16 @@ test('owner-funded spin: budget, own prize, pay from profit only on a win, code 
 });
 
 test('unverified numbers are held for the admin when the switch is on', async () => {
+  const { setSupplierNumberCheck } = await import('../dist/server/services/numbers.js');
   assert.equal((await owner.put('/api/admin/free-codes/settings', { claim_enabled: true, min_orders_customer: 0, min_orders_agent: 0, hold_unverified: true })).status, 200);
   const { payOrder, newKey } = await import('./helpers.mjs');
   const c = new Client();
   const o = await c.post('/api/checkout/orders', { idempotency_key: newKey(), product_id: product.id, network_code: 'MTN', recipient_phone: '0207771234', email: 'h@example.com' });
   assert.equal(o.status, 200, JSON.stringify(o.data));
+  // The supplier says no after the order was placed: only that holds it (a number that is simply new here is not held, see holdnew.test).
+  setSupplierNumberCheck(async () => 'not_verified');
   await payOrder(o.data.reference);
-  await mod.jobs.drainJobs();
+  await mod.jobs.drainJobs(); setSupplierNumberCheck(null);
   assert.equal((await sql(`SELECT status FROM orders WHERE reference = $1`, [o.data.reference]))[0].status, 'needs_review');
   await owner.put('/api/admin/free-codes/settings', { claim_enabled: true, min_orders_customer: 0, min_orders_agent: 0, hold_unverified: false });
 });
