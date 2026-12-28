@@ -548,8 +548,9 @@ export async function fulfil(orderId: number, opts: { retry?: boolean } = {}) {
     const product = (await one('SELECT * FROM products WHERE id = $1', [order.product_id], db))!;
     if (order.status === 'paid' && order.kind === 'data' && !order.product_snapshot?.trial && (await getSetting('agents'))?.hold_unverified_numbers) {
       const chk = await checkNumber(order.recipient_phone, order.network_code);
-      // A number the supplier is still checking goes straight through (Mohammed's rule). Only a real "not verified" is held.
-      if (chk.status === 'not_verified' && !chk.pending) {
+      // Only a real "not verified" from the supplier is held. A number still being checked (Mohammed's rule), or one nobody can check
+      // (a first order, or Telecel and AirtelTigo), goes straight through: being new here is not a reason to hold it.
+      if (supplierUnverified(chk) && !chk.pending) {
         await recordBlockedNumber(order.recipient_phone, order.network_code, 'held', null, false);
         await transition(db, order, 'needs_review', { type: 'system' }, 'unverified_number', 'Unverified number: held for the admin to process or refund. It is not sent automatically.');
         return null;
