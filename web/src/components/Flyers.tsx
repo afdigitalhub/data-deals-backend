@@ -6,14 +6,29 @@ import { Alert, Field, Input, Loading, Modal, Spinner, errMsg } from './ui';
 interface Flyer { id: number; image: string; link: string | null }
 
 /** Shown on the store page, above the bundles. Loads on its own so the store never waits for pictures. */
-export function StoreFlyers({ slug }: { slug: string }) {
+export function useStoreFlyers(slug: string): Flyer[] {
   // The last list seen is kept on the phone so the flyer shows straight away on the next visit.
   const key = `dd_flyers_${slug}`;
   const [list, setList] = useState<Flyer[]>(() => { try { return JSON.parse(localStorage.getItem(key) || '[]'); } catch { return []; } });
-  const [open, setOpen] = useState<Flyer | null>(null);
   useEffect(() => { let on = true; get(`/api/store/${encodeURIComponent(slug)}/flyers`).then((r) => { if (!on) return; setList(r.flyers || []); try { localStorage.setItem(key, JSON.stringify(r.flyers || [])); } catch { /* ignore */ } }).catch(() => {}); return () => { on = false; }; }, [slug, key]);
+  return list;
+}
+const openFlyer = (f: Flyer, show: (f: Flyer) => void) => { if (f.link) window.open(f.link, '_blank', 'noopener,noreferrer'); else show(f); };
+
+/** A store without its own logo shows its first flyer as the logo. Tap it to see it big. */
+export function FlyerLogo({ flyer, name }: { flyer: Flyer; name: string }) {
+  const [open, setOpen] = useState<Flyer | null>(null);
+  return (
+    <>
+      <button type="button" className="flyer-logo" onClick={() => openFlyer(flyer, setOpen)} aria-label={`Open the ${name} flyer`}><img src={flyer.image} alt="" decoding="async" /></button>
+      {open && <Modal title={name} onClose={() => setOpen(null)}><img src={open.image} alt={`${name} flyer`} className="flyer-full" /></Modal>}
+    </>
+  );
+}
+export function StoreFlyers({ list }: { list: Flyer[] }) {
+  const [open, setOpen] = useState<Flyer | null>(null);
   if (!list.length) return null;
-  const tap = (f: Flyer) => { if (f.link) window.open(f.link, '_blank', 'noopener,noreferrer'); else setOpen(f); };
+  const tap = (f: Flyer) => openFlyer(f, setOpen);
   return (
     <>
       <div className="flyer-strip" aria-label="Offers from this store">

@@ -7,7 +7,7 @@ import { Marquee } from '../components/Marquee';
 import { AgentAnnouncements } from '../components/Announcements';
 import { OrderCard, type OrderCardData } from '../components/OrderCard';
 import { StoreExtras, useStoreExtras, ServicePrices } from './storeservices';
-import { FlyerManager, StoreFlyers } from '../components/Flyers';
+import { FlyerLogo, FlyerManager, StoreFlyers, useStoreFlyers } from '../components/Flyers';
 import { SpinPromoManager } from '../components/SpinPromoManager';
 import { AgentRewardWheel } from '../components/AgentWheel';
 import { FreeCodesManager } from '../components/FreeCodesManager';
@@ -1455,6 +1455,7 @@ export function StorePage({ slug }: { slug: string }) {
   useChannelOverride(d ? d.store?.whatsappGroup || '' : undefined);
   const [phone, setPhone] = useState('');
   const [pick, setPick] = useState<number | null>(null);
+  const flyers = useStoreFlyers(slug);
   const closePick = useCallback(() => setPick(null), []);
   useEffect(() => { get(`/api/store/${encodeURIComponent(slug)}`).then((r) => { setStoreJoin(r.store?.joinSlug || null); if (r.store) rememberStoreBrand(r.store); setD(r); }).catch((e) => setErr(errMsg(e))); return () => setStoreJoin(null); }, [slug]);
   usePageTitle(d?.store?.storeName || 'Store');
@@ -1472,14 +1473,14 @@ export function StorePage({ slug }: { slug: string }) {
   const jump = (code: string) => { setNet(code); document.getElementById(`store-net-${code}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
   if (err) return <SiteLayout><div className="container section"><Empty icon={<IcStore />} title="Store not found">{err}</Empty><div className="row" style={{ justifyContent: 'center' }}><Link to="/" className="btn btn-dark">Go to AIG Data Solution</Link></div></div></SiteLayout>;
   if (!d) return <SiteLayout><Loading /></SiteLayout>;
-  const s = d.store;
+  const s = d.store; const asLogo = !s.logo && !s.closedReason ? flyers[0] : undefined;
   const wa = s.whatsapp ? `https://wa.me/233${String(s.whatsapp).replace(/\D/g, '').replace(/^0/, '')}` : null;
   return (
     <SiteLayout>
             {s.joinSlug && !s.ownStore && <Link to={`/join/${s.joinSlug}`} className="store-join"><IcTeam width={18} height={18} /><span><b>Become a reseller</b> and earn on every sale</span><em>Join</em></Link>}
       <section className="store-hero">
         <div className="container store-hero-inner">
-          <StoreAvatar name={s.storeName} logo={s.logo} size={56} />
+          {asLogo ? <FlyerLogo flyer={asLogo} name={s.storeName} /> : <StoreAvatar name={s.storeName} logo={s.logo} size={64} />}
           <div style={{ minWidth: 0 }}><h1>{s.storeName}</h1><p><NetText tone="dark">Data bundles for MTN, Telecel and AirtelTigo</NetText></p>{s.whatsappGroup && <a className="store-wa" href={s.whatsappGroup} target="_blank" rel="noopener noreferrer"><IcWhatsApp width={15} height={15} />Join our WhatsApp group</a>}</div>
         </div>
         {!s.closedReason && <div className="container"><StoreActions slug={s.slug} mashup={!!extras && extras.mashup.length > 0} /></div>}
@@ -1494,9 +1495,9 @@ export function StorePage({ slug }: { slug: string }) {
           </div>
         ) : (
           <>
+          <StoreFlyers list={asLogo ? flyers.slice(1) : flyers} />
           <StoreSpeed network={[net ?? 'MTN', ...netCodes].find((c) => netCodes.includes(c) && !onBreak(all as any, c)) ?? net ?? 'MTN'} />
           <StorePopular list={all} onPick={setPick} />
-          <StoreFlyers slug={s.slug} />
           <div className="store-shop" id="store-buy">
             <FreeDataButton storeSlug={s.slug} />
             <h2 className="store-shop-h">Buy data</h2>

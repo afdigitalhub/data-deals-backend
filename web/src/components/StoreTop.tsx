@@ -36,15 +36,15 @@ export function StoreSpeed({ network }: { network: string }) {
   );
 }
 
-/** Up to four bundles that can be bought now, one from each network first. */
+/** Four bundles, one from each network first. MTN is always there: when all of it is out of stock it says so and cannot be tapped. */
 export function StorePopular({ list, onPick }: { list: { id: number; network: string; name: string; dataMb?: number | null; priceMinor: number; soldOut?: boolean; category?: string | null }[]; onPick: (id: number) => void }) {
-  const live = list.filter((p) => !p.soldOut && p.dataMb && p.category !== 'express').sort((a, b) => a.priceMinor - b.priceMinor);
-  const by = ['MTN', 'TELECEL', 'AT'].map((n) => live.filter((p) => p.network === n)); const top = [0, 1, 2, 3].flatMap((i) => by.flatMap((l) => (l[i] ? [l[i]!] : []))).slice(0, 4);
+  const real = list.filter((p) => p.dataMb && p.category !== 'express').sort((a, b) => a.priceMinor - b.priceMinor); const live = real.filter((p) => !p.soldOut);
+  const by = ['MTN', 'TELECEL', 'AT'].map((n) => { const l = live.filter((p) => p.network === n); return l.length || n !== 'MTN' ? l : real.filter((p) => p.network === n); }); const top = [0, 1, 2, 3].flatMap((i) => by.flatMap((l) => (l[i] ? [l[i]!] : []))).slice(0, 4);
   if (top.length < 2) return null;
   return (
     <section className="spop">
       <div className="spop-h"><h2>Popular bundles</h2><button type="button" onClick={() => go('store-buy')}>All prices<IcArrow width={16} height={16} aria-hidden="true" /></button></div>
-      <div className="spop-grid">{top.map((p) => <button key={p.id} type="button" className="spop-c" data-net={p.network} onClick={() => onPick(p.id)}><em>{name(p.network)}</em><b>{dataSize(p.dataMb!)}</b><span>{ghs(p.priceMinor)}</span><strong>Buy</strong></button>)}</div>
+      <div className="spop-grid">{top.map((p) => <button key={p.id} type="button" className="spop-c" data-net={p.network} disabled={!!p.soldOut} onClick={() => onPick(p.id)}><em>{name(p.network)}</em><b>{dataSize(p.dataMb!)}</b><span>{ghs(p.priceMinor)}</span><strong>{p.soldOut ? 'Out of stock' : 'Buy'}</strong></button>)}</div>
     </section>
   );
 }
