@@ -7,7 +7,7 @@ import { SERVICES } from '../../shared/services.js';
 
 const KEY = () => (process.env.GEMINI_API_KEY || '').trim();
 const BASE = () => (process.env.GEMINI_API_BASE_URL || 'https://generativelanguage.googleapis.com/v1beta').replace(/\/+$/, '');
-const MODELS = () => (process.env.GEMINI_MODELS || 'gemini-3.8-flash,gemini-3.7-flash,gemini-3.6-flash,gemini-3.5-flash,gemini-3.5-flash-lite,gemini-2.5-flash,gemini-3.1-flash-lite').split(',').map((s) => s.trim()).filter(Boolean);
+const MODELS = () => (process.env.GEMINI_MODELS || 'gemini-3.8-flash,gemini-3.7-flash,gemini-3.6-flash,gemini-3.5-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite').split(',').map((s) => s.trim()).filter(Boolean);
 export const brainOn = () => !!KEY();
 export interface Known { name: string; facts: string[]; nicks: { nick: string; name: string }[]; people: string[]; todos: string[] }
 const Out = z.object({ say: z.string().trim().min(1).max(4000), do: z.string().trim().max(3000).optional().nullable() });
@@ -50,16 +50,26 @@ export async function think(saidRaw: string, beforeRaw: { me: boolean; text: str
   const fact = FRESH.test(said) ? await look(said).catch(() => null) : null;
   const base = { systemInstruction: { parts: [{ text: rules(k) + (fact ? `\n\nFOUND JUST NOW on ${fact.from} for his question (use it if it fits): ${fact.say}` : '') }] }, contents: [...before.map((b) => ({ role: b.me ? 'user' : 'model', parts: [{ text: b.me ? b.text : JSON.stringify({ say: b.text, do: '' }) }] })), { role: 'user', parts: [{ text: said }] }] };
   const plain = { ...base, generationConfig: { responseMimeType: 'application/json', responseSchema: SHAPE, maxOutputTokens: 6000 } }; const live = { ...base, tools: [{ google_search: {} }], generationConfig: { maxOutputTokens: 6000 } };
-  const now = Date.now(); const rest = MODELS().filter((m) => (tired.get(m) ?? 0) < now); const use = rest.length ? rest : MODELS(); const tries: [string, Record<string, unknown>, string][] = use.map((m) => [m, plain, '']); if (FRESH.test(said) && (tired.get('search') ?? 0) < now) tries.unshift([use[0]!, live, 'search']);
-  // Free models are sometimes busy. The next one starts after a short wait while the first may still answer, and the first good answer is used.
+  const now = Date.now(); const fresh = (m: string) => (tired.get(m) ?? 0) < now; const quick = MODELS().filter((m) => /lite/.test(m)); const smart = MODELS().filter((m) => !/lite/.test(m)); const or = (a: string[], b: string[]) => (a.length ? a : b);
+  // A smart model and a quick one start together. The smart answer is waited for a few seconds; after that the quick one is used, so he never sits in silence.
+  const WAIT = Number(process.env.TEMPO_WAIT_MS) || (said.length > 160 || /\b(teach|explain|write|plan|code|compare|step)\b/i.test(said) ? 7000 : 4200);
   return new Promise((done) => {
-    let at = 0; let running = 0; let over = false; let t: ReturnType<typeof setTimeout> | undefined; const end = (x: { say: string; do: string } | null) => { if (over) return; over = true; clearTimeout(t); clearTimeout(stop); done(x); }; const stop = setTimeout(() => end(null), 24_000);
-    const next = () => {
-      clearTimeout(t); if (over) return; if (at >= tries.length) { if (!running) end(null); return; } const [m, body, how] = tries[at++]!; running++; if (at < tries.length) t = setTimeout(next, 3200);
-      askModel(m, body, 20_000).then((r) => { running--; if (r.out) { end(r.out); return; } log.warn('tempo brain refused', { model: m, how, http: r.http, reason: r.reason }); if (r.http === 401 || r.http === 403) { end(null); return; } if (r.http === 429) tired.set(how || m, Date.now() + (how ? 6 * 3600_000 : 20 * 60_000)); else if (r.http === 503 || r.http === 404) tired.set(how || m, Date.now() + (r.http === 404 ? 24 * 3600_000 : 90_000)); next(); })
-        .catch((e) => { running--; log.warn('tempo brain did not answer', { model: m, how, err: e instanceof Error ? e.name : 'error' }); next(); });
+    let over = false; let spare: { say: string; do: string } | null = null; let late = false; let busy = 2; const finish = (x: { say: string; do: string } | null) => { if (over) return; over = true; clearTimeout(t1); clearTimeout(t2); done(x); };
+    const t1 = setTimeout(() => { late = true; if (spare) finish(spare); }, WAIT); const t2 = setTimeout(() => finish(spare), 24_000);
+    const lane = async (list: [string, Record<string, unknown>, string][], isSmart: boolean) => {
+      for (const [m, body, how] of list) {
+        if (over) return; const t = Date.now();
+        try {
+          const r = await askModel(m, body, isSmart ? 20_000 : 12_000); const ms = Date.now() - t; if (isSmart && ms > 9000) tired.set(m, Date.now() + 10 * 60_000);
+          if (r.out) { if (isSmart || late) finish(r.out); else spare = r.out; return; }
+          log.warn('tempo brain refused', { model: m, how, http: r.http, reason: r.reason }); if (r.http === 401 || r.http === 403) { finish(null); return; }
+          tired.set(how || m, Date.now() + (r.http === 404 ? 24 * 3600_000 : r.http === 429 ? (how ? 6 * 3600_000 : 20 * 60_000) : 2 * 60_000));
+        } catch (e) { tired.set(how || m, Date.now() + 10 * 60_000); log.warn('tempo brain did not answer', { model: m, how, err: e instanceof Error ? e.name : 'error' }); }
+      }
     };
-    next();
+    const s1 = or(smart.filter(fresh), smart.slice(0, 1)).map((m) => [m, plain, ''] as [string, Record<string, unknown>, string]); if (s1[0] && FRESH.test(said) && fresh('search')) s1.unshift([s1[0][0], live, 'search']);
+    const q1 = or(quick.filter(fresh), quick).map((m) => [m, plain, ''] as [string, Record<string, unknown>, string]);
+    for (const p of [lane(s1, true), lane(q1, false)]) void p.finally(() => { if (--busy === 0) finish(spare); });
   });
 }
 /** Models that said "busy" or "enough for now" are left alone for a while. */
