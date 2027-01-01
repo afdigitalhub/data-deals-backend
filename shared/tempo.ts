@@ -1,7 +1,7 @@
 // What TEMPO understands. Plain rules, no paid service: words go in, one clear action comes out.
 import { SERVICES } from './services.js';
 
-export interface TempoSite { name: string; url: string; words: RegExp; check?: boolean }
+export interface TempoSite { name: string; url: string; words: RegExp; check?: boolean; /** The phone app that should open instead of the web page. */ app?: string }
 export const TEMPO_SITES: TempoSite[] = [
   { name: 'AIG Data', url: 'https://aigdatasolution.com/', words: /\b(aig|a i g|mohammed'?s? (web)?site|aig data)\b/, check: true },
   { name: "Richie's Data Center", url: 'https://richiesdata.com/', words: /\b(richard'?s?( web)? ?site|richie'?s?|richies data|ritchie'?s?|richard'?s? website)\b/, check: true },
@@ -9,14 +9,14 @@ export const TEMPO_SITES: TempoSite[] = [
   { name: 'your enquiries', url: '/admin/enquiries', words: /\b(enquir(y|ies)|inquir(y|ies))\b/ },
   { name: 'your admin', url: '/admin', words: /\b(admin|dashboard|office)\b/ },
   { name: 'your website', url: '/', words: /\b(my (own )?(web)?site|my website|3d( interactive)?|three d|portfolio)\b/ },
-  { name: 'YouTube', url: 'https://www.youtube.com/', words: /\b(youtube|you tube)\b/ },
+  { name: 'YouTube', url: 'https://www.youtube.com/', app: 'com.google.android.youtube', words: /\b(youtube|you tube)\b/ },
   { name: 'WhatsApp', url: 'https://web.whatsapp.com/', words: /\b(whatsapp|what'?s ?app|whats app)\b/ },
   { name: 'Gmail', url: 'https://mail.google.com/', words: /\b(gmail|g mail|e?-?mails?|my mail)\b/ },
-  { name: 'Google Maps', url: 'https://maps.google.com/', words: /\b(maps?)\b/ },
+  { name: 'Google Maps', url: 'https://maps.google.com/', app: 'com.google.android.apps.maps', words: /\b(maps?)\b/ },
   { name: 'Google Calendar', url: 'https://calendar.google.com/', words: /\b(calendar)\b/ },
-  { name: 'TikTok', url: 'https://www.tiktok.com/', words: /\b(tiktok|tik tok|tick tock)\b/ },
-  { name: 'Instagram', url: 'https://www.instagram.com/', words: /\b(instagram|insta)\b/ },
-  { name: 'Facebook', url: 'https://www.facebook.com/', words: /\b(facebook|face book)\b/ },
+  { name: 'TikTok', url: 'https://www.tiktok.com/', app: 'com.zhiliaoapp.musically', words: /\b(tiktok|tik tok|tick tock)\b/ },
+  { name: 'Instagram', url: 'https://www.instagram.com/', app: 'com.instagram.android', words: /\b(instagram|insta)\b/ },
+  { name: 'Facebook', url: 'https://www.facebook.com/', app: 'com.facebook.katana', words: /\b(facebook|face book)\b/ },
   { name: 'GitHub', url: 'https://github.com/', words: /\b(github|git hub)\b/ },
   { name: 'Render', url: 'https://dashboard.render.com/', words: /\b(render)\b/ },
   { name: 'Claude', url: 'https://claude.ai/', words: /\b(claude|cloud ai|clod)\b/ },
@@ -179,4 +179,15 @@ export const waLink = (phone: string | null, text: string) => `https://wa.me/${p
 export function calendarLink(text: string, due: Date): string {
   const f = (d: Date) => d.toISOString().replace(/[-:]|\.\d{3}/g, '');
   return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(text)}&dates=${f(due)}/${f(new Date(due.getTime() + 30 * 60_000))}`;
+}
+
+/**
+ * The address that opens the real app on a phone, or null when the normal web address is right.
+ * On Android, a phone without the app gets the web page instead.
+ */
+export function appLink(url: string, agent: string): string | null {
+  const android = /android/i.test(agent); if (!android && !/iphone|ipad|ipod/i.test(agent)) return null;
+  if (url === 'https://web.whatsapp.com/') return 'whatsapp://send';
+  const s = TEMPO_SITES.find((x) => x.app && url.startsWith(x.url)); if (!android || !s) return null;
+  return `intent://${url.replace(/^https:\/\//, '')}#Intent;scheme=https;package=${s.app};S.browser_fallback_url=${encodeURIComponent(url)};end`;
 }

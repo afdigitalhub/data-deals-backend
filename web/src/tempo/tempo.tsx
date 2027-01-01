@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ArrowLeft, CalendarPlus, Check, Copy, Ear, EarOff, ExternalLink, Keyboard, MessageCircle, Mic, Phone, Plus, Send, Square, Trash2, Volume2, VolumeX, X } from 'lucide-react';
 import { SERVICES } from '../../../shared/services';
-import { afterWake, calendarLink, tidy, understand, waLink, type Intent } from '../../../shared/tempo';
+import { afterWake, appLink, calendarLink, tidy, understand, waLink, type Intent } from '../../../shared/tempo';
 import { ApiError, del, get, patch, post, safeStorage } from '../lib/api';
 import { Orb, type Mood } from './orb';
 import { canHear, hear, hush, speak, type Ear as EarT } from './voice';
@@ -42,7 +42,10 @@ export function TempoPage() {
   const drop = async (id: number) => { await del(`/api/tempo/items/${id}`); setItems((x) => (x ?? []).filter((y) => y.id !== id)); };
   const person = (who: string) => { const w = who.toLowerCase().trim(); return people().find((p) => p.text.toLowerCase() === w) ?? people().find((p) => p.text.toLowerCase().split(' ')[0] === w.split(' ')[0]) ?? null; };
   /** Opens a page. Browsers stop a page that opens by voice until pop-ups are allowed, so a big button is always there too. */
-  const go = (nm: string, url: string, words?: string) => { if (url.startsWith('/')) { reply(words ?? `Opening ${nm}.`); setTimeout(() => { location.href = url; }, L.current.voice ? 900 : 100); return; } const w = window.open(url, '_blank'); if (w) { try { w.opener = null; } catch { /* another site */ } reply(words ?? `Opening ${nm}.`, { kind: 'open', name: nm, url }); } else reply(`${cap(nm)} is ready. Tap the button to open it.`, { kind: 'open', name: nm, url }); };
+  const go = (nm: string, url: string, words?: string) => { if (url.startsWith('/')) { reply(words ?? `Opening ${nm}.`); setTimeout(() => { location.href = url; }, L.current.voice ? 900 : 100); return; }
+    // On a phone the real app opens. The phone only allows that right after a touch, so the button is there for the rest of the time.
+    const app = appLink(url, navigator.userAgent); if (app) { const touch = !!(navigator as any).userActivation?.isActive; reply(words && touch ? words : touch ? `Opening ${nm}.` : `Tap the button to open ${nm}.`, { kind: 'open', name: nm, url: app }); if (touch) location.href = app; return; }
+    const w = window.open(url, '_blank'); if (w) { try { w.opener = null; } catch { /* another site */ } reply(words ?? `Opening ${nm}.`, { kind: 'open', name: nm, url }); } else reply(`${cap(nm)} is ready. Tap the button to open it.`, { kind: 'open', name: nm, url }); };
   const message = (who: string, text: string) => {
     if (!who) { L.current.wait = { for: 'who' }; reply('Who should I message?', { kind: 'say' }, true); return; }
     const p = person(who); const nm = p?.text ?? cap(who);
