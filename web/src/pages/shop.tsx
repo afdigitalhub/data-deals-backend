@@ -8,7 +8,7 @@ import { Alert, Empty, Modal, NetText, NetworkBadge } from '../components/ui';
 import { IcArrow, IcBolt, IcGlobe, IcHeadset, IcList, IcPhone, IcSearch, IcShield, IcStore, IcTag, IcWifi } from '../components/icons';
 import { FreeDataButton } from '../components/FreeData';
 import { BreakNews, NetworkBreak } from '../components/NetworkBreak';
-import { ReferCard } from '../components/ReferGift';
+import { GiftWelcome, ReferCard } from '../components/ReferGift';
 import { DeliveryCard, NumberCheckLink, SizeText, validityChip } from '../components/delivery';
 import { useDelivery } from '../lib/delivery';
 import { ChannelCard } from '../components/layout';
@@ -284,7 +284,7 @@ export function DataBundlesPage() {
 
   return (
     <SiteLayout>
-      <div className="container page-head"><h1>Pick a bundle</h1></div>
+      <div className="container page-head"><h1>Pick a bundle</h1><GiftWelcome /></div>
       <div className="container buy-page" style={{ paddingBottom: 40 }}>
         <div className="buy-top">
         <div className="nets" style={{ maxWidth: 520 }} role="tablist" aria-label="Network">

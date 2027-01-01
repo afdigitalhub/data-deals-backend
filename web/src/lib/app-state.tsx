@@ -104,6 +104,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // Remember an agent referral code from ?ref=CODE for this device.
     const ref = new URLSearchParams(location.search).get('ref');
     if (ref && /^[A-Za-z0-9]{4,20}$/.test(ref)) safeStorage().set('dd_ref', ref.toUpperCase());
+    // A friend's free data link (?gift=CODE): kept on this phone, so the friend counts even when they buy later.
+    const gift = new URLSearchParams(location.search).get('gift'); if (gift && /^[A-Za-z0-9]{4,12}$/.test(gift)) safeStorage().set('aig_gift', gift.toUpperCase());
   }, [refreshUser]);
 
   return <AppCtx.Provider value={{ user, userLoaded, agentPhone, config, refreshUser, logout, setUser, products, loadProducts, agent, agentKnown, refreshAgent }}>{children}</AppCtx.Provider>;

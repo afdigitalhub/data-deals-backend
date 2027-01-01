@@ -5,20 +5,22 @@ import { cedisToMinor, dateTime, ghs, minorToCedis } from '../lib/format';
 import { Link, usePageTitle } from '../lib/router';
 import { Alert, Field, Input, Loading, Modal, Select, Spinner, StatusPill, Textarea, errMsg, MoneyInput } from '../components/ui';
 import { Panel, useLoad } from './common';
+import { GiftLinks } from './gifts';
 import { ReasonAction } from './orders';
 
-type Tab = 'settings' | 'referrals' | 'promos' | 'spins' | 'invites';
+type Tab = 'gifts' | 'settings' | 'referrals' | 'promos' | 'spins' | 'invites';
 
 const cap = (x: string) => (x ? x[0].toUpperCase() + x.slice(1) : x);
 
 export function RewardsAdminPage() {
   usePageTitle('Rewards');
-  const [tab, setTab] = useState<Tab>('settings');
+  const [tab, setTab] = useState<Tab>(() => (new URLSearchParams(location.search).get('tab') === 'gifts' ? 'gifts' : 'settings'));
   return (
     <>
       <div className="admin-head"><h1>Rewards</h1></div>
-      <div className="seg" style={{ marginBottom: 14 }}>{([['settings', 'Settings'], ['referrals', 'Referrals'], ['promos', 'Promo codes'], ['spins', 'Spin log'], ['invites', 'Invite rewards']] as const).map(([v, l]) => <button key={v} className={tab === v ? 'active' : ''} onClick={() => setTab(v)}>{l}</button>)}</div>
+      <div className="seg" style={{ marginBottom: 14 }}>{([['settings', 'Settings'], ['gifts', 'Free data'], ['referrals', 'Referrals'], ['promos', 'Promo codes'], ['spins', 'Spin log'], ['invites', 'Invite rewards']] as const).map(([v, l]) => <button key={v} className={tab === v ? 'active' : ''} onClick={() => setTab(v)}>{l}</button>)}</div>
       {tab === 'settings' && <RewardSettings />}
+      {tab === 'gifts' && <GiftLinks />}
       {tab === 'referrals' && <Referrals />}
       {tab === 'promos' && <Promos />}
       {tab === 'spins' && <Spins />}
@@ -78,7 +80,7 @@ function RewardSettings() {
             <Field label="Friend must buy at least (GHS)" hint="Protects your profit. 0 means any bundle."><MoneyInput inputMode="decimal" minor={g.min_order_minor} onMinor={(m) => upd({ min_order_minor: m })} /></Field>
             <Field label="Days to claim the prize"><Input inputMode="numeric" value={String(g.valid_days)} onChange={(e) => upd({ valid_days: int(e.target.value) })} /></Field>
           </div>
-          <p className="muted small" style={{ marginBottom: 0 }}>For customers only, not agents or resellers. While it is on, customers do not get the sign-up prize, the commission or the cheaper prices. You pay for the free data.</p>
+          <p className="muted small" style={{ marginBottom: 0 }}>For customers only, not agents or resellers. While it is on, customers do not get the sign-up prize, the commission or the cheaper prices. You pay for the free data, and nothing is sent until you tap Send.</p>
         </>;
       })() })}
       {Box({ title: 'Prize when someone joins with a referral code or link', children: (() => {
@@ -183,10 +185,9 @@ function RewardSettings() {
 function Referrals() {
   const [status, setStatus] = useState('');
   const { data, error, reload } = useLoad<any>(`/api/admin/rewards/referrals${status ? `?status=${status}` : ''}`);
-  const [act, setAct] = useState<any>(null); const { data: won } = useLoad<any>('/api/admin/rewards/gifts');
+  const [act, setAct] = useState<any>(null);
   return (
     <>
-      {won?.gifts?.length > 0 && <Panel title={`Free data won (${won.gifts.length})`}>{won.gifts.map((g: any) => <div key={g.id} className="list-row"><div style={{ flex: 1, minWidth: 0 }}><b>{g.name}</b><div className="tiny muted">{g.phone} · {g.prize} for {g.friends} friends · won {dateTime(g.wonAt)}</div></div><span className="small">{g.reference ? <Link to={`/admin/orders/${g.reference}`} className="link">Sent to {g.sentTo}</Link> : g.expired ? 'Expired' : 'Not claimed yet'}</span></div>)}</Panel>}
       <div className="toolbar"><select className="select" value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Filter"><option value="">All referrals</option><option value="joined">Joined</option><option value="verified">Verified</option><option value="blocked">Blocked</option><option value="flagged">Flagged</option></select></div>
       {error && <Alert>{error}</Alert>}
       {!data ? <Loading /> : data.referrals.length === 0 ? <div className="panel empty">No referrals yet.</div> : (

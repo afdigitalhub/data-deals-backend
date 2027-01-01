@@ -8,7 +8,7 @@ import { Alert, CopyButton, Empty, Loading, Spinner, StatusPill, errMsg } from '
 import { IcGift, IcLock, IcTag, IcTrophy, IcUsers, IcWallet, IcWhatsApp } from '../components/icons';
 import { ClaimForm, GiftMark } from '../components/Claim';
 import { PrizeClaim } from '../components/PrizeClaim';
-import { GiftPanel } from '../components/ReferGift';
+import { GiftHome } from '../components/ReferGift';
 
 const DataRun = lazy(() => import('../game/DataRun'));
 const wa = (text: string) => `https://wa.me/?text=${encodeURIComponent(text)}`;
@@ -17,8 +17,8 @@ function RewardsShell({ title, icon, lead, children }: { title: string; icon: Re
   usePageTitle(title);
   const { user, userLoaded, config } = useApp();
   const { path } = useLocation();
-  const open = path === '/rewards/leaderboard' || path === '/rewards/claim';
-  useEffect(() => { if (userLoaded && !user && !open) navigate(`/login?next=${encodeURIComponent(path)}`, { replace: true }); }, [user, userLoaded, path]);
+  const open = path === '/rewards/leaderboard' || path === '/rewards/claim' || (path === '/rewards/refer' && !!config?.referGift);
+  useEffect(() => { if (userLoaded && !user && !open && (config || path !== '/rewards/refer')) navigate(`/login?next=${encodeURIComponent(path)}`, { replace: true }); }, [user, userLoaded, path, config]);
   return (
     <SiteLayout>
       <section className="rw-hero">
@@ -28,9 +28,9 @@ function RewardsShell({ title, icon, lead, children }: { title: string; icon: Re
         </div>
       </section>
       <div className="container rw-body">
-        <nav className="chip-row rw-tabs" aria-label="Rewards">
+        {(user || path !== '/rewards/refer') && <nav className="chip-row rw-tabs" aria-label="Rewards">
           {[['/rewards/refer', 'Refer & earn'], ['/rewards/spin', 'Spin & win'], ['/rewards/claim', 'Claim a code'], ['/rewards/promos', 'Promo codes'], ['/rewards/leaderboard', 'Leaderboard']].filter(([to]) => !(to === '/rewards/spin' && config?.offers?.spin === false) && !(to === '/rewards/claim' && config?.offers?.promo === false)).map(([to, l]) => <Link key={to} to={to} className={`chip ${path === to ? 'active' : ''}`}>{l}</Link>)}
-        </nav>
+        </nav>}
         {user || open ? children : <Loading />}
       </div>
     </SiteLayout>
@@ -69,7 +69,8 @@ export function ReferPage() {
   const [d, setD] = useState<any>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  useEffect(() => { get('/api/rewards/referral').then(setD).catch((e) => setErr(errMsg(e))); }, []);
+  const { user, userLoaded } = useApp(); const guest = userLoaded && !user;
+  useEffect(() => { if (user) get('/api/rewards/referral').then(setD).catch((e) => setErr(errMsg(e))); }, [user?.id]);
   const r = d?.referral;
   const link = r ? `${location.origin}/register?ref=${r.code}` : '';
   const choose = async (choice: 'commission' | 'discount') => {
@@ -77,11 +78,11 @@ export function ReferPage() {
     setBusy(true); try { const x = await post('/api/rewards/referral/choice', { choice }); setD({ ...d, referral: x.referral }); } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); }
   };
   return (
-    <RewardsShell title="Refer & earn" icon={<IcGift />} lead={r?.gift ? 'Bring new friends and win free data.' : 'Invite people and earn on what they buy.'}>
+    <RewardsShell title="Refer & earn" icon={<IcGift />} lead={guest || r?.gift ? 'Bring new friends and win free data.' : 'Invite people and earn on what they buy.'}>
       {err && <Alert>{err}</Alert>}
-      {!r ? <Loading /> : !r.enabled ? <div className="card-soft">Refer & earn is switched off at the moment.</div> : (
+      {guest ? <GiftHome /> : !r ? <Loading /> : !r.enabled ? <div className="card-soft">Refer & earn is switched off at the moment.</div> : (
         <>
-          {r.gift ? <GiftPanel g={r.gift} code={r.code} link={link} /> : <>
+          {r.gift ? <GiftHome /> : <>
           <div className="card rw-code-card">
             <span className="small muted">Your referral code</span>
             <div className="rw-code">{r.code}</div>
@@ -133,7 +134,8 @@ export function ReferPage() {
             {r.freeStore.used ? <Alert kind="success">You have used your free store activation.</Alert> : r.freeStore.eligible ? <Link to="/agent" className="btn btn-yellow btn-block">Open my store for free</Link> : null}
           </div>
 
-          <h2 className="rw-h2">Your friends</h2>
+          {(!r.gift || r.referrals.length > 0) && <>
+          <h2 className="rw-h2">{r.gift ? 'Friends who made an account' : 'Your friends'}</h2>
           <div className="card" style={{ paddingTop: 4, paddingBottom: 4 }}>
             {r.referrals.length === 0 ? <Empty icon={<IcUsers />} title="No one yet">Share your link. Friends who sign up with it appear here.</Empty> : r.referrals.map((x: any, i: number) => (
               <div key={i} className="list-row">
@@ -143,7 +145,8 @@ export function ReferPage() {
               </div>
             ))}
           </div>
-          <p className="tiny muted" style={{ marginTop: 12 }}>Referring yourself, or sending a friend's first bundle to your own number, does not count.{r.gift ? ' A number that has bought here before is not a new friend. Our team checks accounts that look like the same person.' : ' Some referrals are checked by our team before commission is paid.'}</p>
+          </>}
+          {!r.gift && <p className="tiny muted" style={{ marginTop: 12 }}>Referring yourself, or sending a friend's first bundle to your own number, does not count. Some referrals are checked by our team before commission is paid.</p>}
         </>
       )}
     </RewardsShell>

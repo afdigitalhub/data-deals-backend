@@ -22,6 +22,7 @@ import { creditRefund, debitForOrder, reconcileDeposits } from './wallet.js';
 import { clearUnpaidAfa, reconcileServicePayments } from './storeservices.js';
 import { agentBySlug, agentByUser, creditStoreProfit, normalizeCode, promoUses, reconcileFeePayments, reverseStoreProfit, storeQuote, agentRenewalReminders } from './agents.js';
 import { availablePhoneCredits, reservePhoneCredit, voidSpinFromOrder } from './orderspin.js';
+import { linkForOrder } from './refgift.js';
 import { availableInviteCredits, platformPromo, releaseInviteCredit, rewardDiscountBps, rewardsOnDelivered, rewardsOnRefund } from './rewards.js';
 export { customerStatus, customerTimeline } from './status.js';
 export { clearEtaCache } from './eta.js';
@@ -155,7 +156,7 @@ export async function quote(productId: number, amountMinor: number | undefined, 
 
 // ---------- Create order + start payment ----------
 export type PayMethod = 'mobile_money' | 'card' | 'wallet';
-export interface CreateOrderInput { idempotencyKey: string; productId: number; networkCode: string; recipientPhone: string; amountMinor?: number; email?: string; contactPhone?: string; referralCode?: string; paymentMethod?: PayMethod; storeSlug?: string; promoCode?: string; promoCodes?: string[]; inviteToken?: string; trialAccepted?: boolean; refundMomo?: string; /** Only makes the order: a list of orders shares one payment, started by paygroups.ts. */ noPayment?: boolean }
+export interface CreateOrderInput { giftCode?: string; idempotencyKey: string; productId: number; networkCode: string; recipientPhone: string; amountMinor?: number; email?: string; contactPhone?: string; referralCode?: string; paymentMethod?: PayMethod; storeSlug?: string; promoCode?: string; promoCodes?: string[]; inviteToken?: string; trialAccepted?: boolean; refundMomo?: string; /** Only makes the order: a list of orders shares one payment, started by paygroups.ts. */ noPayment?: boolean }
 
 export interface PriceInput { productId: number; amountMinor?: number; storeSlug?: string; promoCodes?: string[]; recipientPhone?: string | null; contactPhone?: string | null; email?: string | null; inviteToken?: string }
 
@@ -322,6 +323,7 @@ export async function createOrder(ctx: Ctx, input: CreateOrderInput) {
   if (input.referralCode && agentSettings?.enabled && !store) {
     agent = await one(`SELECT id, commission_bps FROM agents WHERE referral_code = $1 AND status = 'active' AND (user_id IS NULL OR user_id <> $2)`, [input.referralCode.toUpperCase(), ctx.user?.id ?? 0]);
   }
+  const giftLink = input.storeSlug ? null : await linkForOrder(input.giftCode); // a friend's free data link (main site only)
   const commission = agent ? bpsOf(qt.priceMinor, agent.commission_bps ?? agentSettings.default_commission_bps) : 0;
 
   const snapshot = { name: product.name, kind: product.kind, network: product.network_code, data_mb: product.data_mb, validity_label: product.validity_label, category: product.category, ...(trial ? { trial } : {}) };
@@ -339,6 +341,7 @@ export async function createOrder(ctx: Ctx, input: CreateOrderInput) {
             qt.network, qt.productId, qt.kind, snapshot, qt.faceValueMinor, qt.priceMinor, qt.feeMinor, qt.totalMinor, qt.expectedCostMinor, qt.currency,
             agent?.id ?? null, commission, paymentsMode() !== 'live', ctx.ip], db);
         await addEvent(db, o.id, 'created', `Order created for ${qt.name} to ${input.recipientPhone}`, { type: ctx.user ? 'customer' : 'system', userId: ctx.user?.id }, { total_minor: qt.totalMinor, discounts: pr.lines });
+        if (giftLink) { await db.query('UPDATE orders SET gift_link_id = $2 WHERE id = $1', [o.id, giftLink]); o.gift_link_id = giftLink; }
         if (trial) await addEvent(db, o.id, 'trial_accepted', `Trial order for an unverified number. The customer accepted this warning: "${TRIAL_WARNING}" Refund Mobile Money number: ${trial.refund_momo}.`, { type: 'customer', userId: ctx.user?.id }, trial);
         if (pr.platform || pr.rewardDiscount || pr.credit || pr.inviteTokenId) {
           await db.query(`UPDATE orders SET platform_promo_id = $2, platform_discount_minor = $3, reward_discount_minor = $4, invite_credit_minor = $5, invite_token_id = $6 WHERE id = $1`,

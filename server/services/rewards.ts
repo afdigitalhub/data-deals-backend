@@ -7,7 +7,7 @@ import { bpsOf, formatGhs } from '../lib/util.js';
 import { HttpError, conflict, notFound, type Ctx } from '../http/core.js';
 import { audit } from './audit.js';
 import { alertAdmins, notify } from './notify.js';
-import { awardGifts, giftOnDelivered, giftOnRefund, giftRuleFor, giftSummary } from './refgift.js';
+import { giftOnDelivered, giftOnRefund, giftRuleFor, giftSummary } from './refgift.js';
 import { getSetting } from './settings.js';
 import { lockWallet, walletBalance } from './wallet.js';
 import { phoneCreditDelivered, releasePhoneCredit, spinAllowance, voidSpinFromOrder } from './orderspin.js';
@@ -128,13 +128,14 @@ async function referrerNumbers(db: Queryable, referrerId: number): Promise<Set<s
 }
 
 async function referralOnDelivered(db: Queryable, order: any) {
+  const counted = await giftOnDelivered(db, order);
   if (!order.user_id) return;
   const s = await rewardsSettings();
   if (!s.referral.enabled) return;
   const r = await one('SELECT * FROM referrals WHERE referred_user_id = $1 FOR UPDATE', [order.user_id], db);
   if (!r || r.status === 'blocked') return;
   const gift = await giftRuleFor(Number(r.referrer_user_id), db);
-  if (gift) return giftOnDelivered(db, order, r, gift);
+  if (gift) { if (counted && r.status === 'joined') await db.query(`UPDATE referrals SET status = 'verified', verified_at = now(), first_purchase_at = COALESCE(first_purchase_at, $2) WHERE id = $1`, [r.id, order.paid_at]); return; }
   if (r.status === 'joined') {
     // Anti-abuse: the first delivery must not go to one of the referrer's own numbers.
     const mine = await referrerNumbers(db, Number(r.referrer_user_id));
@@ -228,7 +229,6 @@ export async function adminFlagReferral(ctx: Ctx, id: number, flagged: boolean, 
         await db.query(`UPDATE referral_commissions SET status = 'paid', paid_at = now() WHERE id = $1`, [c.id]);
         await creditReward(db, Number(c.referrer_user_id), Number(c.amount_minor), `refc:${c.order_id}`, `Referral commission on ${c.reference} (after review)`);
       }
-      const gift = await giftRuleFor(Number(r.referrer_user_id), db); if (gift) await awardGifts(db, Number(r.referrer_user_id), gift);
     }
     await audit(ctx, flagged ? 'referral.flag' : 'referral.unflag', 'referral', id, { flagged: r.flagged }, { flagged, note }, db);
   });

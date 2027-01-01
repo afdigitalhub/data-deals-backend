@@ -92,6 +92,7 @@ const checkoutSchema = z.object({
   email: zEmail.optional(),
   contact_phone: zPhone.optional(),
   referral_code: z.string().trim().max(20).optional(),
+  gift_code: z.string().trim().max(12).optional(),
   payment_method: z.enum(['mobile_money', 'card', 'wallet']).optional(),
   store_slug: z.string().trim().toLowerCase().max(30).optional(),
   promo_code: z.string().trim().max(24).optional(),
@@ -200,7 +201,7 @@ export function registerPublicRoutes(r: Router) {
     if (ctx.user && ctx.user.status !== 'active') throw new HttpError(403, 'Your account is restricted. Please contact support.', 'restricted');
     const res = await createOrder(ctx, {
       idempotencyKey: b.idempotency_key, productId: b.product_id, networkCode: b.network_code, recipientPhone: b.recipient_phone,
-      amountMinor: b.amount_minor, email: b.email, contactPhone: b.contact_phone, referralCode: b.referral_code, paymentMethod: b.payment_method, storeSlug: b.store_slug || undefined, promoCode: b.promo_code || undefined, promoCodes: b.promo_codes, trialAccepted: b.trial_accepted, refundMomo: b.refund_momo, inviteToken: b.invite_token || undefined,
+      amountMinor: b.amount_minor, email: b.email, contactPhone: b.contact_phone, referralCode: b.referral_code, giftCode: b.gift_code, paymentMethod: b.payment_method, storeSlug: b.store_slug || undefined, promoCode: b.promo_code || undefined, promoCodes: b.promo_codes, trialAccepted: b.trial_accepted, refundMomo: b.refund_momo, inviteToken: b.invite_token || undefined,
     });
     // Link-group attribution: only main-site orders (agent store orders count under the agent's own group).
     if (b.payer_phone) await q(`UPDATE payments SET gateway_response = COALESCE(gateway_response, '') || $2 WHERE order_id = (SELECT id FROM orders WHERE reference = $1) AND gateway_response IS NULL`, [res.reference, `payer ${b.payer_phone}`]);

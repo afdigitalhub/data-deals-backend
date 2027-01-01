@@ -4,7 +4,7 @@ import { one, q } from '../db/pool.js';
 import { zText, zNetwork, zPhone, page } from '../lib/util.js';
 import { adminClaims, claimAvailability, claimCode } from '../services/claims.js';
 import { claimFree, freeAvailable } from '../services/freecodes.js';
-import { adminGifts, claimGift } from '../services/refgift.js';
+import { adminCheckBuyer, adminGifts, adminRefuseGift, adminSendGift, changeNumber, claimGift, seeLink, startLink } from '../services/refgift.js';
 import { conflict, notFound, type Router } from '../http/core.js';
 import { rateLimit } from '../http/security.js';
 import { requirePerm, requireUser } from '../auth/sessions.js';
@@ -21,11 +21,16 @@ import {
 export function registerRewardRoutes(r: Router) {
   // ---------- Customers, agents and resellers ----------
   r.get('/api/rewards/referral', requireUser, async (ctx) => ({ referral: await referralSummary(ctx.user!.id), link: `${config.publicBaseUrl}/register?ref=` }));
-  r.post('/api/rewards/gifts/:id/claim', requireUser, rateLimit('prize-claim', 15, 10 * 60_000), async (ctx) => {
-    const b = z.object({ phone: zPhone.nullable().optional() }).parse(ctx.body || {});
-    return { claim: await claimGift(ctx, Number(ctx.params.id) || 0, b.phone ?? null) };
-  });
-  r.get('/api/admin/rewards/gifts', requirePerm('customers.view'), async () => ({ gifts: await adminGifts() }));
+  // Refer friends, get free data. Open to everybody: a guest is known by the key their phone keeps, or the number they gave.
+  const zWho = z.object({ code: z.string().trim().max(12).optional(), key: z.string().max(64).optional(), phone: zPhone.optional() });
+  r.post('/api/gift-link', rateLimit('gift-link', 12, 10 * 60_000), async (ctx) => ({ gift: await startLink(ctx, z.object({ phone: zPhone }).parse(ctx.body).phone) }));
+  r.post('/api/gift-link/see', rateLimit('gift-link-see', 90, 60_000), async (ctx) => { const b = zWho.parse(ctx.body || {}); return { gift: await seeLink(ctx, b.code ?? null, b) }; });
+  r.post('/api/gift-link/number', rateLimit('gift-link', 12, 10 * 60_000), async (ctx) => { const b = z.object({ code: z.string().trim().max(12), key: z.string().max(64), phone: zPhone }).parse(ctx.body); return { gift: await changeNumber(ctx, b.code, b.key, b.phone) }; });
+  r.post('/api/gift-link/gifts/:id/claim', rateLimit('prize-claim', 15, 10 * 60_000), async (ctx) => ({ gift: await claimGift(ctx, Number(ctx.params.id) || 0, zWho.parse(ctx.body || {})) }));
+  r.get('/api/admin/rewards/gifts', requirePerm('customers.view'), async () => adminGifts());
+  r.post('/api/admin/rewards/gifts/:id/send', requirePerm('orders.fulfil'), async (ctx) => adminSendGift(ctx, Number(ctx.params.id) || 0));
+  r.post('/api/admin/rewards/gifts/:id/refuse', requirePerm('orders.fulfil'), async (ctx) => { await adminRefuseGift(ctx, Number(ctx.params.id) || 0, z.object({ note: zText(200, 3) }).parse(ctx.body).note); return { ok: true }; });
+  r.post('/api/admin/rewards/friends/:id', requirePerm('orders.fulfil'), async (ctx) => { await adminCheckBuyer(ctx, Number(ctx.params.id) || 0, z.object({ allow: z.boolean() }).parse(ctx.body).allow); return { ok: true }; });
   r.post('/api/rewards/referral/choice', requireUser, async (ctx) => {
     const b = z.object({ choice: z.enum(['commission', 'discount']) }).parse(ctx.body);
     await setRewardChoice(ctx.user!.id, b.choice);

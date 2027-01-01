@@ -5,6 +5,7 @@ import { DayBox } from '../components/DayBox';
 import { RecordBox } from './RecordBox';
 import { MoneyBox } from './MoneyBox';
 import { WaitingOrders } from './WaitingOrders';
+import { GiftInbox } from './gifts';
 import { RefundInbox } from './power';
 import { TopAgents } from './TopAgents';
 import { PeopleRotor, OFFICE, XMAS } from '../components/PeopleRotor';
@@ -538,6 +539,7 @@ export function CommandCenter() {
       {canMoney && <MoneyBox canWrite={perms.includes('suppliers.manage')} />}
       {h?.problems && <SiteCheck list={h.problems} />}
       {perms.includes('payments.view') && <RefundInbox />}
+      {perms.includes('orders.fulfil') && perms.includes('customers.view') && <GiftInbox />}
       <WaitingOrders />
       {perms.includes('agents.manage') && <TopAgents />}
       {canMoney ? <RecordBox /> : <DayBox role="admin" />}

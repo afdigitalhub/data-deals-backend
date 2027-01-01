@@ -14,7 +14,8 @@ export function placeOf(a: { title: string; body: string }): { to: string; label
   if (/refund/i.test(a.title)) return { to: '/admin/cancelled?tab=refunds', label: 'Open refunds' };
   if (/under review/i.test(a.title)) return { to: '/admin/review', label: 'Open Needs review' };
   if (/wallet is empty|is slow|is faster than/i.test(a.title)) return { to: '/admin/suppliers', label: 'Open suppliers' };
-  if (/referral|referring/i.test(a.title)) return { to: '/admin/rewards', label: 'Open rewards' };
+  if (/referring/i.test(a.title)) return { to: '/admin/rewards?tab=gifts', label: 'Open Free data' };
+  if (/referral/i.test(a.title)) return { to: '/admin/rewards', label: 'Open rewards' };
   if (/agent/i.test(a.title)) return { to: '/admin/agents', label: 'Open agents' };
   if (/support (message|reply)/i.test(a.title)) return { to: '/admin/support', label: 'Open support' };
   return null;
