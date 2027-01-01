@@ -7,37 +7,38 @@ import { ApiError, del, get, patch, post, safeStorage } from '../lib/api';
 import { Orb, type Mood } from './orb';
 import { canHear, hear, hush, speak, type Ear as EarT } from './voice';
 
-interface Item { id: number; kind: 'note' | 'todo' | 'person'; text: string; phone: string | null; dueAt: string | null; done: boolean; createdAt: string }
+interface Item { id: number; kind: 'note' | 'todo' | 'person' | 'fact' | 'nick'; value: string | null; text: string; phone: string | null; dueAt: string | null; done: boolean; createdAt: string }
 interface Enq { name: string; service: string; createdAt: string }
 type Card = { kind: 'say' } | { kind: 'write'; item: Item } | { kind: 'message'; who: string; phone: string | null; text: string } | { kind: 'number'; who: string; text: string; call?: boolean } | { kind: 'open'; name: string; url: string } | { kind: 'remind'; item: Item } | { kind: 'help' } | { kind: 'prices' };
-type Wait = { for: 'text'; who: string; phone: string | null } | { for: 'who' } | null;
+type Wait = { for: 'text'; who: string; phone: string | null } | { for: 'who' } | { for: 'yes'; name: string; url: string } | null;
 const store = safeStorage(); const LAPTOP = typeof matchMedia !== 'undefined' && matchMedia('(hover: hover) and (pointer: fine)').matches;
 const when = (d: Date) => { const n = new Date(); const day = (x: Date) => x.toDateString(); const tm = new Date(n); tm.setDate(n.getDate() + 1); const time = d.toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', hour12: true }).replace(/ ?([ap]m)/i, (_m, x) => ' ' + x.toUpperCase()); return `${day(d) === day(n) ? 'today' : day(d) === day(tm) ? 'tomorrow' : d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })} at ${time}`; };
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const list = (a: string[]) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`);
-const HELP: [string, string][] = [['Write this: I will deliver on Monday', 'Types it and saves it'], ['Message Richard: your site is ready', 'Prepares it on WhatsApp'], ["Save Ama's number 024 123 4567", 'Keeps the person'], ['Remind me to call Mohammed at 3pm', 'Adds it to your list'], ['What do I have today?', 'Reads your list'], ['Done with call Mohammed', 'Ticks it off'], ['Open AIG', 'Opens a site or app page'], ['Play gospel music on YouTube', 'Searches YouTube'], ['Any new enquiries?', 'Who wrote to you'], ['Are my sites working?', 'Checks your 3 sites'], ['How much is an online store?', 'Your own price'], ['What is 15 percent of 2000?', 'Does the sum'], ['Read my last note', 'Reads it aloud']];
+const HELP: [string, string][] = [['Write this: I will deliver on Monday', 'Types it and saves it'], ['Message Richard: your site is ready', 'Prepares it on WhatsApp'], ["Save Ama's number 024 123 4567", 'Keeps the person'], ['Remind me to call Mohammed at 3pm', 'Adds it to your list'], ['What do I have today?', 'Reads your list'], ['Done with call Mohammed', 'Ticks it off'], ['Call my woman', 'Opens your phone with the number'], ['Remember that my birthday is in June', 'Keeps it about you'], ['Open AIG', 'Opens a site or app page'], ['Play gospel music on YouTube', 'Searches YouTube'], ['Any new enquiries?', 'Who wrote to you'], ['Are my sites working?', 'Checks your 3 sites'], ['How much is an online store?', 'Your own price'], ['What is 15 percent of 2000?', 'Does the sum'], ['Read my last note', 'Reads it aloud']];
 
 export function TempoPage() {
   const [items, setItems] = useState<Item[] | null>(null); const [enq, setEnq] = useState<Enq[]>([]); const [name, setName] = useState('Adonle');
   const [mood, setMood] = useState<Mood>('rest'); const [heard, setHeard] = useState(''); const [line, setLine] = useState(''); const [card, setCard] = useState<Card>({ kind: 'say' });
-  const [dict, setDict] = useState<string | null>(null); const [typed, setTyped] = useState(''); const [tab, setTab] = useState<'todo' | 'note' | 'person'>('todo'); const [err, setErr] = useState('');
+  const [dict, setDict] = useState<string | null>(null); const [typed, setTyped] = useState(''); const [tab, setTab] = useState<'todo' | 'note' | 'person' | 'fact'>('todo'); const [err, setErr] = useState('');
   const [voice, setVoice] = useState(store.get('tempo_voice') !== 'off'); const [wake, setWake] = useState(false); const [copied, setCopied] = useState(false);
-  const pulse = useRef(0); const ear = useRef<EarT | null>(null); const turn = useRef(0); const L = useRef({ items: [] as Item[], enq: [] as Enq[], voice: true, wake: false, card: { kind: 'say' } as Card, wait: null as Wait, dict: null as string | null });
+  const pulse = useRef(0); const ear = useRef<EarT | null>(null); const turn = useRef(0); const L = useRef({ items: [] as Item[], enq: [] as Enq[], voice: true, wake: false, card: { kind: 'say' } as Card, wait: null as Wait, dict: null as string | null, brain: false, past: [] as { me: boolean; text: string }[] });
   Object.assign(L.current, { items: items ?? [], enq, voice, wake, card, dict, name });
+  const nicks = () => Object.fromEntries(L.current.items.filter((x) => x.kind === 'nick').map((x) => [x.text, x.value ?? '']));
   const people = () => L.current.items.filter((x) => x.kind === 'person');
 
-  const load = useCallback(async () => { try { const r = await get<{ name: string; items: Item[]; enquiries: Enq[] }>('/api/tempo'); setItems(r.items); setEnq(r.enquiries); setName(r.name); setErr(''); } catch (e) { setErr(e instanceof ApiError ? e.message : 'TEMPO could not load. Refresh the page.'); setItems((x) => x ?? []); } }, []);
+  const load = useCallback(async () => { try { const r = await get<{ name: string; items: Item[]; enquiries: Enq[]; brain: boolean }>('/api/tempo'); L.current.brain = r.brain; setItems(r.items); setEnq(r.enquiries); setName(r.name); setErr(''); } catch (e) { setErr(e instanceof ApiError ? e.message : 'TEMPO could not load. Refresh the page.'); setItems((x) => x ?? []); } }, []);
   useEffect(() => { document.title = 'TEMPO'; void load(); const t = setInterval(() => { if (!document.hidden) void load(); }, 120_000); return () => { clearInterval(t); turn.current++; ear.current?.stop(); hush(); }; }, [load]);
 
   const rest = () => { setMood('rest'); if (L.current.wake) setTimeout(listenWake, 250); };
   /** Shows the answer, says it, and listens again when TEMPO asked him something. */
   const reply = (text: string, c: Card = { kind: 'say' }, askMore = false) => {
-    setLine(text); setCard(c); const mine = ++turn.current; ear.current?.stop(); ear.current = null;
+    setLine(text); setCard(c); L.current.past = [...L.current.past, { me: false, text: text.slice(0, 600) }].slice(-8); const mine = ++turn.current; ear.current?.stop(); ear.current = null;
     const next = () => { if (mine !== turn.current) return; if (askMore && canHear) listen(); else rest(); };
     if (L.current.voice) { setMood('speak'); speak(text, next); } else if (askMore) setTimeout(next, 300); else rest();
   };
   const fail = (e: unknown) => reply(e instanceof ApiError ? e.message : 'That did not work. Please try again.');
-  const add = async (b: { kind: Item['kind']; text: string; phone?: string; due_at?: string | null }) => { const r = await post<{ item: Item }>('/api/tempo/items', b); setItems((x) => [r.item, ...(x ?? []).filter((y) => y.id !== r.item.id)]); return r.item; };
+  const add = async (b: { kind: Item['kind']; text: string; value?: string; phone?: string; due_at?: string | null }) => { const r = await post<{ item: Item }>('/api/tempo/items', b); setItems((x) => [r.item, ...(x ?? []).filter((y) => y.id !== r.item.id)]); return r.item; };
   const change = async (id: number, b: { text?: string; done?: boolean }) => { const r = await patch<{ item: Item }>(`/api/tempo/items/${id}`, b); setItems((x) => (x ?? []).map((y) => (y.id === id ? r.item : y))); return r.item; };
   const drop = async (id: number) => { await del(`/api/tempo/items/${id}`); setItems((x) => (x ?? []).filter((y) => y.id !== id)); };
   const person = (who: string) => { const w = who.toLowerCase().trim(); return people().find((p) => p.text.toLowerCase() === w) ?? people().find((p) => p.text.toLowerCase().split(' ')[0] === w.split(' ')[0]) ?? null; };
@@ -46,21 +47,38 @@ export function TempoPage() {
     // On a phone the real app opens. The phone only allows that right after a touch, so the button is there for the rest of the time.
     const app = appLink(url, navigator.userAgent); if (app) { const touch = !!(navigator as any).userActivation?.isActive; reply(words && touch ? words : touch ? `Opening ${nm}.` : `Tap the button to open ${nm}.`, { kind: 'open', name: nm, url: app }); if (touch) location.href = app; return; }
     const w = window.open(url, '_blank'); if (w) { try { w.opener = null; } catch { /* another site */ } reply(words ?? `Opening ${nm}.`, { kind: 'open', name: nm, url }); } else reply(`${cap(nm)} is ready. Tap the button to open it.`, { kind: 'open', name: nm, url }); };
+  /** On a phone this opens the phone app with the number ready. The phone itself asks for the last green tap. */
+  const ring = (p: Item) => { const url = `tel:${p.phone}`; const phone = /android|iphone|ipad/i.test(navigator.userAgent); reply(phone ? `Calling ${p.text}. Press the green button.` : `Use your phone to call ${p.text}. The number is ${p.phone}.`, { kind: 'open', name: `Call ${p.text}`, url }); if (phone) location.href = url; };
   const message = (who: string, text: string) => {
     if (!who) { L.current.wait = { for: 'who' }; reply('Who should I message?', { kind: 'say' }, true); return; }
     const p = person(who); const nm = p?.text ?? cap(who);
     if (!text) { L.current.wait = { for: 'text', who: nm, phone: p?.phone ?? null }; reply(`What should I tell ${nm}?`, { kind: 'say' }, true); return; }
-    const t = tidy(text); if (!p) { reply(`I do not have ${nm}'s number yet. Type it once and I will keep it.`, { kind: 'number', who: nm, text: t }); return; }
+    const t = tidy(text); if (!p) { reply(/^my\b/i.test(nm) ? `Who is ${nm.toLowerCase().replace(/^my/, 'your')}? Say, ${nm.toLowerCase()} is, then the name.` : `I do not have ${nm}'s number yet. Type it once and I will keep it.`, { kind: 'number', who: nm, text: t }); return; }
     reply(`Your message to ${nm} is ready. Check it, then tap Send on WhatsApp.`, { kind: 'message', who: nm, phone: p.phone, text: t });
   };
 
+  /** What the rules do not cover goes to the thinking part, when it is switched on. It may hand back one of TEMPO's own commands. */
+  const ask = async (i: Intent): Promise<boolean> => {
+    if (!L.current.brain) return false; const said = L.current.past.filter((x) => x.me).at(-1)?.text ?? (i.type === 'unknown' ? i.text : ''); if (!said) return false;
+    setLine('Let me think…'); setMood('think'); const mine = ++turn.current; const r = await post<{ say: string | null; do: string }>('/api/tempo/ask', { text: said, before: L.current.past.slice(0, -1).slice(-6) }).catch(() => null);
+    if (mine !== turn.current) return true; if (!r?.say) return false;
+    const next = r.do ? understand(r.do, people().map((p) => p.text), new Date(), nicks()) : null;
+    if (next && ['message', 'call', 'remind', 'write', 'open', 'search'].includes(next.type)) { await act(next); return true; }
+    reply(r.say, { kind: 'say' }, /\?\s*$/.test(r.say)); return true;
+  };
   const act = async (i: Intent) => {
     const all = L.current.items; const notes = all.filter((x) => x.kind === 'note'); const open = all.filter((x) => x.kind === 'todo' && !x.done).sort((a, b) => (a.dueAt ?? '9').localeCompare(b.dueAt ?? '9'));
     switch (i.type) {
       case 'write': { const item = await add({ kind: 'note', text: i.text }); setTab('note'); return reply('I have written it and saved it.', { kind: 'write', item }); }
       case 'dictate': if (!canHear) return reply('This browser cannot listen. Type below, or open TEMPO in Chrome.'); setDict(''); L.current.dict = ''; return reply('Go on, I am writing. Tap the light when you finish.', { kind: 'say' }, true);
       case 'message': return message(i.who, i.text);
-      case 'call': { const p = person(i.who); if (!p) return reply(`I do not have ${cap(i.who)}'s number yet. Type it once and I will keep it.`, { kind: 'number', who: cap(i.who), text: '', call: true }); return reply(`Tap to call ${p.text}.`, { kind: 'open', name: `Call ${p.text}`, url: `tel:${p.phone}` }); }
+      case 'call': { const p = person(i.who); if (!p) return /^my\b/i.test(i.who) ? reply(`Who is ${i.who.toLowerCase().replace(/^my/, 'your')}? Say, ${i.who.toLowerCase()} is, then the name.`, { kind: 'say' }, true) : reply(`I do not have ${cap(i.who)}'s number yet. Type it once and I will keep it.`, { kind: 'number', who: cap(i.who), text: '', call: true }); return ring(p); }
+      case 'nick': { await add({ kind: 'nick', text: i.nick, value: i.name }); const p = person(i.name); setTab(p ? 'fact' : 'person'); return p ? reply(`Okay, I will remember. ${i.name} is your ${i.nick}.`) : reply(`Okay. ${i.name} is your ${i.nick}. Type the number once, so I can call or message.`, { kind: 'number', who: i.name, text: '' }); }
+      case 'whoIs': { const n = nicks()[i.nick]; return reply(n ? `Your ${i.nick} is ${n}.` : `You have not told me yet. Say, my ${i.nick} is, then the name.`); }
+      case 'fact': await add({ kind: 'fact', text: i.text }); setTab('fact'); return reply('Okay, I will remember that.');
+      case 'facts': { const f = all.filter((x) => x.kind === 'fact'); setTab('fact'); return reply(f.length ? `This is what I know. ${f.slice(0, 8).map((x) => x.text.replace(/[.]$/, '')).join('. ')}.` : 'I do not know much yet. Say, remember that, then tell me something.'); }
+      case 'talk': if (i.only) { L.current.past = []; return reply(i.say); } if (await ask(i)) return; if (i.offer) L.current.wait = { for: 'yes', name: /maps/.test(i.offer) ? 'food near you' : 'YouTube', url: i.offer }; return reply(i.say, i.offer ? { kind: 'open', name: /maps/.test(i.offer) ? 'food near me' : 'music on YouTube', url: appLink(i.offer, navigator.userAgent) ?? i.offer } : { kind: 'say' }, !!i.offer);
+      case 'yes': return reply('Okay. What should I do?', { kind: 'say' }, true);
       case 'person': { const p = await add({ kind: 'person', text: i.name, phone: i.phone }); setTab('person'); return reply(`Saved. ${p.text}, ${p.phone}.`); }
       case 'open': return go(i.name, i.url);
       case 'search': return go(i.where === 'youtube' ? `${i.what} on YouTube` : i.what, i.where === 'youtube' ? `https://www.youtube.com/results?search_query=${encodeURIComponent(i.what)}` : `https://www.google.com/search?q=${encodeURIComponent(i.what)}`, i.where === 'youtube' ? `Here is ${i.what} on YouTube.` : `Searching for ${i.what}.`);
@@ -83,16 +101,18 @@ export function TempoPage() {
       case 'who': return reply('I am TEMPO, built for Adonle Fameye. I write, remind, open and answer for you.');
       case 'help': return reply('Here is what you can say to me.', { kind: 'help' });
       case 'stop': hush(); setLine('Okay.'); setCard({ kind: 'say' }); turn.current++; return rest();
-      default: return reply('I do not know that one yet. You can keep it as a note, or search for it.', { kind: 'say' });
+      default: if (await ask(i)) return; return reply('I do not know that one yet. You can keep it as a note, or search for it.', { kind: 'say' });
     }
   };
   const take = (said: string) => {
-    setHeard(said); const w = L.current.wait; L.current.wait = null; const plain = (afterWake(said) ?? said).trim(); const c = L.current.card;
+    setHeard(said); L.current.past = [...L.current.past, { me: true, text: said.slice(0, 600) }].slice(-8); const w = L.current.wait; L.current.wait = null; const plain = (afterWake(said) ?? said).trim(); const c = L.current.card;
     if (c.kind === 'message' && /^(yes|send|send it|yes send( it)?|okay send( it)?|go ahead)[.!]?$/i.test(plain)) { go('WhatsApp', waLink(c.phone, c.text), 'Opening WhatsApp. Press send there.'); return; }
     if (/^(cancel|stop|never ?mind)[.!]?$/i.test(plain)) { void act({ type: 'stop' }); return; }
     if (w?.for === 'text') { reply(`Your message to ${w.who} is ready. Check it, then tap Send on WhatsApp.`, w.phone ? { kind: 'message', who: w.who, phone: w.phone, text: tidy(plain) } : { kind: 'number', who: w.who, text: tidy(plain) }); return; }
     if (w?.for === 'who') { message(plain.replace(/[.!?]$/, ''), ''); return; }
-    setMood('think'); act(understand(said, people().map((p) => p.text))).catch(fail);
+    if (w?.for === 'yes' && /^(yes|yeah|yep|sure|okay|ok|please do|do it|go ahead|yes please|alright)[.!]?$/i.test(plain)) { go(w.name, w.url); return; }
+    if (w?.for === 'yes' && /^(no|nope|no thanks?|no thank you)[.!]?$/i.test(plain)) { reply('Okay, no problem.'); return; }
+    setMood('think'); act(understand(said, people().map((p) => p.text), new Date(), nicks())).catch(fail);
   };
   const ears = (why: string) => { const m = { denied: 'I am not allowed to use the microphone. Tap the lock beside the web address, choose Permissions, allow Microphone, then refresh.', nomic: 'I cannot find a microphone on this device.', network: 'Your internet is weak, so I could not hear you. Try again, or type below.', silent: 'I did not hear anything. Tap the light and speak.', other: 'I did not catch that. Tap the light and try again.' } as Record<string, string>; return m[why] ?? m.other!; };
 
@@ -135,6 +155,7 @@ export function TempoPage() {
   const sendTyped = (e: FormEvent) => { e.preventDefault(); const t = typed.trim(); if (!t) return; setTyped(''); take(t); };
   const copy = async (t: string) => { try { await navigator.clipboard.writeText(t); setCopied(true); setTimeout(() => setCopied(false), 1800); } catch { setLine('Hold the words to copy them.'); } };
   const todo = (items ?? []).filter((x) => x.kind === 'todo').sort((a, b) => Number(a.done) - Number(b.done) || (a.dueAt ?? '9').localeCompare(b.dueAt ?? '9')); const notes = (items ?? []).filter((x) => x.kind === 'note'); const ppl = (items ?? []).filter((x) => x.kind === 'person').sort((a, b) => a.text.localeCompare(b.text));
+  const known = (items ?? []).filter((x) => x.kind === 'nick' || x.kind === 'fact').sort((a, b) => b.kind.localeCompare(a.kind));
   const status = dict !== null ? 'Writing. Tap the light to finish' : mood === 'listen' ? 'Listening' : mood === 'think' ? 'Working on it' : mood === 'speak' ? 'Speaking' : wake ? 'Say “Hey Tempo”' : canHear ? 'Tap the light and speak' : 'Type what you want below';
   const shown = line || (items === null ? 'Waking up…' : `Hello ${name}. What should I do?`);
 
@@ -156,17 +177,18 @@ export function TempoPage() {
           {dict !== null ? <p className="tp-dict">{tidy(`${dict} ${heard}`) || 'Your words will show here…'}</p> : <p className="tp-line" aria-live="polite">{shown}</p>}
           {err && <p className="tp-err">{err}</p>}
           {dict === null && <CardView key={card.kind + ('item' in card ? card.item.id : '') + ('text' in card ? card.text : '')} card={card} copied={copied} onCopy={copy} onHelp={(t) => { setTyped(t); document.getElementById('tempo-type')?.focus(); }} onSave={(id, text) => change(id, { text }).catch(fail)} onDelete={(id) => drop(id).then(() => { setCard({ kind: 'say' }); setLine('Deleted.'); }).catch(fail)}
-            onMessage={(who, text) => setCard({ kind: 'number', who, text })} onDone={(id) => change(id, { done: true }).then(() => { setCard({ kind: 'say' }); setLine('Ticked off. Well done.'); }).catch(fail)} onNumber={async (who, phone, text, call) => { const p = await add({ kind: 'person', text: who, phone }); if (call) reply(`Saved. Tap to call ${p.text}.`, { kind: 'open', name: `Call ${p.text}`, url: `tel:${p.phone}` }); else reply(`Saved. Your message to ${p.text} is ready.`, { kind: 'message', who: p.text, phone: p.phone, text }); }} onEdit={(text) => setCard((c) => (c.kind === 'message' ? { ...c, text } : c))} />}
+            onMessage={(who, text) => setCard({ kind: 'number', who, text })} onDone={(id) => change(id, { done: true }).then(() => { setCard({ kind: 'say' }); setLine('Ticked off. Well done.'); }).catch(fail)} onNumber={async (who, phone, text, call) => { const p = await add({ kind: 'person', text: who, phone }); if (call) ring(p); else if (!text) reply(`Saved. Now you can say, call ${p.text}.`); else reply(`Saved. Your message to ${p.text} is ready.`, { kind: 'message', who: p.text, phone: p.phone, text }); }} onEdit={(text) => setCard((c) => (c.kind === 'message' ? { ...c, text } : c))} />}
           {/do not know that one/.test(line) && heard && <div className="tp-acts"><button type="button" className="tp-b" onClick={() => { void act({ type: 'write', text: tidy(heard) }).catch(fail); }}><Check size={17} />Keep as a note</button><button type="button" className="tp-b" onClick={() => { void act({ type: 'search', what: heard, where: 'google' }).catch(fail); }}><ExternalLink size={17} />Search Google</button></div>}
           <form className="tp-type" onSubmit={sendTyped}><Keyboard size={18} aria-hidden="true" /><input id="tempo-type" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Or type here" aria-label="Type a command" maxLength={2000} autoComplete="off" enterKeyHint="send" /><button type="submit" aria-label="Send" disabled={!typed.trim()}><Send size={18} /></button></form>
           <button type="button" className="tp-help" onClick={() => void act({ type: 'help' })}>What can I say?</button>
         </section>
 
         <section className={`tp-side show-${tab}`} aria-label="Your things">
-          <div className="tp-tabs" role="tablist">{([['todo', `To do${todo.filter((x) => !x.done).length ? ` ${todo.filter((x) => !x.done).length}` : ''}`], ['note', 'Notes'], ['person', 'People']] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>
+          <div className="tp-tabs" role="tablist">{([['todo', `To do${todo.filter((x) => !x.done).length ? ` ${todo.filter((x) => !x.done).length}` : ''}`], ['note', 'Notes'], ['person', 'People'], ['fact', 'Me']] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>
           <Panel id="todo" title="To do" empty="Say “Remind me to call Ama at 3pm”." n={todo.length} loading={items === null}>{todo.map((x) => <li key={x.id} className={x.done ? 'is-done' : ''}><button type="button" className="tp-tick" aria-label={x.done ? `Put back ${x.text}` : `Done with ${x.text}`} onClick={() => change(x.id, { done: !x.done }).catch(fail)}>{x.done && <Check size={16} />}</button><div><b>{x.text}</b>{x.dueAt && <small className={!x.done && +new Date(x.dueAt) < Date.now() ? 'late' : ''}>{cap(when(new Date(x.dueAt)))}</small>}</div><Bin what={x.text} onYes={() => drop(x.id).catch(fail)} /></li>)}</Panel>
           <Panel id="note" title="Notes" empty="Say “Write this”, then your words." n={notes.length} loading={items === null}>{notes.map((x) => <li key={x.id}><button type="button" className="tp-open" onClick={() => { setLine('Here is your note.'); setCard({ kind: 'write', item: x }); window.scrollTo({ top: 0, behavior: 'smooth' }); }}><b>{x.text}</b><small>{cap(when(new Date(x.createdAt)))}</small></button><Bin what="this note" onYes={() => drop(x.id).then(() => setCard((c) => (c.kind === 'write' && c.item.id === x.id ? { kind: 'say' } : c))).catch(fail)} /></li>)}</Panel>
           <Panel id="person" title="People" empty="Add the people you message, so you can say their names." n={ppl.length} loading={items === null} top={<AddPerson onAdd={(t, phone) => add({ kind: 'person', text: t, phone })} />}>{ppl.map((x) => <li key={x.id}><div><b>{x.text}</b><small>{x.phone}</small></div><button type="button" className="tp-ib" aria-label={`Message ${x.text}`} onClick={() => message(x.text, '')}><MessageCircle size={18} /></button><a className="tp-ib" href={`tel:${x.phone}`} aria-label={`Call ${x.text}`}><Phone size={18} /></a><Bin what={x.text} onYes={() => drop(x.id).catch(fail)} /></li>)}</Panel>
+          <Panel id="fact" title="What TEMPO knows" empty="Say “Remember that…”, then tell me about you." n={known.length} loading={items === null}>{known.map((x) => <li key={x.id}><div><b>{x.kind === 'nick' ? `My ${x.text} is ${x.value}` : x.text}</b></div><Bin what={x.text} onYes={() => drop(x.id).catch(fail)} /></li>)}</Panel>
         </section>
       </main>
     </div>

@@ -31,7 +31,7 @@ export type Intent =
   | { type: 'open'; name: string; url: string } | { type: 'search'; what: string; where: 'google' | 'youtube' }
   | { type: 'remind'; text: string; due: Date | null } | { type: 'todos' } | { type: 'done'; text: string }
   | { type: 'enquiries' } | { type: 'sites' } | { type: 'readNote' } | { type: 'notes' } | { type: 'deleteNote' }
-  | { type: 'time' } | { type: 'date' } | { type: 'sum'; spoken: string; value: number } | { type: 'price'; id: string } | { type: 'prices' }
+  | { type: 'nick'; nick: string; name: string } | { type: 'whoIs'; nick: string } | { type: 'fact'; text: string } | { type: 'facts' } | { type: 'talk'; say: string; offer?: string; only?: boolean } | { type: 'yes' } | { type: 'time' } | { type: 'date' } | { type: 'sum'; spoken: string; value: number } | { type: 'price'; id: string } | { type: 'prices' }
   | { type: 'hello' } | { type: 'how' } | { type: 'thanks' } | { type: 'who' } | { type: 'help' } | { type: 'stop' } | { type: 'unknown'; text: string };
 
 const WAKE = /^(?:(?:hey|hi|hello|ok|okay|yo|hay)[\s,]+)?(?:tempo|temple|tempos|tempoo|tampo|tembo|tim ?po|ten ?po)\b[\s,.!:?]*/i;
@@ -114,10 +114,43 @@ function splitWho(rest: string, people: string[]): { who: string; text: string }
   const w = r.split(/\s+/); return { who: w[0] ?? '', text: strip(w.slice(1).join(' ')) };
 }
 
-export function understand(said: string, people: string[] = [], now = new Date()): Intent {
-  const raw = (afterWake(said) ?? said).trim().replace(/^(please|can you|could you|i want you to|i want to|help me( to)?|abeg|oya)\s+/i, '').replace(/^(please)\s+/i, '').replace(/\s+please[.!?]*$/i, '').trim();
+/** "My woman", "my girlfriend" and "my babe" are the same person to TEMPO. */
+const KIN: [RegExp, string][] = [[/^(woman|girl ?friend|girl|babe|baby|wife|love|lover|queen|sweetheart|madam)$/, 'woman'], [/^(mother|mum|mom|mama|mummy|mommy)$/, 'mother'], [/^(father|dad|papa|daddy)$/, 'father'], [/^(brother|bro)$/, 'brother'], [/^(sister|sis)$/, 'sister'], [/^(best friend|bestie)$/, 'best friend'], [/^(boss)$/, 'boss'], [/^(teacher|pastor|uncle|aunt|auntie|friend|manager|partner|landlord|barber|doctor|driver|cousin|son|daughter)$/, '']];
+const KINW = '(best friend|girl ?friend|woman|girl|babe|baby|wife|love|lover|queen|sweetheart|madam|mother|mum|mom|mama|mummy|mommy|father|dad|papa|daddy|brother|bro|sister|sis|bestie|boss|teacher|pastor|uncle|aunt|auntie|friend|manager|partner|landlord|barber|doctor|driver|cousin|son|daughter)';
+export const kin = (w: string) => { const x = w.toLowerCase().trim(); const k = KIN.find(([r]) => r.test(x)); return k ? k[1] || x : x; };
+
+/** Never sent anywhere and never answered with a joke. */
+const DANGER = /\b(kill(ing)? myself|suicid\w*|end (my life|it all)|want(ing)? to die|wanna die|hurt(ing)? myself|harm(ing)? myself|don'?t want to (live|be alive))\b/i;
+const TALK: [RegExp, string, string?][] = [
+  [/\b(hungry|starving|want to eat|need food)\b/, 'Then eat something, boss. You cannot build websites on an empty stomach. Should I find food near you?', 'https://www.google.com/maps/search/?api=1&query=restaurants+near+me'],
+  [/\bthirsty\b/, 'Drink some water now. I will wait for you.'],
+  [/\b(tired|sleepy|exhausted|stressed|worn out)\b/, 'You have worked hard. Rest small, your list is safe with me. Should I play something calm?', 'https://www.youtube.com/results?search_query=calm%20relaxing%20music'],
+  [/\bbored\b/, 'Let us change that. Should I play some music?', 'https://www.youtube.com/results?search_query=ghana%20music%20mix'],
+  [/\b(i('m| am) (sad|down|lonely|hurt|broken|not (okay|ok|fine|happy))|i feel (sad|down|lonely|bad))\b/, 'I am sorry you feel like that. Talk to someone close to you today, it helps. Should I play something soft for you?', 'https://www.youtube.com/results?search_query=soft%20gospel%20worship'],
+  [/\b(i('m| am) (sick|ill|unwell)|headache|fever|malaria)\b/, 'Sorry, boss. Rest and drink water. If it is strong or it stays, please see a doctor or a pharmacist today.'],
+  [/\b(i('m| am) (happy|excited)|i did it|i made it)\b/, 'I love to hear that. You earned it. Keep going.'],
+  [/\b(joke|make me laugh)\b/, 'A client said, make the website simple. Then he sent me twenty changes. Simple, he said.'],
+  [/\b(motivate|encourage) me\b|\bmotivation\b/, 'You started with a phone and an idea, and now real businesses run on your work. Finish one thing today, then the next one.'],
+  [/\bi love you\b|\bi miss you\b/, 'You are kind, boss. I am always here when you open me.'],
+  [/\bgood ?night\b/, 'Good night, boss. Sleep well. I will keep your list for tomorrow.'],
+  [/\b(stupid|useless|foolish|dumb)\b/, 'Sorry, boss. I am still learning. Tell me again in another way.'],
+];
+
+export function understand(said: string, people: string[] = [], now = new Date(), nicks: Record<string, string> = {}): Intent {
+  if (DANGER.test(said.replace(/’/g, "'"))) return { type: 'talk', only: true, say: 'I am sorry it is this heavy. Please do not stay alone with it. Call someone you trust right now and tell them how you feel. If you are in danger, call 112.' };
+  let raw = (afterWake(said) ?? said).trim().replace(/^(please|can you|could you|i want you to|i want to|help me( to)?|abeg|oya)\s+/i, '').replace(/^(please)\s+/i, '').replace(/\s+please[.!?]*$/i, '').trim();
   const t = raw.toLowerCase().replace(/[.!?]+$/, '').replace(/’/g, "'"); let m: RegExpExecArray | null;
   if (!t) return { type: 'hello' };
+  if (/^(yes|yeah|yep|sure|okay|ok|please do|do it|go ahead|yes please|alright)$/.test(t)) return { type: 'yes' };
+
+  // Who people are to him, and facts about him
+  if ((m = new RegExp(`^(?:remember (?:that )?)?my ${KINW}(?:'s name)?(?: is|'s)(?: called| named)? ([a-z][\\p{L}' -]{1,40}?)[.!?]*$`, 'iu').exec(raw)) && !/^(at|in|on|not|very|so|coming|sick|here|my|a|the|going|calling)\b/i.test(m[2]!)) return { type: 'nick', nick: kin(m[1]!), name: tidy(m[2]!) };
+  if ((m = new RegExp(`^(?:remember (?:that )?)?([a-z][\\p{L}' -]{1,40}?) is my ${KINW}[.!?]*$`, 'iu').exec(raw)) && !/^(who|what|where|how|this|that|she|he|it)\b/i.test(m[1]!)) return { type: 'nick', nick: kin(m[2]!), name: tidy(m[1]!) };
+  if ((m = new RegExp(`^(?:who is|who'?s|what is|what'?s) my ${KINW}(?:'s name)?$`, 'i').exec(t))) return { type: 'whoIs', nick: kin(m[1]!) };
+  if ((m = /^(?:remember|know|keep in mind|don'?t forget)(?: that| this)?[\s,:]+(.+)$/is.exec(raw)) && !/^to\b/i.test(m[1]!)) return { type: 'fact', text: tidy(m[1]!) };
+  if (/\bwhat do you know about me\b|\bwho am i\b|\btell me about (me|myself)\b|\bwhat do you remember\b/.test(t)) return { type: 'facts' };
+  // "Call my woman", "message my girlfriend I am late": the short name becomes the real one.
+  if ((m = new RegExp(`^((?:just )?(?:call|phone|ring|dial|message|text|whatsapp|tell|write to|send (?:an? )?(?:whatsapp )?(?:message|text)(?: to)?)) my ${KINW}\\b`, 'i').exec(raw)) && nicks[kin(m[2]!)]) raw = `${m[1]!.replace(/^just /i, '')} ${nicks[kin(m[2]!)]}${raw.slice(m[0].length)}`;
   if (/^(stop|cancel|quiet|be quiet|shut up|never ?mind|enough|stop (talking|listening))$/.test(t)) return { type: 'stop' };
 
   // Writing
@@ -133,7 +166,7 @@ export function understand(said: string, people: string[] = [], now = new Date()
   if ((m = /^(?:send\s+(?:an?\s+)?(?:whatsapp\s+)?(?:message|text|whatsapp)\s+to|send\s+(?:an?\s+)?(?:message|text)|message|text|whatsapp|write to|reply)\s+(.+)$/is.exec(raw))) return { type: 'message', ...splitWho(m[1]!, people) };
   if ((m = /^tell\s+(.+)$/is.exec(raw)) && !/^me\b/i.test(m[1]!)) return { type: 'message', ...splitWho(m[1]!, people) };
   if ((m = /^(?:send|message|text)$/i.exec(raw))) return { type: 'message', who: '', text: '' };
-  if ((m = /^(?:call|phone|ring|dial)\s+(.+)$/i.exec(raw))) return { type: 'call', who: m[1]!.replace(/[.!?]+$/, '') };
+  if ((m = /^(?:just )?(?:call|phone|ring|dial)\s+(.+)$/i.exec(raw))) return { type: 'call', who: m[1]!.replace(/[.!?]+$/, '').replace(/\s+(for me|now|right now|on phone|please)$/i, '').replace(/\s+for me$/i, '') };
 
   // To-do list
   if ((m = /^(?:remind me|set a reminder|reminder|don'?t let me forget|add(?: a)? (?:task|to ?do))(?:\s+(?:to|that|about|for))?[\s,:]+(.+)$/is.exec(raw)) || (m = /^add (.+?) to (?:my )?(?:to.?do )?(?:list|tasks)[.!?]*$/is.exec(raw))) { const x = takeTime(m[1]!, now); if (x.text) return { type: 'remind', text: tidy(x.text), due: x.due }; }
@@ -168,6 +201,7 @@ export function understand(said: string, people: string[] = [], now = new Date()
   if (/\b(what can you do|help|how do (i|you) (use|work)|commands?)\b/.test(t)) return { type: 'help' };
   if (/\b(who are you|your name|who (made|created|built) you)\b/.test(t)) return { type: 'who' };
   if (/\bhow are you\b|\bhow('s| is) it going\b|\bwhat'?s up\b/.test(t)) return { type: 'how' };
+  const talk = TALK.find(([r]) => r.test(t)); if (talk) return { type: 'talk', say: talk[1], ...(talk[2] ? { offer: talk[2] } : {}) };
   if (/^(thank|thanks|nice|good job|well done|medaase|great)\b/.test(t)) return { type: 'thanks' };
   if (/^(hey|hi|hello|good (morning|afternoon|evening)|are you there|tempo|yo)\b/.test(t)) return { type: 'hello' };
   return { type: 'unknown', text: raw };

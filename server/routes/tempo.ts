@@ -5,10 +5,11 @@ import { zPhone } from '../lib/util.js';
 import { HttpError, notFound, type Ctx, type Router } from '../http/core.js';
 import { rateLimit } from '../http/security.js';
 import { requireStaff } from '../auth/sessions.js';
+import { brainOn, think } from '../lib/brain.js';
 import { TEMPO_SITES } from '../../shared/tempo.js';
 
 const ownerOnly = (ctx: Ctx) => { requireStaff(ctx); if (ctx.user!.role !== 'owner') throw new HttpError(403, 'Only the owner can use TEMPO', 'forbidden'); };
-const view = (x: any) => ({ id: Number(x.id), kind: x.kind, text: x.text, phone: x.phone, dueAt: x.due_at, done: x.done, createdAt: x.created_at });
+const view = (x: any) => ({ id: Number(x.id), kind: x.kind, text: x.text, value: x.value, phone: x.phone, dueAt: x.due_at, done: x.done, createdAt: x.created_at });
 const zDue = z.string().datetime({ offset: true }).nullable();
 const MAX_ITEMS = 2000;
 
@@ -16,16 +17,20 @@ export function registerTempoRoutes(r: Router) {
   r.get('/api/tempo', ownerOnly, async (ctx) => {
     const items = await q('SELECT * FROM tempo_items WHERE user_id = $1 ORDER BY created_at DESC, id DESC LIMIT 2000', [ctx.user!.id]);
     const enq = await q<any>(`SELECT name, service, created_at FROM enquiries WHERE status = 'new' ORDER BY created_at DESC LIMIT 20`);
-    return { name: ctx.user!.full_name.split(' ')[0], items: items.map(view), enquiries: enq.map((e) => ({ name: e.name, service: e.service, createdAt: e.created_at })) };
+    return { name: ctx.user!.full_name.split(' ')[0], brain: brainOn(), items: items.map(view), enquiries: enq.map((e) => ({ name: e.name, service: e.service, createdAt: e.created_at })) };
   });
 
   r.post('/api/tempo/items', ownerOnly, rateLimit('tempo-add', 120, 10 * 60_000), async (ctx) => {
-    const b = z.object({ kind: z.enum(['note', 'todo', 'person']), text: z.string().trim().min(1, 'There is nothing to save').max(5000), phone: zPhone.nullish(), due_at: zDue.optional() }).parse(ctx.body);
+    const b = z.object({ kind: z.enum(['note', 'todo', 'person', 'fact', 'nick']), value: z.string().trim().min(1).max(60).optional(), text: z.string().trim().min(1, 'There is nothing to save').max(5000), phone: zPhone.nullish(), due_at: zDue.optional() }).parse(ctx.body);
     if (b.kind === 'person' && !b.phone) throw new HttpError(400, 'A phone number is needed for a person', 'need_phone');
     if (b.kind === 'person') {
       // Saving the same name again changes the number instead of making two.
       const old = await one(`UPDATE tempo_items SET phone = $3, updated_at = now() WHERE user_id = $1 AND kind = 'person' AND lower(text) = lower($2) RETURNING *`, [ctx.user!.id, b.text, b.phone]);
       if (old) return { item: view(old) };
+    }
+    if (b.kind === 'nick') {
+      if (!b.value) throw new HttpError(400, 'Who is it?', 'need_name');
+      return { item: view(await one(`INSERT INTO tempo_items (user_id, kind, text, value) VALUES ($1,'nick',lower($2),$3) ON CONFLICT (user_id, text) WHERE kind = 'nick' DO UPDATE SET value = EXCLUDED.value, updated_at = now() RETURNING *`, [ctx.user!.id, b.text, b.value])) };
     }
     if (Number((await one<{ n: string }>('SELECT count(*) AS n FROM tempo_items WHERE user_id = $1', [ctx.user!.id]))!.n) >= MAX_ITEMS) throw new HttpError(409, 'TEMPO is full. Delete some old notes first.', 'full');
     const x = await one(`INSERT INTO tempo_items (user_id, kind, text, phone, due_at) VALUES ($1,$2,$3,$4,$5) RETURNING *`, [ctx.user!.id, b.kind, b.text, b.kind === 'person' ? b.phone : null, b.kind === 'todo' ? b.due_at ?? null : null]);
@@ -42,6 +47,14 @@ export function registerTempoRoutes(r: Router) {
   r.delete('/api/tempo/items/:id', ownerOnly, async (ctx) => {
     if (!(await one('DELETE FROM tempo_items WHERE id = $2 AND user_id = $1 RETURNING id', [ctx.user!.id, Number(ctx.params.id) || 0]))) throw notFound('That is not there any more');
     return { ok: true };
+  });
+
+  r.post('/api/tempo/ask', ownerOnly, rateLimit('tempo-ask', 60, 10 * 60_000), async (ctx) => {
+    const b = z.object({ text: z.string().trim().min(1).max(1500), before: z.array(z.object({ me: z.boolean(), text: z.string().max(1500) })).max(8).default([]) }).parse(ctx.body);
+    if (!brainOn()) return { say: null, do: '' };
+    const all = await q<any>(`SELECT kind, text, value, done FROM tempo_items WHERE user_id = $1 AND kind <> 'note' ORDER BY created_at DESC LIMIT 400`, [ctx.user!.id]); const of = (k: string) => all.filter((x) => x.kind === k);
+    const r = await think(b.text, b.before, { name: ctx.user!.full_name, facts: of('fact').map((x) => x.text).slice(0, 80), nicks: of('nick').map((x) => ({ nick: x.text, name: x.value })), people: of('person').map((x) => x.text), todos: of('todo').filter((x) => !x.done).map((x) => x.text).slice(0, 20) });
+    return r ?? { say: null, do: '' };
   });
 
   // Opens the front page of his own three sites and says which ones answered. Fixed addresses only.
