@@ -557,7 +557,7 @@ export function MessagesPage() {
             <thead><tr><th>Sent</th><th>Title</th><th>To</th><th>Type</th><th className="num">People</th><th>Channels</th><th>By</th></tr></thead>
             <tbody>{data.campaigns.map((c: any) => (
               <tr key={c.id}><td className="small nowrap">{dateTime(c.created_at)}</td><td><b>{c.title}</b><div className="tiny muted" style={{ maxWidth: 280 }}>{c.body.slice(0, 90)}{c.body.length > 90 ? '…' : ''}</div></td><td className="small">{c.audience_label}</td><td className="small">{c.kind === 'promo' ? 'Promotion' : 'Service'}</td><td className="num">{c.recipients}{c.opted_out ? <div className="tiny muted">{c.opted_out} opted out</div> : null}</td>
-                <td className="small">{[c.in_app_sent ? `Inbox ${c.in_app_sent}` : null, c.sms_sent || c.sms_failed ? `SMS ${c.sms_sent}${c.sms_failed ? ` (${c.sms_failed} failed)` : ''}` : null, c.whatsapp_links ? `WhatsApp ${c.whatsapp_links}` : null].filter(Boolean).join(' · ')}</td><td className="small">{c.sent_by}</td></tr>
+                <td className="small">{[c.in_app_sent ? `Inbox ${c.in_app_sent}` : null, c.sms_sent || c.sms_failed ? `SMS ${c.sms_sent}${c.sms_failed ? ` (${c.sms_failed} failed)` : ''}` : null, c.whatsapp_links ? `WhatsApp ${c.whatsapp_links}` : null].filter(Boolean).join(' · ')}{c.sms_failed > 0 && c.sms_why ? <div className="tiny" style={{ color: 'var(--danger)' }}>{c.sms_why}</div> : null}</td><td className="small">{c.sent_by}</td></tr>
             ))}</tbody>
           </table></div>
         )}
@@ -588,12 +588,21 @@ function PeoplePicker({ chosen, set }: { chosen: string[]; set: (p: string[]) =>
       <span className="hint">Up to 300 people at a time.</span></div>
   );
 }
+/** What to do about a failed SMS, from the SMS company's own answer. */
+function smsHelp(why: string) {
+  if (/sender|from\b/i.test(why)) return 'The Sender ID is not accepted yet. In your SMS account, check that the name is registered and approved, then type exactly the same name in Settings, Text messages (SMS).';
+  if (/credit|balance|insufficient|402/i.test(why)) return 'Your SMS credit is finished. Top up in your SMS account, then send again.';
+  if (/401|403|api key|unauthori|credential|token/i.test(why)) return 'The SMS key is not accepted. Make a new key in your SMS account and send it to your developer.';
+  return 'Nothing was sent to the people above. Check your SMS account, then try again.';
+}
 function ResultCard({ r, onClose }: { r: any; onClose: () => void }) {
   const [opened, setOpened] = useState<Set<string>>(new Set());
+  const none = r.sms.failed > 0 && !r.sms.sent && !r.inApp && !r.whatsapp.length;
   return (
-    <div className="panel" style={{ borderColor: 'var(--success)' }}>
-      <div className="panel-head"><h2>Sent to {r.recipients} {r.recipients === 1 ? 'person' : 'people'}</h2><button className="btn btn-ghost btn-sm" onClick={onClose}>Close</button></div>
+    <div className="panel" style={{ borderColor: r.sms.failed ? 'var(--danger)' : 'var(--success)' }}>
+      <div className="panel-head"><h2>{none ? 'SMS was not sent' : `Sent to ${r.recipients} ${r.recipients === 1 ? 'person' : 'people'}`}</h2><button className="btn btn-ghost btn-sm" onClick={onClose}>Close</button></div>
       <p className="small muted" style={{ marginTop: 0 }}>{[r.inApp ? `${r.inApp} inbox and push` : null, r.sms.sent ? `${r.sms.sent} SMS sent` : null, r.sms.failed ? `${r.sms.failed} SMS failed` : null, r.optedOut ? `${r.optedOut} skipped (promotions off)` : null].filter(Boolean).join(' · ') || 'Logged.'}</p>
+      {r.sms.failed > 0 && r.sms.why && <Alert><b>{r.sms.why}</b><br />{smsHelp(r.sms.why)}</Alert>}
       {r.whatsapp.length > 0 && (
         <div className="wa-list">{r.whatsapp.map((w: any) => (
           <div key={w.phone} className="wa-item"><div><b>{w.name || 'Guest'}</b><span className="mono tiny muted"> {w.phone}</span></div>

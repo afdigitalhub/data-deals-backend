@@ -175,13 +175,13 @@ export async function sendMessage(ctx: Ctx, input: z.infer<typeof zMessage>) {
     }
   }
 
-  let smsSent = 0, smsFailed = 0;
+  let smsSent = 0, smsFailed = 0, smsWhy: string | null = null;
   if (wantSms) {
     const p = smsProvider(sms.provider);
     for (let i = 0; i < phones.length; i += 100) {
       const batch = phones.slice(i, i + 100);
       const r = await p.send(batch, text, sms.senderId);
-      if (r.ok) smsSent += batch.length; else smsFailed += batch.length;
+      if (r.ok) smsSent += batch.length; else { smsFailed += batch.length; smsWhy = r.message; }
       await q(`INSERT INTO message_deliveries (campaign_id, phone, channel, status, error) SELECT $1, unnest($2::text[]), 'sms', $3, $4`, [campaign, batch, r.ok ? 'sent' : 'failed', r.ok ? null : r.message]);
     }
     await q('UPDATE message_campaigns SET sms_sent = $2, sms_failed = $3 WHERE id = $1', [campaign, smsSent, smsFailed]);
@@ -193,5 +193,5 @@ export async function sendMessage(ctx: Ctx, input: z.infer<typeof zMessage>) {
     await q(`INSERT INTO message_deliveries (campaign_id, phone, channel, status) SELECT $1, unnest($2::text[]), 'whatsapp', 'prepared'`, [campaign, whatsapp.map((w) => w.phone)]);
     await q('UPDATE message_campaigns SET whatsapp_links = $2 WHERE id = $1', [campaign, whatsapp.length]);
   }
-  return { id: campaign, label, recipients: send.length, optedOut, inApp: input.channels.includes('in_app') ? userIds.length : 0, sms: { sent: smsSent, failed: smsFailed, parts }, whatsapp };
+  return { id: campaign, label, recipients: send.length, optedOut, inApp: input.channels.includes('in_app') ? userIds.length : 0, sms: { sent: smsSent, failed: smsFailed, parts, why: smsWhy }, whatsapp };
 }

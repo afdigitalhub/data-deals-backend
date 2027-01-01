@@ -295,7 +295,7 @@ export function registerControlRoutes(r: Router) {
 
   // ---------- Messages ----------
   r.get('/api/admin/messages', requirePerm('customers.view'), async () => ({
-    campaigns: await q(`SELECT c.*, u.full_name AS sent_by FROM message_campaigns c LEFT JOIN users u ON u.id = c.created_by ORDER BY c.id DESC LIMIT 50`),
+    campaigns: await q(`SELECT c.*, u.full_name AS sent_by, (SELECT d.error FROM message_deliveries d WHERE d.campaign_id = c.id AND d.channel = 'sms' AND d.status = 'failed' AND d.error IS NOT NULL LIMIT 1) AS sms_why FROM message_campaigns c LEFT JOIN users u ON u.id = c.created_by ORDER BY c.id DESC LIMIT 50`),
     sms: await smsStatus(),
     agents: await q(`SELECT id, COALESCE(store_name, name) AS name, parent_agent_id IS NOT NULL AS is_sub FROM agents WHERE status IN ('active','paused') ORDER BY store_name NULLS LAST, id LIMIT 500`),
   }));
