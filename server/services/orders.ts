@@ -765,9 +765,11 @@ export async function checkDelivery(attemptId: number, n: number) {
     return;
   }
   // Keep the latest supplier answer visible to admins (e.g. "DataMart: waiting").
+  // A request that never got an answer, and that the supplier does not know, is not being sent. It must never read as Sending.
+  const missing = a.status === 'unknown' && !!r.notListed; if (missing) r = { ...r, outcome: 'unknown' };
   const at = new Date().toISOString();
   await q(`UPDATE delivery_attempts SET response_summary = $2, supplier_reference = COALESCE(supplier_reference, $3) WHERE id = $1`,
-    [attemptId, { outcome: r.outcome, message: r.message ?? null, checks: n, checkedAt: at, workingAt: r.outcome === 'pending' ? at : a.response_summary?.workingAt ?? null }, r.supplierReference ?? null]);
+    [attemptId, { outcome: r.outcome, message: r.message ?? null, checks: n, checkedAt: at, workingAt: missing ? null : r.outcome === 'pending' ? at : a.response_summary?.workingAt ?? null, ...(missing ? { missing: true } : {}) }, r.supplierReference ?? null]);
   // Every 15-30s for the first half hour, so the site shows "Delivered" within seconds of the supplier.
   // After that recheckOpenDeliveries() keeps asking until the supplier gives a final answer.
   if (n < QUICK_CHECKS) await enqueue('check_delivery', { attemptId, n: n + 1 }, { uniqueKey: `check:${attemptId}:${n + 1}`, delayMs: 30_000 });
@@ -800,7 +802,7 @@ export async function recheckOpenDeliveries(max = 20) {
       // clear one over 6 hours old, so one bad minute at the supplier moves nothing). The owner is told about every order that takes over a
       // day (see watch.ts). Once the admin has said it is sending, it does not come back for a week. It is still checked, and still turns
       // Delivered by itself.
-      const said = await one<{ now: boolean; lately: boolean }>(`SELECT response_summary->>'outcome' = 'pending' AS now, COALESCE((response_summary->>'workingAt')::timestamptz > now() - interval '6 hours', false) AS lately
+      const said = await one<{ now: boolean; lately: boolean; missing: boolean; supplier: string }>(`SELECT response_summary->>'outcome' = 'pending' AS now, COALESCE(response_summary->>'missing', '') = 'true' AND status = 'unknown' AS missing, (SELECT name FROM suppliers WHERE id = supplier_id) AS supplier, COALESCE((response_summary->>'workingAt')::timestamptz > now() - interval '6 hours', false) AS lately
           FROM delivery_attempts WHERE id = $1 AND status IN ('pending','unknown')`, [a.id]);
       const working = !!(said?.now || said?.lately);
       if (said?.now && a.status === 'needs_review') await tx(async (db) => {
@@ -810,6 +812,13 @@ export async function recheckOpenDeliveries(max = 20) {
         const ev = await one<{ event_type: string }>(`SELECT event_type FROM order_events WHERE order_id = $1 AND to_status = 'needs_review' ORDER BY id DESC LIMIT 1`, [o.id], db);
         if (String(latest?.id) === String(a.id) && ev?.event_type === 'review_required') await transition(db, o, 'processing', { type: 'system' }, 'supplier_sending', 'The supplier has this order and is still sending it, so it shows Sending again. It turns to Delivered by itself.');
       });
+      if (said?.missing && a.status === 'processing') { const back = await tx(async (db) => {
+        const o = (await one('SELECT * FROM orders WHERE id = $1 FOR UPDATE', [a.order_id], db))!; if (o.status !== 'processing') return null;
+        const latest = await one<{ id: string }>('SELECT id FROM delivery_attempts WHERE order_id = $1 ORDER BY attempt_no DESC LIMIT 1', [o.id], db); if (String(latest?.id) !== String(a.id)) return null;
+        // When the admin himself said it is sending, his word stays.
+        if (await one(`SELECT 1 FROM order_events WHERE order_id = $1 AND event_type = 'admin_sending' AND created_at > now() - interval '7 days'`, [o.id], db)) return null;
+        await transition(db, o, 'needs_review', { type: 'system' }, 'review_required', `${said.supplier} does not have this order. Our request got no answer from them, so it most likely never arrived. Look for the number in ${said.supplier}. If it is not there, use Send again, or refund the customer.`); return o;
+      }); if (back) alertAdmins(`Order ${back.reference} is not at ${said.supplier}`, `${orderLine(back)}: the customer paid, but ${said.supplier} does not have the order. Look for the number in ${said.supplier}. If it is not there, open the order and use Send again, or refund the customer.`); continue; }
       if (a.day_old && !working && a.status === 'processing') await tx(async (db) => {
         const o = (await one('SELECT * FROM orders WHERE id = $1 FOR UPDATE', [a.order_id], db))!;
         if (o.status === 'processing') await transition(db, o, 'needs_review', { type: 'system' }, 'review_required', `The supplier has not confirmed delivery after 24 hours. We keep checking, and it turns to Delivered by itself if they deliver it.`);

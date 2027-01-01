@@ -22,7 +22,9 @@ export interface DeliveryResult { outcome: DeliveryOutcome; supplierReference?: 
   /** The supplier refused ONLY because it is still checking a new number (minutes, not weeks). Nothing was sent or charged, so the order waits and is tried again. */
   numberChecking?: boolean;
   /** The supplier refused ONLY because of the number itself (not verified, or its check did not finish). Nothing was sent or charged. */
-  numberRefused?: boolean }
+  numberRefused?: boolean;
+  /** The supplier was asked about the order and does not know it. For a request that never got an answer, this means it most likely never arrived there. */
+  notListed?: boolean }
 export interface DeliveryRequest { requestId: string; kind: 'data' | 'airtime'; network: string; recipient: string; productCode: string | null; faceValueMinor: number | null; dataMb?: number | null }
 
 export interface SupplierPrice { network: string; gb: number | null; priceMinor: number; label: string }
@@ -183,7 +185,7 @@ function supplierTime(d: any): string | null {
  *  pending | waiting | processing | completed | failed | refunded | cancelled */
 export function interpretDatamartStatus(http: number, json: any, ref: string | null): DeliveryResult {
   if (http >= 500 || http === 0) return { outcome: 'unknown', supplierReference: ref, message: `DataMart status check failed (HTTP ${http})` };
-  if (http === 404) return { outcome: 'pending', supplierReference: ref, message: 'DataMart has not listed this order yet' };
+  if (http === 404) return { outcome: 'pending', supplierReference: ref, notListed: true, message: 'DataMart does not have this order in its list' };
   if (http >= 400 || !json || json.status !== 'success' || !json.data) return { outcome: 'pending', supplierReference: ref, message: `DataMart status unclear (${(json && json.message) || `HTTP ${http}`})` };
   const d = json.data;
   const st = String(d.orderStatus || '').toLowerCase();
@@ -493,7 +495,7 @@ export function interpretDatabosshubOrder(http: number, json: any): DeliveryResu
 
 export function interpretDatabosshubStatus(http: number, json: any, ref: string | null): DeliveryResult {
   if (http >= 500 || http === 0) return { outcome: 'unknown', supplierReference: ref, message: `DataBossHub status check failed (HTTP ${http})` };
-  if (http === 404) return { outcome: 'pending', supplierReference: ref, message: 'DataBossHub has not listed this order yet' };
+  if (http === 404) return { outcome: 'pending', supplierReference: ref, notListed: true, message: 'DataBossHub does not have this order in its list' };
   if (http >= 400 || !json) return { outcome: 'pending', supplierReference: ref, message: `DataBossHub status unclear (${dbMsg(json, http)})` };
   let d = dbBody(json);
   if (Array.isArray(d)) d = d.find((x: any) => String(x?.reference ?? '') === ref) ?? d[0] ?? {};
@@ -699,7 +701,7 @@ export function interpretEcubeOrder(http: number, json: any): DeliveryResult {
 
 export function interpretEcubeStatus(http: number, json: any, ref: string | null): DeliveryResult {
   if (http >= 500 || http === 0) return { outcome: 'unknown', supplierReference: ref, message: `E-Cube status check failed (HTTP ${http})` };
-  if (http === 404) return { outcome: 'pending', supplierReference: ref, message: 'E-Cube has not listed this order yet' };
+  if (http === 404) return { outcome: 'pending', supplierReference: ref, notListed: true, message: 'E-Cube does not have this order in its list' };
   if (http >= 400 || !json) return { outcome: 'pending', supplierReference: ref, message: `E-Cube status unclear (${ecMsg(json, http)})` };
   const d = (json && typeof json.data === 'object' && json.data) || {};
   const st = String(d.orderStatus ?? d.status ?? '').toLowerCase();
@@ -832,7 +834,7 @@ export function interpretDatahubOrder(http: number, json: any): DeliveryResult {
 
 export function interpretDatahubStatus(http: number, json: any, ref: string | null): DeliveryResult {
   if (http >= 500 || http === 0) return { outcome: 'unknown', supplierReference: ref, message: `Datahub status check failed (HTTP ${http})` };
-  if (http === 404) return { outcome: 'pending', supplierReference: ref, message: 'Datahub has not listed this order yet' };
+  if (http === 404) return { outcome: 'pending', supplierReference: ref, notListed: true, message: 'Datahub does not have this order in its list' };
   if (http >= 400 || !json) return { outcome: 'pending', supplierReference: ref, message: `Datahub status unclear (${dhMsg(json, http)})` };
   const d = (json && typeof json.data === 'object' && json.data) || json;
   const st = dhStatus(d);
