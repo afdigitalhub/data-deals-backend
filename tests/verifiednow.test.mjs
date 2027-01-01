@@ -27,6 +27,17 @@ test('a number that already got data is marked, and nobody is told about it', as
   const [m2] = await sql(`SELECT title, body FROM notifications WHERE user_id = $1 AND type = 'numbers_verified'`, [u2]); assert.match(m2.body, /0242110005/); assert.doesNotMatch(m2.body, /0242110003/);
   assert.equal((await owner.post('/api/admin/blocked-numbers/tell-agents', { ids: [a1, a2] })).status, 409, 'never twice'); assert.ok((await see()).agents.every((g) => g.numbers.every((x) => x.told || x.bought)));
 });
+test('an SMS goes to the phone he registered with, only his own numbers, once; a failed one can be tried again', async () => {
+  const { SMS_PROVIDERS } = await import('../dist/server/services/sms.js'); const url = '/api/admin/blocked-numbers/sms-agents'; const sent = [];
+  assert.equal((await owner.post(url, { ids: [a1] })).data.error.code, 'sms_not_connected'); assert.equal((await see()).smsOn, false);
+  const p = SMS_PROVIDERS.sailup; let ok = false; p.connected = () => true; p.send = async (to, text) => { sent.push([to, text]); return { ok, message: ok ? 'Sent' : 'Sailup: no credit' }; };
+  await sql(`UPDATE users SET phone = '0242999001' WHERE id = $1`, [u1]); await sql(`UPDATE agents SET whatsapp = '0242999009' WHERE id = $1`, [a1]);
+  const bad = await owner.post(url, { ids: [a1] }); assert.equal(bad.status, 502); assert.match(bad.data.error.message, /no credit/); assert.ok((await see()).agents.find((g) => g.id === a1).sms, 'still there to try again');
+  ok = true; sent.length = 0; const r = await owner.post(url, { ids: [a1, a2] }); assert.equal(r.status, 200, JSON.stringify(r.data)); assert.equal(r.data.agents, 2); assert.equal(sent.length, 2);
+  const m = sent.find((x) => x[0][0] === '0242999001'); assert.ok(m, 'his registered phone, not his WhatsApp'); assert.match(m[1], /0242110003/); assert.doesNotMatch(m[1], /0242110004|0242110005|0242110001/); assert.ok(m[1].length <= 160);
+  assert.equal((await owner.post(url, { ids: [a1, a2] })).data.error.code, 'nothing_new'); assert.equal(sent.length, 2, 'never twice');
+  assert.ok([401, 403, 404].includes((await guest.post(url, { ids: [a1] })).status)); await sql(`UPDATE users SET phone = '0242220001' WHERE id = $1`, [u1]); p.connected = () => false;
+});
 test('check again puts only the ones still waiting in line; visitors can do none of it', async () => {
   const r = await owner.post('/api/admin/blocked-numbers/recheck', {}); assert.equal(r.data.count, 2); const q = await sql(`SELECT phone FROM number_checks WHERE status = 'checking' ORDER BY phone`); assert.deepEqual(q.map((x) => x.phone), ['0242110002', '0242110006']);
   assert.ok([401, 403, 404].includes((await guest.get('/api/admin/blocked-numbers/verified')).status)); assert.ok([401, 403, 404].includes((await guest.post('/api/admin/blocked-numbers/recheck', {})).status)); assert.ok([401, 403, 404].includes((await guest.post('/api/admin/blocked-numbers/tell-agents', { ids: [a1] })).status));

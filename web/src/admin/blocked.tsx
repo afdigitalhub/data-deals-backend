@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { post } from '../lib/api';
 import { dateTime, ghs } from '../lib/format';
 import { Link, navigate, usePageTitle } from '../lib/router';
-import { Alert, Loading, NetworkBadge, Spinner, StatusPill, errMsg } from '../components/ui';
+import { Alert, Loading, Modal, NetworkBadge, Spinner, StatusPill, errMsg } from '../components/ui';
 import { CopyAll, CopyRow, copyToClipboard } from '../components/OrderCard';
 import { Panel, useLoad } from './common';
 
@@ -44,7 +44,7 @@ function RefundedNumbers() {
   );
 }
 
-type Num = { phone: string; name: string | null; bought: boolean; told: boolean; checkedAt: string | null };
+type Num = { phone: string; name: string | null; bought: boolean; told: boolean; texted?: boolean; checkedAt: string | null };
 /** Refused before, verified now. Customers of the main website first, then each agent with his own numbers. */
 function VerifiedNow() {
   usePageTitle('Verified now');
@@ -57,7 +57,10 @@ function VerifiedNow() {
   const sms = (l: string[]) => { try { sessionStorage.setItem('dd_msg_phones', JSON.stringify(l.slice(0, 300))); } catch { /* ignore */ } navigate('/admin/messages?aud=phones&msg=verified'); };
   const tell = (ids: number[]) => run('tell', async () => { const r = await post<any>('/api/admin/blocked-numbers/tell-agents', { ids }); setPickA(new Set()); return `${r.agents} agent${r.agents === 1 ? ' was' : 's were'} told about ${r.numbers} number${r.numbers === 1 ? '' : 's'}.`; });
   const flip = <T,>(s: Set<T>, v: T) => { const n = new Set(s); if (n.has(v)) n.delete(v); else n.add(v); return n; };
-  const chosen = customers.filter((c) => pick.has(c.phone)).map((c) => c.phone); const allC = customers.length > 0 && chosen.length === customers.length; const fresh = agents.filter((g) => g.canTell && g.list.some((x: Num) => !x.told)); const chosenA = fresh.filter((g) => pickA.has(g.id)).map((g) => g.id as number); const allA = fresh.length > 0 && chosenA.length === fresh.length;
+  const chosen = customers.filter((c) => pick.has(c.phone)).map((c) => c.phone); const allC = customers.length > 0 && chosen.length === customers.length; const canTell = (g: any) => g.canTell && g.list.some((x: Num) => !x.told); const canSms = (g: any) => !!data?.smsOn && !!g.sms;
+  const fresh = agents.filter((g) => canTell(g) || canSms(g)); const ticked = fresh.filter((g) => pickA.has(g.id)); const chosenA = ticked.filter(canTell).map((g) => g.id as number); const smsA = ticked.filter(canSms); const allA = fresh.length > 0 && ticked.length === fresh.length;
+  const [text, setText] = useState<any[] | null>(null); const parts = (text ?? []).reduce((n, g) => n + g.sms.parts, 0);
+  const sendSms = (l: any[]) => run('sms', async () => { try { const r = await post<any>('/api/admin/blocked-numbers/sms-agents', { ids: l.map((g) => g.id) }); setPickA(new Set()); return `SMS sent to ${r.agents} agent${r.agents === 1 ? '' : 's'} about ${r.numbers} number${r.numbers === 1 ? '' : 's'}.${r.failed.length ? ` It did not go to ${r.failed.join(', ')}. ${r.why}` : ''}`; } finally { setText(null); } });
   const intl = (p: string) => '233' + p.replace(/\D/g, '').replace(/^0/, ''); const words = (g: any) => `Hello ${g.store}, these numbers are verified now and can receive MTN data:\n${g.list.map((x: Num) => x.phone).join('\n')}\nYou can sell to them. AIG Data Solution`;
   return (
     <>
@@ -72,11 +75,16 @@ function VerifiedNow() {
           <ul className="pick-list">{customers.map((c) => <li key={c.phone} className={pick.has(c.phone) ? 'on' : ''}><label><input type="checkbox" checked={pick.has(c.phone)} onChange={() => setPick(flip(pick, c.phone))} /><span><b>{c.phone}</b><small>{[c.name, c.bought ? 'Already got data' : c.checkedAt ? `Verified ${dateTime(c.checkedAt)}` : 'Verified'].filter(Boolean).join(' · ')}</small></span></label></li>)}</ul></>}
       </Panel> : <Panel title="Agents and resellers">
         {agents.length === 0 ? <div className="small muted">{old ? 'None yet.' : 'None right now. Tap Check all again to ask the network.'}</div> : <>
-          {!old && <div className="pick-bar"><label><input type="checkbox" checked={allA} disabled={!fresh.length} onChange={() => setPickA(allA ? new Set() : new Set(fresh.map((g) => g.id)))} />Select all</label><button className="btn btn-dark btn-sm" disabled={!chosenA.length || busy === 'tell'} onClick={() => tell(chosenA)}>{busy === 'tell' ? <Spinner /> : `Tell them${chosenA.length ? ` (${chosenA.length})` : ''}`}</button></div>}
-          <ul className="pick-list vn-agents">{agents.map((g) => { const can = !old && fresh.includes(g); return <li key={g.id}><label>{can && <input type="checkbox" checked={pickA.has(g.id)} onChange={() => setPickA(flip(pickA, g.id))} />}<span><b>{g.store}</b><small>{g.reseller ? 'Reseller' : 'Agent'} · {g.list.length} number{g.list.length === 1 ? '' : 's'}{!old && !can ? (g.canTell ? ' · Told already' : ' · No login, use WhatsApp') : ''}</small></span></label>
-            <p className="vn-nums">{g.list.map((x: Num) => <span key={x.phone}>{x.phone}</span>)}</p><div className="row" style={{ gap: 8 }}><button type="button" className="btn btn-light btn-sm" onClick={() => copy(g.list.map((x: Num) => x.phone))}>Copy</button>{!old && g.phone && <a className="btn btn-light btn-sm" target="_blank" rel="noopener" href={`https://wa.me/${intl(g.phone)}?text=${encodeURIComponent(words(g))}`}>WhatsApp</a>}</div></li>; })}</ul>
-          {!old && <p className="tiny muted">Tell them sends each one only their own numbers, in their inbox and on their phone. It is free.</p>}</>}
+          {!old && <div className="pick-bar can-wrap"><label><input type="checkbox" checked={allA} disabled={!fresh.length} onChange={() => setPickA(allA ? new Set() : new Set(fresh.map((g) => g.id)))} />Select all</label><span className="row" style={{ gap: 8 }}>{data.smsOn && <button className="btn btn-light btn-sm" disabled={!smsA.length || !!busy} onClick={() => setText(smsA)}>SMS{smsA.length ? ` (${smsA.length})` : ''}</button>}<button className="btn btn-dark btn-sm" disabled={!chosenA.length || busy === 'tell'} onClick={() => tell(chosenA)}>{busy === 'tell' ? <Spinner /> : `Tell them${chosenA.length ? ` (${chosenA.length})` : ''}`}</button></span></div>}
+          <ul className="pick-list vn-agents">{agents.map((g) => { const can = !old && fresh.includes(g); return <li key={g.id}><label>{can && <input type="checkbox" checked={pickA.has(g.id)} onChange={() => setPickA(flip(pickA, g.id))} />}<span><b>{g.store}</b><small>{g.reseller ? 'Reseller' : 'Agent'} · {g.list.length} number{g.list.length === 1 ? '' : 's'}{old ? '' : `${g.canTell ? (canTell(g) ? '' : ' · Told already') : ' · No login'}${g.list.every((x: Num) => x.texted) ? ' · SMS sent' : ''}`}</small></span></label>
+            <p className="vn-nums">{g.list.map((x: Num) => <span key={x.phone}>{x.phone}</span>)}</p><div className="row" style={{ gap: 8 }}><button type="button" className="btn btn-light btn-sm" onClick={() => copy(g.list.map((x: Num) => x.phone))}>Copy</button>{!old && canSms(g) && <button type="button" className="btn btn-light btn-sm" disabled={!!busy} onClick={() => setText([g])}>SMS</button>}{!old && g.phone && <a className="btn btn-light btn-sm" target="_blank" rel="noopener" href={`https://wa.me/${intl(g.phone)}?text=${encodeURIComponent(words(g))}`}>WhatsApp</a>}</div></li>; })}</ul>
+          {!old && <p className="tiny muted">Tell them sends each one only their own numbers, in their inbox and on their phone. It is free. SMS goes to the phone number they registered with and uses your SMS credit.</p>}</>}
       </Panel>}
+      {text && <Modal title={text.length === 1 ? `SMS to ${text[0].store}` : `SMS to ${text.length} agents`} onClose={() => setText(null)}>
+        <p className="small muted" style={{ marginTop: 0 }}>{text.length === 1 ? <>To <b>{text[0].sms.to}</b>, the phone number they registered with.</> : 'Each one gets only their own numbers, on the phone number they registered with.'} This uses {parts} SMS.</p>
+        <div className="vn-sms">{text.map((g) => <p key={g.id}>{text.length > 1 && <b>{g.store} · {g.sms.to}</b>}{g.sms.text}</p>)}</div>
+        <div className="row" style={{ gap: 8, marginTop: 14 }}><button className="btn btn-dark" disabled={!!busy} onClick={() => sendSms(text)}>{busy === 'sms' ? <Spinner /> : 'Send SMS'}</button><button className="btn btn-light" onClick={() => setText(null)}>Cancel</button></div>
+      </Modal>}
     </>
   );
 }

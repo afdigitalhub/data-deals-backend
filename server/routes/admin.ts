@@ -24,7 +24,7 @@ import {
 } from '../services/orders.js';
 import { adminAdjustWallet, confirmDeposit, walletBalance } from '../services/wallet.js';
 import { clearEtaCache } from '../services/eta.js';
-import { recheckUnverified, tellAgents, verifiedNow } from '../services/verifiednow.js';
+import { recheckUnverified, smsAgents, tellAgents, verifiedNow } from '../services/verifiednow.js';
 import { createAgentVouchers, adminAgentPlan, adminMakeAgent, adminMakeFullAgent, adminAgentStatus, agentBalance, leaderboard, storePrices, type AgentRow } from '../services/agents.js';
 import { adminWheel, nextWheelSettings } from '../services/agentwheel.js';
 import { getSetting, getSettings, putSetting, settingSchemas, type SettingKey } from '../services/settings.js';
@@ -855,6 +855,7 @@ export function registerAdminRoutes(r: Router) {
   // Numbers that were refused before and are verified now, by customer and by agent.
   r.get('/api/admin/blocked-numbers/verified', requirePerm('orders.view'), async () => verifiedNow());
   r.post('/api/admin/blocked-numbers/recheck', requirePerm('orders.fulfil'), async (ctx) => recheckUnverified(ctx));
+  r.post('/api/admin/blocked-numbers/sms-agents', requirePerm('agents.manage'), async (ctx) => smsAgents(ctx, z.object({ ids: z.array(zId).min(1).max(100) }).parse(ctx.body).ids));
   r.post('/api/admin/blocked-numbers/tell-agents', requirePerm('agents.manage'), async (ctx) => tellAgents(ctx, z.object({ ids: z.array(zId).min(1).max(500) }).parse(ctx.body).ids));
 
   // Numbers that paid but could not receive data: kept for good, so the owner can call them back once the number is verified.
