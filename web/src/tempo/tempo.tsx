@@ -1,0 +1,191 @@
+// TEMPO: Adonle's private voice helper. Tap the light (or say "Hey Tempo" on a laptop), speak, and it does the thing.
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { ArrowLeft, CalendarPlus, Check, Copy, Ear, EarOff, ExternalLink, Keyboard, MessageCircle, Mic, Phone, Plus, Send, Square, Trash2, Volume2, VolumeX, X } from 'lucide-react';
+import { SERVICES } from '../../../shared/services';
+import { afterWake, calendarLink, tidy, understand, waLink, type Intent } from '../../../shared/tempo';
+import { ApiError, del, get, patch, post, safeStorage } from '../lib/api';
+import { Orb, type Mood } from './orb';
+import { canHear, hear, hush, speak, type Ear as EarT } from './voice';
+
+interface Item { id: number; kind: 'note' | 'todo' | 'person'; text: string; phone: string | null; dueAt: string | null; done: boolean; createdAt: string }
+interface Enq { name: string; service: string; createdAt: string }
+type Card = { kind: 'say' } | { kind: 'write'; item: Item } | { kind: 'message'; who: string; phone: string | null; text: string } | { kind: 'number'; who: string; text: string; call?: boolean } | { kind: 'open'; name: string; url: string } | { kind: 'remind'; item: Item } | { kind: 'help' } | { kind: 'prices' };
+type Wait = { for: 'text'; who: string; phone: string | null } | { for: 'who' } | null;
+const store = safeStorage(); const LAPTOP = typeof matchMedia !== 'undefined' && matchMedia('(hover: hover) and (pointer: fine)').matches;
+const when = (d: Date) => { const n = new Date(); const day = (x: Date) => x.toDateString(); const tm = new Date(n); tm.setDate(n.getDate() + 1); const time = d.toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', hour12: true }).replace(/ ?([ap]m)/i, (_m, x) => ' ' + x.toUpperCase()); return `${day(d) === day(n) ? 'today' : day(d) === day(tm) ? 'tomorrow' : d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })} at ${time}`; };
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const list = (a: string[]) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`);
+const HELP: [string, string][] = [['Write this: I will deliver on Monday', 'Types it and saves it'], ['Message Richard: your site is ready', 'Prepares it on WhatsApp'], ["Save Ama's number 024 123 4567", 'Keeps the person'], ['Remind me to call Mohammed at 3pm', 'Adds it to your list'], ['What do I have today?', 'Reads your list'], ['Done with call Mohammed', 'Ticks it off'], ['Open AIG', 'Opens a site or app page'], ['Play gospel music on YouTube', 'Searches YouTube'], ['Any new enquiries?', 'Who wrote to you'], ['Are my sites working?', 'Checks your 3 sites'], ['How much is an online store?', 'Your own price'], ['What is 15 percent of 2000?', 'Does the sum'], ['Read my last note', 'Reads it aloud']];
+
+export function TempoPage() {
+  const [items, setItems] = useState<Item[] | null>(null); const [enq, setEnq] = useState<Enq[]>([]); const [name, setName] = useState('Adonle');
+  const [mood, setMood] = useState<Mood>('rest'); const [heard, setHeard] = useState(''); const [line, setLine] = useState(''); const [card, setCard] = useState<Card>({ kind: 'say' });
+  const [dict, setDict] = useState<string | null>(null); const [typed, setTyped] = useState(''); const [tab, setTab] = useState<'todo' | 'note' | 'person'>('todo'); const [err, setErr] = useState('');
+  const [voice, setVoice] = useState(store.get('tempo_voice') !== 'off'); const [wake, setWake] = useState(false); const [copied, setCopied] = useState(false);
+  const pulse = useRef(0); const ear = useRef<EarT | null>(null); const turn = useRef(0); const L = useRef({ items: [] as Item[], enq: [] as Enq[], voice: true, wake: false, card: { kind: 'say' } as Card, wait: null as Wait, dict: null as string | null });
+  Object.assign(L.current, { items: items ?? [], enq, voice, wake, card, dict, name });
+  const people = () => L.current.items.filter((x) => x.kind === 'person');
+
+  const load = useCallback(async () => { try { const r = await get<{ name: string; items: Item[]; enquiries: Enq[] }>('/api/tempo'); setItems(r.items); setEnq(r.enquiries); setName(r.name); setErr(''); } catch (e) { setErr(e instanceof ApiError ? e.message : 'TEMPO could not load. Refresh the page.'); setItems((x) => x ?? []); } }, []);
+  useEffect(() => { document.title = 'TEMPO'; void load(); const t = setInterval(() => { if (!document.hidden) void load(); }, 120_000); return () => { clearInterval(t); turn.current++; ear.current?.stop(); hush(); }; }, [load]);
+
+  const rest = () => { setMood('rest'); if (L.current.wake) setTimeout(listenWake, 250); };
+  /** Shows the answer, says it, and listens again when TEMPO asked him something. */
+  const reply = (text: string, c: Card = { kind: 'say' }, askMore = false) => {
+    setLine(text); setCard(c); const mine = ++turn.current; ear.current?.stop(); ear.current = null;
+    const next = () => { if (mine !== turn.current) return; if (askMore && canHear) listen(); else rest(); };
+    if (L.current.voice) { setMood('speak'); speak(text, next); } else if (askMore) setTimeout(next, 300); else rest();
+  };
+  const fail = (e: unknown) => reply(e instanceof ApiError ? e.message : 'That did not work. Please try again.');
+  const add = async (b: { kind: Item['kind']; text: string; phone?: string; due_at?: string | null }) => { const r = await post<{ item: Item }>('/api/tempo/items', b); setItems((x) => [r.item, ...(x ?? []).filter((y) => y.id !== r.item.id)]); return r.item; };
+  const change = async (id: number, b: { text?: string; done?: boolean }) => { const r = await patch<{ item: Item }>(`/api/tempo/items/${id}`, b); setItems((x) => (x ?? []).map((y) => (y.id === id ? r.item : y))); return r.item; };
+  const drop = async (id: number) => { await del(`/api/tempo/items/${id}`); setItems((x) => (x ?? []).filter((y) => y.id !== id)); };
+  const person = (who: string) => { const w = who.toLowerCase().trim(); return people().find((p) => p.text.toLowerCase() === w) ?? people().find((p) => p.text.toLowerCase().split(' ')[0] === w.split(' ')[0]) ?? null; };
+  /** Opens a page. Browsers stop a page that opens by voice until pop-ups are allowed, so a big button is always there too. */
+  const go = (nm: string, url: string, words?: string) => { if (url.startsWith('/')) { reply(words ?? `Opening ${nm}.`); setTimeout(() => { location.href = url; }, L.current.voice ? 900 : 100); return; } const w = window.open(url, '_blank'); if (w) { try { w.opener = null; } catch { /* another site */ } reply(words ?? `Opening ${nm}.`, { kind: 'open', name: nm, url }); } else reply(`${cap(nm)} is ready. Tap the button to open it.`, { kind: 'open', name: nm, url }); };
+  const message = (who: string, text: string) => {
+    if (!who) { L.current.wait = { for: 'who' }; reply('Who should I message?', { kind: 'say' }, true); return; }
+    const p = person(who); const nm = p?.text ?? cap(who);
+    if (!text) { L.current.wait = { for: 'text', who: nm, phone: p?.phone ?? null }; reply(`What should I tell ${nm}?`, { kind: 'say' }, true); return; }
+    const t = tidy(text); if (!p) { reply(`I do not have ${nm}'s number yet. Type it once and I will keep it.`, { kind: 'number', who: nm, text: t }); return; }
+    reply(`Your message to ${nm} is ready. Check it, then tap Send on WhatsApp.`, { kind: 'message', who: nm, phone: p.phone, text: t });
+  };
+
+  const act = async (i: Intent) => {
+    const all = L.current.items; const notes = all.filter((x) => x.kind === 'note'); const open = all.filter((x) => x.kind === 'todo' && !x.done).sort((a, b) => (a.dueAt ?? '9').localeCompare(b.dueAt ?? '9'));
+    switch (i.type) {
+      case 'write': { const item = await add({ kind: 'note', text: i.text }); setTab('note'); return reply('I have written it and saved it.', { kind: 'write', item }); }
+      case 'dictate': if (!canHear) return reply('This browser cannot listen. Type below, or open TEMPO in Chrome.'); setDict(''); L.current.dict = ''; return reply('Go on, I am writing. Tap the light when you finish.', { kind: 'say' }, true);
+      case 'message': return message(i.who, i.text);
+      case 'call': { const p = person(i.who); if (!p) return reply(`I do not have ${cap(i.who)}'s number yet. Type it once and I will keep it.`, { kind: 'number', who: cap(i.who), text: '', call: true }); return reply(`Tap to call ${p.text}.`, { kind: 'open', name: `Call ${p.text}`, url: `tel:${p.phone}` }); }
+      case 'person': { const p = await add({ kind: 'person', text: i.name, phone: i.phone }); setTab('person'); return reply(`Saved. ${p.text}, ${p.phone}.`); }
+      case 'open': return go(i.name, i.url);
+      case 'search': return go(i.where === 'youtube' ? `${i.what} on YouTube` : i.what, i.where === 'youtube' ? `https://www.youtube.com/results?search_query=${encodeURIComponent(i.what)}` : `https://www.google.com/search?q=${encodeURIComponent(i.what)}`, i.where === 'youtube' ? `Here is ${i.what} on YouTube.` : `Searching for ${i.what}.`);
+      case 'remind': { const item = await add({ kind: 'todo', text: i.text, due_at: i.due?.toISOString() ?? null }); setTab('todo'); return reply(i.due ? `Okay. ${i.text}, ${when(i.due)}.` : `Added to your list. ${i.text}.`, { kind: 'remind', item }); }
+      case 'todos': setTab('todo'); return reply(open.length ? `You have ${open.length} thing${open.length === 1 ? '' : 's'} to do. ${open.slice(0, 6).map((x) => x.text + (x.dueAt ? `, ${when(new Date(x.dueAt))}` : '')).join('. ')}.` : 'Your list is clear. Nothing to do.');
+      case 'done': { const w = i.text.toLowerCase().replace(/[^\p{L}\d ]/gu, '').split(' ').filter((x) => x.length > 2); const hit = open.map((x) => ({ x, n: w.filter((k) => x.text.toLowerCase().includes(k)).length })).sort((a, b) => b.n - a.n)[0]; if (!hit?.n) return reply(`I cannot find that on your list.`); await change(hit.x.id, { done: true }); setTab('todo'); return reply(`Well done. ${hit.x.text} is ticked off.`); }
+      case 'enquiries': return reply(L.current.enq.length ? `You have ${L.current.enq.length} new enquir${L.current.enq.length === 1 ? 'y' : 'ies'}, from ${list(L.current.enq.slice(0, 4).map((e) => e.name + (e.service ? ` about ${e.service}` : '')))}.` : 'No new enquiries right now.', L.current.enq.length ? { kind: 'open', name: 'See enquiries', url: '/admin/enquiries' } : { kind: 'say' });
+      case 'sites': { setLine('Checking your sites…'); setMood('think'); const mine = ++turn.current; const r = await get<{ sites: { name: string; ok: boolean }[] }>('/api/tempo/sites'); if (mine !== turn.current) return; const bad = r.sites.filter((s) => !s.ok).map((s) => s.name); return reply(bad.length ? `${list(bad)} did not answer. ${bad.length === r.sites.length ? 'Check your internet and try again.' : 'The others are working.'}` : `All ${r.sites.length} sites are working. ${list(r.sites.map((s) => s.name))}.`); }
+      case 'price': { const s = SERVICES.find((x) => x.id === i.id)!; return reply(`${s.name.replace(/\s*\(.*\)/, '')} is ${s.price}${s.unit ? ` ${s.unit}` : ''}.`); }
+      case 'prices': return reply('Here are your prices.', { kind: 'prices' });
+      case 'sum': return reply(`${i.spoken} is ${i.value.toLocaleString('en-GB')}.`);
+      case 'readNote': setTab('note'); return notes[0] ? reply(notes[0].text, { kind: 'write', item: notes[0] }) : reply('You have no notes yet.');
+      case 'notes': setTab('note'); return reply(notes.length ? `You have ${notes.length} note${notes.length === 1 ? '' : 's'}. They are on the screen.` : 'You have no notes yet.');
+      case 'deleteNote': setTab('note'); return notes[0] ? reply('To be safe, tap the bin beside the note to delete it.', { kind: 'write', item: notes[0] }) : reply('You have no notes yet.');
+      case 'time': return reply(`It is ${new Date().toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', hour12: true })}.`);
+      case 'date': return reply(`Today is ${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}.`);
+      case 'hello': { const h = new Date().getHours(); return reply(`Good ${h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening'}, ${(L.current as any).name}. What should I do?`, { kind: 'say' }, true); }
+      case 'how': return reply('I am ready to work. What do you need?', { kind: 'say' }, true);
+      case 'thanks': return reply('You are welcome.');
+      case 'who': return reply('I am TEMPO, built for Adonle Fameye. I write, remind, open and answer for you.');
+      case 'help': return reply('Here is what you can say to me.', { kind: 'help' });
+      case 'stop': hush(); setLine('Okay.'); setCard({ kind: 'say' }); turn.current++; return rest();
+      default: return reply('I do not know that one yet. You can keep it as a note, or search for it.', { kind: 'say' });
+    }
+  };
+  const take = (said: string) => {
+    setHeard(said); const w = L.current.wait; L.current.wait = null; const plain = (afterWake(said) ?? said).trim(); const c = L.current.card;
+    if (c.kind === 'message' && /^(yes|send|send it|yes send( it)?|okay send( it)?|go ahead)[.!]?$/i.test(plain)) { go('WhatsApp', waLink(c.phone, c.text), 'Opening WhatsApp. Press send there.'); return; }
+    if (/^(cancel|stop|never ?mind)[.!]?$/i.test(plain)) { void act({ type: 'stop' }); return; }
+    if (w?.for === 'text') { reply(`Your message to ${w.who} is ready. Check it, then tap Send on WhatsApp.`, w.phone ? { kind: 'message', who: w.who, phone: w.phone, text: tidy(plain) } : { kind: 'number', who: w.who, text: tidy(plain) }); return; }
+    if (w?.for === 'who') { message(plain.replace(/[.!?]$/, ''), ''); return; }
+    setMood('think'); act(understand(said, people().map((p) => p.text))).catch(fail);
+  };
+  const ears = (why: string) => { const m = { denied: 'I am not allowed to use the microphone. Tap the lock beside the web address, choose Permissions, allow Microphone, then refresh.', nomic: 'I cannot find a microphone on this device.', network: 'Your internet is weak, so I could not hear you. Try again, or type below.', silent: 'I did not hear anything. Tap the light and speak.', other: 'I did not catch that. Tap the light and try again.' } as Record<string, string>; return m[why] ?? m.other!; };
+
+  const finishDict = async () => { const t = tidy((L.current.dict ?? '').trim()); setDict(null); L.current.dict = null; turn.current++; ear.current?.stop(); ear.current = null; if (!t) { reply('I did not write anything.'); return; } try { const item = await add({ kind: 'note', text: t }); setTab('note'); reply('Done. I have saved it.', { kind: 'write', item }); } catch (e) { fail(e); } };
+  const listen = () => {
+    if (!canHear) { setLine('This browser cannot listen. Open TEMPO in Chrome, or type below.'); return; }
+    hush(); ear.current?.stop(); const mine = ++turn.current; setMood('listen'); setErr(''); if (L.current.dict === null) setHeard('');
+    ear.current = hear({
+      onPart: (t) => { if (mine !== turn.current) return; pulse.current = 1; setHeard(t); },
+      onEnd: (r) => {
+        if (mine !== turn.current) return; ear.current = null;
+        if (L.current.dict !== null) {
+          if ('text' in r) { const stop = /^(.*?)[\s,.]*\b(stop writing|i am done|i'm done|finish writing|that is all|that's all)[.!]?$/is.exec(r.text); const more = stop ? stop[1]! : r.text; const d = `${L.current.dict} ${more}`.trim(); L.current.dict = d; setDict(d); setHeard(''); if (stop) { void finishDict(); return; } }
+          else if (r.error !== 'silent' && r.error !== 'other') { setLine(ears(r.error)); void finishDict(); return; }
+          listen(); return;
+        }
+        if ('text' in r) take(r.text); else { setLine(ears(r.error)); rest(); }
+      },
+    });
+  };
+  // "Hey Tempo": on a laptop it waits for its name while this page is open and in front.
+  const listenWake = () => {
+    if (!L.current.wake || document.hidden || ear.current || !canHear) return; const mine = ++turn.current;
+    ear.current = hear({
+      onPart: (t) => { if (mine === turn.current && afterWake(t) !== null) { pulse.current = 1; setMood('listen'); setHeard(t); } },
+      onEnd: (r) => {
+        if (mine !== turn.current) return; ear.current = null;
+        if ('text' in r) { const cmd = afterWake(r.text); if (cmd) { take(cmd); return; } if (cmd === '') { reply(`Yes, ${(L.current as any).name}?`, { kind: 'say' }, true); return; } }
+        else if (r.error === 'denied' || r.error === 'nomic') { setWake(false); setLine(ears(r.error)); setMood('rest'); return; }
+        setMood('rest'); setTimeout(listenWake, 'error' in r && r.error === 'network' ? 4000 : 200);
+      },
+    });
+  };
+  useEffect(() => { L.current.wake = wake; if (!wake) { if (ear.current && mood === 'rest') { turn.current++; ear.current.stop(); ear.current = null; } return; } listenWake(); const v = () => { if (document.hidden) { turn.current++; ear.current?.stop(); ear.current = null; setMood('rest'); } else listenWake(); }; document.addEventListener('visibilitychange', v); return () => document.removeEventListener('visibilitychange', v); /* eslint-disable-next-line */ }, [wake]);
+  const tap = () => { if (dict !== null) { void finishDict(); return; } if (mood === 'listen') { ear.current?.stop(); return; } hush(); if (mood === 'speak') { turn.current++; } listen(); };
+
+  // Reminders speak up at their time while TEMPO is open. The calendar button covers the rest of the day.
+  useEffect(() => { const t = setInterval(() => { const now = Date.now(); const told = new Set((store.get('tempo_told') || '').split(',')); const x = L.current.items.find((i) => i.kind === 'todo' && !i.done && i.dueAt && +new Date(i.dueAt) <= now && +new Date(i.dueAt) > now - 12 * 3600_000 && !told.has(String(i.id))); if (!x || L.current.dict !== null || ear.current && !L.current.wake) return; store.set('tempo_told', [...told, x.id].slice(-200).join(',')); reply(`${(L.current as any).name}, it is time. ${x.text}.`, { kind: 'remind', item: x }); }, 10_000); return () => clearInterval(t); /* eslint-disable-next-line */ }, []);
+
+  const sendTyped = (e: FormEvent) => { e.preventDefault(); const t = typed.trim(); if (!t) return; setTyped(''); take(t); };
+  const copy = async (t: string) => { try { await navigator.clipboard.writeText(t); setCopied(true); setTimeout(() => setCopied(false), 1800); } catch { setLine('Hold the words to copy them.'); } };
+  const todo = (items ?? []).filter((x) => x.kind === 'todo').sort((a, b) => Number(a.done) - Number(b.done) || (a.dueAt ?? '9').localeCompare(b.dueAt ?? '9')); const notes = (items ?? []).filter((x) => x.kind === 'note'); const ppl = (items ?? []).filter((x) => x.kind === 'person').sort((a, b) => a.text.localeCompare(b.text));
+  const status = dict !== null ? 'Writing. Tap the light to finish' : mood === 'listen' ? 'Listening' : mood === 'think' ? 'Working on it' : mood === 'speak' ? 'Speaking' : wake ? 'Say “Hey Tempo”' : canHear ? 'Tap the light and speak' : 'Type what you want below';
+  const shown = line || (items === null ? 'Waking up…' : `Hello ${name}. What should I do?`);
+
+  return (
+    <div className="tp">
+      <header className="tp-top">
+        <a href="/admin" className="tp-ib" aria-label="Back to admin"><ArrowLeft size={20} /></a><b>TEMPO</b>
+        <div>
+          {LAPTOP && canHear && <button type="button" className={`tp-sw ${wake ? 'on' : ''}`} role="switch" aria-checked={wake} onClick={() => setWake(!wake)}>{wake ? <Ear size={18} /> : <EarOff size={18} />}<span>Hey Tempo</span></button>}
+          <button type="button" className="tp-ib" role="switch" aria-checked={voice} aria-label="TEMPO speaks" onClick={() => { const v = !voice; setVoice(v); store.set('tempo_voice', v ? 'on' : 'off'); if (!v) hush(); }}>{voice ? <Volume2 size={20} /> : <VolumeX size={20} />}</button>
+        </div>
+      </header>
+
+      <main className="tp-main">
+        <section className="tp-stage" aria-label="Speak to TEMPO">
+          <button type="button" className={`tp-orb is-${mood}`} onClick={tap} aria-label={dict !== null ? 'Finish writing' : mood === 'listen' ? 'Stop listening' : 'Speak to TEMPO'}><Orb mood={mood} pulse={pulse} /><span>{dict !== null ? <Square size={30} /> : mood === 'listen' ? <Mic size={34} /> : 'TEMPO'}</span></button>
+          <p className={`tp-status is-${mood}`} role="status">{status}</p>
+          {heard && dict === null && <p className="tp-heard">“{heard}”</p>}
+          {dict !== null ? <p className="tp-dict">{tidy(`${dict} ${heard}`) || 'Your words will show here…'}</p> : <p className="tp-line" aria-live="polite">{shown}</p>}
+          {err && <p className="tp-err">{err}</p>}
+          {dict === null && <CardView key={card.kind + ('item' in card ? card.item.id : '') + ('text' in card ? card.text : '')} card={card} copied={copied} onCopy={copy} onHelp={(t) => { setTyped(t); document.getElementById('tempo-type')?.focus(); }} onSave={(id, text) => change(id, { text }).catch(fail)} onDelete={(id) => drop(id).then(() => { setCard({ kind: 'say' }); setLine('Deleted.'); }).catch(fail)}
+            onMessage={(who, text) => setCard({ kind: 'number', who, text })} onDone={(id) => change(id, { done: true }).then(() => { setCard({ kind: 'say' }); setLine('Ticked off. Well done.'); }).catch(fail)} onNumber={async (who, phone, text, call) => { const p = await add({ kind: 'person', text: who, phone }); if (call) reply(`Saved. Tap to call ${p.text}.`, { kind: 'open', name: `Call ${p.text}`, url: `tel:${p.phone}` }); else reply(`Saved. Your message to ${p.text} is ready.`, { kind: 'message', who: p.text, phone: p.phone, text }); }} onEdit={(text) => setCard((c) => (c.kind === 'message' ? { ...c, text } : c))} />}
+          {/do not know that one/.test(line) && heard && <div className="tp-acts"><button type="button" className="tp-b" onClick={() => { void act({ type: 'write', text: tidy(heard) }).catch(fail); }}><Check size={17} />Keep as a note</button><button type="button" className="tp-b" onClick={() => { void act({ type: 'search', what: heard, where: 'google' }).catch(fail); }}><ExternalLink size={17} />Search Google</button></div>}
+          <form className="tp-type" onSubmit={sendTyped}><Keyboard size={18} aria-hidden="true" /><input id="tempo-type" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Or type here" aria-label="Type a command" maxLength={2000} autoComplete="off" enterKeyHint="send" /><button type="submit" aria-label="Send" disabled={!typed.trim()}><Send size={18} /></button></form>
+          <button type="button" className="tp-help" onClick={() => void act({ type: 'help' })}>What can I say?</button>
+        </section>
+
+        <section className={`tp-side show-${tab}`} aria-label="Your things">
+          <div className="tp-tabs" role="tablist">{([['todo', `To do${todo.filter((x) => !x.done).length ? ` ${todo.filter((x) => !x.done).length}` : ''}`], ['note', 'Notes'], ['person', 'People']] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>
+          <Panel id="todo" title="To do" empty="Say “Remind me to call Ama at 3pm”." n={todo.length} loading={items === null}>{todo.map((x) => <li key={x.id} className={x.done ? 'is-done' : ''}><button type="button" className="tp-tick" aria-label={x.done ? `Put back ${x.text}` : `Done with ${x.text}`} onClick={() => change(x.id, { done: !x.done }).catch(fail)}>{x.done && <Check size={16} />}</button><div><b>{x.text}</b>{x.dueAt && <small className={!x.done && +new Date(x.dueAt) < Date.now() ? 'late' : ''}>{cap(when(new Date(x.dueAt)))}</small>}</div><Bin what={x.text} onYes={() => drop(x.id).catch(fail)} /></li>)}</Panel>
+          <Panel id="note" title="Notes" empty="Say “Write this”, then your words." n={notes.length} loading={items === null}>{notes.map((x) => <li key={x.id}><button type="button" className="tp-open" onClick={() => { setLine('Here is your note.'); setCard({ kind: 'write', item: x }); window.scrollTo({ top: 0, behavior: 'smooth' }); }}><b>{x.text}</b><small>{cap(when(new Date(x.createdAt)))}</small></button><Bin what="this note" onYes={() => drop(x.id).then(() => setCard((c) => (c.kind === 'write' && c.item.id === x.id ? { kind: 'say' } : c))).catch(fail)} /></li>)}</Panel>
+          <Panel id="person" title="People" empty="Add the people you message, so you can say their names." n={ppl.length} loading={items === null} top={<AddPerson onAdd={(t, phone) => add({ kind: 'person', text: t, phone })} />}>{ppl.map((x) => <li key={x.id}><div><b>{x.text}</b><small>{x.phone}</small></div><button type="button" className="tp-ib" aria-label={`Message ${x.text}`} onClick={() => message(x.text, '')}><MessageCircle size={18} /></button><a className="tp-ib" href={`tel:${x.phone}`} aria-label={`Call ${x.text}`}><Phone size={18} /></a><Bin what={x.text} onYes={() => drop(x.id).catch(fail)} /></li>)}</Panel>
+        </section>
+      </main>
+    </div>
+  );
+}
+
+function Panel({ id, title, empty, n, loading, top, children }: { id: string; title: string; empty: string; n: number; loading: boolean; top?: ReactNode; children: ReactNode }) { return <div className={`tp-panel p-${id}`}><h2>{title}</h2>{top}{loading ? <p className="tp-empty">Loading…</p> : n ? <ul>{children}</ul> : <p className="tp-empty">{empty}</p>}</div>; }
+/** Two taps to delete, so nothing disappears by mistake. */
+function Bin({ what, onYes }: { what: string; onYes: () => void }) { const [sure, setSure] = useState(false); useEffect(() => { if (!sure) return; const t = setTimeout(() => setSure(false), 3500); return () => clearTimeout(t); }, [sure]); return <button type="button" className={`tp-ib tp-bin ${sure ? 'sure' : ''}`} aria-label={sure ? `Yes, delete ${what}` : `Delete ${what}`} onClick={() => (sure ? onYes() : setSure(true))}>{sure ? 'Delete?' : <Trash2 size={17} />}</button>; }
+function AddPerson({ onAdd }: { onAdd: (name: string, phone: string) => Promise<unknown> }) {
+  const [on, setOn] = useState(false); const [n, setN] = useState(''); const [p, setP] = useState(''); const [e, setE] = useState('');
+  if (!on) return <button type="button" className="tp-b tp-add" onClick={() => setOn(true)}><Plus size={17} />Add a person</button>;
+  return <form className="tp-person" onSubmit={async (ev) => { ev.preventDefault(); setE(''); try { await onAdd(n.trim(), p); setN(''); setP(''); setOn(false); } catch (x) { setE(x instanceof ApiError ? x.details?.phone || x.message : 'Could not save.'); } }}><input id="tp-name" value={n} onChange={(x) => setN(x.target.value)} placeholder="Name" aria-label="Name" required maxLength={60} /><input id="tp-phone" value={p} onChange={(x) => setP(x.target.value)} placeholder="0241234567" aria-label="Phone number" type="tel" inputMode="tel" required maxLength={20} />{e && <p className="tp-err">{e}</p>}<div><button className="tp-b go">Save</button><button type="button" className="tp-b" onClick={() => setOn(false)}>Cancel</button></div></form>;
+}
+function CardView({ card: c, copied, onCopy, onHelp, onSave, onDelete, onMessage, onDone, onNumber, onEdit }: { card: Card; copied: boolean; onCopy: (t: string) => void; onHelp: (t: string) => void; onSave: (id: number, t: string) => void; onDelete: (id: number) => void; onMessage: (who: string, text: string) => void; onDone: (id: number) => void; onNumber: (who: string, phone: string, text: string, call?: boolean) => Promise<void>; onEdit: (t: string) => void }) {
+  const [t, setT] = useState(c.kind === 'write' ? c.item.text : ''); const [ph, setPh] = useState(''); const [e, setE] = useState('');
+  if (c.kind === 'write') return <div className="tp-card"><textarea id="tp-note" value={t} onChange={(x) => setT(x.target.value)} onBlur={() => { if (t.trim() && t.trim() !== c.item.text) onSave(c.item.id, t); }} aria-label="Your note" rows={Math.min(10, Math.max(3, Math.ceil(t.length / 38) + (t.match(/\n/g)?.length ?? 0)))} maxLength={5000} /><div className="tp-acts"><button type="button" className="tp-b go" onClick={() => onCopy(t)}>{copied ? <Check size={17} /> : <Copy size={17} />}{copied ? 'Copied' : 'Copy'}</button><a className="tp-b" href={waLink(null, t)} target="_blank" rel="noopener noreferrer"><MessageCircle size={17} />WhatsApp</a><Bin what="this note" onYes={() => onDelete(c.item.id)} /></div></div>;
+  if (c.kind === 'message') return <div className="tp-card"><p className="tp-to">To <b>{c.who}</b>{c.phone && <span>{c.phone}</span>}</p><textarea id="tp-msg" value={c.text} onChange={(x) => onEdit(x.target.value)} aria-label={`Message to ${c.who}`} rows={4} maxLength={3000} /><div className="tp-acts"><a className="tp-b go" href={waLink(c.phone, c.text)} target="_blank" rel="noopener noreferrer"><Send size={17} />Send on WhatsApp</a><button type="button" className="tp-b" onClick={() => onMessage(c.who, c.text)}>Change number</button></div></div>;
+  if (c.kind === 'number') return <form className="tp-card" onSubmit={async (ev) => { ev.preventDefault(); setE(''); try { await onNumber(c.who, ph, c.text, c.call); } catch (x) { setE(x instanceof ApiError ? x.details?.phone || x.message : 'Could not save.'); } }}><p className="tp-to">Number for <b>{c.who}</b></p><input id="tp-num" value={ph} onChange={(x) => setPh(x.target.value)} placeholder="0241234567" type="tel" inputMode="tel" aria-label={`Phone number for ${c.who}`} required maxLength={20} />{e && <p className="tp-err">{e}</p>}<div className="tp-acts"><button className="tp-b go">Save and continue</button>{c.text && <a className="tp-b" href={waLink(null, c.text)} target="_blank" rel="noopener noreferrer"><MessageCircle size={17} />Choose in WhatsApp</a>}</div></form>;
+  if (c.kind === 'open') return <div className="tp-acts"><a className="tp-b go big" href={c.url} {...(/^https/.test(c.url) ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>{c.url.startsWith('tel:') ? <Phone size={18} /> : <ExternalLink size={18} />}{c.url.startsWith('tel:') || c.url.startsWith('/') ? c.name : `Open ${c.name}`}</a></div>;
+  if (c.kind === 'remind') return <div className="tp-acts"><button type="button" className="tp-b" onClick={() => onDone(c.item.id)}><Check size={17} />Done</button>{c.item.dueAt && +new Date(c.item.dueAt) > Date.now() && <a className="tp-b go" href={calendarLink(c.item.text, new Date(c.item.dueAt))} target="_blank" rel="noopener noreferrer"><CalendarPlus size={17} />Add to my calendar</a>}</div>;
+  if (c.kind === 'help') return <ul className="tp-say">{HELP.map(([s, d]) => <li key={s}><button type="button" onClick={() => onHelp(s)}><b>“{s}”</b><small>{d}</small></button></li>)}</ul>;
+  if (c.kind === 'prices') return <ul className="tp-say is-price">{SERVICES.map((s) => <li key={s.id}><b>{s.name}</b><small>{s.price}{s.unit ? ` ${s.unit}` : ''}</small></li>)}</ul>;
+  return null;
+}

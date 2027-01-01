@@ -18,7 +18,7 @@ const TYPES: Record<string, string> = {
   '.woff2': 'font/woff2', '.xml': 'application/xml',
 };
 
-const PRIVATE_PREFIXES = ['/admin', '/bag', '/order-sent', '/track', '/my-space'];
+const PRIVATE_PREFIXES = ['/admin', '/bag', '/order-sent', '/track', '/my-space', '/tempo'];
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 let template: string | null = null;
@@ -76,6 +76,7 @@ async function pageMeta(path: string): Promise<Meta> {
       return { ...base, title: `${p.name} | ${name}`, description, image: imgs[0] ? `${config.publicBaseUrl}/media/${imgs[0].id}` : base.image, ld: [product, crumbs(trail)] };
     }
   }
+  if (path === '/tempo') return { ...base, title: 'TEMPO', description: 'Private.', index: false };
   if (PRIVATE_PREFIXES.some((p) => path === p || path.startsWith(p + '/'))) return { ...base, title: name, description: general, index: false };
   return { ...base, title: `Page not found | ${name}`, description: general, index: false, status: 404 };
 }
@@ -96,9 +97,11 @@ async function renderIndex(ctx: Ctx, path: string) {
     `<meta name="twitter:card" content="summary_large_image">`,
     ...(m.ld || []).map((o) => `<script type="application/ld+json">${JSON.stringify(o).replace(/</g, '\\u003c')}</script>`),
   ].join('\n    ');
-  securityHeaders(ctx.res, { html: true });
+  // Only TEMPO may ask for the microphone. Every other page keeps it closed.
+  const tempo = path === '/tempo';
+  securityHeaders(ctx.res, { html: true, mic: tempo });
   ctx.res.writeHead(m.status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
-  ctx.res.end(ctx.method === 'HEAD' ? undefined : tpl.replace('<!--HEAD-->', head));
+  ctx.res.end(ctx.method === 'HEAD' ? undefined : (tempo ? tpl.replace('/manifest.webmanifest', '/tempo.webmanifest').replace('/icons/apple-touch-icon.png', '/icons/tempo-192.png') : tpl).replace('<!--HEAD-->', head));
 }
 
 function sendFile(ctx: Ctx, file: string, cache: string) {

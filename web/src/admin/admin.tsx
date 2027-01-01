@@ -67,6 +67,7 @@ function Shell({ me, tab, children, onLogout }: { me: Me; tab: string; children:
           {[...main, ...rest].map(([k, label, icon]) => <Link key={k} to={`/admin/${k}`} className={tab === k ? 'on' : ''}>{icon}<span>{k === 'prices' ? 'Prices and sizes' : label}</span>{badge(k)}</Link>)}
         </nav>
         <div className="adm-side-foot">
+          {me.role === 'owner' && <a href="/tempo" className="btn btn-line">Open TEMPO</a>}
           <Link to="/" className="btn btn-line">View site</Link>
           <div className="adm-who"><span>{me.fullName}</span><button className="link-btn" onClick={onLogout}>Log out</button></div>
         </div>
@@ -86,6 +87,7 @@ function Shell({ me, tab, children, onLogout }: { me: Me; tab: string; children:
           <div className="sheet-panel adm-more">
             <div className="adm-more-head"><b>{me.fullName}</b><button className="hbtn" onClick={() => setMore(false)} aria-label="Close"><IcClose /></button></div>
             {rest.map(([k, label, icon]) => <Link key={k} to={`/admin/${k}`} className={tab === k ? 'on' : ''}>{icon}{label}</Link>)}
+            {me.role === 'owner' && <a href="/tempo"><IcArrow />Open TEMPO</a>}
             <Link to="/"><IcArrow />View site</Link>
             <button type="button" onClick={onLogout}><IcClose />Log out</button>
           </div>
@@ -664,6 +666,16 @@ function Details({ me }: { me: Me }) {
       )}
     </>
   );
+}
+
+/** Shows the page inside only to the owner. Everybody else meets the log-in form. */
+export function OwnerGate({ children }: { children: ReactNode }) {
+  const [me, setMe] = useState<Me | null | undefined>(undefined);
+  useEffect(() => { get<{ user: Me | null }>('/api/auth/me').then((r) => setMe(r.user)).catch(() => setMe(null)); }, []);
+  if (me === undefined) return <div className="gate site"><Loading /></div>;
+  if (!me) return <Login onDone={setMe} />;
+  if (me.role !== 'owner') return <div className="gate site"><div className="gate-card"><Notice>This page is only for the owner.</Notice><p className="fine"><Link to="/admin">Go to admin</Link></p></div></div>;
+  return <>{children}</>;
 }
 
 export function AdminApp({ path }: { path: string }) {

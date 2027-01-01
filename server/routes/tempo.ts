@@ -1,0 +1,55 @@
+// TEMPO: the owner's private voice helper. Only the owner's own login can read or change anything here.
+import { z } from 'zod';
+import { one, q } from '../db/pool.js';
+import { zPhone } from '../lib/util.js';
+import { HttpError, notFound, type Ctx, type Router } from '../http/core.js';
+import { rateLimit } from '../http/security.js';
+import { requireStaff } from '../auth/sessions.js';
+import { TEMPO_SITES } from '../../shared/tempo.js';
+
+const ownerOnly = (ctx: Ctx) => { requireStaff(ctx); if (ctx.user!.role !== 'owner') throw new HttpError(403, 'Only the owner can use TEMPO', 'forbidden'); };
+const view = (x: any) => ({ id: Number(x.id), kind: x.kind, text: x.text, phone: x.phone, dueAt: x.due_at, done: x.done, createdAt: x.created_at });
+const zDue = z.string().datetime({ offset: true }).nullable();
+const MAX_ITEMS = 2000;
+
+export function registerTempoRoutes(r: Router) {
+  r.get('/api/tempo', ownerOnly, async (ctx) => {
+    const items = await q('SELECT * FROM tempo_items WHERE user_id = $1 ORDER BY created_at DESC, id DESC LIMIT 2000', [ctx.user!.id]);
+    const enq = await q<any>(`SELECT name, service, created_at FROM enquiries WHERE status = 'new' ORDER BY created_at DESC LIMIT 20`);
+    return { name: ctx.user!.full_name.split(' ')[0], items: items.map(view), enquiries: enq.map((e) => ({ name: e.name, service: e.service, createdAt: e.created_at })) };
+  });
+
+  r.post('/api/tempo/items', ownerOnly, rateLimit('tempo-add', 120, 10 * 60_000), async (ctx) => {
+    const b = z.object({ kind: z.enum(['note', 'todo', 'person']), text: z.string().trim().min(1, 'There is nothing to save').max(5000), phone: zPhone.nullish(), due_at: zDue.optional() }).parse(ctx.body);
+    if (b.kind === 'person' && !b.phone) throw new HttpError(400, 'A phone number is needed for a person', 'need_phone');
+    if (b.kind === 'person') {
+      // Saving the same name again changes the number instead of making two.
+      const old = await one(`UPDATE tempo_items SET phone = $3, updated_at = now() WHERE user_id = $1 AND kind = 'person' AND lower(text) = lower($2) RETURNING *`, [ctx.user!.id, b.text, b.phone]);
+      if (old) return { item: view(old) };
+    }
+    if (Number((await one<{ n: string }>('SELECT count(*) AS n FROM tempo_items WHERE user_id = $1', [ctx.user!.id]))!.n) >= MAX_ITEMS) throw new HttpError(409, 'TEMPO is full. Delete some old notes first.', 'full');
+    const x = await one(`INSERT INTO tempo_items (user_id, kind, text, phone, due_at) VALUES ($1,$2,$3,$4,$5) RETURNING *`, [ctx.user!.id, b.kind, b.text, b.kind === 'person' ? b.phone : null, b.kind === 'todo' ? b.due_at ?? null : null]);
+    ctx.json(201, { item: view(x) });
+  });
+
+  r.patch('/api/tempo/items/:id', ownerOnly, async (ctx) => {
+    const b = z.object({ text: z.string().trim().min(1, 'It cannot be empty').max(5000).optional(), done: z.boolean().optional() }).parse(ctx.body);
+    const x = await one('UPDATE tempo_items SET text = COALESCE($3, text), done = COALESCE($4, done), updated_at = now() WHERE id = $2 AND user_id = $1 RETURNING *', [ctx.user!.id, Number(ctx.params.id) || 0, b.text ?? null, b.done ?? null]);
+    if (!x) throw notFound('That is not there any more');
+    return { item: view(x) };
+  });
+
+  r.delete('/api/tempo/items/:id', ownerOnly, async (ctx) => {
+    if (!(await one('DELETE FROM tempo_items WHERE id = $2 AND user_id = $1 RETURNING id', [ctx.user!.id, Number(ctx.params.id) || 0]))) throw notFound('That is not there any more');
+    return { ok: true };
+  });
+
+  // Opens the front page of his own three sites and says which ones answered. Fixed addresses only.
+  r.get('/api/tempo/sites', ownerOnly, rateLimit('tempo-sites', 20, 10 * 60_000), async () => ({
+    sites: await Promise.all(TEMPO_SITES.filter((s) => s.check).map(async (s) => {
+      const t = Date.now();
+      const ok = await fetch(s.url, { signal: AbortSignal.timeout(20_000), headers: { 'User-Agent': 'TEMPO site check' } }).then(async (x) => { await x.body?.cancel(); return x.ok; }).catch(() => false);
+      return { name: s.name, ok, ms: Date.now() - t };
+    })),
+  }));
+}

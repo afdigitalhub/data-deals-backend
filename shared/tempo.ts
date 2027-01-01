@@ -1,0 +1,182 @@
+// What TEMPO understands. Plain rules, no paid service: words go in, one clear action comes out.
+import { SERVICES } from './services.js';
+
+export interface TempoSite { name: string; url: string; words: RegExp; check?: boolean }
+export const TEMPO_SITES: TempoSite[] = [
+  { name: 'AIG Data', url: 'https://aigdatasolution.com/', words: /\b(aig|a i g|mohammed'?s? (web)?site|aig data)\b/, check: true },
+  { name: "Richie's Data Center", url: 'https://richiesdata.com/', words: /\b(richard'?s?( web)? ?site|richie'?s?|richies data|ritchie'?s?|richard'?s? website)\b/, check: true },
+  { name: 'AF Digital Hub Academy', url: 'https://afdigitalhubacademy.com/', words: /\b(academy|digital hub)\b/, check: true },
+  { name: 'your enquiries', url: '/admin/enquiries', words: /\b(enquir(y|ies)|inquir(y|ies))\b/ },
+  { name: 'your admin', url: '/admin', words: /\b(admin|dashboard|office)\b/ },
+  { name: 'your website', url: '/', words: /\b(my (own )?(web)?site|my website|3d( interactive)?|three d|portfolio)\b/ },
+  { name: 'YouTube', url: 'https://www.youtube.com/', words: /\b(youtube|you tube)\b/ },
+  { name: 'WhatsApp', url: 'https://web.whatsapp.com/', words: /\b(whatsapp|what'?s ?app|whats app)\b/ },
+  { name: 'Gmail', url: 'https://mail.google.com/', words: /\b(gmail|g mail|e?-?mails?|my mail)\b/ },
+  { name: 'Google Maps', url: 'https://maps.google.com/', words: /\b(maps?)\b/ },
+  { name: 'Google Calendar', url: 'https://calendar.google.com/', words: /\b(calendar)\b/ },
+  { name: 'TikTok', url: 'https://www.tiktok.com/', words: /\b(tiktok|tik tok|tick tock)\b/ },
+  { name: 'Instagram', url: 'https://www.instagram.com/', words: /\b(instagram|insta)\b/ },
+  { name: 'Facebook', url: 'https://www.facebook.com/', words: /\b(facebook|face book)\b/ },
+  { name: 'GitHub', url: 'https://github.com/', words: /\b(github|git hub)\b/ },
+  { name: 'Render', url: 'https://dashboard.render.com/', words: /\b(render)\b/ },
+  { name: 'Claude', url: 'https://claude.ai/', words: /\b(claude|cloud ai|clod)\b/ },
+  { name: 'freeCodeCamp', url: 'https://www.freecodecamp.org/learn/', words: /\b(free ?code ?camp|my (course|lessons?|class))\b/ },
+  { name: 'Google', url: 'https://www.google.com/', words: /\b(google|chrome)\b/ },
+];
+
+export type Intent =
+  | { type: 'write'; text: string } | { type: 'dictate' }
+  | { type: 'message'; who: string; text: string } | { type: 'call'; who: string }
+  | { type: 'person'; name: string; phone: string }
+  | { type: 'open'; name: string; url: string } | { type: 'search'; what: string; where: 'google' | 'youtube' }
+  | { type: 'remind'; text: string; due: Date | null } | { type: 'todos' } | { type: 'done'; text: string }
+  | { type: 'enquiries' } | { type: 'sites' } | { type: 'readNote' } | { type: 'notes' } | { type: 'deleteNote' }
+  | { type: 'time' } | { type: 'date' } | { type: 'sum'; spoken: string; value: number } | { type: 'price'; id: string } | { type: 'prices' }
+  | { type: 'hello' } | { type: 'how' } | { type: 'thanks' } | { type: 'who' } | { type: 'help' } | { type: 'stop' } | { type: 'unknown'; text: string };
+
+const WAKE = /^(?:(?:hey|hi|hello|ok|okay|yo|hay)[\s,]+)?(?:tempo|temple|tempos|tempoo|tampo|tembo|tim ?po|ten ?po)\b[\s,.!:?]*/i;
+/** The words after "Hey Tempo", "" when only the name was said, or null when TEMPO was not called. */
+export function afterWake(said: string): string | null {
+  const t = said.trim(); const m = WAKE.exec(t); if (m) return t.slice(m[0].length).trim();
+  const late = /(?:^|\s)(?:hey|hi|ok|okay)[\s,]+(?:tempo|temple|tampo|tembo)\b[\s,.!:?]*/i.exec(t);
+  return late ? t.slice(late.index + late[0].length).trim() : null;
+}
+
+/** Spoken punctuation becomes real punctuation, and sentences start with a capital letter. */
+export function tidy(s: string): string {
+  let t = ` ${s.trim()} `.replace(/\s+(full stop|period)(?=\s)/gi, '.').replace(/\s+comma(?=\s)/gi, ',').replace(/\s+question mark(?=\s)/gi, '?').replace(/\s+exclamation (mark|point)(?=\s)/gi, '!')
+    .replace(/\s+colon(?=\s)/gi, ':').replace(/\s*\b(new paragraph)\b[.,]?\s*/gi, '\n\n').replace(/\s*\b(new line|next line)\b[.,]?\s*/gi, '\n');
+  t = t.replace(/[ \t]+/g, ' ').replace(/ ?\n ?/g, '\n').trim().replace(/\bi\b(?=['’ ])/g, 'I');
+  return t.replace(/(^|[.!?]\s+|\n+)(\p{Ll})/gu, (_m, a, b) => a + b.toUpperCase());
+}
+
+const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+const NUM: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fifteen: 15, twenty: 20, thirty: 30, forty: 40, half: 0.5 };
+const N = '(\\d+|' + Object.keys(NUM).join('|') + ')';
+const num = (s: string) => (/^\d/.test(s) ? Number(s) : NUM[s.toLowerCase()]!);
+
+/** Takes the time out of a reminder: "call Ama tomorrow at 3pm" gives "call Ama" and tomorrow 15:00. */
+export function takeTime(s: string, now = new Date()): { text: string; due: Date | null } {
+  let t = ` ${s} `; let day: Date | null = null; let h: number | null = null; let min = 0; let m: RegExpExecArray | null;
+  const cut = (x: RegExpExecArray) => { t = t.slice(0, x.index) + ' ' + t.slice(x.index + x[0].length); };
+  const at = (d: number) => { const x = new Date(now); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() + d); return x; };
+  const clean = () => t.replace(/\s+/g, ' ').replace(/\s+([.,!?])/g, '$1').trim().replace(/^(to|that|about)\s+/i, '').replace(/[\s,.]+$/, '');
+  if ((m = new RegExp(`\\s(?:in|after)\\s+(?:the\\s+next\\s+)?${N}(?:\\s+an?)?\\s*(minutes?|mins?|hours?|hrs?|days?|weeks?)\\b`, 'i').exec(t))) {
+    const k = m[2]!.toLowerCase(); const ms = num(m[1]!) * (k.startsWith('m') ? 60_000 : k.startsWith('h') ? 3600_000 : k.startsWith('d') ? 86400_000 : 7 * 86400_000); cut(m);
+    return { text: clean(), due: new Date(now.getTime() + ms) };
+  }
+  if ((m = /\s(?:on\s+)?(day after tomorrow)\b/i.exec(t))) { day = at(2); cut(m); } else if ((m = /\s(tomorrow|tmrw)\b/i.exec(t))) { day = at(1); cut(m); } else if ((m = /\s(today|tonight)\b/i.exec(t))) { day = at(0); if (/night/i.test(m[1]!)) h = 20; cut(m); }
+  else if ((m = new RegExp(`\\s(?:on|this|next)\\s+(${DAYS.join('|')})\\b`, 'i').exec(t))) { const w = DAYS.indexOf(m[1]!.toLowerCase()); day = at(((w - now.getDay() + 7) % 7) || 7); cut(m); }
+  let sure = false;
+  if ((m = /\s(?:at|by|around)?\s*(\d{1,2})(?:[:.\s](\d{2}))?\s*(a\.?\s?m\.?|p\.?\s?m\.?)(?=[\s,.!?])/i.exec(t)) && Number(m[1]) <= 12 && Number(m[1]) > 0) { h = Number(m[1]) % 12 + (/^p/i.test(m[3]!) ? 12 : 0); min = Number(m[2] ?? 0); sure = true; cut(m); }
+  else if ((m = /\s(?:at|by|around)\s+(\d{1,2})(?:[:.](\d{2}))?(?:\s*o'?clock)?(?=[\s,.!?])/i.exec(t)) && Number(m[1]) < 24) { h = Number(m[1]); min = Number(m[2] ?? 0); sure = h > 12 || h === 0; cut(m); }
+  else if ((m = /\s(?:at|by)\s+(noon|midday|midnight)\b/i.exec(t))) { h = /night/i.test(m[1]!) ? 0 : 12; sure = true; if (h === 0 && !day) day = at(1); cut(m); }
+  if ((m = /\s(?:in the\s+|this\s+|every\s+)?(morning|afternoon|evening|night)\b/i.exec(t)) && (day || h !== null || /this|in the/i.test(m[0]))) {
+    const p = m[1]!.toLowerCase(); if (h === null) h = p === 'morning' ? 8 : p === 'afternoon' ? 14 : p === 'evening' ? 18 : 20; else if (!sure && h < 12 && p !== 'morning') h += 12; sure = true; cut(m);
+  }
+  if (h === null && !day) return { text: clean(), due: null };
+  const due = new Date(day ?? at(0)); due.setHours(h ?? 8, min, 0, 0);
+  // "At 5" with no am or pm: the next 5 o'clock people normally mean (7 to 11 is morning, 12 to 6 is afternoon), but never one that has passed.
+  if (h !== null && !sure && h < 7) due.setHours(h + 12);
+  if (due <= now) { if (h !== null && !sure && h >= 7 && h < 12 && new Date(due.getTime() + 12 * 3600_000) > now) due.setHours(h + 12); else if (!day) due.setDate(due.getDate() + 1); else if (h === null) due.setTime(now.getTime() + 3600_000); }
+  return { text: clean(), due };
+}
+
+const WORDNUM: Record<string, number> = { ...NUM, zero: 0, thirteen: 13, fourteen: 14, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90, hundred: 100, thousand: 1000 };
+delete WORDNUM.a; delete WORDNUM.an; delete WORDNUM.half;
+/** Sums with + - x and divide, and percentages. Anything else gives null. */
+export function doSum(s: string): { spoken: string; value: number } | null {
+  let t = s.toLowerCase().replace(/^(what'?s|what is|calculate|how much is|work out|solve)\s+/, '').replace(/(\d),(?=\d{3}\b)/g, '$1').replace(/\b(ghana )?cedis?\b|\bghs\b|[?=]|\bequals?( to)?\b/g, ' ').replace(/per ?cent(age)?/g, '%');
+  t = t.replace(/\b([a-z]+)\b/g, (w) => (WORDNUM[w] !== undefined ? String(WORDNUM[w]) : w)).replace(/\bplus\b|\band\b|\badd(ed to)?\b/g, '+').replace(/\bminus\b|\bless\b|\btake away\b/g, '-').replace(/\bmultiplied by\b|\btimes\b|(?<=\d)\s*x\s*(?=\d)|×/g, '*').replace(/\bdivided by\b|\bover\b|÷/g, '/');
+  t = t.replace(/(\d) +(100|1000)\b/g, (_m, a, b) => `${a}${b.slice(1)}`).replace(/\s+/g, ' ').trim();
+  const nice = (v: number) => ({ spoken: '', value: Math.round(v * 100) / 100 });
+  let m = /^(\d+(?:\.\d+)?) ?% of (\d+(?:\.\d+)?)$/.exec(t); if (m) return { ...nice((Number(m[1]) * Number(m[2])) / 100), spoken: `${m[1]}% of ${m[2]}` };
+  if (!/^\d+(\.\d+)?( ?[-+*/] ?\d+(\.\d+)?)+$/.test(t)) return null;
+  const parts = t.match(/\d+(?:\.\d+)?|[-+*/]/g)!; const a: (number | string)[] = parts.map((p) => (/\d/.test(p) ? Number(p) : p));
+  for (let i = 1; i < a.length;) { if (a[i] === '*' || a[i] === '/') { const v = a[i] === '*' ? (a[i - 1] as number) * (a[i + 1] as number) : (a[i - 1] as number) / (a[i + 1] as number); a.splice(i - 1, 3, v); } else i += 2; }
+  let v = a[0] as number; for (let i = 1; i < a.length; i += 2) v = a[i] === '+' ? v + (a[i + 1] as number) : v - (a[i + 1] as number);
+  return Number.isFinite(v) ? { ...nice(v), spoken: t.replace(/\*/g, '×').replace(/\//g, '÷') } : null;
+}
+
+const PRICE_WORDS: [RegExp, string][] = [
+  [/landing|one.?page/, 'landing-page'], [/portfolio/, 'portfolio-website'], [/school|church/, 'school-church-website'], [/restaurant|food/, 'restaurant-website'], [/store|shop|e.?commerce/, 'online-store'], [/booking/, 'booking-website'],
+  [/web ?app|application|custom/, 'custom-web-app'], [/redesign/, 'website-redesign'], [/bug|fix/, 'bug-fixes'], [/maintenance|maintain/, 'website-maintenance'], [/domain/, 'domain-registration'], [/hosting/, 'web-hosting'], [/ssl|padlock/, 'ssl-certificate'], [/google business|google profile/, 'google-business'], [/business|website|site/, 'business-website'],
+];
+
+/** People he saved, longest name first, so "message Richard Tetteh hello" finds Richard Tetteh and not just Richard. */
+function splitWho(rest: string, people: string[]): { who: string; text: string } {
+  const r = rest.trim(); const low = r.toLowerCase();
+  const join = /^[\s,:]*(?:(?:and\s+)?(?:tell(?:ing)?|say(?:ing)?|ask(?:ing)?)\s+(?:him|her|them|that)?\s*(?:that\s+)?|that\s+|to say\s+)?/i;
+  const strip = (t: string) => t.replace(join, '').trim();
+  for (const p of [...people].sort((a, b) => b.length - a.length)) for (const k of [p, p.split(' ')[0]!]) { const l = k.toLowerCase(); if (low === l || (low.startsWith(l) && /[\s,:']/.test(low[l.length]!))) return { who: p, text: strip(r.slice(l.length)) }; }
+  const m = /^(.+?)\s*(?:,|:|\b(?:saying|say|telling (?:him|her|them)|and (?:tell|say|ask)|that)\b)\s*(.*)$/i.exec(r);
+  if (m && m[1]!.split(' ').length <= 3) return { who: m[1]!.trim(), text: strip(m[2]!.replace(/^(him|her|them)\s+/i, '')) };
+  const w = r.split(/\s+/); return { who: w[0] ?? '', text: strip(w.slice(1).join(' ')) };
+}
+
+export function understand(said: string, people: string[] = [], now = new Date()): Intent {
+  const raw = (afterWake(said) ?? said).trim().replace(/^(please|can you|could you|i want you to|i want to|help me( to)?|abeg|oya)\s+/i, '').replace(/^(please)\s+/i, '').replace(/\s+please[.!?]*$/i, '').trim();
+  const t = raw.toLowerCase().replace(/[.!?]+$/, '').replace(/’/g, "'"); let m: RegExpExecArray | null;
+  if (!t) return { type: 'hello' };
+  if (/^(stop|cancel|quiet|be quiet|shut up|never ?mind|enough|stop (talking|listening))$/.test(t)) return { type: 'stop' };
+
+  // Writing
+  if ((m = /^(?:write|type|note|jot)(?: (?:this|it|that))?(?: (?:down))?(?: for me)?(?: that)?[\s,:]+(.+)$/is.exec(raw)) || (m = /^(?:take|make|save|add|write)(?: me)? a note(?: that| saying| to self)?[\s,:]+(.+)$/is.exec(raw))) {
+    const rest = m[1]!.trim(); const msg = /^(?:a |this )?(?:message|text|whatsapp) (?:to|for) (.+)$/is.exec(rest); if (msg) return { type: 'message', ...splitWho(msg[1]!, people) };
+    if (!/^(this|down|for me|this for me|this down|it|something|a note|this down for me|something for me)[.!?]*$/i.test(rest)) return { type: 'write', text: tidy(rest) };
+    return { type: 'dictate' };
+  }
+  if (/^(write|type|take a note|make a note|new note|start writing|start typing|dictate|take notes|note)$/.test(t)) return { type: 'dictate' };
+
+  // Messages, calls and people
+  if ((m = /^(?:save|add)\s+(.+?)(?:'s)?\s+(?:phone\s+|whatsapp\s+)?(?:number|contact)?\s*(?:as|is)?\s*[:,]?\s*(\+?[\d][\d\s-]{7,})$/i.exec(raw))) return { type: 'person', name: tidy(m[1]!.replace(/'s$/i, '')), phone: m[2]!.replace(/[\s-]/g, '') };
+  if ((m = /^(?:send\s+(?:an?\s+)?(?:whatsapp\s+)?(?:message|text|whatsapp)\s+to|send\s+(?:an?\s+)?(?:message|text)|message|text|whatsapp|write to|reply)\s+(.+)$/is.exec(raw))) return { type: 'message', ...splitWho(m[1]!, people) };
+  if ((m = /^tell\s+(.+)$/is.exec(raw)) && !/^me\b/i.test(m[1]!)) return { type: 'message', ...splitWho(m[1]!, people) };
+  if ((m = /^(?:send|message|text)$/i.exec(raw))) return { type: 'message', who: '', text: '' };
+  if ((m = /^(?:call|phone|ring|dial)\s+(.+)$/i.exec(raw))) return { type: 'call', who: m[1]!.replace(/[.!?]+$/, '') };
+
+  // To-do list
+  if ((m = /^(?:remind me|set a reminder|reminder|don'?t let me forget|add(?: a)? (?:task|to ?do))(?:\s+(?:to|that|about|for))?[\s,:]+(.+)$/is.exec(raw)) || (m = /^add (.+?) to (?:my )?(?:to.?do )?(?:list|tasks)[.!?]*$/is.exec(raw))) { const x = takeTime(m[1]!, now); if (x.text) return { type: 'remind', text: tidy(x.text), due: x.due }; }
+  if (/\b(what (do|have) i (have|got|need)|what('s| is) (on )?my (day|plan|list|schedule|to.?do)|read my (list|to.?do|tasks?|reminders?)|my (to.?do|tasks?|reminders?|list)\b|what am i doing|what should i do)/.test(t) && !/note/.test(t)) return { type: 'todos' };
+  if ((m = /^(?:i(?:'ve| have)?\s+)?(?:done with|finished(?: with)?|completed?|mark|tick(?: off)?)\s+(.+?)(?:\s+(?:as\s+)?(?:done|finished|complete|off))?[.!?]*$/i.exec(raw))) return { type: 'done', text: m[1]! };
+
+  // His business
+  if (/\b(enquir|inquir|new (client|customer|message)s?|who (wrote|messaged|contacted))/.test(t) && !/^(open|go to)\b/.test(t)) return { type: 'enquiries' };
+  if (/\b(sites?|websites?)\b.*\b(working|up|down|online|ok|okay|fine|alive)\b|\b(check|test) (my|the|all)?\s*(web)?sites?\b/.test(t)) return { type: 'sites' };
+  if (/^(what are )?my prices$|^price list$|^(read|show)( me)?( my)? price/.test(t)) return { type: 'prices' };
+  const sum = doSum(t); if (sum) return { type: 'sum', ...sum };
+  if (/\b(how much|price|cost|charge)\b/.test(t)) { const hit = PRICE_WORDS.find(([r]) => r.test(t)); if (hit && SERVICES.some((s) => s.id === hit[1])) return { type: 'price', id: hit[1] }; }
+
+  // Notes
+  if (/\b(read|what('s| is| was))\b.*\b(last|latest|recent)\b.*\bnotes?\b|^(read|open)( me)?( my| the)? note$/.test(t)) return { type: 'readNote' };
+  if (/\b(delete|remove|clear)\b.*\b(last|latest|that|the)?\s*note\b/.test(t)) return { type: 'deleteNote' };
+  if (/\b(my|show|read|all|open)\b.*\bnotes\b/.test(t)) return { type: 'notes' };
+
+  // Searching and opening
+  if ((m = /^(?:play|watch)\s+(.+?)(?:\s+on\s+you ?tube)?[.!?]*$/i.exec(raw))) return { type: 'search', what: m[1]!, where: 'youtube' };
+  if ((m = /^(?:open\s+you ?tube\s+and\s+)?(?:search|find|look up|look for|play)\s+(?:you ?tube\s+for\s+|for\s+)?(.+?)\s+(?:on|in)\s+you ?tube[.!?]*$/i.exec(raw)) || (m = /^(?:open\s+you ?tube\s+and\s+(?:search|play|find|look)(?:\s+for)?|search\s+you ?tube\s+for)\s+(.+?)[.!?]*$/i.exec(raw))) return { type: 'search', what: m[1]!, where: 'youtube' };
+  if ((m = /^(?:open\s+google\s+and\s+)?(?:search(?:\s+google)?(?:\s+for)?|google|look up|find out(?: about)?)\s+(.+?)(?:\s+on\s+google)?[.!?]*$/i.exec(raw))) return { type: 'search', what: m[1]!, where: 'google' };
+  if ((m = /^(?:open|go to|show me|launch|start|take me to|visit)\s+(?:the\s+|my\s+)?(.+)$/i.exec(t))) {
+    const full = t.replace(/^(open|go to|show me|launch|start|take me to|visit)\s+(the\s+)?/, ''); const s = TEMPO_SITES.find((x) => x.words.test(full)); if (s) return { type: 'open', name: s.name, url: s.url };
+    const d = /^((?:[a-z0-9-]+\.)+[a-z]{2,})$/.exec(full.replace(/\s*(?:\bdot\b|\.)\s*/g, '.').replace(/\s+/g, '')); if (d) return { type: 'open', name: d[1]!, url: `https://${d[1]}/` };
+    return { type: 'search', what: full, where: 'google' };
+  }
+
+  // Small talk
+  if (/\bwhat(?:'s| is)? the time\b|\bwhat time\b|^(the )?time$/.test(t)) return { type: 'time' };
+  if (/\bwhat(?:'s| is)?\b.*\b(date|day)\b|^(the )?date$|^today$/.test(t)) return { type: 'date' };
+  if (/\b(what can you do|help|how do (i|you) (use|work)|commands?)\b/.test(t)) return { type: 'help' };
+  if (/\b(who are you|your name|who (made|created|built) you)\b/.test(t)) return { type: 'who' };
+  if (/\bhow are you\b|\bhow('s| is) it going\b|\bwhat'?s up\b/.test(t)) return { type: 'how' };
+  if (/^(thank|thanks|nice|good job|well done|medaase|great)\b/.test(t)) return { type: 'thanks' };
+  if (/^(hey|hi|hello|good (morning|afternoon|evening)|are you there|tempo|yo)\b/.test(t)) return { type: 'hello' };
+  return { type: 'unknown', text: raw };
+}
+
+/** 0241234567 or +233 24 123 4567 as wa.me wants it. */
+export const waLink = (phone: string | null, text: string) => `https://wa.me/${phone ? phone.replace(/\D/g, '').replace(/^0/, '233') : ''}?text=${encodeURIComponent(text)}`;
+/** A ready Google Calendar entry, so the phone itself rings even when TEMPO is closed. */
+export function calendarLink(text: string, due: Date): string {
+  const f = (d: Date) => d.toISOString().replace(/[-:]|\.\d{3}/g, '');
+  return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(text)}&dates=${f(due)}/${f(new Date(due.getTime() + 30 * 60_000))}`;
+}

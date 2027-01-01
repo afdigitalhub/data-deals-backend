@@ -4,6 +4,7 @@ import { csrfGuard, rateLimit, securityHeaders } from './http/security.js';
 import { loadSession } from './auth/sessions.js';
 import { registerShopRoutes, serveImage } from './routes/shop.js';
 import { registerAdminRoutes } from './routes/admin.js';
+import { registerTempoRoutes } from './routes/tempo.js';
 import { serveWeb } from './web.js';
 import { log } from './lib/log.js';
 
@@ -11,6 +12,7 @@ export function buildRouter() {
   const r = new Router();
   registerShopRoutes(r);
   registerAdminRoutes(r);
+  registerTempoRoutes(r);
   return r;
 }
 

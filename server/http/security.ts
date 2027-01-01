@@ -2,12 +2,12 @@ import type { ServerResponse } from 'node:http';
 import { config } from '../config.js';
 import { HttpError, type Ctx } from './core.js';
 
-export function securityHeaders(res: ServerResponse, opts: { html?: boolean } = {}) {
+export function securityHeaders(res: ServerResponse, opts: { html?: boolean; mic?: boolean } = {}) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
-  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
+  res.setHeader('Permissions-Policy', `camera=(), microphone=(${opts.mic ? 'self' : ''}), geolocation=(), payment=()`);
   if (config.secureCookies) res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   if (opts.html) {
     res.setHeader('Content-Security-Policy', [
