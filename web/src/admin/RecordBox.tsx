@@ -93,6 +93,13 @@ export function RecordBox() {
             <Line sum name={all ? 'Your share' : 'You will receive'} v={d?.payoutMinor ?? 0} k={now?.payoutMinor} />
           </ul>
         </div>
+        {d && d.afa + d.checkers + d.mashup + d.bills > 0 && (() => {
+          const rest = (t: any) => t.salesMinor - t.afaMinor - t.checkersMinor - t.mashupMinor - t.billsMinor; const count = (t: any) => t.orders - t.afa - t.checkers - t.mashup - t.bills;
+          return <div className="rec-card rec-wide"><h2>What you sold</h2><ul className="rec-list"><Cols />
+            <Line name={`Data and airtime (${count(d)})`} v={rest(d)} k={now ? rest(now) : undefined} />
+            {([['AFA', 'afa'], ['Result checkers', 'checkers'], ['MashUp', 'mashup'], ['ECG and water', 'bills']] as const).map(([w, key]) => d[key] > 0 && <Line key={key} name={`${w} (${d[key]})`} v={d[`${key}Minor`]} k={now?.[`${key}Minor`]} />)}
+            <Line sum name="Sales" v={d.salesMinor} k={now?.salesMinor} /></ul></div>;
+        })()}
         <div className="rec-card rec-wide">
           <h2>Orders not delivered</h2>
           <div className="rec-helds">

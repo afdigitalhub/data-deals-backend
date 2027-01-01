@@ -3,7 +3,7 @@ import { config } from '../config.js';
 import { log } from '../lib/log.js';
 import { enqueue, registerJob } from './jobs.js';
 import { ownerMoney } from './money.js';
-import { recordDays, type RecordDay } from './records.js';
+import { otherSales, recordDays, type RecordDay } from './records.js';
 import { alertEmailList, emailConfigured, notify, sendEmail } from './notify.js';
 import { pushConfigured, queueUserPush } from './push.js';
 import { getSetting } from './settings.js';
@@ -41,7 +41,7 @@ export async function morningReport(day: string): Promise<{ title: string; body:
         count(o.id) FILTER (WHERE o.status = 'processing')::int AS waiting, max(extract(epoch FROM now() - o.paid_at) / 60) FILTER (WHERE o.status = 'processing') AS oldest FROM suppliers s LEFT JOIN orders o ON o.supplier_id = s.id AND NOT o.is_test AND o.paid_at > now() - interval '30 days' WHERE s.is_enabled GROUP BY s.id ORDER BY done DESC, s.name`, [day]),
     one(`SELECT (SELECT count(*)::int FROM orders WHERE status = 'failed' AND NOT is_test) AS failed, (SELECT count(*)::int FROM orders WHERE status = 'needs_review' AND NOT is_test) AS review,
         (SELECT count(*)::int FROM refunds r JOIN orders o ON o.id = r.order_id WHERE r.status IN ('requested','approved') AND NOT o.is_test) AS refunds, (SELECT count(*)::int FROM agent_withdrawals WHERE status IN ('requested','processing')) AS wd,
-        (SELECT COALESCE(sum(amount_minor - COALESCE(fee_minor,0)),0)::bigint FROM agent_withdrawals WHERE status IN ('requested','processing')) AS wdm, (SELECT count(*)::int FROM chat_conversations WHERE status = 'open' AND needs_team AND last_message_at > now() - interval '3 days') AS chats`),
+        (SELECT COALESCE(sum(amount_minor - COALESCE(fee_minor,0)),0)::bigint FROM agent_withdrawals WHERE status IN ('requested','processing')) AS wdm, (SELECT count(*)::int FROM chat_conversations WHERE status = 'open' AND needs_team AND last_message_at > now() - interval '3 days') AS chats, (SELECT count(*)::int FROM service_orders WHERE status = 'unverified') AS svc`),
     q(`SELECT o.reference, extract(epoch FROM now() - o.paid_at) / 60 AS age FROM orders o WHERE o.status = 'processing' AND NOT o.is_test AND o.paid_at < now() - interval '3 hours' ORDER BY o.paid_at LIMIT 100`),
     q(`SELECT reference, subject FROM support_tickets WHERE status NOT IN ('resolved','closed') ORDER BY created_at LIMIT 20`),
     one(`SELECT count(*) FILTER (WHERE kind = 'attack')::int AS attack, count(*) FILTER (WHERE kind <> 'attack')::int AS abuse, (SELECT count(*)::int FROM users WHERE failed_logins >= 3 OR locked_until > now()) AS locked FROM security_events WHERE ${IN('created_at')}`, [day]),
@@ -56,11 +56,12 @@ export async function morningReport(day: string): Promise<{ title: string; body:
   if (now.refunds) todo.push(`Look at ${n(now.refunds, 'refund')} waiting for you.`);
   if (now.failed) todo.push(`${n(now.failed, 'failed order')}: send again or refund.`);
   if (now.review) todo.push(`${n(now.review, 'order')} in Reviewing: check the number, then send or refund.`);
+  if (now.svc) todo.push(`${n(now.svc, 'AFA, checker or MashUp order')} to check, in Checkers & AFA.`);
   if (stale.length) todo.push(`Ask your supplier about ${n(stale.length, 'order')} waiting over 3 hours. The oldest is ${stale[0].reference}, ${dur(Number(stale[0].age))}.`);
   if (tick.length || now.chats) todo.push(`Answer ${[tick.length && n(tick.length, 'support message'), now.chats && n(now.chats, 'live chat')].filter(Boolean).join(' and ')}.`);
   for (const s of sup) if (s.bal !== null && Number(s.bal) < 5000 && s.done) todo.push(`Top up ${s.name}: only ${ghs(Number(s.bal))} left.`);
   sec1('DO THESE FIRST', todo.length ? todo.map((x, i) => `${i + 1}. ${x}`) : ['Nothing is waiting for you. Well done.']);
-  sec1('SALES', [`Sales: ${ghs(d.salesMinor)}${trend(d.salesMinor, y.salesMinor)}`, `Orders: ${d.orders} (${(d.dataMb / 1024).toLocaleString('en-GB', { maximumFractionDigits: 1 })}GB)${trend(d.orders, y.orders)}`, `Delivered: ${d.delivered}`, !!d.onWay && `Still being sent: ${d.onWay} (${ghs(d.onWayMinor)})`, !!d.failed && `Failed: ${d.failed} (${ghs(d.failedMinor)})`, !!(d.review + d.hold) && `Reviewing: ${d.review + d.hold} (${ghs(d.reviewMinor + d.holdMinor)})`, !!d.refunded && `Refunded: ${d.refunded} (${ghs(d.refundedMinor)})`, !!fresh.n && `New customer accounts: ${fresh.n}`]);
+  sec1('SALES', [`Sales: ${ghs(d.salesMinor)}${trend(d.salesMinor, y.salesMinor)}`, `Orders: ${d.orders} (${(d.dataMb / 1024).toLocaleString('en-GB', { maximumFractionDigits: 1 })}GB)${trend(d.orders, y.orders)}`, ...otherSales(d).map(([w, c, m]) => `${w}: ${c} sold, ${ghs(m)} (inside the sales)`), `Delivered: ${d.delivered}`, !!d.onWay && `Still being sent: ${d.onWay} (${ghs(d.onWayMinor)})`, !!d.failed && `Failed: ${d.failed} (${ghs(d.failedMinor)})`, !!(d.review + d.hold) && `Reviewing: ${d.review + d.hold} (${ghs(d.reviewMinor + d.holdMinor)})`, !!d.refunded && `Refunded: ${d.refunded} (${ghs(d.refundedMinor)})`, !!fresh.n && `New customer accounts: ${fresh.n}`]);
   sec1('YOUR MONEY', [`Profit from delivered orders: ${ghs(d.profitMinor)}${y.profitMinor > 0 ? trend(d.profitMinor, y.profitMinor) : ''}`, `Agents’ profit to put aside: ${ghs(d.agentsMinor)}`, `Sub agents’ profit to put aside: ${ghs(d.subAgentsMinor)}`, `Paystack will pay you: ${ghs(d.payoutMinor)}`, !!dep.n && `Wallet deposits: ${dep.n} (${ghs(Number(dep.m))})`, `Customers’ money in wallets now: ${ghs(Number(wallets.m))} (not yours yet)`, ...(await moneyLines())]);
   sec1('BEST SELLERS', [...top.map((x: any, i: number) => `${i + 1}. ${NET[x.c] ?? x.c} ${x.name}: ${n(x.n, 'order')}`), nets.length > 1 && `By network: ${nets.map((x: any) => `${NET[x.c] ?? x.c} ${x.n}`).join(', ')}`]);
   sec1('BEST AGENTS', agents.map((x: any, i: number) => `${i + 1}. ${x.name}: ${ghs(Number(x.m))}, ${n(x.n, 'order')}, ${x.d} delivered`)); sec1('BEST SUB AGENTS', subs.map((x: any, i: number) => `${i + 1}. ${x.name}: ${ghs(Number(x.m))}, ${n(x.n, 'order')}, ${x.d} delivered`));
