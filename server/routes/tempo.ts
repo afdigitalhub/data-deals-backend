@@ -7,11 +7,15 @@ import { rateLimit } from '../http/security.js';
 import { requireStaff } from '../auth/sessions.js';
 import { brainOn, think } from '../lib/brain.js';
 import { look } from '../lib/look.js';
+import { arm, ringKey } from '../lib/ring.js';
+import { isAllowedPushEndpoint } from '../lib/webpush.js';
+import { config } from '../config.js';
 import { SITE_KEYS, TEMPO_SITES } from '../../shared/tempo.js';
 import { siteReports } from '../lib/sitereport.js';
 
 const ownerOnly = (ctx: Ctx) => { requireStaff(ctx); if (ctx.user!.role !== 'owner') throw new HttpError(403, 'Only the owner can use TEMPO', 'forbidden'); };
 const view = (x: any) => ({ id: Number(x.id), kind: x.kind, text: x.text, value: x.value, phone: x.phone, dueAt: x.due_at, done: x.done, createdAt: x.created_at });
+const callView = (c: any) => ({ id: Number(c.id), text: c.text, dueAt: c.due_at, status: c.status });
 const zDue = z.string().datetime({ offset: true }).nullable();
 const MAX_ITEMS = 2000;
 
@@ -19,7 +23,7 @@ export function registerTempoRoutes(r: Router) {
   r.get('/api/tempo', ownerOnly, async (ctx) => {
     const items = await q('SELECT * FROM tempo_items WHERE user_id = $1 ORDER BY created_at DESC, id DESC LIMIT 2000', [ctx.user!.id]);
     const enq = await q<any>(`SELECT name, service, created_at FROM enquiries WHERE status = 'new' ORDER BY created_at DESC LIMIT 20`);
-    return { name: ctx.user!.full_name.split(' ')[0], brain: brainOn(), items: items.map(view), enquiries: enq.map((e) => ({ name: e.name, service: e.service, createdAt: e.created_at })) };
+    return { name: ctx.user!.full_name.split(' ')[0], brain: brainOn(), ringKey: ringKey(), calls: (await q<any>(`SELECT id, text, due_at, status FROM tempo_calls WHERE user_id = $1 AND status IN ('waiting','ringing') ORDER BY due_at LIMIT 50`, [ctx.user!.id])).map(callView), items: items.map(view), enquiries: enq.map((e) => ({ name: e.name, service: e.service, createdAt: e.created_at })) };
   });
 
   r.post('/api/tempo/items', ownerOnly, rateLimit('tempo-add', 120, 10 * 60_000), async (ctx) => {
@@ -36,7 +40,25 @@ export function registerTempoRoutes(r: Router) {
     }
     if (Number((await one<{ n: string }>('SELECT count(*) AS n FROM tempo_items WHERE user_id = $1', [ctx.user!.id]))!.n) >= MAX_ITEMS) throw new HttpError(409, 'TEMPO is full. Delete some old notes first.', 'full');
     const x = await one(`INSERT INTO tempo_items (user_id, kind, text, phone, due_at) VALUES ($1,$2,$3,$4,$5) RETURNING *`, [ctx.user!.id, b.kind, b.text, b.kind === 'person' ? b.phone : null, b.kind === 'todo' ? b.due_at ?? null : null]);
+    if (b.kind === 'todo' && b.due_at) await arm();
     ctx.json(201, { item: view(x) });
+  });
+
+  // "Call me in 3 minutes"
+  r.post('/api/tempo/calls', ownerOnly, rateLimit('tempo-call', 60, 10 * 60_000), async (ctx) => {
+    const b = z.object({ text: z.string().trim().max(300).default(''), due_at: z.string().datetime({ offset: true }) }).parse(ctx.body); const at = new Date(b.due_at).getTime();
+    if (at > Date.now() + 370 * 86400_000) throw new HttpError(400, 'That is too far away', 'too_far'); if (Number((await one<{ n: string }>(`SELECT count(*) AS n FROM tempo_calls WHERE user_id = $1 AND status = 'waiting'`, [ctx.user!.id]))!.n) >= 50) throw new HttpError(409, 'You already asked for 50 calls. Cancel some first.', 'full');
+    const c = await one(`INSERT INTO tempo_calls (user_id, text, due_at, next_ring_at) VALUES ($1,$2,$3,$3) RETURNING *`, [ctx.user!.id, b.text, new Date(Math.max(at, Date.now() + 3000)).toISOString()]); await arm(); ctx.json(201, { call: callView(c) });
+  });
+  r.get('/api/tempo/calls/:id', ownerOnly, async (ctx) => { const c = await one('SELECT * FROM tempo_calls WHERE id = $2 AND user_id = $1', [ctx.user!.id, Number(ctx.params.id) || 0]); if (!c) throw notFound('That call is not there'); return { call: callView(c) }; });
+  r.post('/api/tempo/calls/:id/end', ownerOnly, async (ctx) => {
+    const b = z.object({ how: z.enum(['answered', 'cancelled']) }).parse(ctx.body); const c = await one(`UPDATE tempo_calls SET status = $3 WHERE id = $2 AND user_id = $1 RETURNING *`, [ctx.user!.id, Number(ctx.params.id) || 0, b.how]); if (!c) throw notFound('That call is not there'); await arm(); return { call: callView(c) };
+  });
+  // This phone may be rung. Only the real push services of the browsers are accepted.
+  r.post('/api/tempo/phone', ownerOnly, rateLimit('tempo-phone', 30, 10 * 60_000), async (ctx) => {
+    const b = z.object({ endpoint: z.string().url().max(1000), keys: z.object({ p256dh: z.string().min(80).max(120), auth: z.string().min(16).max(40) }) }).parse(ctx.body); if (!isAllowedPushEndpoint(b.endpoint, config.isTest)) throw new HttpError(400, 'This browser cannot be rung', 'bad_endpoint');
+    await one(`INSERT INTO tempo_phones (user_id, endpoint, p256dh, auth) VALUES ($1,$2,$3,$4) ON CONFLICT (endpoint) DO UPDATE SET user_id = EXCLUDED.user_id, p256dh = EXCLUDED.p256dh, auth = EXCLUDED.auth RETURNING id`, [ctx.user!.id, b.endpoint, b.keys.p256dh, b.keys.auth]);
+    await q('DELETE FROM tempo_phones WHERE user_id = $1 AND id NOT IN (SELECT id FROM tempo_phones WHERE user_id = $1 ORDER BY id DESC LIMIT 6)', [ctx.user!.id]); return { ok: true };
   });
 
   r.patch('/api/tempo/items/:id', ownerOnly, async (ctx) => {

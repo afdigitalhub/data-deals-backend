@@ -5,6 +5,7 @@ import { pool } from './db/pool.js';
 import { createApp } from './app.js';
 import { log } from './lib/log.js';
 import { look } from './lib/look.js';
+import { arm } from './lib/ring.js';
 import { brainCheck } from './lib/brain.js';
 
 async function main() {
@@ -15,6 +16,7 @@ async function main() {
   }
   await migrate();
   await seedOnce();
+  await arm().catch((e) => log.warn('tempo bell not ready', { err: e }));
   const server = createApp();
   server.keepAliveTimeout = 65_000;
   server.headersTimeout = 66_000;

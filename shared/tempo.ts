@@ -34,13 +34,18 @@ export const TEMPO_SITES: TempoSite[] = [
   { name: 'Google', url: 'https://www.google.com/', words: /\b(google|chrome)\b/ },
 ];
 
+/** Apps with no web link of their own. Chrome may only bring up their page in the Play Store, where one tap on Open starts them. */
+const STORE_APPS: [RegExp, string, string][] = [[/\b(cap ?cut)\b/, 'CapCut', 'com.lemon.lvoverseas'], [/\b(messenger)\b/, 'Messenger', 'com.facebook.orca'], [/\b(true ?caller)\b/, 'Truecaller', 'com.truecaller'], [/\b(bolt)\b/, 'Bolt', 'ee.mtakso.client'], [/\b(uber)\b/, 'Uber', 'com.ubercab'], [/\b(yango)\b/, 'Yango', 'com.yandex.yango'], [/\b(opera mini)\b/, 'Opera Mini', 'com.opera.mini.native'], [/\b(audio ?mack)\b/, 'Audiomack', 'com.audiomack'], [/\b(boom ?play)\b/, 'Boomplay', 'com.afmobi.boomplayer'], [/\b(zoom)\b/, 'Zoom', 'us.zoom.videomeetings'], [/\b(jumia)\b/, 'Jumia', 'com.jumia.android'], [/\b(pinterest)\b/, 'Pinterest', 'com.pinterest'], [/\b(what'?s ?app business)\b/, 'WhatsApp Business', 'com.whatsapp.w4b']];
+/** His own public number. WhatsApp opens only with a chat in the link, so "open WhatsApp" goes to his own chat; one step back is the full list. */
+const MY_WA = '233597652414';
+
 /** His own websites, and the ways he says their names. */
 export const SITE_KEYS = ['aig', 'rdc', 'academy', 'mine'] as const; export type SiteKey = (typeof SITE_KEYS)[number];
 const OWN: [SiteKey, RegExp][] = [['aig', /\b(aig|a i g|aigdata\w*|shaizy|mohamm?[ae]d(?:'?s)?|muhamm?ad(?:'?s)?)\b/], ['rdc', /\b(rich(?:ie|y|es|e|ard|ards|ies)?(?:'?s)? ?data\w*|richard(?:'?s)?|ritchie(?:'?s)?|richie(?:'?s)?|rdc)\b/], ['academy', /\b(academy|digital hub)\b/], ['mine', /\b(3 ?d|three d|my own (web)?site|my portfolio|interactive)\b/]];
 
 export type Intent =
   | { type: 'write'; text: string } | { type: 'dictate' }
-  | { type: 'message'; who: string; text: string } | { type: 'call'; who: string }
+  | { type: 'message'; who: string; text: string } | { type: 'call'; who: string } | { type: 'callMe'; text: string; due: Date | null } | { type: 'noCall' } | { type: 'store'; name: string; id?: string }
   | { type: 'contacts' } | { type: 'dialer' } | { type: 'cannot'; what: string } | { type: 'chat'; who: string } | { type: 'online' } | { type: 'person'; name: string; phone: string }
   | { type: 'open'; name: string; url: string } | { type: 'search'; what: string; where: 'google' | 'youtube' }
   | { type: 'remind'; text: string; due: Date | null } | { type: 'todos' } | { type: 'done'; text: string }
@@ -68,6 +73,20 @@ const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 
 const NUM: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fifteen: 15, twenty: 20, thirty: 30, forty: 40, half: 0.5 };
 const N = '(\\d+|' + Object.keys(NUM).join('|') + ')';
 const num = (s: string) => (/^\d/.test(s) ? Number(s) : NUM[s.toLowerCase()]!);
+
+/** "I want to bath, call me in 3 minutes": what it is about, and when to ring. Null when he is not asking to be called. */
+export function callMe(said: string, now = new Date()): Extract<Intent, { type: 'callMe' }> | null {
+  const s = bare(said).trim().replace(/’/g, "'"); if (/^(?:remind|message|text|tell|write|send|type|whatsapp|remember|note|search|google|play|open|look|find|why|who|did|does|can i|should)\b/i.test(s)) return null;
+  const m = /\b(?:(?:give|drop) me an? (?:call|ring|buzz)|(?:call|ring|phone|buzz|beep) me|wake me(?: up)?)\b/i.exec(s); if (!m) return null; const wake = /^wake/i.test(m[0]); const pre = s.slice(0, m.index);
+  if (/\b(?:don'?t|do not|never|stop|cancel|not)\s*$/i.test(pre) || /\b(?:he|she|they|who|him|her|them|everybody|someone|somebody)\s*$/i.test(pre) || /\b(?!you\b)[a-z']+\s+(?:will|should|can|would|must|to|did|didn'?t|won'?t)\s*$/i.test(pre) && !/\b(?:want|need|like|have) (?:you )?to\s*$/i.test(pre)) return null;
+  let t = ` ${s.slice(0, m.index)} , ${s.slice(m.index + m[0].length)} `.replace(/\b(?:back|again|please|abeg|for me|okay|ok|you should|then|so)\b/gi, ' ').replace(new RegExp(`(\\b${N}\\s*(?:minutes?|mins?|hours?|hrs?|seconds?|secs?))\\s+or\\s+${N}\\s*(?:minutes?|mins?|hours?|hrs?)?`, 'gi'), '$1');
+  t = t.replace(new RegExp(`(?:\\b(?:in|after)\\s+)?(?:the\\s+next\\s+)?\\b(${N}(?:\\s+an?)?\\s*(?:minutes?|mins?|hours?|hrs?|days?))\\s*(?:later|time|from now|'?s? time)?(?=[\\s,.!?])`, 'i'), ' in $1 '); let due: Date | null = null; const sec = new RegExp(`\\b(?:in|after)?\\s*${N}\\s*(?:seconds?|secs?)\\b`, 'i').exec(t);
+  if (sec) { due = new Date(now.getTime() + Math.max(3, num(sec[1]!)) * 1000); t = t.slice(0, sec.index) + ' ' + t.slice(sec.index + sec[0].length); } else { const x = takeTime(t.replace(/\bby (?=\d)/i, 'at '), now); due = x.due; t = x.text; if (!due && /\b(?:call|ring|phone) me (?:right )?now\b/i.test(said)) { due = new Date(now.getTime() + 4000); } }
+  t = t.replace(/\b(?:right now|now|later|in some minutes|after some time|small time)\b/gi, ' ').replace(/[\s,]+/g, ' ').trim().replace(/^[:;.\s-]+/, '').replace(/^(?:and|so|because|that|when|to|for|i(?:'m| am) going to|i(?:'ll| will)|i(?: want| need| have)?(?: to)?|let me|let'?s say(?: i want to)?|i want|make i|i wan)\s+/i, '').replace(/^(?:go |to )+/i, '').replace(/\s+(?:and|so|because|to|then)$/i, '').replace(/[.!?,]+$/, '').trim();
+  // "Call me Boss" gives him a name, it does not ask for a ring.
+  if (!due && t && !/^(?:back|later)?$/i.test(t) && m.index === 0 && !/^to\b/i.test(s.slice(m[0].length).trim())) return null;
+  return { type: 'callMe', text: tidy(t || (wake ? 'Wake up' : '')), due };
+}
 
 /** Takes the time out of a reminder: "call Ama tomorrow at 3pm" gives "call Ama" and tomorrow 15:00. */
 export function takeTime(s: string, now = new Date()): { text: string; due: Date | null } {
@@ -194,6 +213,7 @@ export function understand(said: string, people: string[] = [], now = new Date()
   const whole = bare(said); const one = single(fix(whole.trim()), people, now, nicks); const joined = /\b(and|then)\b|,/i.test(whole);
   const first = joined ? /^(?:please |can you |could you |help me )*(?:open|go to|show me|check|enter)\s+(?:my |the )?(?:own )?(?:phone |phone's )?(?:contacts?(?: lists?)?|phone ?book|phone|dialer|numbers|whats ?app(?: app)?)(?: for me)?[\s,.]*(?:and then|and|then|,)\s*(?:then )?(.+)$/is.exec(whole.trim()) : null;
   const parts = whole.split(/\b(?:and then|and|then)\b|,/i).map((s) => s.trim()).filter(Boolean); const about = parts.length > 1 && HER.test(parts[parts.length - 1]!) && ['chat', 'search', 'contacts', 'call'].includes(one.type);
+  const me = callMe(said, now); if (me) return me;
   if (first && !about && !((one.type === 'message' || one.type === 'chat') && findName(one.who, people))) { const j = understand(first[1]!, people, now, nicks); if (DOES.includes(j.type)) return j; }
   if (one.type !== 'unknown' && !about && !(one.type === 'call' && joined && !findName(one.who, people))) return one;
   // Two jobs in one sentence: the last one he can really do wins, and "her" means the person named before it.
@@ -226,7 +246,8 @@ function single(said: string, people: string[] = [], now = new Date(), nicks: Re
   if (/^(open|show|see|check|go to|view|bring|find)( me| up)?( all)?( my| the)?( own)?( phone| phone's| saved)? ?(contacts?( lists?)?|phone ?book|numbers|people)( for me| on my phone)?$/.test(t) || /^(my )?(contacts?( list)?|phone ?book)$/.test(t)) return { type: 'contacts' };
   if (/^(open|show|go to)( me)?( my| the)? (phone|dialer|dial pad|keypad|call app|phone app)( for me)?$/.test(t)) return { type: 'dialer' };
   if ((m = /^(?:open|turn on|switch on|turn off|switch off|show me|show|go to|take|put on|start)\s+(?:my |the |a )?(camera|gallery|photos?|pictures?|settings|calculator|clock|files?|file manager|flashlight|torch|light|wi-?fi|bluetooth|mobile data|hotspot|picture|photo|selfie|volume|music|recorder)(?: for me)?$/.exec(t))) return { type: 'cannot', what: m[1]! };
-  if ((m = /^(?:set|put|create)\s+(?:an?\s+|my\s+)?alarm(?:\s+for me)?(?:\s+for|\s+at|\s+to)?\s*(.*)$/i.exec(raw)) || (m = /^wake me(?: up)?(?:\s+by)?\s*(.*)$/i.exec(raw))) { const x = takeTime(/^\d/.test(m[1]!) ? `at ${m[1]}` : m[1]!, now); return x.due ? { type: 'remind', text: tidy(x.text || (/wake/i.test(raw) ? 'Wake up' : 'Alarm')), due: x.due } : { type: 'cannot', what: 'clock' }; }
+  if ((m = /^(?:set|put|create)\s+(?:an?\s+|my\s+)?alarm(?:\s+for me)?(?:\s+for|\s+at|\s+to)?\s*(.*)$/i.exec(raw)) || (m = /^wake me(?: up)?(?:\s+by)?\s*(.*)$/i.exec(raw))) { const x = takeTime(/^\d/.test(m[1]!) ? `at ${m[1]}` : m[1]!, now); return { type: 'callMe', text: tidy(x.text || (/wake/i.test(raw) ? 'Wake up' : 'Alarm')), due: x.due }; }
+  if (/^(?:don'?t|do not|no need to|stop|cancel)\b.*\b(?:call(?:ing)?|ring(?:ing)?)(?: me)?\b/.test(t) || /^cancel (?:the |my |that )?(?:call|alarm)s?$/.test(t)) return { type: 'noCall' };
 
   // "Write me a caption", "write a letter to my landlord": that needs thinking, it is not dictation.
   if (/^(?:write|draft|compose|create|make|prepare)(?: (?:for )?me| us)?(?: up)? (?:an?|some|the|my|nice|good|short|professional|\d+)\b.*\b(captions?|letters?|essays?|posts?|emails?|bio|story|stories|poem|speech|cv|resume|plan|proposal|adverts?|ads?|flyer|slogan|description|summary|script|article|code|function|page|component|invoice|quotation|quote|apology|prayer|toast|wishes|ideas?|list of|schedule|timetable|budget|contract|agreement)\b/.test(t) && !/^(?:write|make) (?:me )?a note\b/.test(t)) return { type: 'unknown', text: raw };
@@ -285,8 +306,10 @@ function single(said: string, people: string[] = [], now = new Date(), nicks: Re
   if ((m = /^(?:open\s+you ?tube\s+and\s+)?(?:search|find|look up|look for|play)\s+(?:you ?tube\s+for\s+|for\s+)?(.+?)\s+(?:on|in)\s+you ?tube[.!?]*$/i.exec(raw)) || (m = /^(?:open\s+you ?tube\s+and\s+(?:search|play|find|look)(?:\s+for)?|search\s+you ?tube\s+for)\s+(.+?)[.!?]*$/i.exec(raw))) return { type: 'search', what: m[1]!, where: 'youtube' };
   if ((m = /^(?:open\s+google\s+and\s+)?(?:search(?:\s+google)?(?:\s+for)?|google|look up|look for|find out(?: about)?|find(?: me)?)\s+(.+?)(?:\s+on\s+google)?[.!?]*$/i.exec(raw))) return { type: 'search', what: m[1]!, where: 'google' };
   if ((m = /^(?:open|go to|show me|launch|start|take me to|visit)\s+(?:the\s+|my\s+)?(.+)$/i.exec(t))) {
-    const full = t.replace(/^(open|go to|show me|launch|start|take me to|visit)\s+(the\s+)?/, ''); const s = TEMPO_SITES.find((x) => x.words.test(full)); if (s) return { type: 'open', name: s.name, url: s.url };
+    const full = t.replace(/^(open|go to|show me|launch|start|take me to|visit)\s+(the\s+)?/, ''); if (/\bwhat'?s ?app business\b/.test(full)) return { type: 'store', name: 'WhatsApp Business', id: 'com.whatsapp.w4b' };
+    const s = TEMPO_SITES.find((x) => x.words.test(full)); if (s) return { type: 'open', name: s.name, url: s.url };
     const d = /^((?:[a-z0-9-]+\.)+[a-z]{2,})$/.exec(full.replace(/\s*(?:\bdot\b|\.)\s*/g, '.').replace(/\s+/g, '')); if (d) return { type: 'open', name: d[1]!, url: `https://${d[1]}/` };
+    const p = STORE_APPS.find(([x]) => x.test(full)); if (p) return { type: 'store', name: p[1], id: p[2] }; const ap = /^(?:my )?([a-z0-9][a-z0-9 ]{1,24}?) app(?:lication)?(?: for me)?$/.exec(full); if (ap && !/^(?:the|phone|call)$/.test(ap[1]!)) return { type: 'store', name: tidy(ap[1]!) };
     return { type: 'unknown', text: raw };
   }
 
@@ -317,7 +340,8 @@ export function calendarLink(text: string, due: Date): string {
  */
 export function appLink(url: string, agent: string): string | null {
   const android = /android/i.test(agent); if (!android && !/iphone|ipad|ipod/i.test(agent)) return null;
-  if (url === 'https://web.whatsapp.com/') return 'whatsapp://send';
+  if (url === 'https://web.whatsapp.com/') return `whatsapp://send?phone=${MY_WA}`;
+  if (/^market:/.test(url)) return android ? url : null;
   const wa = /^https:\/\/wa\.me\/(\d+)(?:\?text=(.*))?$/.exec(url); if (wa) return `whatsapp://send?phone=${wa[1]}${wa[2] ? `&text=${wa[2]}` : ''}`;
   const s = TEMPO_SITES.find((x) => x.app && url.startsWith(x.url)); if (!android || !s) return null;
   return `intent://${url.replace(/^https:\/\//, '')}#Intent;scheme=https;package=${s.app};S.browser_fallback_url=${encodeURIComponent(url)};end`;
