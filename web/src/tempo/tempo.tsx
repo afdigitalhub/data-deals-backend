@@ -29,9 +29,9 @@ export function TempoPage() {
   const [mood, setMood] = useState<Mood>('rest'); const [heard, setHeard] = useState(''); const [line, setLine] = useState(''); const [card, setCard] = useState<Card>({ kind: 'say' });
   const [dict, setDict] = useState<string | null>(null); const [typed, setTyped] = useState(''); const [tab, setTab] = useState<'todo' | 'note' | 'person' | 'fact'>('todo'); const [err, setErr] = useState('');
   const [voice, setVoice] = useState(store.get('tempo_voice') !== 'off'); const [wake, setWake] = useState(false); const [copied, setCopied] = useState(false);
-  const pulse = useRef(0); const ear = useRef<EarT | null>(null); const turn = useRef(0); const L = useRef({ items: [] as Item[], enq: [] as Enq[], voice: true, wake: false, card: { kind: 'say' } as Card, wait: null as Wait, dict: null as string | null, brain: false, past: [] as { me: boolean; text: string }[] });
+  const pulse = useRef(0); const ear = useRef<EarT | null>(null); const turn = useRef(0); const L = useRef({ items: [] as Item[], enq: [] as Enq[], voice: true, wake: false, card: { kind: 'say' } as Card, wait: null as Wait, dict: null as string | null, brain: false, last: '', past: [] as { me: boolean; text: string }[] });
   Object.assign(L.current, { items: items ?? [], enq, voice, wake, card, dict, name });
-  const nicks = () => Object.fromEntries(L.current.items.filter((x) => x.kind === 'nick').map((x) => [x.text, x.value ?? '']));
+  const nicks = (): Record<string, string> => ({ ...Object.fromEntries(L.current.items.filter((x) => x.kind === 'nick').map((x) => [x.text, x.value ?? ''])), ...(L.current.last ? { $last: L.current.last } : {}) });
   const people = () => L.current.items.filter((x) => x.kind === 'person');
 
   const load = useCallback(async () => { try { const r = await get<{ name: string; items: Item[]; enquiries: Enq[]; brain: boolean }>('/api/tempo'); L.current.brain = r.brain; setItems(r.items); setEnq(r.enquiries); setName(r.name); setErr(''); } catch (e) { setErr(e instanceof ApiError ? e.message : 'TEMPO could not load. Refresh the page.'); setItems((x) => x ?? []); } }, []);
@@ -54,7 +54,7 @@ export function TempoPage() {
   const add = async (b: { kind: Item['kind']; text: string; value?: string; phone?: string; due_at?: string | null }) => { const r = await post<{ item: Item }>('/api/tempo/items', b); setItems((x) => [r.item, ...(x ?? []).filter((y) => y.id !== r.item.id)]); return r.item; };
   const change = async (id: number, b: { text?: string; done?: boolean }) => { const r = await patch<{ item: Item }>(`/api/tempo/items/${id}`, b); setItems((x) => (x ?? []).map((y) => (y.id === id ? r.item : y))); return r.item; };
   const drop = async (id: number) => { await del(`/api/tempo/items/${id}`); setItems((x) => (x ?? []).filter((y) => y.id !== id)); };
-  const person = (who: string) => { const n = findName(who, people().map((p) => p.text)); return n ? people().find((p) => p.text === n) ?? null : null; };
+  const person = (who: string) => { const n = findName(who, people().map((p) => p.text)); const p = n ? people().find((x) => x.text === n) ?? null : null; if (p) L.current.last = p.text; return p; };
   const touched = () => !!(navigator as any).userActivation?.isActive;
   /** Starts the phone's app. Without a fresh touch the phone may refuse, and then nothing happens and the button is used. */
   const launch = (app: string) => { location.href = app.replace(/S\.browser_fallback_url=[^;]*;/, ''); };
@@ -90,7 +90,7 @@ export function TempoPage() {
     setTab('person'); if (!canPick) { const n = people().length; reply(n ? `I know ${n} ${n === 1 ? 'person' : 'people'}. They are under People.` : 'I do not know anybody yet. Add people under People.'); return; }
     if (!touched()) { reply('Tap the button to open your contacts.', { kind: 'contacts' }); return; }
     setLine('Opening your contacts.'); setCard({ kind: 'contacts' }); setMood('rest'); const [x] = await pick(false); if (!x) { setLine('You did not choose anybody.'); return; }
-    const p = await add({ kind: 'person', text: x.name, phone: x.phone }); reply(`${p.text}. Should I message or call?`, { kind: 'person', item: p });
+    const p = await add({ kind: 'person', text: x.name, phone: x.phone }); L.current.last = p.text; reply(`${p.text}. Should I message or call?`, { kind: 'person', item: p });
   };
   const act = async (i: Intent) => {
     const all = L.current.items; const notes = all.filter((x) => x.kind === 'note'); const open = all.filter((x) => x.kind === 'todo' && !x.done).sort((a, b) => (a.dueAt ?? '9').localeCompare(b.dueAt ?? '9'));

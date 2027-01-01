@@ -44,7 +44,7 @@ export type Intent =
   | { type: 'nick'; nick: string; name: string } | { type: 'whoIs'; nick: string } | { type: 'fact'; text: string } | { type: 'facts' } | { type: 'talk'; say: string; offer?: string; only?: boolean } | { type: 'yes' } | { type: 'time' } | { type: 'date' } | { type: 'sum'; spoken: string; value: number } | { type: 'price'; id: string } | { type: 'prices' }
   | { type: 'hello' } | { type: 'how' } | { type: 'thanks' } | { type: 'who' } | { type: 'help' } | { type: 'stop' } | { type: 'unknown'; text: string };
 
-const WAKE = /^(?:(?:hey|hi|hello|ok|okay|yo|hay)[\s,]+)?(?:tempo|temple|tempos|tempoo|tampo|tembo|tim ?po|ten ?po)\b[\s,.!:?]*/i;
+const WAKE = /^(?:(?:hey|hi|hello|ok|okay|yo|hay|please)[\s,]+)?(?:tempo|temple|tempos|tempoo|tampo|tembo|tim ?po|ten ?po)\b[\s,.!:?]*/i;
 /** The words after "Hey Tempo", "" when only the name was said, or null when TEMPO was not called. */
 export function afterWake(said: string): string | null {
   const t = said.trim(); const m = WAKE.exec(t); if (m) return t.slice(m[0].length).trim();
@@ -159,7 +159,29 @@ const TALK: [RegExp, string, string?][] = [
   [/\b(stupid|useless|foolish|dumb)\b/, 'Sorry, boss. I am still learning. Tell me again in another way.'],
 ];
 
+const DOES = ['call', 'message', 'chat', 'remind', 'write', 'dictate', 'search', 'open', 'contacts', 'dialer', 'todos', 'enquiries', 'sites', 'readNote', 'notes', 'time', 'date', 'price', 'prices', 'sum', 'person', 'done', 'cannot', 'online'];
+const HER = /^((?:call|ring|phone|dial|message|text|whatsapp|write to|tell|send (?:an? )?(?:message|text)(?: to)?)) (?:her|him|them|that person|the person)\b/i;
+/**
+ * Understands the sentence as one job first. When that gives nothing, it looks for the real job inside it:
+ * "open my contact list and call Lillian" is a call, and "look for Ama and call her" calls Ama. `nicks.$last` is the person spoken about last.
+ */
 export function understand(said: string, people: string[] = [], now = new Date(), nicks: Record<string, string> = {}): Intent {
+  const fix = (s: string, who?: string) => { const p = who || nicks.$last; return p ? s.replace(HER, (_m, a) => `${a} ${p}`) : s; };
+  const whole = afterWake(said) ?? said; const one = single(fix(whole.trim()), people, now, nicks); const joined = /\b(and|then)\b|,/i.test(whole);
+  const first = joined ? /^(?:please |can you |could you |help me )*(?:open|go to|show me|check|enter)\s+(?:my |the )?(?:own )?(?:phone |phone's )?(?:contacts?(?: lists?)?|phone ?book|phone|dialer|numbers|whats ?app(?: app)?)(?: for me)?[\s,.]*(?:and then|and|then|,)\s*(?:then )?(.+)$/is.exec(whole.trim()) : null;
+  const parts = whole.split(/\b(?:and then|and|then)\b|,/i).map((s) => s.trim()).filter(Boolean); const about = parts.length > 1 && HER.test(parts[parts.length - 1]!) && ['chat', 'search', 'contacts', 'call'].includes(one.type);
+  if (first && !about && one.type !== 'message' && !(one.type === 'chat' && findName(one.who, people))) { const j = understand(first[1]!, people, now, nicks); if (DOES.includes(j.type)) return j; }
+  if (one.type !== 'unknown' && !about && !(one.type === 'call' && joined && !findName(one.who, people))) return one;
+  // Two jobs in one sentence: the last one he can really do wins, and "her" means the person named before it.
+  let who: string | undefined; let best: Intent | null = null;
+  if (parts.length > 1) for (const p of parts) { const j = single(fix(p, who), people, now, nicks); if ('who' in j && j.who) who = findName(j.who, people) ?? j.who; if (DOES.includes(j.type)) best = j; }
+  if (best) return best;
+  // "I want you to help me call my woman": the job sits in the middle of the sentence.
+  const mid = /\b((?:call|message|text|tell|whatsapp|remind me|open|play|write)\s+.+)$/is.exec(whole); if (mid && mid.index > 0) { const j = single(fix(mid[1]!), people, now, nicks); if (['remind', 'open', 'search'].includes(j.type) || ((j.type === 'call' || j.type === 'message') && findName(j.who, people))) return j; }
+  return one;
+}
+
+function single(said: string, people: string[] = [], now = new Date(), nicks: Record<string, string> = {}): Intent {
   if (DANGER.test(said.replace(/’/g, "'"))) return { type: 'talk', only: true, say: 'I am sorry it is this heavy. Please do not stay alone with it. Call someone you trust right now and tell them how you feel. If you are in danger, call 112.' };
   let raw = (afterWake(said) ?? said).trim().replace(/^(please|can you|could you|i want you to|i want to|help me( to)?|abeg|oya)\s+/i, '').replace(/^(please)\s+/i, '').replace(/\s+please[.!?]*$/i, '').trim();
   const t = raw.toLowerCase().replace(/[.!?]+$/, '').replace(/’/g, "'"); let m: RegExpExecArray | null;
@@ -231,13 +253,13 @@ export function understand(said: string, people: string[] = [], now = new Date()
   if ((m = /^(?:open|go to|show me|launch|start|take me to|visit)\s+(?:the\s+|my\s+)?(.+)$/i.exec(t))) {
     const full = t.replace(/^(open|go to|show me|launch|start|take me to|visit)\s+(the\s+)?/, ''); const s = TEMPO_SITES.find((x) => x.words.test(full)); if (s) return { type: 'open', name: s.name, url: s.url };
     const d = /^((?:[a-z0-9-]+\.)+[a-z]{2,})$/.exec(full.replace(/\s*(?:\bdot\b|\.)\s*/g, '.').replace(/\s+/g, '')); if (d) return { type: 'open', name: d[1]!, url: `https://${d[1]}/` };
-    return { type: 'search', what: full, where: 'google' };
+    return { type: 'unknown', text: raw };
   }
 
   // Small talk
   if (/\bwhat(?:'s| is)? the time\b|\bwhat time\b|^(the )?time$/.test(t)) return { type: 'time' };
   if (/\bwhat(?:'s| is)?\b.*\b(date|day)\b|^(the )?date$|^today$/.test(t)) return { type: 'date' };
-  if (/\b(what can you do|help|how do (i|you) (use|work)|commands?)\b/.test(t)) return { type: 'help' };
+  if (/\b(what can you do|how do (i|you) (use|work)|commands?)\b|^help( me)?$/.test(t)) return { type: 'help' };
   if (/\b(who are you|your name|who (made|created|built) you)\b/.test(t)) return { type: 'who' };
   if (/\bhow are you\b|\bhow('s| is) it going\b|\bwhat'?s up\b/.test(t)) return { type: 'how' };
   const talk = TALK.find(([r]) => r.test(t)); if (talk) return { type: 'talk', say: talk[1], ...(talk[2] ? { offer: talk[2] } : {}) };
