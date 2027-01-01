@@ -24,6 +24,8 @@ export async function migrate(): Promise<string[]> {
   const applied: string[] = [];
   for (const file of files) {
     const client = await pool.connect();
+    const onNotice = (n: { message?: string }) => { if (/^store link:/.test(n.message || '')) log.info('migration note', { file, note: n.message }); };
+    client.on('notice', onNotice);
     try {
       await client.query('BEGIN');
       await client.query('SELECT pg_advisory_xact_lock(727274001)');
@@ -40,6 +42,7 @@ export async function migrate(): Promise<string[]> {
       log.error('migration failed', { file, err: e });
       throw e;
     } finally {
+      client.off('notice', onNotice);
       client.release();
     }
   }

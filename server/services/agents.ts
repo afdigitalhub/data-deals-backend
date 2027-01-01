@@ -32,7 +32,7 @@ export const slugOk = (s: string) => /^[a-z0-9](?:[a-z0-9-]{1,28}[a-z0-9])$/.tes
 
 export type AgentRow = {
   id: number; user_id: number; name: string; phone: string; referral_code: string; status: string; store_name: string | null; slug: string | null;
-  whatsapp: string | null; whatsapp_group?: string | null; app_color?: string | null; store_description?: string | null; free_claim_enabled?: boolean; logo_data: string | null; store_open: boolean; spin_enabled?: boolean; invite_enabled?: boolean; withdrawals_blocked?: boolean; removed_at?: Date | null; recruit_plan?: string; parent_agent_id: number | null; plan: string; fee_minor: number; paid_until: Date | null;
+  whatsapp: string | null; whatsapp_group?: string | null; app_color?: string | null; store_description?: string | null; free_claim_enabled?: boolean; logo_data: string | null; store_open: boolean; spin_enabled?: boolean; invite_enabled?: boolean; store_banner?: boolean; withdrawals_blocked?: boolean; removed_at?: Date | null; recruit_plan?: string; parent_agent_id: number | null; plan: string; fee_minor: number; paid_until: Date | null;
   recruit_fee_minor: number; birth_date?: string | null; birthday_greeted_year?: number | null; max_subagents: number; level?: AgentLevel; auto_approve_subagents: boolean; created_at: Date;
 };
 
@@ -54,7 +54,9 @@ export async function agentByUser(userId: number, db?: Queryable): Promise<Agent
   return one<AgentRow>('SELECT * FROM agents WHERE user_id = $1', [userId], db);
 }
 export async function agentBySlug(slug: string, db?: Queryable): Promise<AgentRow | undefined> {
-  return one<AgentRow>('SELECT * FROM agents WHERE lower(slug) = lower($1)', [slug], db);
+  return (await one<AgentRow>('SELECT * FROM agents WHERE lower(slug) = lower($1)', [slug], db))
+    // A store whose link was renamed still opens from the old name.
+    ?? one<AgentRow>('SELECT a.* FROM agent_old_slugs o JOIN agents a ON a.id = o.agent_id WHERE o.slug = lower($1)', [slug], db);
 }
 
 // ---------- Levels ----------
@@ -248,6 +250,7 @@ export async function applyAgent(ctx: Ctx, input: ApplyInput) {
   for (const ph of new Set([user.phone, input.whatsapp].filter(Boolean) as string[])) {
     if (await phoneBelongsToAgent(ph, user.id)) throw new HttpError(409, 'This phone number already belongs to an agent or sub agent account. Each person can have only one. Please log in to that account.', 'phone_is_agent', { whatsapp: 'Already used by another agent or reseller' });
   }
+  if (await one('SELECT 1 FROM agent_old_slugs WHERE slug = $1', [slug])) throw new HttpError(409, 'That store link is taken. Try another.', 'slug_taken', { slug: 'That store link is taken' });
   const existing = await agentByUser(user.id);
   if (existing && existing.status !== 'pending_payment') throw conflict(existing.status === 'rejected' ? 'Your application was not approved. Please contact support.' : 'You already have an agent account');
 

@@ -1362,10 +1362,10 @@ function PostLinks({ base }: { base: string }) {
 // ---------- Store settings ----------
 export function AgentSettings() {
   const { agent, refreshAgent, config } = useApp();
-  const [f, setF] = useState<{ store_name: string; whatsapp: string; store_open: boolean; logo: string | null; spin_enabled: boolean; invite_enabled: boolean; whatsapp_group: string; store_description: string } | null>(null);
+  const [f, setF] = useState<{ store_name: string; whatsapp: string; store_open: boolean; logo: string | null; spin_enabled: boolean; invite_enabled: boolean; store_banner: boolean; whatsapp_group: string; store_description: string; app_color: string } | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<unknown>(null);
-  useEffect(() => { if (agent && !f) setF({ store_name: agent.storeName || '', whatsapp: agent.whatsapp || '', store_open: agent.storeOpen, logo: agent.logo, spin_enabled: agent.spinEnabled !== false, invite_enabled: agent.inviteEnabled !== false, whatsapp_group: agent.whatsappGroup || '', store_description: agent.description || '', app_color: agent.appColor || '' }); }, [agent, f]);
+  useEffect(() => { if (agent && !f) setF({ store_name: agent.storeName || '', whatsapp: agent.whatsapp || '', store_open: agent.storeOpen, logo: agent.logo, spin_enabled: agent.spinEnabled !== false, invite_enabled: agent.inviteEnabled !== false, store_banner: agent.banner !== false, whatsapp_group: agent.whatsappGroup || '', store_description: agent.description || '', app_color: agent.appColor || '' }); }, [agent, f]);
   const link = storeUrl(agent?.slug ?? '');
   const pickLogo = (file: File | undefined) => {
     if (!file) return;
@@ -1403,6 +1403,11 @@ export function AgentSettings() {
           <span className={`switch ${f.invite_enabled ? 'on' : ''}`}><input type="checkbox" role="switch" checked={f.invite_enabled} onChange={(e) => setF({ ...f, invite_enabled: e.target.checked })} /><span className="switch-track" aria-hidden="true"><span className="switch-knob" /></span></span>
         </label>
         <p className="tiny muted" style={{ margin: '0 0 14px' }}>When your customer invites a friend who buys for the first time on your store, the customer gets a discount on their next order. It is paid from your profit on that friend's sale, never more than that profit. Turn it off to stop it.</p>
+        <label className="switch-row" style={{ marginBottom: 6 }}>
+          <span className="switch-label">Top banner on my store</span>
+          <span className={`switch ${f.store_banner ? 'on' : ''}`}><input type="checkbox" role="switch" checked={f.store_banner} onChange={(e) => setF({ ...f, store_banner: e.target.checked })} /><span className="switch-track" aria-hidden="true"><span className="switch-knob" /></span></span>
+        </label>
+        <p className="tiny muted" style={{ margin: '0 0 14px' }}>The coloured part at the top of your store with your logo, name and group button. Turn it off and your store opens straight on the bundles.</p>
         <Field label="Store name" error={fieldErr(err, 'store_name')}><Input value={f.store_name} onChange={(e) => setF({ ...f, store_name: e.target.value })} maxLength={40} /></Field>
         <Field label="WhatsApp number" error={fieldErr(err, 'whatsapp')}><Input inputMode="tel" value={f.whatsapp} onChange={(e) => setF({ ...f, whatsapp: e.target.value })} /></Field>
         <Field label="Store description" error={fieldErr(err, 'store_description')} hint="Write what you want people to read when they see your link on WhatsApp, and at the top of your store. Up to 160 characters.">
@@ -1411,7 +1416,7 @@ export function AgentSettings() {
         <div className="link-preview" aria-label="How your link looks when shared">
           <div className="link-preview-cap">How your link looks on WhatsApp</div>
           <div className="link-preview-card">
-            <img src="/images/app-icon.png" alt="" />
+            <img src={f.logo || '/images/app-icon.png'} alt="" />
             <div><b>{f.store_name || 'Your store'} | Cheap data bundles</b><span>{f.store_description.trim() || `Buy MTN, Telecel and AirtelTigo data from ${f.store_name || 'your store'}. Pay with Mobile Money and track every order.`}</span><em>{location.host}</em></div>
           </div>
         </div>
@@ -1478,14 +1483,14 @@ export function StorePage({ slug }: { slug: string }) {
   return (
     <SiteLayout>
             {s.joinSlug && !s.ownStore && <Link to={`/join/${s.joinSlug}`} className="store-join"><IcTeam width={18} height={18} /><span><b>Become a reseller</b> and earn on every sale</span><em>Join</em></Link>}
-      <section className="store-hero">
+      {s.banner === false ? <h1 className="sr-only">{s.storeName}</h1> : <section className="store-hero">
         <div className="container store-hero-inner">
           <StoreAvatar name={s.storeName} logo={s.logo} size={56} />
           <div style={{ minWidth: 0 }}><h1>{s.storeName}</h1><p><NetText tone="dark">Data bundles for MTN, Telecel and AirtelTigo</NetText></p>{s.whatsappGroup && <a className="store-wa" href={s.whatsappGroup} target="_blank" rel="noopener noreferrer"><IcWhatsApp width={15} height={15} />Join our WhatsApp group</a>}</div>
         </div>
-      </section>
+      </section>}
       {!s.closedReason && <BuyNotice />}
-      <div className="container store-body">
+      <div className={`container store-body${s.banner === false ? ' no-banner' : ''}`}>
         {s.closedReason ? (
           <div className="card-elev status-hero">
             <div className="status-icon wait"><IcStore /></div>

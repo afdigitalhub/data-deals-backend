@@ -1,4 +1,4 @@
-import { createHmac } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,6 +7,7 @@ import { one } from './db/pool.js';
 import type { Ctx } from './http/core.js';
 import { securityHeaders } from './http/security.js';
 import { adminAllowList, ipAllowed } from './services/security.js';
+import { agentBySlug } from './services/agents.js';
 import { foundersOf, getSetting } from './services/settings.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -102,13 +103,13 @@ async function renderIndex(ctx: Ctx, path: string, opts: { admin?: boolean; notF
   let title0: string | null = null; let desc0: string | null = null; let image0: string | null = OFFICIAL_LOGO;
   const sm = /^\/(?:store|join)\/([a-z0-9-]{3,40})$/.exec(path);
   if (sm) {
-    const a = await one(`SELECT store_name, name, store_description, left(md5(logo_data), 8) AS logo_v FROM agents WHERE slug = $1 AND status = 'active' AND removed_at IS NULL`, [sm[1]]).catch(() => null);
-    if (a) {
+    const a = await agentBySlug(sm[1]).catch(() => undefined);
+    if (a && a.status === 'active' && !a.removed_at) {
       const nm = String(a.store_name || a.name);
       title0 = path.startsWith('/join/') ? `Join ${nm} as a reseller` : `${nm} | Cheap data bundles`;
       desc0 = String(a.store_description || '').trim() || `Buy MTN, Telecel and AirtelTigo data from ${nm}. Pay with Mobile Money and track every order.`;
       // A shared store or join link shows that store's own logo; a store without one shows the official logo.
-      if (a.logo_v) image0 = `${config.publicBaseUrl}/api/store/${sm[1]}/logo?v=${a.logo_v}`;
+      if (a.logo_data) image0 = `${config.publicBaseUrl}/store-logo/${a.slug}.png?v=${createHash('sha256').update(a.logo_data).digest('hex').slice(0, 8)}`;
     }
   }
   const title = title0 ?? meta?.title ?? (isPrivate ? 'RICHIE’S DATA CENTER' : 'Page not found | RICHIE’S DATA CENTER');
@@ -172,7 +173,7 @@ export async function serveWeb(ctx: Ctx) {
   const path = ctx.path;
 
   if (path === '/robots.txt') {
-    const body = `User-agent: *\nAllow: /\n${PRIVATE_PREFIXES.map((p) => `Disallow: ${p}`).join('\n')}\nDisallow: /api/\nAllow: /api/store/*/logo\n\nSitemap: ${config.publicBaseUrl}/sitemap.xml\n`;
+    const body = `User-agent: *\nAllow: /\n${PRIVATE_PREFIXES.map((p) => `Disallow: ${p}`).join('\n')}\nDisallow: /api/\n\nSitemap: ${config.publicBaseUrl}/sitemap.xml\n`;
     ctx.res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
     ctx.res.end(body);
     return;

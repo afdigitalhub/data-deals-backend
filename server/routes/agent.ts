@@ -32,12 +32,12 @@ const zLogo = z.string().max(150_000, 'The logo is too large. Use a picture unde
 
 /** Public-safe view of a store (no phone numbers except the WhatsApp the agent chose to show). */
 function storeView(a: AgentRow) {
-  return { storeName: a.store_name || a.name, slug: a.slug, whatsapp: a.whatsapp, logo: a.logo_data, description: a.store_description || null, closedReason: storeClosedReason(a), isSubAgent: !!a.parent_agent_id, whatsappGroup: a.whatsapp_group || null, freeClaimEnabled: a.free_claim_enabled !== false, appColor: a.app_color || null };
+  return { storeName: a.store_name || a.name, slug: a.slug, whatsapp: a.whatsapp, logo: a.logo_data, description: a.store_description || null, closedReason: storeClosedReason(a), isSubAgent: !!a.parent_agent_id, whatsappGroup: a.whatsapp_group || null, freeClaimEnabled: a.free_claim_enabled !== false, appColor: a.app_color || null, banner: a.store_banner !== false };
 }
 
 function agentView(a: AgentRow, extra: Record<string, unknown> = {}) {
   return {
-    id: Number(a.id), status: a.status, storeName: a.store_name, slug: a.slug, whatsapp: a.whatsapp, whatsappGroup: a.whatsapp_group || null, appColor: a.app_color || null, description: a.store_description || null, freeClaimEnabled: a.free_claim_enabled !== false, logo: a.logo_data, storeOpen: a.store_open, spinEnabled: a.spin_enabled !== false, inviteEnabled: a.invite_enabled !== false, isSubAgent: !!a.parent_agent_id,
+    id: Number(a.id), status: a.status, storeName: a.store_name, slug: a.slug, whatsapp: a.whatsapp, whatsappGroup: a.whatsapp_group || null, appColor: a.app_color || null, description: a.store_description || null, freeClaimEnabled: a.free_claim_enabled !== false, logo: a.logo_data, storeOpen: a.store_open, spinEnabled: a.spin_enabled !== false, inviteEnabled: a.invite_enabled !== false, banner: a.store_banner !== false, isSubAgent: !!a.parent_agent_id,
     plan: a.plan, feeMinor: Number(a.fee_minor), paidUntil: a.paid_until, closedReason: storeClosedReason(a), lapsed: agentLapsed(a), recruitFeeMinor: Number(a.recruit_fee_minor),
     maxSubagents: teamLimit(a), level: a.parent_agent_id ? null : a.level ?? 'standard', autoApproveSubagents: a.auto_approve_subagents, referralCode: a.referral_code, birthDate: a.birth_date ?? null, createdAt: a.created_at, ...extra,
   };
@@ -105,16 +105,6 @@ export function registerAgentRoutes(r: Router) {
     const bytes = Buffer.from(m[2], 'base64');
     ctx.res.writeHead(200, { 'Content-Type': m[1], 'Cache-Control': 'public, max-age=31536000, immutable', 'Content-Length': String(bytes.length), 'X-Content-Type-Options': 'nosniff' });
     ctx.res.end(bytes);
-  });
-
-  // The store's own logo as a picture, for the preview people see when the store link is shared.
-  r.get('/api/store/:slug/logo', rateLimit('store', 240, 60_000), async (ctx) => {
-    const a = await agentBySlug(String(ctx.params.slug));
-    const m = a && a.status === 'active' && a.logo_data ? /^data:(image\/(?:png|jpeg|webp));base64,(.+)$/s.exec(a.logo_data) : null;
-    if (!m) throw notFound('This store has no logo');
-    const bytes = Buffer.from(m[2], 'base64');
-    ctx.res.writeHead(200, { 'Content-Type': m[1], 'Cache-Control': 'public, max-age=86400', 'Content-Length': String(bytes.length), 'X-Content-Type-Options': 'nosniff' });
-    ctx.res.end(ctx.method === 'HEAD' ? undefined : bytes);
   });
 
   r.get('/api/join/:slug', rateLimit('join', 60, 60_000), async (ctx) => {
@@ -461,15 +451,15 @@ export function registerAgentRoutes(r: Router) {
   // ---------- Portal: store settings ----------
   r.patch('/api/agent/store', requireUser, async (ctx) => {
     const a = await requireAgent(ctx);
-    const b = z.object({ store_name: zStoreName, whatsapp: zPhone, store_open: z.boolean(), logo: zLogo.optional(), spin_enabled: z.boolean().optional(), invite_enabled: z.boolean().optional(), store_description: z.string().trim().max(160, 'Keep it under 160 characters').optional(), app_color: z.string().regex(/^(#[0-9a-fA-F]{6})?$/, 'Pick a colour from the list').optional(), whatsapp_group: z.string().trim().max(200).regex(/^(https:\/\/(chat\.whatsapp\.com|whatsapp\.com\/channel)\/[A-Za-z0-9_\-?=&./]+)?$/, 'Paste a WhatsApp group or channel link (https://chat.whatsapp.com/...)').optional() }).parse(ctx.body);
+    const b = z.object({ store_name: zStoreName, whatsapp: zPhone, store_open: z.boolean(), logo: zLogo.optional(), spin_enabled: z.boolean().optional(), invite_enabled: z.boolean().optional(), store_banner: z.boolean().optional(), store_description: z.string().trim().max(160, 'Keep it under 160 characters').optional(), app_color: z.string().regex(/^(#[0-9a-fA-F]{6})?$/, 'Pick a colour from the list').optional(), whatsapp_group: z.string().trim().max(200).regex(/^(https:\/\/(chat\.whatsapp\.com|whatsapp\.com\/channel)\/[A-Za-z0-9_\-?=&./]+)?$/, 'Paste a WhatsApp group or channel link (https://chat.whatsapp.com/...)').optional() }).parse(ctx.body);
     if (b.logo) {
       // Check the real file type, not just what the data: URL claims (no SVG, no scripts).
       const bytes = Buffer.from(b.logo.split(',')[1] || '', 'base64');
       const real = bytes[0] === 0x89 && bytes[1] === 0x50 ? 'png' : bytes[0] === 0xff && bytes[1] === 0xd8 ? 'jpeg' : bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP' ? 'webp' : null;
       if (!real || !b.logo.startsWith(`data:image/${real};`)) throw new HttpError(400, 'That file is not a real PNG, JPG or WebP picture', 'bad_image');
     }
-    await q(`UPDATE agents SET store_name = $2, whatsapp = $3, store_open = $4, logo_data = CASE WHEN $5::boolean THEN $6 ELSE logo_data END, spin_enabled = COALESCE($7, spin_enabled), whatsapp_group = CASE WHEN $8::boolean THEN NULLIF($9,'') ELSE whatsapp_group END, invite_enabled = COALESCE($10, invite_enabled), app_color = CASE WHEN $13::boolean THEN NULLIF($14,'') ELSE app_color END, store_description = CASE WHEN $11::boolean THEN NULLIF($12,'') ELSE store_description END, updated_at = now() WHERE id = $1`,
-      [a.id, b.store_name, b.whatsapp, b.store_open, b.logo !== undefined, b.logo ?? null, b.spin_enabled ?? null, b.whatsapp_group !== undefined, b.whatsapp_group ?? '', b.invite_enabled ?? null, b.store_description !== undefined, b.store_description ?? '', b.app_color !== undefined, b.app_color ?? '']);
+    await q(`UPDATE agents SET store_name = $2, whatsapp = $3, store_open = $4, logo_data = CASE WHEN $5::boolean THEN $6 ELSE logo_data END, spin_enabled = COALESCE($7, spin_enabled), whatsapp_group = CASE WHEN $8::boolean THEN NULLIF($9,'') ELSE whatsapp_group END, invite_enabled = COALESCE($10, invite_enabled), app_color = CASE WHEN $13::boolean THEN NULLIF($14,'') ELSE app_color END, store_description = CASE WHEN $11::boolean THEN NULLIF($12,'') ELSE store_description END, store_banner = COALESCE($15, store_banner), updated_at = now() WHERE id = $1`,
+      [a.id, b.store_name, b.whatsapp, b.store_open, b.logo !== undefined, b.logo ?? null, b.spin_enabled ?? null, b.whatsapp_group !== undefined, b.whatsapp_group ?? '', b.invite_enabled ?? null, b.store_description !== undefined, b.store_description ?? '', b.app_color !== undefined, b.app_color ?? '', b.store_banner ?? null]);
     return { agent: agentView((await agentByUser(ctx.user!.id))!) };
   });
 
