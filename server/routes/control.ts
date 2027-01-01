@@ -272,10 +272,10 @@ export function registerControlRoutes(r: Router) {
       FROM refunds r JOIN orders o ON o.id = r.order_id LEFT JOIN suppliers s ON s.id = o.supplier_id LEFT JOIN payments p ON p.id = r.payment_id
         LEFT JOIN users rq ON rq.id = r.requested_by_user_id LEFT JOIN users rv ON rv.id = r.reviewed_by_user_id
       WHERE ($1::text IS NULL OR r.status = $1) AND ($2::text IS NULL OR (CASE WHEN o.payment_source = 'wallet' THEN 'wallet' ELSE 'paystack' END) = $2)
-        AND ($3::int IS NULL OR o.supplier_id = $3) AND r.created_at BETWEEN $4 AND $5
+        AND ($3::int IS NULL OR o.supplier_id = $3) AND (r.created_at BETWEEN $4 AND $5 OR $8) AND (NOT $8 OR (r.status IN ('requested','approved') AND NOT o.is_test))
         AND ($6::text IS NULL OR concat_ws(' ', o.reference, o.recipient_phone, o.contact_phone, rq.full_name, r.payout_momo, r.payout_name, r.proof_txn, r.provider_refund_id, p.provider_reference, p.payer) ILIKE $6
           OR ($7::text IS NOT NULL AND (o.recipient_phone LIKE $7 OR o.contact_phone LIKE $7 OR r.payout_momo LIKE $7)))
-      ORDER BY r.id DESC LIMIT 2000`, [status || null, method === 'wallet' || method === 'paystack' ? method : null, supplierId, from, to, s.find, s.phone]);
+      ORDER BY r.id DESC LIMIT 2000`, [status || null, method === 'wallet' || method === 'paystack' ? method : null, supplierId, from, to, s.find, s.phone, ctx.query.get('open') === '1']);
     const list = rows.map((x) => ({
       id: Number(x.id), reference: x.reference, amountMinor: Number(x.amount_minor), reason: x.reason, status: x.status, method: x.method, createdAt: x.created_at, processedAt: x.processed_at,
       network: x.network_code, recipient: x.recipient_phone, supplier: x.supplier, supplierId: x.supplier_id, requestedBy: x.requested_by || (x.requested_by_type === 'admin' ? 'Admin' : 'Customer'), reviewedBy: x.reviewed_by,

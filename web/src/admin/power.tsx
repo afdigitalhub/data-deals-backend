@@ -315,12 +315,12 @@ function FindBox({ q, set, label }: { q: string; set: (v: string) => void; label
 }
 const useLater = (v: string) => { const [t, setT] = useState(v); useEffect(() => { const id = setTimeout(() => setT(v.trim()), 350); return () => clearTimeout(id); }, [v]); return t; };
 /** Refund requests to review: what the customer says, what we recorded, and one button that sends the money. */
-function RefundRequests({ items, byHand, canRefund, onDone }: { items: any[]; byHand: boolean; canRefund: boolean; onDone: (m: string) => void }) {
+function RefundRequests({ items, byHand, canRefund, onDone, title = 'To review' }: { items: any[]; byHand: boolean; canRefund: boolean; onDone: (m: string) => void; title?: string }) {
   const [ask, setAsk] = useState<number | null>(null); const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null); const [no, setNo] = useState<any>(null);
   const send = async (x: any) => { setBusy(true); setErr(null); try { await post(`/api/admin/orders/${x.reference}/refund`, { reason: 'Refund approved after review', refund_id: x.id }); setAsk(null); onDone(`${ghs(x.amountMinor)} is on its way back for ${x.reference}.`); } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); } };
   if (!items.length) return null;
   return (
-    <Panel title={`To review (${items.length})`}>
+    <Panel title={`${title} (${items.length})`}>
       {items.map((x) => {
         const wallet = x.method === 'wallet'; const hand = byHand && !wallet; const waitId = !wallet && !x.txnId && !x.reason.startsWith('Duplicate');
         return (
@@ -353,6 +353,15 @@ function RefundRequests({ items, byHand, canRefund, onDone }: { items: any[]; by
     </Panel>
   );
 }
+/** The same requests on the dashboard, only while somebody is waiting. */
+export function RefundInbox() {
+  const { data, reload } = useLoad<any>('/api/admin/refunds/all?open=1'); const [ok, setOk] = useState('');
+  useEffect(() => { const t = window.setInterval(() => { if (document.visibilityState === 'visible') reload(); }, 60_000); return () => window.clearInterval(t); }, [reload]);
+  const waiting: any[] = (data?.refunds || []).slice().reverse();
+  if (!waiting.length && !ok) return null;
+  return <div className="rf-inbox">{ok && <div style={{ marginBottom: 12 }}><Alert kind="success">{ok}</Alert></div>}<RefundRequests title="Refund requests" items={waiting} byHand={!!data?.byHand} canRefund={!!data?.canRefund} onDone={(m) => { setOk(m); reload(); }} /></div>;
+}
+
 export function CancelledRefundsPage() {
   usePageTitle('Cancelled & refunds');
   const [tab, setTab] = useState<'cancelled' | 'refunds'>(() => new URLSearchParams(location.search).get('tab') === 'cancelled' ? 'cancelled' : 'refunds');
