@@ -1,4 +1,5 @@
 // Average data used in one hour, in MB: [saver, normal, high]. Taken from published tests by StarHub, WhistleOut and Meter.net, December 2026.
+// X: published ranges by Roamless (text 50-60, normal 150-300, video 500-1000). Telegram: 300-400 an hour by ITGeared; its saver figure is our own estimate.
 export interface Activity { id: string; name: string; mb: [number, number, number] }
 export const ACTIVITIES: Activity[] = [
   { id: 'whatsapp', name: 'WhatsApp chat', mb: [5, 10, 10] },
@@ -8,6 +9,8 @@ export const ACTIVITIES: Activity[] = [
   { id: 'youtube', name: 'YouTube', mb: [225, 560, 1800] },
   { id: 'facebook', name: 'Facebook', mb: [80, 160, 500] },
   { id: 'instagram', name: 'Instagram', mb: [120, 600, 720] },
+  { id: 'x', name: 'X (Twitter)', mb: [55, 225, 750] },
+  { id: 'telegram', name: 'Telegram', mb: [100, 350, 400] },
   { id: 'browsing', name: 'Browsing websites', mb: [60, 60, 60] },
   { id: 'music', name: 'Music streaming', mb: [40, 72, 150] },
   { id: 'films', name: 'Films and series', mb: [300, 700, 3000] },
