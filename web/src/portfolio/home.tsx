@@ -9,6 +9,7 @@ import { waLink } from '../components/layout';
 import { PICS, PROJECTS, STACK, type Project } from './data';
 import { calm, useRise, useTilt } from './motion';
 import { Welcome, shouldWelcome } from './welcome';
+import { MeetTempo } from './meet';
 
 const PHONE = '0597652414'; const INTL = '233597652414'; const EMAIL = 'hizroyalliltempo@gmail.com';
 const HELLO = 'Hello Adonle, I saw your website and I would like to talk about a project.';
@@ -340,6 +341,7 @@ export function HomePage() {
     <div className={`pf ${welcome ? 'wait' : 'go'}`} ref={root}>
       {welcome && <Welcome onDone={() => setWelcome(false)} />}
       <Hero wa={wa} ready={!welcome} />
+      <MeetTempo intl={intl} />
       <About stack={() => setTab('stack')} />
       <Services intl={intl} />
       <Portfolio tab={tab} setTab={setTab} intl={intl} />

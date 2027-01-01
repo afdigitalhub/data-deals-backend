@@ -34,13 +34,17 @@ export const TEMPO_SITES: TempoSite[] = [
   { name: 'Google', url: 'https://www.google.com/', words: /\b(google|chrome)\b/ },
 ];
 
+/** His own websites, and the ways he says their names. */
+export const SITE_KEYS = ['aig', 'rdc', 'academy', 'mine'] as const; export type SiteKey = (typeof SITE_KEYS)[number];
+const OWN: [SiteKey, RegExp][] = [['aig', /\b(aig|a i g|aigdata\w*|shaizy|mohamm?[ae]d(?:'?s)?|muhamm?ad(?:'?s)?)\b/], ['rdc', /\b(rich(?:ie|y|es|e|ard|ards|ies)?(?:'?s)? ?data\w*|richard(?:'?s)?|ritchie(?:'?s)?|richie(?:'?s)?|rdc)\b/], ['academy', /\b(academy|digital hub)\b/], ['mine', /\b(3 ?d|three d|my own (web)?site|my portfolio|interactive)\b/]];
+
 export type Intent =
   | { type: 'write'; text: string } | { type: 'dictate' }
   | { type: 'message'; who: string; text: string } | { type: 'call'; who: string }
   | { type: 'contacts' } | { type: 'dialer' } | { type: 'cannot'; what: string } | { type: 'chat'; who: string } | { type: 'online' } | { type: 'person'; name: string; phone: string }
   | { type: 'open'; name: string; url: string } | { type: 'search'; what: string; where: 'google' | 'youtube' }
   | { type: 'remind'; text: string; due: Date | null } | { type: 'todos' } | { type: 'done'; text: string }
-  | { type: 'enquiries' } | { type: 'sites' } | { type: 'readNote' } | { type: 'notes' } | { type: 'deleteNote' }
+  | { type: 'enquiries' } | { type: 'sites' } | { type: 'report'; which: SiteKey | 'all' } | { type: 'readNote' } | { type: 'notes' } | { type: 'deleteNote' }
   | { type: 'nick'; nick: string; name: string } | { type: 'whoIs'; nick: string } | { type: 'fact'; text: string } | { type: 'facts' } | { type: 'talk'; say: string; offer?: string; only?: boolean } | { type: 'yes' } | { type: 'time' } | { type: 'date' } | { type: 'sum'; spoken: string; value: number } | { type: 'price'; id: string } | { type: 'prices' }
   | { type: 'hello' } | { type: 'how' } | { type: 'thanks' } | { type: 'who' } | { type: 'help' } | { type: 'stop' } | { type: 'unknown'; text: string };
 
@@ -159,15 +163,25 @@ const TALK: [RegExp, string, string?][] = [
   [/\b(stupid|useless|foolish|dumb)\b/, 'Sorry, boss. I am still learning. Tell me again in another way.'],
 ];
 
+/** How he is talking: Ghana street, American street, or plain. TEMPO answers in the same way. */
+export type Vibe = 'gh' | 'us' | '';
+const GH = /\b(charlie|charley|charle|chale|chaley|how far|wey|dey|massa|herh|herr|abeg|oya|bra|my guy|eti ?sen|ete ?sen|wo ?ho ?te ?sen|maakye|maaha|maadwo|medaase|me ?daa ?se|akwaaba|bossu|boss man|aswear|saa|paa|waa ?la|ebe so|i beg|no wahala|make we|make you|what dey|wetin|small small|sharp sharp|you barb|barb)\b/i;
+const US = /\b(yo|bro|bruh|bruv|brodie|dawg|dog|homie|homeboy|fam|what'?s good|what'?s up|whats up|wassup|sup|wagwan|my g|my man|big dog|ayo|no cap|for real|let'?s go|lit|dope|champ|dude|buddy|playa|o\.?g\.?)\b/i;
+export const vibe = (s: string): Vibe => (GH.test(s) ? 'gh' : US.test(s) ? 'us' : '');
+/** Names he uses to call TEMPO in front of a request: "Charlie, call my woman", "yo bro what's the time". Never cut when it is the person in the sentence. */
+const CALLED = /^(?:(?:hey|ey|eii?|yo|ayo|ah|oh|hi|hello|listen|come|so|aye|okay|ok)[\s,.!]+)*(?:charlie|charley|charle|chale|chaley|my guy|my g|my man|my baby|my brother|my friend|boss man|big man|bro|bra|bruh|brodie|dawg|homie|fam|dude|buddy|massa|herh|herr|champ|robot|my robot|yo|ayo)\b(?:[\s,.!?]+(?:charlie|chale|bro|bra|bruh|my guy|massa|boss|yo))*[\s,.!?]+(?!(?:is|was|said|says|has|called|number|and)\b|['’]s\b)(?=\S)/i;
+/** Only calling or greeting TEMPO, with nothing asked yet. */
+const COME = /^(?:(?:hey|ey|eii?|yo|ayo|hi|hello|oh|ah|listen|please|abeg)[\s,.!]*)*(?:(?:come|come here|come baby|wake up|where are you|are you there|you dey|you there|you up|talk to me|my baby|my robot|robot|charlie|charley|chale|bro|bra|bruh|my guy|my g|my man|boss|massa|homie|fam|dawg|champ|dude|buddy|baby|tempo|my love|big man|herh|herr|yo)[\s,.!?]*)+$/i;
+
 const LEAD = /^(?:please|abeg|oya|okay|ok|so|now|just|can you|could you|will you|would you|i want you to|i need you to|i want to|i need to|i'?d like (?:you )?to|you should|help me to|help me|kindly|quickly|fast)[\s,]+(?=\S)/i;
 const TAIL = /[\s,]+(?:for me|right now|now|fast|quick(?:ly)?|please|abeg|immediately|right away)[\s,.!?]*$/i;
 /** The request without the polite words around it. The end is left alone when he is giving words to write, send or remember. */
 function bare(said: string): string {
-  let s = said.trim(); for (let i = 0; i < 8; i++) { const w = afterWake(s); const n = (w === null ? s : w).replace(LEAD, ''); if (n === s) break; s = n; }
+  let s = said.trim(); for (let i = 0; i < 8; i++) { const w = afterWake(s); const n = (w === null ? s : w).replace(LEAD, '').replace(CALLED, ''); if (n === s) break; s = n; }
   if (!/\b(message|text|tell|write|type|say|send|remind|remember|note|whatsapp (?:her|him|them))\b/i.test(s)) for (let i = 0; i < 5; i++) { const n = s.replace(TAIL, ''); if (n === s || !n) break; s = n; }
   return s;
 }
-const DOES = ['call', 'message', 'chat', 'remind', 'write', 'dictate', 'search', 'open', 'contacts', 'dialer', 'todos', 'enquiries', 'sites', 'readNote', 'notes', 'time', 'date', 'price', 'prices', 'sum', 'person', 'done', 'cannot', 'online'];
+const DOES = ['call', 'message', 'chat', 'remind', 'write', 'dictate', 'search', 'open', 'contacts', 'dialer', 'todos', 'enquiries', 'sites', 'report', 'readNote', 'notes', 'time', 'date', 'price', 'prices', 'sum', 'person', 'done', 'cannot', 'online'];
 const HER = /^((?:call|ring|phone|dial|message|text|whatsapp|write to|tell|send (?:an? )?(?:message|text)(?: to)?)) (?:her|him|them|that person|the person)\b/i;
 /**
  * Understands the sentence as one job first. When that gives nothing, it looks for the real job inside it:
@@ -176,6 +190,7 @@ const HER = /^((?:call|ring|phone|dial|message|text|whatsapp|write to|tell|send 
 export function understand(said: string, people: string[] = [], now = new Date(), nicks: Record<string, string> = {}): Intent {
   const fix = (s: string, who?: string) => { const p = who || nicks.$last; return p ? s.replace(HER, (_m, a) => `${a} ${p}`) : s; };
   if (DANGER.test(said.replace(/’/g, "'"))) return single(said, people, now, nicks);
+  if (COME.test(said.trim()) && !/^(?:baby|boss|my love)[.!?]*$/i.test(said.trim())) return { type: 'hello' };
   const whole = bare(said); const one = single(fix(whole.trim()), people, now, nicks); const joined = /\b(and|then)\b|,/i.test(whole);
   const first = joined ? /^(?:please |can you |could you |help me )*(?:open|go to|show me|check|enter)\s+(?:my |the )?(?:own )?(?:phone |phone's )?(?:contacts?(?: lists?)?|phone ?book|phone|dialer|numbers|whats ?app(?: app)?)(?: for me)?[\s,.]*(?:and then|and|then|,)\s*(?:then )?(.+)$/is.exec(whole.trim()) : null;
   const parts = whole.split(/\b(?:and then|and|then)\b|,/i).map((s) => s.trim()).filter(Boolean); const about = parts.length > 1 && HER.test(parts[parts.length - 1]!) && ['chat', 'search', 'contacts', 'call'].includes(one.type);
@@ -220,6 +235,12 @@ function single(said: string, people: string[] = [], now = new Date(), nicks: Re
     return { type: 'dictate' };
   }
   if (/^(write|type|take a note|make a note|new note|start writing|start typing|dictate|take notes|note)$/.test(t)) return { type: 'dictate' };
+
+  // "Check Mohammed's website and report to me"
+  if (/^(check|inspect|look at|look into|look through|go (?:and )?check|go to|go through|scan|test|review|report|give me (?:a |the )?report|how is|how'?s|how are|what'?s happening|what is happening|anything wrong|is anything wrong|any problem|visit|update me)\b/.test(t) && !/\b(call|message|text|whatsapp|contact|number|phone|chat)\b/.test(t)) {
+    const site = /\b(web ?sites?|sites?|store|shop|\.? ?(?:com|dot com)|data\w*|everything|report|business|platform|academy|aig|rdc|portfolio)\b/.test(t); const hit = OWN.find(([, r]) => r.test(t)); const opens = /^(go to|visit)\b/.test(t) && !/\b(check|report|tell me|see if|inspect)\b/.test(t);
+    if (site && !opens) { if (hit) return { type: 'report', which: hit[0] }; if (/\b(all|every|my|the|these|our)\b.*\b(web ?sites?|sites)\b|\beverything\b.*\bsites?\b/.test(t)) return { type: 'report', which: 'all' }; }
+  }
 
   // Messages, calls and people
   if ((m = /^(?:save|add)\s+(.+?)(?:'s)?\s+(?:phone\s+|whatsapp\s+)?(?:number|contact)?\s*(?:as|is)?\s*[:,]?\s*(\+?[\d][\d\s-]{7,})$/i.exec(raw))) return { type: 'person', name: tidy(m[1]!.replace(/'s$/i, '')), phone: m[2]!.replace(/[\s-]/g, '') };
@@ -270,10 +291,11 @@ function single(said: string, people: string[] = [], now = new Date(), nicks: Re
   if (/\bwhat(?:'s| is)?\b.*\b(date|day)\b|^(the )?date$|^today$/.test(t)) return { type: 'date' };
   if (/\b(what can you do|how do (i|you) (use|work)|commands?)\b|^help( me)?$/.test(t)) return { type: 'help' };
   if (/\b(who are you|your name|who (made|created|built) you)\b/.test(t)) return { type: 'who' };
+  if (/\b(how far|eti ?sen|ete ?sen|wo ?ho ?te ?sen|what'?s good|wassup|whats up|how you dey|how body|how you doing|you good|you okay|how is life|how'?s life|wagwan)\b|^sup$/.test(t)) return { type: 'how' };
   if (/\bhow are you\b|\bhow('s| is) it going\b|\bwhat'?s up\b/.test(t)) return { type: 'how' };
   const talk = TALK.find(([r]) => r.test(t)); if (talk) return { type: 'talk', say: talk[1], ...(talk[2] ? { offer: talk[2] } : {}) };
-  if (/^(thank|thanks|nice|good job|well done|medaase|great)\b/.test(t)) return { type: 'thanks' };
-  if (/^(hey|hi|hello|good (morning|afternoon|evening)|are you there|tempo|yo)\b/.test(t)) return { type: 'hello' };
+  if (/^(thank|thanks|nice|good job|well done|medaase|me ?daa ?se|great|you barb|you too much|you bad|dope|respect|big up|nice one|you do all|you are the best|fire)\b/.test(t)) return { type: 'thanks' };
+  if (/^(hey|hi|hello|good (morning|afternoon|evening)|are you there|tempo|yo|ayo|akwaaba|maakye|maaha|maadwo|charlie|chale)\b/.test(t)) return { type: 'hello' };
   return { type: 'unknown', text: raw };
 }
 
@@ -295,6 +317,30 @@ export function appLink(url: string, agent: string): string | null {
   const wa = /^https:\/\/wa\.me\/(\d+)(?:\?text=(.*))?$/.exec(url); if (wa) return `whatsapp://send?phone=${wa[1]}${wa[2] ? `&text=${wa[2]}` : ''}`;
   const s = TEMPO_SITES.find((x) => x.app && url.startsWith(x.url)); if (!android || !s) return null;
   return `intent://${url.replace(/^https:\/\//, '')}#Intent;scheme=https;package=${s.app};S.browser_fallback_url=${encodeURIComponent(url)};end`;
+}
+
+const PICK = <T,>(a: T[], n = Math.random()) => a[Math.floor(n * a.length) % a.length]!;
+/** What TEMPO says back for greetings and thanks, in the same street he used. */
+export function street(kind: 'hello' | 'how' | 'thanks' | 'who' | 'check' | 'lost', v: Vibe, name: string, n = Math.random()): string {
+  const h = new Date().getHours(); const day = h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening';
+  const L: Record<typeof kind, Record<'gh' | 'us' | 'plain', string[]>> = {
+    hello: { gh: ['Charlie, I dey! What we dey do?', `${name}, my guy! I dey for you. Talk to me.`, 'Charlie, you call, I come. What do you need?', 'Massa, I am here. Make we work.'], us: ["Yo, what's good, bro? What do you need?", "I'm right here, my guy. Talk to me.", "What's up, boss? Let's get to work.", 'I got you, bro. What are we doing?'], plain: [`Good ${day}, ${name}. What should I do?`, `Good ${day}, ${name}. I am here. What do you need?`] },
+    how: { gh: ['Charlie, I dey fine paa. You too, how body?', 'I dey, my guy. Everything is correct. What we dey do?', 'E dey be, boss. Talk to me, what do you need?'], us: ["I'm good, bro. Ready to work. What's the move?", 'All good over here, my guy. What do you need?', 'Feeling sharp, boss. What are we building today?'], plain: ['I am ready to work. What do you need?', 'I am very well, thank you. What should we do?'] },
+    thanks: { gh: ['Charlie, no wahala. We dey together.', 'Ah, my guy, it is nothing. I dey for you.', 'You are welcome, boss. Small thing.'], us: ['Anytime, bro.', 'You know I got you.', 'No problem, my guy. That is what I do.'], plain: ['You are welcome.', 'It is my pleasure.'] },
+    who: { gh: [`I be TEMPO, ${name}'s own robot. I write, I remind, I call, I find answers.`], us: [`I'm TEMPO, bro. ${name}'s own robot. I write, remind, call and find answers.`], plain: [`I am TEMPO, the robot built for ${name}. I write, remind, call, open things and find answers.`] },
+    check: { gh: ['Charlie, give me one second, make I check.', 'I dey check am for you.'], us: ['One second, bro, let me check.', "Let me look that up, my guy."], plain: ['One moment, let me check.', 'Let me find that for you.'] },
+    lost: { gh: ['Charlie, say it again small, make I get you well.', 'My guy, tell me that one in another way.'], us: ['Say that one more time for me, bro.', 'Run that by me again, my guy.'], plain: ['Please say that again in another way, so I do it correctly.', 'Tell me a little more, so I get it right.'] },
+  };
+  return PICK(L[kind][v || 'plain'], n);
+}
+
+/** Questions a free encyclopedia can answer. Anything personal stays out. */
+export function lookFor(s: string): { kind: 'weather'; place: string } | { kind: 'wiki'; words: string } | null {
+  const t = bare(s).trim().replace(/[?.!]+$/, '').replace(/’/g, "'"); let m: RegExpExecArray | null;
+  if (/\b(weather|rain|raining|temperature|sunny|how hot)\b/i.test(t) && t.split(/\s+/).length < 14) { m = /\b(?:in|at|for)\s+(?!the (?:morning|afternoon|evening)|today|tomorrow)([a-z][a-z' -]{2,30}?)(?:\s+(?:today|tomorrow|now|right now|tonight|this .+))?$/i.exec(t); return { kind: 'weather', place: m ? m[1]!.trim() : 'Accra' }; }
+  if (/\b(my|me|i|i'm|we|us|our)\b/i.test(t.replace(/^(?:tell|teach|show|give) me (?:about |more about |something about )?/i, ''))|| /\d{6,}/.test(t)) return null;
+  if ((m = /^(?:who|what|where|when)(?:'s| is| are| was| were| did| does| do)?\s+(.{2,120})$/i.exec(t)) || (m = /^(?:tell me (?:more )?about|teach me about|explain|define|(?:the )?meaning of|what do you know about|do you know|have you heard of)\s+(.{2,120})$/i.exec(t))) { const w = m[1]!.replace(/^(?:the meaning of|meant by|mean by)\s+/i, '').replace(/\s+(?:mean|means|stand for)$/i, '').replace(/^(?:a|an|the)\s+/i, '').trim(); return w.length > 1 ? { kind: 'wiki', words: w } : null; }
+  return null;
 }
 
 /** Something worth looking up, rather than a thing TEMPO should do. */

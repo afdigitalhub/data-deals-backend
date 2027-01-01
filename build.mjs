@@ -33,7 +33,7 @@ if (!serverOnly) {
   writeFileSync('dist/web/index.html', html);
   const walk = (d) => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : [p]; });
   for (const f of walk('dist/web')) {
-    if (!/\.(js|css|html|svg|webmanifest|json|txt)$/.test(f)) continue;
+    if (!/\.(js|css|html|svg|webmanifest|json|txt|bin)$/.test(f)) continue;
     const buf = readFileSync(f);
     if (buf.length < 1024) continue;
     writeFileSync(f + '.gz', gzipSync(buf, { level: 9 }));

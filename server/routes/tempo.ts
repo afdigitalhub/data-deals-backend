@@ -6,7 +6,9 @@ import { HttpError, notFound, type Ctx, type Router } from '../http/core.js';
 import { rateLimit } from '../http/security.js';
 import { requireStaff } from '../auth/sessions.js';
 import { brainOn, think } from '../lib/brain.js';
-import { TEMPO_SITES } from '../../shared/tempo.js';
+import { look } from '../lib/look.js';
+import { SITE_KEYS, TEMPO_SITES } from '../../shared/tempo.js';
+import { siteReports } from '../lib/sitereport.js';
 
 const ownerOnly = (ctx: Ctx) => { requireStaff(ctx); if (ctx.user!.role !== 'owner') throw new HttpError(403, 'Only the owner can use TEMPO', 'forbidden'); };
 const view = (x: any) => ({ id: Number(x.id), kind: x.kind, text: x.text, value: x.value, phone: x.phone, dueAt: x.due_at, done: x.done, createdAt: x.created_at });
@@ -51,11 +53,16 @@ export function registerTempoRoutes(r: Router) {
 
   r.post('/api/tempo/ask', ownerOnly, rateLimit('tempo-ask', 60, 10 * 60_000), async (ctx) => {
     const b = z.object({ text: z.string().trim().min(1).max(1500), before: z.array(z.object({ me: z.boolean(), text: z.string().max(1500) })).max(8).default([]) }).parse(ctx.body);
-    if (!brainOn()) return { say: null, do: '' };
+    // A question that names one of his people is private, so it is never looked up outside.
+    const plain = async () => { const mine = await q<{ text: string; value: string | null }>(`SELECT text, value FROM tempo_items WHERE user_id = $1 AND kind IN ('person','nick')`, [ctx.user!.id]); const t = ` ${b.text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ')} `; if (mine.some((x) => [x.value ?? x.text].some((n) => n && t.includes(` ${n.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `)))) return { say: null, do: '' }; const r = await look(b.text); return r ? { say: r.say, do: '', from: r.from, url: r.url } : { say: null, do: '' }; };
+    if (!brainOn()) return plain();
     const all = await q<any>(`SELECT kind, text, value, done FROM tempo_items WHERE user_id = $1 AND kind <> 'note' ORDER BY created_at DESC LIMIT 400`, [ctx.user!.id]); const of = (k: string) => all.filter((x) => x.kind === k);
     const r = await think(b.text, b.before, { name: ctx.user!.full_name, facts: of('fact').map((x) => x.text).slice(0, 80), nicks: of('nick').map((x) => ({ nick: x.text, name: x.value })), people: of('person').map((x) => x.text), todos: of('todo').filter((x) => !x.done).map((x) => x.text).slice(0, 20) });
-    return r ?? { say: null, do: '' };
+    return r ?? plain();
   });
+
+  // A fuller look at one site, or all of them. The names are fixed here, so nobody can point this at another address.
+  r.get('/api/tempo/report', ownerOnly, rateLimit('tempo-report', 20, 10 * 60_000), async (ctx) => ({ reports: await siteReports(z.enum([...SITE_KEYS, 'all']).catch('all').parse(ctx.query.get('which'))) }));
 
   // Opens the front page of his own three sites and says which ones answered. Fixed addresses only.
   r.get('/api/tempo/sites', ownerOnly, rateLimit('tempo-sites', 20, 10 * 60_000), async () => ({
