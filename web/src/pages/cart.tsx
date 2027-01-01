@@ -6,6 +6,7 @@ import { CART_MAX, addToCart, changeLine, clearCart, putBack, removeLine, useCar
 import { NETWORK_META, dataSize, ghs, normalizePhone, randomKey } from '../lib/format';
 import { Link, navigate, useLocation, usePageTitle } from '../lib/router';
 import { SiteLayout } from '../components/layout';
+import { useAgentCosts } from './agentbuy';
 import { PhoneInput } from '../components/BuyWidget';
 import { Alert, Field, Input, Loading, NetworkBadge, Select, Spinner, StatusPill, errMsg } from '../components/ui';
 import { IcCard, IcCart, IcCheck, IcPhone, IcWallet } from '../components/icons';
@@ -96,7 +97,7 @@ export function CartPage() {
 }
 
 function Line({ l, n, r, products, onRemove }: { l: CartLine; n: number; r: any; products: any[] | null; onRemove: () => void }) {
-  const [edit, setEdit] = useState(false); const [phone, setPhone] = useState(l.phone); const [bad, setBad] = useState(false);
+  const costs = useAgentCosts(); const [edit, setEdit] = useState(false); const [phone, setPhone] = useState(l.phone); const [bad, setBad] = useState(false);
   const same = (products || []).filter((p) => p.kind === 'data' && p.network === l.network && (!p.soldOut || p.id === l.productId)).sort((a, b) => (a.dataMb || 0) - (b.dataMb || 0));
   const save = () => { const p = normalizePhone(phone); if (!p) { setBad(true); return; } changeLine(l.id, { phone: p }); setBad(false); setEdit(false); };
   return (
@@ -106,7 +107,7 @@ function Line({ l, n, r, products, onRemove }: { l: CartLine; n: number; r: any;
       {!r?.error && r?.warn && <p className="cart-warn">{r.warn}</p>}
       {edit && (
         <div className="cart-edit">
-          <Field label="Bundle"><Select value={String(l.productId)} onChange={(e) => { const p = same.find((x) => x.id === Number(e.target.value)); if (p) changeLine(l.id, { productId: p.id, dataMb: p.dataMb }); }}>{!same.some((p) => p.id === l.productId) && <option value={String(l.productId)}>{dataSize(l.dataMb)} (not on sale)</option>}{same.map((p) => <option key={p.id} value={p.id}>{dataSize(p.dataMb)}, {ghs((p.priceMinor || 0) + p.feeMinor)}</option>)}</Select></Field>
+          <Field label="Bundle"><Select value={String(l.productId)} onChange={(e) => { const p = same.find((x) => x.id === Number(e.target.value)); if (p) changeLine(l.id, { productId: p.id, dataMb: p.dataMb }); }}>{!same.some((p) => p.id === l.productId) && <option value={String(l.productId)}>{dataSize(l.dataMb)} (not on sale)</option>}{same.map((p) => <option key={p.id} value={p.id}>{dataSize(p.dataMb)}, {ghs(costs?.get(p.id) ?? (p.priceMinor || 0) + p.feeMinor)}</option>)}</Select></Field>
           <Field label="Number" error={bad ? 'Enter a Ghana mobile number with 10 digits' : null}><Input inputMode="tel" value={phone} onChange={(e) => { setPhone(e.target.value); setBad(false); }} /></Field>
           <button className="btn btn-dark btn-sm" onClick={save}>Done</button>
         </div>
@@ -118,7 +119,7 @@ function Line({ l, n, r, products, onRemove }: { l: CartLine; n: number; r: any;
 
 /** Pick a network, a size and a number without leaving the cart. */
 function AddLine({ empty, full }: { empty: boolean; full: boolean }) {
-  const { products, config } = useApp(); const nets = config?.networks || [];
+  const costs = useAgentCosts(); const { products, config } = useApp(); const nets = config?.networks || [];
   const [open, setOpen] = useState(false); const [net, setNet] = useState('MTN'); const [pid, setPid] = useState(0); const [phone, setPhone] = useState(''); const [err, setErr] = useState<string | null>(null);
   const list = (products || []).filter((p) => p.kind === 'data' && p.network === net && !p.soldOut).sort((a, b) => (a.dataMb || 0) - (b.dataMb || 0));
   if (full) return <p className="small muted">Your cart is full ({CART_MAX} bundles). For more, use <Link to="/bulk" className="link">Bulk orders</Link>.</p>;
@@ -128,7 +129,7 @@ function AddLine({ empty, full }: { empty: boolean; full: boolean }) {
     <div className="card cart-add">
       {empty && <div className="cart-empty"><IcCart width={34} height={34} /><b>Your cart is empty</b><span className="muted">Add the first bundle here. You can add up to {CART_MAX}.</span></div>}
       <div className="calc-nets" role="radiogroup" aria-label="Network">{nets.map((n) => <button key={n.code} type="button" role="radio" aria-checked={net === n.code} className={`chip ${net === n.code ? 'active' : ''}`} onClick={() => { setNet(n.code); setPid(0); }}>{NETWORK_META[n.code]?.name || n.name}</button>)}</div>
-      <Field label="Bundle"><Select value={String(pid)} onChange={(e) => { setPid(Number(e.target.value)); setErr(null); }}><option value="0">{list.length ? 'Choose a size' : 'Nothing on sale right now'}</option>{list.map((p) => <option key={p.id} value={p.id}>{dataSize(p.dataMb)}, {ghs((p.priceMinor || 0) + p.feeMinor)}</option>)}</Select></Field>
+      <Field label="Bundle"><Select value={String(pid)} onChange={(e) => { setPid(Number(e.target.value)); setErr(null); }}><option value="0">{list.length ? 'Choose a size' : 'Nothing on sale right now'}</option>{list.map((p) => <option key={p.id} value={p.id}>{dataSize(p.dataMb)}, {ghs(costs?.get(p.id) ?? (p.priceMinor || 0) + p.feeMinor)}</option>)}</Select></Field>
       <label className="step-label" htmlFor="cart-phone" style={{ display: 'block' }}>Number that receives it</label>
       <PhoneInput id="cart-phone" value={phone} onChange={(v) => { setPhone(v); setErr(null); }} network={net} />
       {err && <div style={{ marginTop: 10 }}><Alert>{err}</Alert></div>}

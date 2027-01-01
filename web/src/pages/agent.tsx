@@ -27,6 +27,7 @@ import { BuyNotice, DeliveryCard, NumberCheckLink, SizeText, validityChip } from
 import { useDelivery } from '../lib/delivery';
 import { RewardsRow } from './account';
 import { BundleCard } from './shop';
+import { AgentBuy } from './agentbuy';
 import { CommunityCard, CommunityFeed, CommunityPost } from './community';
 import { IcChat, IcGift, IcBox, IcCard, IcChart, IcCheckCircle, IcClock, IcList, IcPhone, IcSearch, IcShare, IcStore, IcTag, IcTeam, IcTrophy, IcUsers, IcWallet, IcWhatsApp, IcWifi } from '../components/icons';
 
@@ -39,6 +40,7 @@ const cedis = (v: string) => Math.round(Number(v.replace(/,/g, '')) * 100);
 // ---------- Portal shell ----------
 const TABS = [
   { to: '/agent', label: 'Dashboard' },
+  { to: '/agent/buy', label: 'Buy data' },
   { to: '/agent/products', label: 'Products & prices' },
   { to: '/agent/orders', label: 'Orders' },
   { to: '/agent/holds', label: 'Hold list' },
@@ -474,7 +476,7 @@ export function AgentDashboard() {
           <div className="store-link-bar" style={{ marginBottom: 0 }}><span className="mono">{`${location.origin}/agent`.replace(/^https?:\/\//, '')}</span><CopyButton text={`${location.origin}/agent`} label="Copy link" /></div>
         </section>
       )}
-      <OrderTiles store={agent?.slug} />
+      <OrderTiles agent />
       <section className="agent-tools" aria-label="Your tools">
         {([
           ['/agent/products', agent?.isSubAgent ? 'My prices' : 'Prices', agent?.isSubAgent ? 'Your cost and your store prices' : 'Your prices and sub agent prices', IcBox],
@@ -1573,6 +1575,7 @@ export function JoinPage({ slug }: { slug: string }) {
 }
 
 export function AgentRoute({ path }: { path: string }) {
+  if (path === '/agent/buy') return <AgentShell title="Buy at your agent price"><AgentBuy /></AgentShell>;
   if (path === '/agent/products') return <AgentProducts />;
   if (path === '/agent/orders') return <AgentOrders />;
   if (path === '/agent/holds') return <AgentHolds />;

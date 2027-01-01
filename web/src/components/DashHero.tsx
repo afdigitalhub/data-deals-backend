@@ -8,7 +8,7 @@ import { MORE_SERVICES, quickActions } from '../lib/menu';
 import { Alert, Modal } from './ui';
 import { HeroTracker } from './HeroTracker';
 import { IcArrow, IcBolt, IcBox, IcClock, IcDeposit, IcGift, IcHeadset, IcList, IcPhone, IcReceipt, IcStore, IcTruck, IcUser } from './icons';
-import { ArrowDownToLine, Boxes, Gift, Headphones, PackageSearch, ReceiptText, Store, Truck } from 'lucide-react';
+import { ArrowDownToLine, Boxes, Gift, GraduationCap, Headphones, PackageSearch, ReceiptText, Store, Truck } from 'lucide-react';
 
 // Real, professional glyphs (Lucide, the icon set many banking and fintech apps use), one calm colour per action.
 const TILE = { size: 24, strokeWidth: 1.8 } as const;
@@ -64,21 +64,21 @@ const NETS = [
   { code: 'TELECEL', name: 'Telecel', sub: 'Data bundles', short: 'T', cls: 'telecel' },
 ];
 
-export function OrderTiles({ store }: { store?: string | null }) {
+export function OrderTiles({ agent = false }: { agent?: boolean }) {
   const { config } = useApp();
   const [more, setMore] = useState(false);
-  const q = store ? `&store=${encodeURIComponent(store)}` : '';
   return (
     <section className="ot" aria-labelledby="ot-h">
-      <div className="dash-sec-head"><h2 id="ot-h">Place new order</h2><Link to="/data-bundles" className="link small">All bundles</Link></div>
+      <div className="dash-sec-head"><h2 id="ot-h">{agent ? 'Buy at your agent price' : 'Place new order'}</h2><Link to={agent ? '/agent/buy' : '/data-bundles'} className="link small">All bundles</Link></div>
       <div className="ot-grid">
         {NETS.map((n) => (
-          <Link key={n.code} to={store ? `/store/${store}` : `/data-bundles?network=${n.code}${q}`} className={`ot-tile ot-net-${n.cls}`}>
+          <Link key={n.code} to={`${agent ? '/agent/buy' : '/data-bundles'}?network=${n.code}`} className={`ot-tile ot-net-${n.cls}`}>
             <span className={`ot-mark net-${n.cls}`} aria-hidden="true">{n.short}</span>
-            <span className="ot-name">{n.name}</span><span className="ot-sub">{n.sub}</span>
+            <span className="ot-name">{n.name}</span><span className="ot-sub">{agent ? 'Your price' : n.sub}</span>
           </Link>
         ))}
         {config?.hasAirtime && (<Link to="/airtime" className="ot-tile ot-airtime"><span className="ot-mark is-icon" aria-hidden="true"><IcPhone /></span><span className="ot-name">Airtime</span><span className="ot-sub">All networks</span></Link>)}
+        {agent && config?.services?.checker && (<Link to="/result-checkers" className="ot-tile ot-checker"><span className="ot-mark is-icon" aria-hidden="true"><GraduationCap size={18} strokeWidth={1.9} /></span><span className="ot-name">Checkers</span><span className="ot-sub">WAEC and BECE</span></Link>)}
         {false && (<button type="button" className="ot-tile ot-more" onClick={() => setMore(true)}><span className="ot-mark is-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg></span><span className="ot-name">More</span><span className="ot-sub">Other services</span></button>)}
       </div>
       {more && (

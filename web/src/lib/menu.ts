@@ -30,6 +30,7 @@ export function buildMenu(v: MenuViewer): MenuGroup[] {
     ...(v.isAgent ? [{ to: '/agent', label: 'Agent store', icon: 'store' as const }] : []),
   ] });
   g.push({ title: 'Buy', items: [
+    ...(v.isAgent ? [{ to: '/agent/buy', label: 'Buy at agent price', icon: 'tag' as const }] : []),
     { to: '/data-bundles?network=MTN', label: 'MTN data', icon: 'mtn' },
     { to: '/data-bundles?network=AT', label: 'AirtelTigo data', icon: 'at' },
     { to: '/data-bundles?network=TELECEL', label: 'Telecel data', icon: 'telecel' },

@@ -587,3 +587,21 @@ test('free code switch: off hides it and refuses codes on apply', async () => {
   await setAgents({ free_code_enabled: true });
   assert.equal((await new Client().get('/api/agent/programme')).data.programme.freeCodeEnabled, true);
 });
+
+test('an agent buys for himself at the agent price and a reseller at his own cost; customers and a closed store pay the normal price', async () => {
+  await setAgents({ plan: 'free', fee_minor: 0, auto_approve: true });
+  const lead = await activeAgent('own-lead', 'Kojo'); await credit(lead, 5000);
+  await lead.put('/api/agent/prices', { items: [{ product_id: product.id, price_minor: 1200 }] }); await lead.put('/api/agent/sub-prices', { items: [{ product_id: product.id, price_minor: 1100 }] });
+  await lead.patch('/api/agent/recruitment', { recruit_fee_minor: 0, max_subagents: 5, auto_approve: true });
+  const check = async (c, phone) => (await c.post('/api/cart/check', { items: [{ product_id: product.id, phone }] })).data.totalMinor;
+  const buy = (c, phone, total) => c.post('/api/cart/orders', { items: [{ product_id: product.id, phone }], pay: 'wallet', expected_total_minor: total, idempotency_key: newKey() });
+  assert.equal(await check(lead, '0241239901'), 800); assert.equal(await check(new Client(), '0241239901'), 1000);
+  const b0 = await walletBal(lead); assert.equal((await buy(lead, '0241239901', 700)).status, 409, 'nobody can name his own price');
+  const r = await buy(lead, '0241239901', 800); assert.equal(r.status, 200, JSON.stringify(r.data)); assert.equal(await walletBal(lead), b0 - 800);
+  await deliver(r.data.orders[0]); assert.equal((await ledger(lead.agentId)).length, 0, 'no profit is added on a bundle already bought at cost');
+  const rs = await customer('Esi'); await credit(rs, 5000); const ap = await rs.post('/api/agent/apply', { store_name: 'Esi Data', whatsapp: '0241112255', slug: 'own-sub', parent_slug: 'own-lead', pay_with: 'wallet' });
+  if (ap.data.agent.status === 'pending') await lead.post(`/api/agent/subagents/${ap.data.agent.id}/approve`);
+  assert.equal(await check(rs, '0241239902'), 1100); const r2 = await buy(rs, '0241239902', 1100); assert.equal(r2.status, 200, JSON.stringify(r2.data)); await deliver(r2.data.orders[0]);
+  assert.equal((await ledger(lead.agentId)).filter((x) => x.type === 'sub_profit').reduce((a, x) => a + x.amt, 0), 300); assert.equal((await ledger(ap.data.agent.id)).length, 0);
+  await sql(`UPDATE agents SET store_open = false WHERE id = $1`, [lead.agentId]); assert.equal(await check(lead, '0241239903'), 1000);
+});
