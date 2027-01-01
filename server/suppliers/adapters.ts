@@ -808,6 +808,12 @@ export function interpretDatahubVerify(http: number, json: any): boolean | null 
   if (/not eligible|ineligible|cannot (buy|receive)|not allowed to buy/i.test(msg)) return false; for (const k of ['eligible', 'isEligible', 'canBuy', 'canReceive']) if (typeof d[k] === 'boolean') return d[k]; return http < 300 && json.success !== false && /\beligible\b/i.test(msg) ? true : null;
 }
 
+/** Asks their free number check and writes how it answers (numbers hidden), so our reading of it can be proved. Nothing is ordered. */
+export async function datahubVerifyProbe(recipient: string, label: string): Promise<void> {
+  const e = dhEnv('DATAHUB'); if (!e.apiKey) return; const { http, json } = await dhCall(e, 'POST', '/verify', { networkKey: e.instant, recipient }, 12_000);
+  log.info('datahub number check answer', { label, http, answer: JSON.stringify(json ?? null).replace(/\d{7,}/g, '#').slice(0, 900), means: interpretDatahubVerify(http, json) });
+}
+
 export function interpretDatahubOrder(http: number, json: any): DeliveryResult {
   const msg = dhMsg(json, http);
   if (http >= 200 && http < 300) {
