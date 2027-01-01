@@ -53,3 +53,11 @@ test('many numbers in one check: one question to the supplier, wrong and repeate
   assert.equal(by['0241300099'], 'unverified'); assert.equal(by['0271300001'], 'other'); assert.equal(by['12345'], 'invalid'); assert.equal(asked.length, 1); assert.equal(asked[0].length, 11);
   assert.equal((await ask(['0241300088'])).data.results[0].state, 'checking'); assert.equal((await ask([])).status, 400); assert.equal((await ask(Array.from({ length: 51 }, (_, i) => `02414000${10 + i}`))).status, 400);
 });
+test('with "stop Checking numbers too" on, a supplier that gives no answer holds the customer only for a moment, not for ever', async () => {
+  const cur = (await owner.get('/api/admin/settings')).data.settings.limits; assert.equal((await owner.put('/api/admin/settings/limits', { ...cur, block_unverified: true, block_checking: true })).status, 200);
+  clearDatamartNumbers(); asked.length = 0; mode = 'ok'; delay = 2200; const c = new Client(); const look = async () => (await c.post('/api/checkout/recipient-check', { phone: '0241600088', network: 'MTN' })).data;
+  const first = await look(); assert.equal(first.slow, true); assert.equal(first.blocked, true); await new Promise((r) => setTimeout(r, 3500)); delay = 0; const n = asked.length;
+  const next = await look(); assert.equal(next.slow, undefined); assert.equal(next.blocked, false, 'he can pay'); assert.equal(asked.length, n, 'not asked again straight away');
+  assert.ok((await checkout(c, bundle, { recipient_phone: '0241600088' })).status < 300);
+  await owner.put('/api/admin/settings/limits', cur);
+});

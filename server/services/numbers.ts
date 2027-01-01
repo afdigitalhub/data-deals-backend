@@ -78,8 +78,8 @@ async function refreshSika() {
  * DataMart's own number check, used while DataMart delivers MTN and DataSika's check is not connected. Numbers asked at the same moment
  * travel together in one question (they allow 10 questions a minute, 100 numbers each). Nothing is ordered or charged.
  */
-const DM_PER_MINUTE = 9; const DM_AGAIN_MS = 1_200; const DM_YES_MS = 30 * 60_000, DM_NO_MS = 10 * 60_000;
-const dmSeen = new Map<string, { at: number; status: NumberStatus }>(); const dmAsking = new Map<string, Promise<NumberStatus | null>>();
+const DM_PER_MINUTE = 9; const DM_AGAIN_MS = 1_200; const DM_YES_MS = 30 * 60_000, DM_NO_MS = 10 * 60_000, DM_NONE_MS = 60_000;
+const dmSeen = new Map<string, { at: number; status: NumberStatus | null }>(); const dmAsking = new Map<string, Promise<NumberStatus | null>>();
 let dmQueue: { phone: string; adapter: string; done: (s: NumberStatus | null) => void }[] = []; let dmTimer: NodeJS.Timeout | null = null; let dmSent: number[] = [];
 export function clearDatamartNumbers() { dmSeen.clear(); dmSent = []; }
 async function dmFlush() {
@@ -97,10 +97,10 @@ async function dmFlush() {
     for (const [k, v] of await datamartVerifyNumbers(adapter, left.map((x) => x.phone)).catch(() => new Map<string, NumberStatus>())) got.set(k, v);
   }
   if (dmSeen.size > 5000) dmSeen.clear();
-  for (const x of mine) { const s = got.get(x.phone.slice(-9)) ?? null; if (s) dmSeen.set(x.phone, { at: Date.now(), status: s }); x.done(s); }
+  for (const x of mine) { const s = got.get(x.phone.slice(-9)) ?? null; /* "No answer" is remembered for a minute too. Otherwise every look starts a new slow question and the customer stays on "Checking" and cannot pay. */ dmSeen.set(x.phone, { at: Date.now(), status: s }); x.done(s); }
 }
 function askDatamart(phone: string, adapter: string): Promise<NumberStatus | null> {
-  const hit = dmSeen.get(phone); if (hit && Date.now() - hit.at < (hit.status === 'verified' ? DM_YES_MS : DM_NO_MS)) return Promise.resolve(hit.status);
+  const hit = dmSeen.get(phone); if (hit && Date.now() - hit.at < (hit.status === 'verified' ? DM_YES_MS : hit.status ? DM_NO_MS : DM_NONE_MS)) return Promise.resolve(hit.status);
   let p = dmAsking.get(phone);
   if (!p) { p = new Promise<NumberStatus | null>((done) => { dmQueue.push({ phone, adapter, done }); dmTimer ??= setTimeout(() => void dmFlush(), 150); }).finally(() => dmAsking.delete(phone)); dmAsking.set(phone, p); }
   return p;
