@@ -1,6 +1,6 @@
 // TEMPO: Adonle's private voice helper. Tap the light (or say "Hey Tempo" on a laptop), speak, and it does the thing.
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowLeft, CalendarPlus, Check, Copy, Ear, EarOff, ExternalLink, Keyboard, MessageCircle, Mic, Phone, Plus, Send, Square, Trash2, Volume2, VolumeX, X } from 'lucide-react';
+import { ArrowLeft, CalendarPlus, Check, Download, Copy, Ear, EarOff, ExternalLink, Keyboard, MessageCircle, Mic, Phone, Plus, Send, Square, Trash2, Volume2, VolumeX, X } from 'lucide-react';
 import { SERVICES } from '../../../shared/services';
 import { afterWake, appLink, calendarLink, tidy, understand, waLink, type Intent } from '../../../shared/tempo';
 import { ApiError, del, get, patch, post, safeStorage } from '../lib/api';
@@ -29,6 +29,12 @@ export function TempoPage() {
 
   const load = useCallback(async () => { try { const r = await get<{ name: string; items: Item[]; enquiries: Enq[]; brain: boolean }>('/api/tempo'); L.current.brain = r.brain; setItems(r.items); setEnq(r.enquiries); setName(r.name); setErr(''); } catch (e) { setErr(e instanceof ApiError ? e.message : 'TEMPO could not load. Refresh the page.'); setItems((x) => x ?? []); } }, []);
   useEffect(() => { document.title = 'TEMPO'; void load(); const t = setInterval(() => { if (!document.hidden) void load(); }, 120_000); return () => { clearInterval(t); turn.current++; ear.current?.stop(); hush(); }; }, [load]);
+
+  const alone = typeof matchMedia !== 'undefined' && matchMedia('(display-mode: standalone)').matches; const [offer, setOffer] = useState(!alone && !!(window as any).tempoInstall); const [how, setHow] = useState(false);
+  useEffect(() => { const on = () => setOffer(true); const gone = () => { setOffer(false); setHow(false); }; window.addEventListener('tempo:install', on); window.addEventListener('appinstalled', gone); return () => { window.removeEventListener('tempo:install', on); window.removeEventListener('appinstalled', gone); }; }, []);
+  const install = async () => { const e = (window as any).tempoInstall; if (!e || !offer) { setHow(!how); return; } e.prompt(); const r = await e.userChoice.catch(() => null); (window as any).tempoInstall = null; setOffer(false); if (r?.outcome !== 'accepted') setHow(true); };
+  // Opened from the home screen: it listens straight away, once he has allowed the microphone before.
+  const ready = items !== null; useEffect(() => { if (!ready || !alone || !canHear) return; let off = false; (navigator.permissions as any)?.query({ name: 'microphone' }).then((p: any) => { if (!off && p.state === 'granted' && !ear.current && !document.hidden) listen(); }).catch(() => {}); return () => { off = true; }; /* eslint-disable-next-line */ }, [ready]);
 
   const rest = () => { setMood('rest'); if (L.current.wake) setTimeout(listenWake, 250); };
   /** Shows the answer, says it, and listens again when TEMPO asked him something. */
@@ -181,6 +187,8 @@ export function TempoPage() {
           {/do not know that one/.test(line) && heard && <div className="tp-acts"><button type="button" className="tp-b" onClick={() => { void act({ type: 'write', text: tidy(heard) }).catch(fail); }}><Check size={17} />Keep as a note</button><button type="button" className="tp-b" onClick={() => { void act({ type: 'search', what: heard, where: 'google' }).catch(fail); }}><ExternalLink size={17} />Search Google</button></div>}
           <form className="tp-type" onSubmit={sendTyped}><Keyboard size={18} aria-hidden="true" /><input id="tempo-type" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Or type here" aria-label="Type a command" maxLength={2000} autoComplete="off" enterKeyHint="send" /><button type="submit" aria-label="Send" disabled={!typed.trim()}><Send size={18} /></button></form>
           <button type="button" className="tp-help" onClick={() => void act({ type: 'help' })}>What can I say?</button>
+          {!alone && <button type="button" className="tp-b tp-get" onClick={() => void install()}><Download size={18} />Add TEMPO to my home screen</button>}
+          {how && !alone && <p className="tp-how">{/iphone|ipad/i.test(navigator.userAgent) ? 'In Safari, tap the Share button, then Add to Home Screen.' : 'Tap the three dots at the top right of Chrome, then Add to Home screen, then Install.'}</p>}
         </section>
 
         <section className={`tp-side show-${tab}`} aria-label="Your things">

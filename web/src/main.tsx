@@ -16,6 +16,9 @@ import { AdminApp, LinkPage, OwnerGate } from './admin/admin';
 
 const TempoPage = lazy(() => import('./tempo/tempo').then((m) => ({ default: m.TempoPage })));
 
+// Chrome offers "add to home screen" early, before TEMPO has opened, so the offer is kept for TEMPO's own button.
+if (location.pathname.replace(/\/+$/, '') === '/tempo') window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); (window as any).tempoInstall = e; window.dispatchEvent(new Event('tempo:install')); });
+
 function GoHome() { useEffect(() => { const t = setTimeout(() => navigate('/#services', { replace: true }), 0); return () => clearTimeout(t); }, []); return null; }
 
 function Routes() {
