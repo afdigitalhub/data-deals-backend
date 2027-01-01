@@ -524,11 +524,13 @@ export async function transferProfitToWallet(ctx: Ctx, agentId: number, amountMi
 export async function adminAgentStatus(ctx: Ctx, agentId: number, action: 'approve' | 'reject' | 'pause' | 'restore', note: string) {
   return tx(async (db) => {
     const a = await lockAgent(db, agentId);
-    const allowed: Record<string, string[]> = { approve: ['pending'], reject: ['pending', 'pending_payment'], pause: ['active'], restore: ['paused', 'suspended'] };
+    if (action === 'approve' && a.status === 'pending_payment' && a.parent_agent_id) throw conflict('Sub agents pay their own agent, so only that agent can open this store.');
+    const allowed: Record<string, string[]> = { approve: ['pending', 'pending_payment'], reject: ['pending', 'pending_payment'], pause: ['active'], restore: ['paused', 'suspended'] };
     if (!allowed[action].includes(a.status)) throw conflict(`This agent is "${a.status.replace('_', ' ')}", so it cannot be ${action === 'approve' ? 'approved' : action === 'reject' ? 'rejected' : action === 'pause' ? 'paused' : 'restored'}`);
     const to = action === 'approve' || action === 'restore' ? 'active' : action === 'reject' ? 'rejected' : 'paused';
     await db.query(`UPDATE agents SET status = $2, status_note = $3, approved_at = CASE WHEN $2 = 'active' AND approved_at IS NULL THEN now() ELSE approved_at END,
-        approved_by = CASE WHEN $4 = 'approve' THEN $5 ELSE approved_by END, updated_at = now() WHERE id = $1`, [a.id, to, note, action, ctx.user!.id]);
+        approved_by = CASE WHEN $4 = 'approve' THEN $5 ELSE approved_by END, updated_at = now(),
+        paid_until = CASE WHEN $6 AND plan = 'monthly' THEN GREATEST(COALESCE(paid_until, now()), now() + interval '${MONTH_DAYS} days') ELSE paid_until END WHERE id = $1`, [a.id, to, note, action, ctx.user!.id, action === 'approve' && a.status === 'pending_payment']);
     await audit(ctx, `agent.${action}`, 'agent', a.id, { status: a.status }, { status: to, note }, db);
     await notify({ userId: Number(a.user_id), type: 'agent_status', title: action === 'approve' ? 'Your store is approved' : action === 'restore' ? 'Your store is open again' : action === 'pause' ? 'Your store is paused' : 'Agent application not approved',
       body: action === 'approve' || action === 'restore' ? `Your store link is ready: ${config.publicBaseUrl}/store/${a.slug}` : note }, db);
@@ -542,7 +544,45 @@ export async function adminAgentPlan(ctx: Ctx, agentId: number, input: { plan: '
     if (a.parent_agent_id) throw conflict('Sub agents are on their agent\'s plan');
     await db.query(`UPDATE agents SET plan = $2, fee_minor = $3, paid_until = CASE WHEN $4::boolean THEN $5::timestamptz ELSE paid_until END, updated_at = now() WHERE id = $1`,
       [a.id, input.plan, input.feeMinor, input.paidUntil !== undefined, input.paidUntil ?? null]);
-    await audit(ctx, 'agent.plan', 'agent', a.id, { plan: a.plan, fee_minor: a.fee_minor, paid_until: a.paid_until }, input, db);
+    // Waiting only for the fee, and the owner has just taken the fee away: nothing is left to pay, so the store opens.
+    const opened = a.status === 'pending_payment' && (input.plan === 'free' || input.feeMinor === 0);
+    if (opened) await db.query(`UPDATE agents SET status = 'active', approved_at = COALESCE(approved_at, now()), approved_by = $2, updated_at = now(),
+        paid_until = CASE WHEN plan = 'monthly' THEN GREATEST(COALESCE(paid_until, now()), now() + interval '${MONTH_DAYS} days') ELSE paid_until END WHERE id = $1`, [a.id, ctx.user!.id]);
+    await audit(ctx, 'agent.plan', 'agent', a.id, { plan: a.plan, fee_minor: a.fee_minor, paid_until: a.paid_until, status: a.status }, { ...input, ...(opened ? { status: 'active' } : {}) }, db);
+    if (opened) await notify({ userId: Number(a.user_id), type: 'agent_status', title: 'Your store is open', body: `You do not need to pay. Your store link is ready: ${config.publicBaseUrl}/store/${a.slug}` }, db);
+    return { opened };
+  });
+}
+
+/** The owner turns a customer account into an agent. Same login, orders and wallet; the store opens at once and nothing is charged. */
+export async function adminMakeAgent(ctx: Ctx, userId: number, input: { storeName: string; slug: string; whatsapp: string }) {
+  const slug = input.slug.toLowerCase();
+  if (!slugOk(slug)) throw new HttpError(400, 'Store link: use 3 to 30 letters, numbers or dashes', 'bad_slug', { slug: 'Use 3 to 30 letters, numbers or dashes' });
+  return tx(async (db) => {
+    const u = await one<any>('SELECT id, full_name, phone, role, status FROM users WHERE id = $1 FOR UPDATE', [userId], db);
+    if (!u) throw notFound('Account not found');
+    if (u.status !== 'active') throw conflict('This account is suspended. Reactivate it first.');
+    const had = await one<any>('SELECT id, store_name, status FROM agents WHERE user_id = $1', [userId], db);
+    if (had) throw conflict(had.status === 'pending_payment' || had.status === 'pending' ? `This person already applied as "${had.store_name}". Open that store under Agents and tap Open store now.` : `This person already has the store "${had.store_name}".`);
+    for (const ph of new Set([u.phone, input.whatsapp].filter(Boolean) as string[])) {
+      if (await phoneBelongsToAgent(ph, userId)) throw new HttpError(409, 'That phone number already belongs to another agent or sub agent', 'phone_is_agent', { whatsapp: 'Already used by another agent or sub agent' });
+    }
+    for (let i = 0; i < 5; i++) {
+      try {
+        await db.query('SAVEPOINT agent_ins');
+        const a = (await one<AgentRow>(`INSERT INTO agents (user_id, name, phone, referral_code, store_name, slug, whatsapp, plan, fee_minor, status, approved_at, approved_by)
+            VALUES ($1,$2,$3,$4,$5,$6,$7,'free',0,'active',now(),$8) RETURNING *`, [userId, u.full_name, u.phone || input.whatsapp, `AG${humanCode(6)}`, input.storeName, slug, input.whatsapp, ctx.user!.id], db))!;
+        await db.query('RELEASE SAVEPOINT agent_ins');
+        await audit(ctx, 'agent.made_by_admin', 'agent', a.id, null, { user_id: userId, store_name: input.storeName, slug }, db);
+        await notify({ userId, type: 'agent_status', title: 'You are now an agent', body: `Your store ${input.storeName} is open. Log in the same way as before. Your store link: ${config.publicBaseUrl}/store/${slug}` }, db);
+        return { agentId: Number(a.id), slug };
+      } catch (e) {
+        await db.query('ROLLBACK TO SAVEPOINT agent_ins');
+        if (isUniqueViolation(e, 'agents_slug_uq')) throw new HttpError(409, 'That store link is taken. Try another.', 'slug_taken', { slug: 'That store link is taken' });
+        if (!isUniqueViolation(e, 'agents_referral_code_key')) throw e;
+      }
+    }
+    throw new HttpError(500, 'Could not open the store, please try again');
   });
 }
 

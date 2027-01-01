@@ -37,7 +37,8 @@ export function CustomerDetailPage({ id }: { id: string }) {
   const { user } = useApp();
   const canRestrict = !!user?.permissions.includes('customers.restrict');
   const { data, error, reload } = useLoad<any>(`/api/admin/customers/${id}`);
-  const [act, setAct] = useState<null | 'restrict' | 'wallet' | 'delete'>(null);
+  const [act, setAct] = useState<null | 'restrict' | 'wallet' | 'delete' | 'agent'>(null);
+  const canAgents = !!user?.permissions.includes('agents.manage');
   const [link, setLink] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   if (error) return <Alert>{error}</Alert>;
@@ -47,6 +48,7 @@ export function CustomerDetailPage({ id }: { id: string }) {
     <>
       <button className="btn btn-ghost btn-sm" onClick={() => navigate('/admin/customers')} style={{ paddingLeft: 0 }}><IcBack width={18} height={18} />All accounts</button>
       <div className="admin-head"><div><h1>{c.full_name}</h1><div className="row small" style={{ gap: 8, marginTop: 4 }}><StatusPill status={c.status} />{data.agent && <span className="small"><b>{data.agent.parent_agent_id ? 'Sub agent' : 'Agent'}</b> · {data.agent.store_name} ({data.agent.status})</span>}<span className="muted">Joined {dateTime(c.created_at)} · last login {c.last_login_at ? timeAgo(c.last_login_at) : 'never'}</span></div></div>
+        {canAgents && <div className="row">{data.agent ? <Link to={`/admin/agents/${data.agent.id}`} className="btn btn-light btn-sm">Open the store page</Link> : c.status === 'active' && <button className="btn btn-yellow btn-sm" onClick={() => setAct('agent')}>Make an agent</button>}</div>}
         {canRestrict && <div className="row">
           {c.status === 'active' ? <button className="btn btn-light btn-sm" onClick={() => setAct('restrict')}>Suspend account</button> : <button className="btn btn-dark btn-sm" onClick={async () => { try { await post(`/api/admin/customers/${id}/restore`); setMsg('Account reactivated'); reload(); } catch (e) { setMsg(errMsg(e)); } }}>Reactivate account</button>}
           <button className="btn btn-light btn-sm" onClick={async () => { try { const r = await post(`/api/admin/customers/${id}/reset-link`); setLink(r.link); } catch (e) { setMsg(errMsg(e)); } }}>Create password reset link</button>
@@ -68,10 +70,33 @@ export function CustomerDetailPage({ id }: { id: string }) {
         )}
       </Panel>
       <Panel title="Support tickets">{data.tickets.length === 0 ? <div className="small muted">None.</div> : data.tickets.map((t: any) => <Link key={t.reference} to={`/admin/support/${t.reference}`} className="list-row"><span className="mono small">{t.reference}</span><span style={{ flex: 1 }}>{t.subject}</span><StatusPill status={t.status} /></Link>)}</Panel>
+      {act === 'agent' && <MakeAgent id={id} c={c} onClose={() => setAct(null)} onDone={(m) => { setAct(null); setMsg(m); reload(); }} />}
       {act === 'wallet' && <AdjustWallet id={id} balance={data.wallet.balanceMinor} name={c.full_name} onClose={() => setAct(null)} onDone={(m) => { setAct(null); setMsg(m); reload(); }} />}
       {act === 'restrict' && <ReasonAction title="Suspend this account" label="Reason (recorded permanently)" confirmLabel="Suspend and sign out" onClose={() => setAct(null)} body={<p className="small">The person will be signed out and cannot log in or buy until you reactivate the account. If it is an agent, the store also stops.</p>} run={(reason) => post(`/api/admin/customers/${id}/restrict`, { reason })} onDone={() => { setAct(null); setMsg('Account suspended'); reload(); }} />}
       {act === 'delete' && <ReasonAction title="Delete this account" label="Reason (recorded permanently)" confirmLabel="Delete for good" onClose={() => setAct(null)} body={<p className="small"><b>This cannot be undone.</b> The person's name, email and phone are wiped and they can never log in again. Their order and money history stays in your records as "Deleted account". If you only want to stop them for now, use Suspend instead. Deleting is refused while there is wallet money, profit balance, a waiting order or withdrawal, or sub-agents.</p>} run={(reason) => post(`/api/admin/customers/${id}/delete`, { reason, confirm: 'DELETE' })} onDone={() => { navigate('/admin/customers'); }} />}
     </>
+  );
+}
+
+/** A customer becomes an agent: same login, orders and wallet. The store opens at once and nothing is charged. */
+function MakeAgent({ id, c, onClose, onDone }: { id: string; c: any; onClose: () => void; onDone: (m: string) => void }) {
+  const link = (v: string) => v.toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30);
+  const first = String(c.full_name || '').trim().split(/\s+/)[0] || ''; const start = first ? `${first} Data` : '';
+  const [name, setName] = useState(start); const [slug, setSlug] = useState(link(start)); const [own, setOwn] = useState(false);
+  const [wa, setWa] = useState(/^[\d\s+]+$/.test(c.phone || '') ? c.phone : ''); const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false);
+  const save = async () => {
+    setBusy(true); setErr(null);
+    try { const r = await post<{ slug: string }>(`/api/admin/customers/${id}/make-agent`, { store_name: name.trim(), slug, whatsapp: wa }); onDone(`${c.full_name} is now an agent. Store link: ${window.location.origin}/store/${r.slug}`); } catch (e) { setErr(errMsg(e)); setBusy(false); }
+  };
+  return (
+    <Modal title="Make an agent" onClose={onClose}>
+      <p className="small muted" style={{ marginTop: 0 }}>{c.full_name} keeps the same login, orders and wallet. The store opens now and there is nothing to pay.</p>
+      <Field label="Store name"><Input value={name} maxLength={40} onChange={(e) => { setName(e.target.value); if (!own) setSlug(link(e.target.value)); }} /></Field>
+      <Field label="Store link" hint={`${window.location.host}/store/${slug || '...'}`}><Input value={slug} maxLength={30} autoCapitalize="none" onChange={(e) => { setOwn(true); setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '')); }} /></Field>
+      <Field label="WhatsApp number"><Input inputMode="tel" value={wa} onChange={(e) => setWa(e.target.value)} placeholder="024 000 0000" /></Field>
+      {err && <div style={{ marginBottom: 12 }}><Alert>{err}</Alert></div>}
+      <button className="btn btn-dark btn-block" disabled={busy || name.trim().length < 3 || slug.length < 3 || !wa} onClick={save}>{busy ? <Spinner /> : 'Make an agent and open the store'}</button>
+    </Modal>
   );
 }
 

@@ -139,6 +139,7 @@ export function AgentDetailPage({ id }: { id: string }) {
         <div><h1>{a.store_name || a.name}</h1><div className="row small" style={{ gap: 8, marginTop: 4 }}><StatusPill status={pill(a.status)} label={STATUS_LABEL[a.status]} /><span className="muted">{a.parent_agent_id ? `Sub agent of ${data.parent?.store_name}` : `${PLAN_LABEL[a.plan]} plan`} · /store/{a.slug}</span></div></div>
         <div className="row">
           {a.status === 'pending' && <button className="btn btn-yellow btn-sm" onClick={() => setAct('approve')}>Approve</button>}
+          {a.status === 'pending_payment' && !a.parent_agent_id && <button className="btn btn-yellow btn-sm" onClick={() => setAct('approve')}>Open store now</button>}
           {['pending', 'pending_payment'].includes(a.status) && <button className="btn btn-light btn-sm" onClick={() => setAct('reject')}>Reject</button>}
           {a.status === 'active' && <button className="btn btn-light btn-sm" onClick={() => setAct('pause')}>Pause store</button>}
           {['paused', 'suspended'].includes(a.status) && <button className="btn btn-dark btn-sm" onClick={() => setAct('restore')}>Restore</button>}
@@ -185,15 +186,15 @@ export function AgentDetailPage({ id }: { id: string }) {
         <Panel title="Fees paid">{data.fees.length === 0 ? <div className="small muted">None.</div> : data.fees.map((f: any) => <div key={f.reference} className="list-row"><span className="small" style={{ flex: 1 }}>{FEE_LABEL[f.kind] || f.kind} · {f.method} · {dateTime(f.created_at)}{f.platform_share_minor ? <span className="tiny muted"> · AIG Data {ghs(f.platform_share_minor)}, agent {ghs(f.agent_share_minor)}</span> : null}</span><b className="small">{ghs(f.amount_minor)}</b><StatusPill status={f.status} /></div>)}</Panel>
       </div>
       <Panel title="History">{data.history.length === 0 ? <div className="small muted">No admin actions yet.</div> : <ul className="event-list">{data.history.map((h: any, i: number) => <li key={i}><b>{h.action}</b> by {h.actor || 'system'} <span className="tiny muted">· {dateTime(h.created_at)}</span>{h.after_data?.note && <div className="tiny muted">{h.after_data.note}</div>}</li>)}</ul>}</Panel>
-      {act && act !== 'plan' && <ReasonAction title={act === 'approve' ? 'Approve this agent' : act === 'reject' ? 'Reject this application' : act === 'pause' ? 'Pause this store' : 'Restore this store'} label="Note (recorded permanently; the agent sees it)" confirmLabel={act === 'approve' ? 'Approve' : act === 'reject' ? 'Reject' : act === 'pause' ? 'Pause store' : 'Restore'} onClose={() => setAct(null)} run={(note) => post(`/api/admin/agents/${id}/status`, { action: act, note })} onDone={() => done(act === 'approve' ? 'Agent approved. Their store is live.' : 'Saved.')} />}
+      {act && act !== 'plan' && <ReasonAction title={act === 'approve' ? (a.status === 'pending_payment' ? 'Open without payment' : 'Approve this agent') : act === 'reject' ? 'Reject this application' : act === 'pause' ? 'Pause this store' : 'Restore this store'} label="Note (recorded permanently; the agent sees it)" confirmLabel={act === 'approve' ? (a.status === 'pending_payment' ? 'Open store now' : 'Approve') : act === 'reject' ? 'Reject' : act === 'pause' ? 'Pause store' : 'Restore'} onClose={() => setAct(null)} run={(note) => post(`/api/admin/agents/${id}/status`, { action: act, note })} onDone={() => done(act === 'approve' ? 'Agent approved. Their store is live.' : 'Saved.')} />}
       {topup !== null && <AdjustWallet id={String(a.user_id)} name={a.store_name || a.name} balance={topup} onClose={() => setTopup(null)} onDone={(m) => { setTopup(null); setMsg(m); reload(); }} />}
-      {act === 'plan' && <PlanModal a={a} onClose={() => setAct(null)} onDone={() => done('Plan updated.')} />}
+      {act === 'plan' && <PlanModal a={a} onClose={() => setAct(null)} onDone={(opened) => done(opened ? 'Plan updated. Nothing is left to pay, so the store is open now.' : 'Plan updated.')} />}
       {ctl && <ReasonAction title={ctl === 'reinstate' ? 'Bring this sub agent back' : ctl === 'block_withdrawals' ? 'Hold withdrawals' : 'Allow withdrawals'} label="Note (recorded permanently)" confirmLabel={ctl === 'reinstate' ? 'Bring back and reopen the store' : ctl === 'block_withdrawals' ? 'Hold withdrawals' : 'Allow withdrawals'} onClose={() => setCtl(null)} run={(note) => post(`/api/admin/agents/${id}/controls`, { action: ctl, note })} onDone={() => { setCtl(null); setMsg('Saved.'); reload(); }} />}
     </>
   );
 }
 
-function PlanModal({ a, onClose, onDone }: { a: any; onClose: () => void; onDone: () => void }) {
+function PlanModal({ a, onClose, onDone }: { a: any; onClose: () => void; onDone: (opened: boolean) => void }) {
   const [plan, setPlan] = useState(a.plan === 'sub' ? 'free' : a.plan);
   const [fee, setFee] = useState(minorToCedis(a.fee_minor));
   const [until, setUntil] = useState(a.paid_until ? String(a.paid_until).slice(0, 10) : '');
@@ -207,7 +208,7 @@ function PlanModal({ a, onClose, onDone }: { a: any; onClose: () => void; onDone
       {err && <div style={{ marginBottom: 12 }}><Alert>{err}</Alert></div>}
       <button className="btn btn-dark btn-block" disabled={busy} onClick={async () => {
         setBusy(true); setErr(null);
-        try { await post(`/api/admin/agents/${a.id}/plan`, { plan, fee_minor: plan === 'free' ? 0 : cedisToMinor(fee) || 0, ...(plan === 'monthly' ? { paid_until: until ? new Date(until + 'T23:59:59Z').toISOString() : null } : {}) }); onDone(); } catch (e) { setErr(errMsg(e)); setBusy(false); }
+        try { const r = await post(`/api/admin/agents/${a.id}/plan`, { plan, fee_minor: plan === 'free' ? 0 : cedisToMinor(fee) || 0, ...(plan === 'monthly' ? { paid_until: until ? new Date(until + 'T23:59:59Z').toISOString() : null } : {}) }); onDone(!!r.opened); } catch (e) { setErr(errMsg(e)); setBusy(false); }
       }}>{busy ? <Spinner /> : 'Save plan'}</button>
     </Modal>
   );

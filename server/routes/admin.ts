@@ -23,7 +23,7 @@ import {
 } from '../services/orders.js';
 import { adminAdjustWallet, confirmDeposit, walletBalance } from '../services/wallet.js';
 import { clearEtaCache } from '../services/eta.js';
-import { createAgentVouchers, adminAgentPlan, adminAgentStatus, agentBalance, leaderboard, storePrices, type AgentRow } from '../services/agents.js';
+import { createAgentVouchers, adminAgentPlan, adminMakeAgent, adminAgentStatus, agentBalance, leaderboard, storePrices, type AgentRow } from '../services/agents.js';
 import { adminWheel, nextWheelSettings } from '../services/agentwheel.js';
 import { getSetting, getSettings, putSetting, settingSchemas, type SettingKey } from '../services/settings.js';
 import { smsStatus } from '../services/messaging.js';
@@ -642,6 +642,11 @@ export function registerAdminRoutes(r: Router) {
     return { ok: true };
   });
 
+  // A customer becomes an agent with the same login. Nothing is charged.
+  r.post('/api/admin/customers/:id/make-agent', requirePerm('agents.manage'), async (ctx) => {
+    const b = z.object({ store_name: zText(40, 3), slug: z.string().trim().min(3).max(30), whatsapp: zPhone }).parse(ctx.body);
+    return adminMakeAgent(ctx, zId.parse(ctx.params.id), { storeName: b.store_name, slug: b.slug, whatsapp: b.whatsapp });
+  });
   r.post('/api/admin/customers/:id/reset-link', requirePerm('customers.restrict'), async (ctx) => {
     const id = zId.parse(ctx.params.id);
     const u = await one('SELECT id, role FROM users WHERE id = $1', [id]);
@@ -1038,8 +1043,7 @@ export function registerAdminRoutes(r: Router) {
   });
   r.post('/api/admin/agents/:id/plan', requirePerm('agents.manage'), async (ctx) => {
     const b = z.object({ plan: z.enum(['free', 'one_time', 'monthly']), fee_minor: z.number().int().min(0).max(10_000_000), paid_until: z.string().datetime().nullable().optional() }).parse(ctx.body);
-    await adminAgentPlan(ctx, zId.parse(ctx.params.id), { plan: b.plan, feeMinor: b.fee_minor, paidUntil: b.paid_until });
-    return { ok: true };
+    return { ok: true, ...(await adminAgentPlan(ctx, zId.parse(ctx.params.id), { plan: b.plan, feeMinor: b.fee_minor, paidUntil: b.paid_until })) };
   });
 
   // Agent cost prices: per bundle, or (when empty) retail minus the default agent discount in Settings.
