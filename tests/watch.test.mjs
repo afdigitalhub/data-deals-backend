@@ -39,6 +39,9 @@ test('a supplier that is switched off while orders still go to it, and paid orde
   await sql(`UPDATE orders SET fulfilment_mode = 'manual' WHERE status = 'queued'`); assert.match((await has('held')).body, /1 order .*not sent to any supplier/);
   await sql(`UPDATE orders SET paid_at = now() WHERE status = 'queued'`); assert.equal(await has('held'), undefined, 'the first 10 minutes are quiet');
 });
+test('orders sending for over a day are told, so nobody is forgotten', async () => {
+  const has = async () => (await W.findProblems()).find((x) => x.key === 'long'); const was = await has(); await order('processing', 30); const x = await has(); assert.ok(x); assert.match(x.title, /sending for over a day/); assert.notEqual(x.body, was?.body);
+});
 test('small talk gets a kind answer, and business questions still work', async () => {
   const c = new Client(); for (const [q, re] of [["I'm hungry", /eat something/], ['Om hungry', /eat something/], ['Water', /eat something/], ["I've heard you", /here if you need/], ['Whom am I to you', /our visitor/], ['I love you', /important here/], ['Massa massa', /I am here/], ['Answer me before I bring canes to you', /no canes/], ['Mati', /here if you need/]]) { const r = await ask(q, c); assert.match(r.reply, re, `${q}: ${r.reply}`); assert.ok(!r.handoff, q); }
   assert.match((await ask('I have a problem with my order', c)).reply, /phone number|order number/); assert.match((await ask('How is today?')).reply, /profit|Sales/i);

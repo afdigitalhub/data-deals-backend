@@ -736,8 +736,9 @@ export async function checkDelivery(attemptId: number, n: number) {
     return;
   }
   // Keep the latest supplier answer visible to admins (e.g. "DataMart: waiting").
+  const at = new Date().toISOString();
   await q(`UPDATE delivery_attempts SET response_summary = $2, supplier_reference = COALESCE(supplier_reference, $3) WHERE id = $1`,
-    [attemptId, { outcome: r.outcome, message: r.message ?? null, checks: n, checkedAt: new Date().toISOString() }, r.supplierReference ?? null]);
+    [attemptId, { outcome: r.outcome, message: r.message ?? null, checks: n, checkedAt: at, workingAt: r.outcome === 'pending' ? at : a.response_summary?.workingAt ?? null }, r.supplierReference ?? null]);
   // Every 15-30s for the first half hour, so the site shows "Delivered" within seconds of the supplier.
   // After that recheckOpenDeliveries() keeps asking until the supplier gives a final answer.
   if (n < QUICK_CHECKS) await enqueue('check_delivery', { attemptId, n: n + 1 }, { uniqueKey: `check:${attemptId}:${n + 1}`, delayMs: 30_000 });
@@ -751,7 +752,7 @@ const QUICK_CHECKS = 60;
  * in case the supplier delivered them after all. It only reads the supplier's status; it never sends or charges anything.
  */
 export async function recheckOpenDeliveries(max = 20) {
-  const due = await q(`SELECT a.id, o.id AS order_id, o.status, a.status AS attempt_status, a.started_at < now() - interval '3 days' AS very_old, a.started_at < now() - interval '24 hours'
+  const due = await q(`SELECT a.id, o.id AS order_id, o.status, a.status AS attempt_status, a.started_at < now() - interval '24 hours'
         AND NOT EXISTS (SELECT 1 FROM order_events e WHERE e.order_id = o.id AND e.event_type = 'admin_sending' AND e.created_at > now() - interval '7 days') AS day_old
       FROM delivery_attempts a JOIN orders o ON o.id = a.order_id JOIN suppliers s ON s.id = a.supplier_id
      WHERE a.started_at BETWEEN now() - interval '14 days' AND now() - interval '30 minutes'
@@ -765,13 +766,24 @@ export async function recheckOpenDeliveries(max = 20) {
   for (const a of due) {
     try {
       await checkDelivery(Number(a.id), QUICK_CHECKS);
-      // Under review only when a person can really do something: a full day without a clear answer from the supplier, or three days when the
-      // supplier keeps saying it is working on it. Once the admin has said it is sending, it does not come back for a week.
-      // It is still checked, and still turns Delivered by itself.
-      const working = a.day_old && !a.very_old && (await one(`SELECT 1 FROM delivery_attempts WHERE id = $1 AND status = 'pending' AND response_summary->>'outcome' = 'pending'`, [a.id]));
+      // A supplier that says it has the order is sending it, so the order reads Sending for as long as the supplier says so, and one that sat
+      // under review goes back to Sending by itself. Under review only after a full day without a clear answer from the supplier (the last
+      // clear one over 6 hours old, so one bad minute at the supplier moves nothing). The owner is told about every order that takes over a
+      // day (see watch.ts). Once the admin has said it is sending, it does not come back for a week. It is still checked, and still turns
+      // Delivered by itself.
+      const said = await one<{ now: boolean; lately: boolean }>(`SELECT response_summary->>'outcome' = 'pending' AS now, COALESCE((response_summary->>'workingAt')::timestamptz > now() - interval '6 hours', false) AS lately
+          FROM delivery_attempts WHERE id = $1 AND status IN ('pending','unknown')`, [a.id]);
+      const working = !!(said?.now || said?.lately);
+      if (said?.now && a.status === 'needs_review') await tx(async (db) => {
+        const o = (await one('SELECT * FROM orders WHERE id = $1 FOR UPDATE', [a.order_id], db))!; if (o.status !== 'needs_review') return;
+        const latest = await one<{ id: string }>('SELECT id FROM delivery_attempts WHERE order_id = $1 ORDER BY attempt_no DESC LIMIT 1', [o.id], db);
+        // Only a review the website opened by itself. One the admin set by hand stays until the admin changes it.
+        const ev = await one<{ event_type: string }>(`SELECT event_type FROM order_events WHERE order_id = $1 AND to_status = 'needs_review' ORDER BY id DESC LIMIT 1`, [o.id], db);
+        if (String(latest?.id) === String(a.id) && ev?.event_type === 'review_required') await transition(db, o, 'processing', { type: 'system' }, 'supplier_sending', 'The supplier has this order and is still sending it, so it shows Sending again. It turns to Delivered by itself.');
+      });
       if (a.day_old && !working && a.status === 'processing') await tx(async (db) => {
         const o = (await one('SELECT * FROM orders WHERE id = $1 FOR UPDATE', [a.order_id], db))!;
-        if (o.status === 'processing') await transition(db, o, 'needs_review', { type: 'system' }, 'review_required', `The supplier has not confirmed delivery after ${a.very_old ? '3 days' : '24 hours'}. We keep checking, and it turns to Delivered by itself if they deliver it.`);
+        if (o.status === 'processing') await transition(db, o, 'needs_review', { type: 'system' }, 'review_required', `The supplier has not confirmed delivery after 24 hours. We keep checking, and it turns to Delivered by itself if they deliver it.`);
       });
     } catch (e) { log.warn('delivery recheck failed', { attemptId: Number(a.id), err: e }); }
   }
@@ -932,6 +944,8 @@ export async function finishRefund(refundId: number, outcome: 'processed' | 'fai
 }
 
 // ---------- Admin actions (every one is audited) ----------
+/** With the supplier for over a day: the admin may settle it by hand after asking the supplier, the same as an order under review. */
+export const longSending = (o: { status: string; paid_at: Date | string | null }) => o.status === 'processing' && !!o.paid_at && Date.now() - new Date(o.paid_at).getTime() > 24 * 3600_000;
 async function loadForUpdate(db: Queryable, reference: string) {
   const o = await one('SELECT * FROM orders WHERE reference = $1 FOR UPDATE', [reference], db);
   if (!o) throw notFound('Order not found');
@@ -944,7 +958,7 @@ export async function adminRecordDelivery(ctx: Ctx, reference: string, input: { 
     const o = await loadForUpdate(db, reference);
     // An order the admin moved to Sending without the supplier's order number cannot be followed by us, so the admin finishes it.
     const byHand = o.status === 'processing' && !!(await one(`SELECT 1 FROM delivery_attempts WHERE order_id = $1 AND status = 'pending' AND supplier_reference IS NULL AND attempt_no = (SELECT max(attempt_no) FROM delivery_attempts WHERE order_id = $1)`, [o.id], db));
-    if (!byHand && !['queued', 'needs_review', 'failed'].includes(o.status)) throw conflict(`Delivery can't be recorded while the order is "${STATUS_LABEL[o.status as OrderStatus]}"`);
+    if (!byHand && !longSending(o) && !['queued', 'needs_review', 'failed'].includes(o.status)) throw conflict(`Delivery can't be recorded while the order is "${STATUS_LABEL[o.status as OrderStatus]}"`);
     const product = (await one('SELECT manual_fulfilment_allowed FROM products WHERE id = $1', [o.product_id], db))!;
     const last = await one('SELECT * FROM delivery_attempts WHERE order_id = $1 ORDER BY attempt_no DESC LIMIT 1', [o.id], db);
     // Only a request that is being sent right now blocks the admin. A supplier that accepted the order ("pending") but whose
@@ -967,7 +981,7 @@ export async function adminRecordDelivery(ctx: Ctx, reference: string, input: { 
 export async function adminMarkFailed(ctx: Ctx, reference: string, input: { reason: string; supplierChecked?: boolean }) {
   await tx(async (db) => {
     const o = await loadForUpdate(db, reference);
-    if (!['queued', 'needs_review'].includes(o.status)) throw conflict(`Only queued orders or orders under review can be marked failed`);
+    if (!['queued', 'needs_review'].includes(o.status) && !longSending(o)) throw conflict(`Only queued orders, orders under review, or orders sending for over a day can be marked failed`);
     const last = await one('SELECT * FROM delivery_attempts WHERE order_id = $1 ORDER BY attempt_no DESC LIMIT 1', [o.id], db);
     if (last && last.status === 'sending') throw conflict('A supplier request is still in progress. Wait for its result.');
     if (last?.status === 'unknown' || last?.status === 'pending') {
@@ -1501,7 +1515,7 @@ export async function customerRequestRefund(ctx: Ctx, reference: string, input: 
 export async function adminRefundNeeded(ctx: Ctx, reference: string, input: { note: string; momo?: string | null; name?: string | null; supplierChecked?: boolean }) {
   const told = await tx(async (db) => {
     let o = await loadForUpdate(db, reference);
-    if (o.status === 'needs_review' || o.status === 'queued') {
+    if (o.status === 'needs_review' || o.status === 'queued' || longSending(o)) {
       // Orders "Being checked": the admin says it was not delivered. Close the open supplier request, then mark it failed.
       const last = await one('SELECT * FROM delivery_attempts WHERE order_id = $1 ORDER BY attempt_no DESC LIMIT 1', [o.id], db);
       if (last && last.status === 'sending') throw conflict('A supplier request is still in progress. Wait for its result.');

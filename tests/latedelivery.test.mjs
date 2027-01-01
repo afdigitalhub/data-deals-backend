@@ -7,7 +7,7 @@ const fake = http.createServer((req, res) => {
   let body = ''; req.on('data', (c) => (body += c)); req.on('end', () => {
     const send = (code, o) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
     if (req.url.startsWith('/api-buy-data')) { buys++; const id = `DS-L${++n}`; status[id] = 'processing'; return send(200, { order_id: id, status: 'Pending', amount_charged: 8 }); }
-    if (req.url.startsWith('/api-order-status')) { checks++; const id = new URL(req.url, 'http://x').searchParams.get('order_id'); return send(200, { order_id: id, status: status[id] }); }
+    if (req.url.startsWith('/api-order-status')) { checks++; const id = new URL(req.url, 'http://x').searchParams.get('order_id'); if (status[id] === 'down') return send(500, { error: 'x' }); return send(200, { order_id: id, status: status[id] }); }
     if (req.url.startsWith('/api-catalog')) return send(200, { services: { data_bundles: { items: [1, 2, 5, 10].map((g) => ({ network: 'MTN', bundle_gb: g, price: 8, product_id: `00000000-0000-0000-0000-0000000000${String(g).padStart(2, '0')}` })) } } });
     if (req.url.startsWith('/api-eligibility')) return send(200, { eligible: true });
     if (req.url.startsWith('/api-wallet')) return send(200, { balance: 500 });
@@ -39,21 +39,36 @@ test('an order the supplier finishes after 10 hours turns Delivered by itself', 
   status[o.ds] = 'delivered'; await age(o.ref, 10); await recheckOpenDeliveries();
   assert.equal(await orderStatus(o.ref), 'successful');
 });
-test('while the supplier says it is working on it, it stays Sending for 3 days, then goes under review, and still turns Delivered by itself', async () => {
+const event = async (ref) => (await sql(`SELECT event_type FROM order_events WHERE order_id = (SELECT id FROM orders WHERE reference = $1) AND to_status IS NOT NULL ORDER BY id DESC LIMIT 1`, [ref]))[0].event_type;
+const review = (ref, type = 'review_required') => sql(`WITH o AS (UPDATE orders SET status = 'needs_review' WHERE reference = $1 RETURNING id) INSERT INTO order_events (order_id, from_status, to_status, event_type, message, actor_type) SELECT id, 'processing', 'needs_review', $2, 'x', 'system' FROM o`, [ref, type]);
+test('while the supplier says it is working on it, it stays Sending however long it takes, and still turns Delivered by itself', async () => {
   const o = await buy('0241280002'); await age(o.ref, 26); await recheckOpenDeliveries();
-  assert.equal(await orderStatus(o.ref), 'processing', 'a day old, but the supplier has it: nothing for the admin to do');
-  await age(o.ref, 73); await recheckOpenDeliveries();
-  assert.equal(await orderStatus(o.ref), 'needs_review');
-  status[o.ds] = 'delivered'; await age(o.ref, 75); await recheckOpenDeliveries();
+  assert.equal(await orderStatus(o.ref), 'processing', 'a day old, but the supplier has it');
+  await age(o.ref, 120); await recheckOpenDeliveries(); assert.equal(await orderStatus(o.ref), 'processing', 'five days old and the supplier still has it');
+  status[o.ds] = 'delivered'; await age(o.ref, 121); await recheckOpenDeliveries();
   assert.equal(await orderStatus(o.ref), 'successful');
 });
-test('an old order the admin moves to Sending stays there for a week, keeps its reference, and still finishes by itself', async () => {
-  const o = await buy('0241280092'); await age(o.ref, 74); await recheckOpenDeliveries(); assert.equal(await orderStatus(o.ref), 'needs_review');
-  const ref = async () => (await sql(`SELECT supplier_reference AS r FROM delivery_attempts WHERE order_id = (SELECT id FROM orders WHERE reference = $1)`, [o.ref]))[0].r; const was = await ref(); assert.ok(was);
-  const r = await owner.post(`/api/admin/orders/${o.ref}/sending`, {}); assert.equal(r.status, 200, JSON.stringify(r.data)); assert.equal(r.data.tracked, true); await mod.jobs.drainJobs(); await age(o.ref, 76); await recheckOpenDeliveries();
-  assert.equal(await orderStatus(o.ref), 'processing', 'not put back under review'); assert.equal(await ref(), was);
-  await sql('ALTER TABLE order_events DISABLE TRIGGER USER'); await sql(`UPDATE order_events SET created_at = now() - interval '8 days' WHERE event_type = 'admin_sending'`); await sql('ALTER TABLE order_events ENABLE TRIGGER USER'); await age(o.ref, 80); await recheckOpenDeliveries(); assert.equal(await orderStatus(o.ref), 'needs_review', 'a week later he is asked again');
-  status[o.ds] = 'delivered'; await age(o.ref, 81); await recheckOpenDeliveries(); assert.equal(await orderStatus(o.ref), 'successful');
+test('an order under review that the supplier is sending goes back to Sending by itself; one the admin put there stays', async () => {
+  const a = await buy('0241280092'); await review(a.ref); await age(a.ref, 80); await recheckOpenDeliveries();
+  assert.equal(await orderStatus(a.ref), 'processing'); assert.equal(await event(a.ref), 'supplier_sending');
+  await review(a.ref, 'marked_registering'); await age(a.ref, 81); await recheckOpenDeliveries(); assert.equal(await orderStatus(a.ref), 'needs_review', 'the admin decides');
+  const r = await owner.post(`/api/admin/orders/${a.ref}/sending`, {}); assert.equal(r.status, 200, JSON.stringify(r.data)); assert.equal(await orderStatus(a.ref), 'processing');
+  status[a.ds] = 'delivered'; await age(a.ref, 82); await recheckOpenDeliveries(); assert.equal(await orderStatus(a.ref), 'successful');
+});
+test('no clear answer for a day goes under review, but one bad minute at the supplier does not', async () => {
+  const o = await buy('0241280093'); await age(o.ref, 30); await recheckOpenDeliveries(); assert.equal(await orderStatus(o.ref), 'processing');
+  status[o.ds] = 'down'; await age(o.ref, 31); await recheckOpenDeliveries(); assert.equal(await orderStatus(o.ref), 'processing', 'it said it was working a moment ago');
+  await sql(`UPDATE delivery_attempts SET response_summary = response_summary || '{"workingAt":"2020-01-01T00:00:00Z"}' WHERE order_id = (SELECT id FROM orders WHERE reference = $1)`, [o.ref]); await age(o.ref, 32); await recheckOpenDeliveries();
+  assert.equal(await orderStatus(o.ref), 'needs_review'); status[o.ds] = 'delivered'; await age(o.ref, 33); await recheckOpenDeliveries(); assert.equal(await orderStatus(o.ref), 'successful');
+});
+test('an order sending for over a day can be settled by the admin after asking the supplier, a fresh one cannot', async () => {
+  const o = await buy('0241280094'); const act = async () => (await owner.get(`/api/admin/orders/${o.ref}`)).data.actions; const fail = (b) => owner.post(`/api/admin/orders/${o.ref}/refund-needed`, b);
+  assert.equal((await act()).refundNeeded, false); assert.equal((await act()).markFailed, false); assert.notEqual((await fail({ note: 'Not delivered', supplierChecked: true })).status, 200);
+  await sql(`UPDATE orders SET paid_at = now() - interval '26 hours', created_at = now() - interval '26 hours' WHERE reference = $1`, [o.ref]);
+  const a = await act(); assert.equal(a.refundNeeded, true); assert.equal(a.markFailed, true); assert.equal(a.recordDelivery, true); assert.equal(a.supplierCheckRequired, true);
+  assert.equal((await fail({ note: 'Not delivered' })).status, 409, 'must say the supplier was asked'); assert.equal(await orderStatus(o.ref), 'processing');
+  assert.equal((await fail({ note: 'Not delivered', supplierChecked: true })).status, 200); assert.equal(await orderStatus(o.ref), 'failed'); assert.equal((await sql(`SELECT count(*)::int AS n FROM refunds WHERE order_id = (SELECT id FROM orders WHERE reference = $1)`, [o.ref]))[0].n, 1);
+  status[o.ds] = 'failed';
 });
 test('called failed first, delivered later: corrected once, and a refunded order is left alone', async () => {
   const a = await buy('0241280003'); const b = await buy('0241280004');
@@ -65,7 +80,7 @@ test('called failed first, delivered later: corrected once, and a refunded order
   assert.equal(await orderStatus(a.ref), 'successful'); assert.equal(await orderStatus(b.ref), 'refunded');
   const ev = await sql(`SELECT count(*)::int AS n FROM order_events e JOIN orders o ON o.id = e.order_id WHERE o.reference = $1 AND e.event_type = 'delivered'`, [a.ref]).catch(() => null);
   if (ev) assert.equal(ev[0].n, 1);
-  assert.equal(buys, 5, 'nothing was sent a second time');
+  assert.equal(buys, 7, 'nothing was sent a second time');
 });
 test('orders waiting too long: one ready message for the supplier, only the stuck ones, for the team only', async () => {
   const a = await buy('0241280201'); const b = await buy('0241280202'); await age(a.ref, 30); await age(b.ref, 2);

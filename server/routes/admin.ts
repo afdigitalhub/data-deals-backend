@@ -20,6 +20,7 @@ import { audit as booksAudit } from '../services/books.js';
 import {
   STATUS_LABEL, adminEscalate, adminMarkFailed, adminMarkSending, adminReconcile, adminVerifyPayment, adminRecordDelivery, adminMarkRefunded, adminRefund, adminRefundNeeded, adminSetInvestigation, adminRetry, adminSetRegistering, type OrderStatus,
   orderRecord,
+  longSending,
 } from '../services/orders.js';
 import { adminAdjustWallet, confirmDeposit, walletBalance } from '../services/wallet.js';
 import { clearEtaCache } from '../services/eta.js';
@@ -279,8 +280,8 @@ export function registerAdminRoutes(r: Router) {
     const actions = {
       refundByHand: byHand,
       markSending: full && o.status === 'needs_review' && ['unknown', 'pending'].includes(last?.status),
-      recordDelivery: full && (['queued', 'needs_review', 'failed'].includes(o.status) || (o.status === 'processing' && last?.status === 'pending' && !last.supplier_reference)) && !(last && last.status === 'sending') && (product!.manual_fulfilment_allowed || last?.status === 'unknown' || last?.status === 'pending'),
-      markFailed: full && ['queued', 'needs_review'].includes(o.status) && !(last && last.status === 'sending'),
+      recordDelivery: full && (['queued', 'needs_review', 'failed'].includes(o.status) || longSending(o as any) || (o.status === 'processing' && last?.status === 'pending' && !last.supplier_reference)) && !(last && last.status === 'sending') && (product!.manual_fulfilment_allowed || last?.status === 'unknown' || last?.status === 'pending'),
+      markFailed: full && (['queued', 'needs_review'].includes(o.status) || longSending(o as any)) && !(last && last.status === 'sending'),
       setRegistering: full && ['paid', 'queued', 'processing'].includes(o.status),
       sendAgain: full && ['paid', 'queued', 'needs_review', 'failed'].includes(o.status) && !!o.paid_at && !refunds.some((x: any) => ['requested', 'approved', 'processing', 'processed'].includes(x.status) && !x.reason.startsWith('Duplicate')),
       openRequest: !!(last && ['sending', 'pending', 'unknown'].includes(last.status)),
@@ -288,11 +289,11 @@ export function registerAdminRoutes(r: Router) {
       retry: full && o.status === 'failed' && (!last || last.status === 'failed') && !refunds.some((x: any) => ['requested', 'approved', 'processing', 'processed'].includes(x.status) && !x.reason.startsWith('Duplicate')),
       refund: !byHand && can(ctx.user, 'refunds.manage') && o.status === 'failed' && !attempts.some((a: any) => ['sending', 'pending', 'unknown'].includes(a.status)) && (o.payment_source !== 'wallet' || !!o.user_id),
       refundToWallet: o.payment_source === 'wallet',
-      refundNeeded: can(ctx.user, 'refunds.manage') && !o.free_code_id && (o.status === 'failed' || (['needs_review', 'queued'].includes(o.status) && !!o.paid_at && !(last && last.status === 'sending'))) && !refunds.some((x: any) => ['requested', 'approved', 'processing', 'processed'].includes(x.status)),
+      refundNeeded: can(ctx.user, 'refunds.manage') && !o.free_code_id && (o.status === 'failed' || ((['needs_review', 'queued'].includes(o.status) || longSending(o as any)) && !!o.paid_at && !(last && last.status === 'sending'))) && !refunds.some((x: any) => ['requested', 'approved', 'processing', 'processed'].includes(x.status)),
       investigate: can(ctx.user, 'orders.fulfil'),
       reconcile: full,
       escalate: true,
-      supplierCheckRequired: last?.status === 'unknown' || (last?.status === 'pending' && o.status !== 'processing'),
+      supplierCheckRequired: last?.status === 'unknown' || (last?.status === 'pending' && (o.status !== 'processing' || longSending(o as any))),
     };
     return {
       order: {
