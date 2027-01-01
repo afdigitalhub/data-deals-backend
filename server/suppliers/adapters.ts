@@ -146,10 +146,13 @@ export function readDatamartTracker(json: any, now = new Date()): LastDelivery |
   if (took < 0 || took > 7 * 86_400 || b.getTime() > now.getTime() + 600_000) return null;
   return { ref: String(l.trackingId ?? '').replace(/[^\w-]/g, '').slice(0, 20), placedAt: a.toISOString(), deliveredAt: b.toISOString(), tookSeconds: took };
 }
+let trackerSeen = false;
 /** GET /delivery-tracker (DataMart's documents, "Method 2"). Read only. Asked from our server, so the key never reaches a browser. */
 export async function datamartLastDelivery(adapterCode: string): Promise<LastDelivery | null> {
   const [type, prefix = null] = adapterCode.split(':'); const env = datamartEnv(prefix); if (type !== 'datamart' || !env.apiKey) return null;
-  const { http, json } = await dmCall(env, 'GET', '/delivery-tracker'); const d = http === 200 ? readDatamartTracker(json) : null;
+  const { http, json } = await dmCall(env, 'GET', '/delivery-tracker');
+  if (!trackerSeen && json) { trackerSeen = true; log.info('datamart tracker shape', { http, answer: JSON.stringify(json).replace(/\+?\d{9,}/g, '#').replace(/[\w.+-]+@[\w.-]+/g, '#').slice(0, 2500) }); }
+  const d = http === 200 ? readDatamartTracker(json) : null;
   if (!d) log.info('datamart tracker not used', { http, fields: Object.keys(json?.data ?? {}).slice(0, 12), summary: String(json?.data?.lastDelivered?.summary ?? '').slice(0, 120) });
   return d;
 }
