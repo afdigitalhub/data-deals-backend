@@ -24,3 +24,5 @@ export async function speech(raw: string): Promise<Buffer | null> {
   if (!(await warm()) || !kid || wait.size > 12) return null; const id = ++n; const b = await new Promise<Buffer | null>((ok) => { const t = setTimeout(() => { wait.delete(id); ok(null); }, 20_000); wait.set(id, (x) => { clearTimeout(t); ok(x); }); kid!.send({ id, text }); });
   if (b) { old.set(text, b); size += b.length; for (const [k, v] of old) { if (size < 6_000_000) break; old.delete(k); size -= v.length; } } return b;
 }
+/** One short word at start, so the log says if he can speak on this server and how fast. */
+export async function voiceCheck() { const t = Date.now(); const up = await warm(); const t2 = Date.now(); const b = up ? await speech('Yes boss, I am ready.') : null; log.info('tempo voice check', { has: hasVoice(), ok: !!b, startMs: t2 - t, speakMs: Date.now() - t2 }); }

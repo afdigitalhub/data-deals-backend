@@ -54,7 +54,7 @@ export async function think(saidRaw: string, beforeRaw: { me: boolean; text: str
   // Normal talk: the quick models race and the first answer wins, so he replies at once. A big question also asks a smart model and gives it a little longer.
   const deep = said.length > 220 || /\b(teach|explain|write|plan|code|compare|step by step|letter|proposal|essay|business plan|strategy)\b/i.test(said); const WAIT = Number(process.env.TEMPO_WAIT_MS) || 3500;
   return new Promise((done) => {
-    const q1 = or(quick.filter(fresh), quick); const s1 = or(smart.filter(fresh), smart.slice(0, 1)); let over = false; let spare: { say: string; do: string } | null = null; let late = !deep; const finish = (x: { say: string; do: string } | null) => { if (over) return; over = true; clearTimeout(t1); clearTimeout(t2); done(x); };
+    const q1 = or(quick.filter(fresh), quick); const s1 = or(smart.filter(fresh), smart.slice(0, 1)); const t0 = Date.now(); let over = false; let spare: { say: string; do: string } | null = null; let late = !deep; const finish = (x: { say: string; do: string } | null) => { if (over) return; over = true; log.info('tempo brain answered', { ms: Date.now() - t0, deep, ok: !!x }); clearTimeout(t1); clearTimeout(t2); done(x); };
     const t1 = setTimeout(() => { late = true; if (spare) finish(spare); }, WAIT); const t2 = setTimeout(() => finish(spare), 24_000);
     const lane = async (list: string[], isSmart: boolean) => {
       for (const m of list) for (const light of isSmart || heavy.has(m) ? [false] : [true, false]) {
