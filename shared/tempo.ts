@@ -17,6 +17,16 @@ export const TEMPO_SITES: TempoSite[] = [
   { name: 'TikTok', url: 'https://www.tiktok.com/', app: 'com.zhiliaoapp.musically', words: /\b(tiktok|tik tok|tick tock)\b/ },
   { name: 'Instagram', url: 'https://www.instagram.com/', app: 'com.instagram.android', words: /\b(instagram|insta)\b/ },
   { name: 'Facebook', url: 'https://www.facebook.com/', app: 'com.facebook.katana', words: /\b(facebook|face book)\b/ },
+  { name: 'Telegram', url: 'https://t.me/', app: 'org.telegram.messenger', words: /\b(telegram)\b/ },
+  { name: 'Snapchat', url: 'https://www.snapchat.com/', app: 'com.snapchat.android', words: /\b(snapchat|snap chat|snap)\b/ },
+  { name: 'X', url: 'https://x.com/', app: 'com.twitter.android', words: /\b(twitter|x app)\b|^x$/ },
+  { name: 'Spotify', url: 'https://open.spotify.com/', app: 'com.spotify.music', words: /\b(spotify)\b/ },
+  { name: 'Netflix', url: 'https://www.netflix.com/', app: 'com.netflix.mediaclient', words: /\b(netflix)\b/ },
+  { name: 'LinkedIn', url: 'https://www.linkedin.com/', app: 'com.linkedin.android', words: /\b(linked ?in)\b/ },
+  { name: 'Play Store', url: 'https://play.google.com/store/', app: 'com.android.vending', words: /\b(play ?store)\b/ },
+  { name: 'Canva', url: 'https://www.canva.com/', words: /\b(canva|canvas)\b/ },
+  { name: 'Paystack', url: 'https://dashboard.paystack.com/', words: /\b(pay ?stack)\b/ },
+  { name: 'ChatGPT', url: 'https://chatgpt.com/', words: /\b(chat ?gpt)\b/ },
   { name: 'GitHub', url: 'https://github.com/', words: /\b(github|git hub)\b/ },
   { name: 'Render', url: 'https://dashboard.render.com/', words: /\b(render)\b/ },
   { name: 'Claude', url: 'https://claude.ai/', words: /\b(claude|cloud ai|clod)\b/ },
@@ -27,7 +37,7 @@ export const TEMPO_SITES: TempoSite[] = [
 export type Intent =
   | { type: 'write'; text: string } | { type: 'dictate' }
   | { type: 'message'; who: string; text: string } | { type: 'call'; who: string }
-  | { type: 'chat'; who: string } | { type: 'online' } | { type: 'person'; name: string; phone: string }
+  | { type: 'contacts' } | { type: 'dialer' } | { type: 'cannot'; what: string } | { type: 'chat'; who: string } | { type: 'online' } | { type: 'person'; name: string; phone: string }
   | { type: 'open'; name: string; url: string } | { type: 'search'; what: string; where: 'google' | 'youtube' }
   | { type: 'remind'; text: string; due: Date | null } | { type: 'todos' } | { type: 'done'; text: string }
   | { type: 'enquiries' } | { type: 'sites' } | { type: 'readNote' } | { type: 'notes' } | { type: 'deleteNote' }
@@ -110,7 +120,7 @@ const sound = (w: string) => { const x = w.toLowerCase().replace(/['’]s$/, '')
 /** The saved person a spoken name means. */
 export function findName(said: string, names: string[]): string | null {
   const k = said.trim().split(/\s+/).map(sound).filter(Boolean); if (!k.length) return null; const all = names.map((n) => ({ n, k: n.split(/\s+/).map(sound).filter(Boolean) }));
-  const same = all.find((x) => x.k.join(' ') === k.join(' ')); if (same) return same.n;
+  const same = all.find((x) => x.k.join('') === k.join('')); if (same) return same.n;
   const starts = all.filter((x) => k.every((w, i) => w === x.k[i])); if (starts.length === 1) return starts[0]!.n;
   if (TITLE.test(k[0]!)) { const bare = all.filter((x) => x.k[0] === k[1] && k.length === 2); return bare.length === 1 ? bare[0]!.n : null; }
   return starts[0]?.n ?? all.find((x) => x.k[0] === k[0])?.n ?? null;
@@ -165,6 +175,12 @@ export function understand(said: string, people: string[] = [], now = new Date()
   // "Call my woman", "message my girlfriend I am late": the short name becomes the real one.
   if ((m = new RegExp(`^((?:just )?(?:call|phone|ring|dial|message|text|whatsapp|tell|write to|send (?:an? )?(?:whatsapp )?(?:message|text)(?: to)?)) my ${KINW}\\b`, 'i').exec(raw)) && nicks[kin(m[2]!)]) raw = `${m[1]!.replace(/^just /i, '')} ${nicks[kin(m[2]!)]}${raw.slice(m[0].length)}`;
   if (/^(stop|cancel|quiet|be quiet|shut up|never ?mind|enough|stop (talking|listening))$/.test(t)) return { type: 'stop' };
+
+  // The phone's own things
+  if (/^(open|show|see|check|go to|view|bring|find)( me| up)?( all)?( my| the)?( own)?( phone| phone's| saved)? ?(contacts?( lists?)?|phone ?book|numbers|people)( for me| on my phone)?$/.test(t) || /^(my )?(contacts?( list)?|phone ?book)$/.test(t)) return { type: 'contacts' };
+  if (/^(open|show|go to)( me)?( my| the)? (phone|dialer|dial pad|keypad|call app|phone app)( for me)?$/.test(t)) return { type: 'dialer' };
+  if ((m = /^(?:open|turn on|switch on|turn off|switch off|show me|show|go to|take|put on|start)\s+(?:my |the |a )?(camera|gallery|photos?|pictures?|settings|calculator|clock|files?|file manager|flashlight|torch|light|wi-?fi|bluetooth|mobile data|hotspot|picture|photo|selfie|volume|music|recorder)(?: for me)?$/.exec(t))) return { type: 'cannot', what: m[1]! };
+  if ((m = /^(?:set|put|create)\s+(?:an?\s+|my\s+)?alarm(?:\s+for me)?(?:\s+for|\s+at|\s+to)?\s*(.*)$/i.exec(raw)) || (m = /^wake me(?: up)?(?:\s+by)?\s*(.*)$/i.exec(raw))) { const x = takeTime(/^\d/.test(m[1]!) ? `at ${m[1]}` : m[1]!, now); return x.due ? { type: 'remind', text: tidy(x.text || (/wake/i.test(raw) ? 'Wake up' : 'Alarm')), due: x.due } : { type: 'cannot', what: 'clock' }; }
 
   // Writing
   if ((m = /^(?:write|type|note|jot)(?: (?:this|it|that))?(?: (?:down))?(?: for me)?(?: that)?[\s,:]+(.+)$/is.exec(raw)) || (m = /^(?:take|make|save|add|write)(?: me)? a note(?: that| saying| to self)?[\s,:]+(.+)$/is.exec(raw))) {
@@ -249,3 +265,6 @@ export function appLink(url: string, agent: string): string | null {
   const s = TEMPO_SITES.find((x) => x.app && url.startsWith(x.url)); if (!android || !s) return null;
   return `intent://${url.replace(/^https:\/\//, '')}#Intent;scheme=https;package=${s.app};S.browser_fallback_url=${encodeURIComponent(url)};end`;
 }
+
+/** Something worth looking up, rather than a thing TEMPO should do. */
+export const isQuestion = (s: string) => /^(who|what|where|when|why|which|how|is|are|was|were|do|does|did|can|will|should|tell me about|explain|meaning of|weather|news|score)\b/i.test(s.trim()) && s.trim().split(/\s+/).length > 1;
