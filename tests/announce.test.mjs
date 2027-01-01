@@ -81,3 +81,10 @@ test('unverified numbers are still saved when the block is switched off (marked 
   assert.equal(it.length, 1);
   assert.equal(it[0].blocked, false);
 });
+
+test('a pop-up announcement is marked as one, and a switched off one is not sent', async () => {
+  const base = { title: 'Hi', text: 'Hello all', audience: 'everyone', tone: 'green' };
+  const put = await owner.put('/api/admin/agent-announcements', { items: [{ id: 'pop', ...base, show: 'popup', active: true }, { id: 'line', ...base, active: true }, { id: 'offpop', ...base, show: 'popup', active: false }] }); assert.equal(put.status, 200, JSON.stringify(put.data));
+  const r = (await new Client().get('/api/public/announcements')).data.items; assert.deepEqual(r.map((x) => [x.id, x.show]), [['pop', 'popup'], ['line', 'bar']]);
+  assert.equal((await owner.put('/api/admin/agent-announcements', { items: [{ id: 'bad', ...base, show: 'x', active: true }] })).status, 400);
+});

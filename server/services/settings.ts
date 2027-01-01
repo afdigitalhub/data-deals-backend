@@ -65,7 +65,7 @@ export const settingSchemas = {
   maintenance: z.object({ enabled: z.boolean(), message: z.string().trim().max(300) }),
   notice: z.object({ enabled: z.boolean(), message: z.string().trim().max(240) }),
   // His own words for the short break card. Empty = the site writes it, naming the networks by itself.
-  netbreak: z.object({ title: z.string().trim().max(90, 'Keep the heading to 90 letters'), text: z.string().trim().max(240, 'Keep the message to 240 letters') }),
+  netbreak: z.object({ title: z.string().trim().max(90, 'Keep the heading to 90 letters'), text: z.string().trim().max(240, 'Keep the message to 240 letters'), off: z.boolean().optional() }),
   nocharge: z.object({ enabled: z.boolean(), message: z.string().trim().max(160) }),
   policies: z.object({ refund_window_days: z.number().int().min(0).max(90), refund_by_hand: z.boolean().optional() }),
   notifications: z.object({ email_enabled: z.boolean(), sms_enabled: z.boolean(), admin_alert_email: optStr(400) }),
@@ -96,6 +96,7 @@ export const settingSchemas = {
       text: z.string().trim().max(600).default(''),
       audience: z.enum(['all', 'agents', 'resellers', 'customers', 'everyone']).default('all'),
       tone: z.enum(['green', 'gold', 'blue', 'red']).default('green'),
+      show: z.enum(['bar', 'popup']).optional(), // a line at the top of the dashboard, or a box that opens in the middle
       link_label: z.string().trim().max(30).optional(),
       link_url: z.string().trim().max(300).optional(),
       active: z.boolean().default(true),

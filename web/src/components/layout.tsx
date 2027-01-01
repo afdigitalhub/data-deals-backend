@@ -1,4 +1,5 @@
 import { ChatWidget } from './ChatWidget';
+import { AnnouncementPopup } from './Announcements';
 import { ClaimFab } from './Claim';
 import { ChannelFab } from './ChannelFab';
 import { ShareFab } from './ShareFab';
@@ -279,6 +280,7 @@ export function SiteLayout({ children, onYellow = false }: { children: ReactNode
       <main id="main">{children}</main>
       {brand ? <footer className="store-foot tiny muted">{brand.name} · Pay safely with Mobile Money or card</footer> : <Footer />}
       {!brand && <InstallBanner />}
+      {!brand && <AnnouncementPopup />}
       <ClaimFab />
       <ChannelFab />
       <ShareFab />

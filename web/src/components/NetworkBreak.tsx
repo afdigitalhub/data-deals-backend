@@ -30,7 +30,7 @@ export function NetworkBreak({ code, list, onPick, url: own, store }: { code: st
 /** The same news on the home page and the dashboard, for everybody who opens the site. One card, whatever the number of networks. */
 export function BreakNews() {
   const { products, loadProducts, config, agent } = useApp(); useEffect(() => { loadProducts().catch(() => {}); }, [loadProducts]);
-  const off = Object.keys(NAME).filter((c) => onBreak(products, c)); if (!off.length) return null;
+  const off = Object.keys(NAME).filter((c) => onBreak(products, c)); if (!off.length || config?.netBreak?.off) return null;
   const on = Object.keys(NAME).filter((c) => data(products ?? [], c).some((p) => !p.soldOut)); const url = agent?.isSubAgent ? null : config?.business.whatsappChannel;
   const names = off.map((c) => NAME[c]); const who = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]; const many = names.length > 1;
   return (

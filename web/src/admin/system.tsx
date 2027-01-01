@@ -170,6 +170,8 @@ export function SettingsPage() {
       <SettingForm k="netbreak" title="Short break notice" value={s.netbreak ?? NO_WORDS} canEdit={canEdit} onSaved={reload} render={(v: any, set) => (
         <>
           <p className="small muted" style={{ marginTop: 0 }}>Shows at the top of the home page and on every dashboard, only while all the data of a network is out of stock. Write your own words here, or leave a box empty and the site writes it for you.</p>
+          <label className="switch-row" style={{ margin: '0 0 12px' }}><span className="switch-label">Show this notice</span><span className={`switch ${v.off ? '' : 'on'}`}><input type="checkbox" role="switch" checked={!v.off} onChange={(e) => set({ ...v, off: !e.target.checked })} /><span className="switch-track" aria-hidden="true"><span className="switch-knob" /></span><span className="switch-state" aria-hidden="true">{v.off ? 'Off' : 'On'}</span></span></label>
+          {v.off && <p className="small muted" style={{ marginTop: 0 }}>Hidden from the home page and the dashboards. The bundles still say Out of stock until you put them back.</p>}
           <Field label="Heading" hint="Empty: the site names the networks that are out of stock."><Input value={v.title} maxLength={90} placeholder="MTN and AirtelTigo data are taking a short break" onChange={(e) => set({ ...v, title: e.target.value })} /></Field>
           <Field label="Message"><Textarea value={v.text} maxLength={240} placeholder="They come back as soon as our supplier is ready. Already paid? Your money is safe." onChange={(e) => set({ ...v, text: e.target.value })} style={{ minHeight: 80 }} /></Field>
         </>

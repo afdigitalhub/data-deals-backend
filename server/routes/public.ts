@@ -118,7 +118,7 @@ export function registerPublicRoutes(r: Router) {
       maintenance: s.maintenance,
       notice: s.notice?.enabled && s.notice.message ? { enabled: true, message: s.notice.message } : { enabled: false, message: '' },
       referGift: await publicGift(),
-      netBreak: { title: s.netbreak?.title || '', text: s.netbreak?.text || '' },
+      netBreak: { title: s.netbreak?.title || '', text: s.netbreak?.text || '', off: !!s.netbreak?.off },
       noCharge: s.nocharge?.enabled !== false && s.nocharge?.message ? { enabled: true, message: s.nocharge.message } : { enabled: false, message: '' },
       networks,
       payments: { enabled: mode !== 'not_configured', testMode: mode !== 'live' },

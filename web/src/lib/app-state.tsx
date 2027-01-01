@@ -10,7 +10,7 @@ export interface PublicConfig {
   spinOn?: boolean; spinMinOrderMinor?: number;
   notice?: { enabled: boolean; message: string };
   referGift?: { friends: number; dataMb: number; network: string; minOrderMinor: number } | null;
-  netBreak?: { title: string; text: string };
+  netBreak?: { title: string; text: string; off?: boolean };
   noCharge?: { enabled: boolean; message: string };
   networks: Network[];
   payments: { enabled: boolean; testMode: boolean };

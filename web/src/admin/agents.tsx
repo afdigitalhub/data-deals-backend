@@ -4,7 +4,7 @@ import { AgentWheelAdmin } from '../components/AgentWheel';
 import { FreeCodesManager } from '../components/FreeCodesManager';
 import { CopyButton } from '../components/ui';
 import { get, post, put } from '../lib/api';
-import { AnnouncementCard } from '../components/Announcements';
+import { AnnouncementCard, PopupCard } from '../components/Announcements';
 import { NETWORK_META, cedisToMinor, dataSize, dateTime, ghs, minorToCedis } from '../lib/format';
 import { Link, navigate, useLocation, usePageTitle } from '../lib/router';
 import { Alert, Field, Input, Loading, Modal, NetworkBadge, Select, Spinner, StatusPill, Textarea, errMsg } from '../components/ui';
@@ -333,20 +333,21 @@ function AnnouncementsAdmin() {
   const save = async () => {
     setBusy(true); setErr(''); setMsg('');
     try {
-      const clean = items.map((x) => ({ id: x.id, title: x.title || '', text: x.text || '', audience: x.audience || 'all', tone: x.tone || 'green', active: x.active !== false, link_label: x.link_label || undefined, link_url: x.link_url || undefined, ends_at: x.ends_at || undefined }));
+      const clean = items.map((x) => ({ id: x.id, title: x.title || '', text: x.text || '', audience: x.audience || 'all', tone: x.tone || 'green', show: x.show === 'popup' ? 'popup' : 'bar', active: x.active !== false, link_label: x.link_label || undefined, link_url: x.link_url || undefined, ends_at: x.ends_at || undefined }));
       await put('/api/admin/agent-announcements', { items: clean }); setMsg('Saved. The people you chose see it now.');
     } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); }
   };
   return (
     <Panel title="Announcements">
-      <p className="small muted" style={{ marginTop: 0 }}>Write a message that shows at the top of the dashboard. Choose who sees it: customers, agents, sub agents or everyone, and the colour. Turn it off or remove it when it is old. Up to 10.</p>
+      <p className="small muted" style={{ marginTop: 0 }}>Write anything you want people to know. Choose how it shows: a pop-up in the middle of the screen, or a line at the top of the dashboard. Choose who sees it and the colour. Turn it off whenever you want. Up to 10.</p>
       {items.length === 0 && <div className="small muted" style={{ marginBottom: 10 }}>No announcements yet.</div>}
       {items.map((a, i) => (
         <div key={a.id} className="ann-edit">
-          <AnnouncementCard a={{ id: a.id, title: a.title, text: a.text || 'Your message shows here', tone: a.tone || 'green', linkLabel: a.link_label, linkUrl: a.link_url }} />
+          {(() => { const pv = { id: a.id, title: a.title, text: a.text || 'Your message shows here', tone: a.tone || 'green', linkLabel: a.link_label, linkUrl: a.link_url }; return a.show === 'popup' ? <div className="annp-pre"><PopupCard a={pv} preview /></div> : <AnnouncementCard a={pv} />; })()}
           <Field label="Heading (optional)"><Input value={a.title || ''} maxLength={80} onChange={(e) => patch(i, { title: e.target.value })} placeholder="e.g. New prices from Monday" /></Field>
           <Field label="Message"><Textarea value={a.text || ''} maxLength={600} onChange={(e) => patch(i, { text: e.target.value })} placeholder="Write what you want your agents and sub agents to know" /></Field>
           <div className="grid-2" style={{ gap: 8 }}>
+            <Field label="How it shows"><Select value={a.show || 'bar'} onChange={(e) => patch(i, { show: e.target.value })}><option value="popup">Pop-up in the middle of the screen</option><option value="bar">Line at the top of the dashboard</option></Select></Field>
             <Field label="Who sees it"><Select value={a.audience || 'all'} onChange={(e) => patch(i, { audience: e.target.value })}><option value="everyone">Everyone (customers, agents and sub agents)</option><option value="customers">Customers only</option><option value="all">Agents and sub agents</option><option value="agents">Agents only</option><option value="resellers">Sub agents only</option></Select></Field>
             <Field label="Colour"><Select value={a.tone || 'green'} onChange={(e) => patch(i, { tone: e.target.value })}>{TONES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></Field>
             <Field label="Button text (optional)"><Input value={a.link_label || ''} maxLength={30} onChange={(e) => patch(i, { link_label: e.target.value })} placeholder="e.g. Read more" /></Field>
@@ -354,7 +355,7 @@ function AnnouncementsAdmin() {
           </div>
           <Field label="Hide automatically after (optional)"><Input type="date" value={(a.ends_at || '').slice(0, 10)} onChange={(e) => patch(i, { ends_at: e.target.value ? `${e.target.value}T23:59:59Z` : '' })} /></Field>
           <div className="row" style={{ justifyContent: 'space-between' }}>
-            <label className="check small"><input type="checkbox" checked={a.active !== false} onChange={(e) => patch(i, { active: e.target.checked })} />Showing</label>
+            <label className="switch-row"><span className="switch-label">Show it</span><span className={`switch ${a.active !== false ? 'on' : ''}`}><input type="checkbox" role="switch" aria-label="Show this announcement" checked={a.active !== false} onChange={(e) => patch(i, { active: e.target.checked })} /><span className="switch-track" aria-hidden="true"><span className="switch-knob" /></span><span className="switch-state" aria-hidden="true">{a.active !== false ? 'On' : 'Off'}</span></span></label>
             <button className="btn btn-ghost btn-sm" onClick={() => { if (confirm('Remove this announcement?')) { setItems(items.filter((_, k) => k !== i)); setMsg(''); } }}>Remove</button>
           </div>
         </div>
@@ -362,7 +363,7 @@ function AnnouncementsAdmin() {
       {err && <div style={{ marginBottom: 10 }}><Alert>{err}</Alert></div>}
       {msg && <div style={{ marginBottom: 10 }}><Alert kind="success">{msg}</Alert></div>}
       <div className="row" style={{ gap: 8 }}>
-        <button className="btn btn-light" disabled={items.length >= 10} onClick={() => setItems([...items, { id: newId(), title: '', text: '', audience: 'all', tone: 'green', active: true }])}>Add announcement</button>
+        <button className="btn btn-light" disabled={items.length >= 10} onClick={() => setItems([...items, { id: newId(), title: '', text: '', audience: 'everyone', tone: 'green', show: 'popup', active: true }])}>Add announcement</button>
         <button className="btn btn-dark" disabled={busy} onClick={save}>{busy ? <Spinner /> : 'Save'}</button>
       </div>
     </Panel>
