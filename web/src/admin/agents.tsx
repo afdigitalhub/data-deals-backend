@@ -10,6 +10,7 @@ import { Link, navigate, useLocation, usePageTitle } from '../lib/router';
 import { Alert, Field, Input, Loading, Modal, NetworkBadge, Select, Spinner, StatusPill, Textarea, errMsg } from '../components/ui';
 import { IcBack } from '../components/icons';
 import { AdjustWallet } from './people';
+import { BirthdaysPanel } from './birthdays';
 import { Panel, useLoad } from './common';
 import { ReasonAction } from './orders';
 import { TopAgents } from './TopAgents';
@@ -24,7 +25,7 @@ const pill = (s: string) => (s === 'pending_payment' || s === 'pending' ? 'pendi
 export function AgentsPage() {
   usePageTitle('Agents');
   const { search } = useLocation();
-  const [tab, setTab] = useState<'pending' | 'active' | 'all' | 'withdrawals' | 'leaderboard' | 'fees' | 'groups' | 'free' | 'spin' | 'announce' | 'vouchers' | 'resellers'>(() => (['withdrawals', 'fees', 'groups', 'free', 'spin', 'announce', 'vouchers', 'active', 'all', 'leaderboard', 'resellers'].includes(search.get('tab') || '') ? search.get('tab') as any : 'pending'));
+  const [tab, setTab] = useState<'pending' | 'active' | 'all' | 'withdrawals' | 'leaderboard' | 'fees' | 'groups' | 'free' | 'spin' | 'announce' | 'vouchers' | 'resellers' | 'birthdays'>(() => (['withdrawals', 'fees', 'groups', 'free', 'spin', 'announce', 'vouchers', 'active', 'all', 'leaderboard', 'resellers', 'birthdays'].includes(search.get('tab') || '') ? search.get('tab') as any : 'pending'));
   const list = useLoad<any>(`/api/admin/agents${tab === 'pending' || tab === 'active' ? `?status=${tab}` : ''}`);
   const fees = useLoad<any>(tab === 'fees' ? '/api/admin/sub-fees' : null);
   const [pay, setPay] = useState<any | null>(null);
@@ -38,10 +39,10 @@ export function AgentsPage() {
     <>
       <div className="admin-head"><h1>Agents</h1><div className="row"><Link to="/admin/agents/pricing" className="btn btn-light btn-sm">Agent prices</Link><Link to="/admin/settings" className="btn btn-light btn-sm">Subscription settings</Link></div></div>
       <div className="seg" style={{ marginBottom: 14 }}>
-        {([['pending', `Approvals${d?.counts?.pending ? ` (${d.counts.pending})` : ''}`], ['active', 'Active'], ['resellers', 'Sub-Agents'], ['all', 'All agents'], ['withdrawals', `Withdrawals${d?.counts?.open_withdrawals ? ` (${d.counts.open_withdrawals})` : ''}`], ['leaderboard', 'Leaderboard'], ['fees', 'Sub-Agent fees'], ['groups', 'Groups'], ['free', 'Free data'], ['spin', 'Spin wheel'], ['vouchers', 'Month codes'], ['announce', 'Announcements']] as const).map(([v, l]) => <button key={v} className={tab === v ? 'active' : ''} onClick={() => setTab(v)}>{l}</button>)}
+        {([['pending', `Approvals${d?.counts?.pending ? ` (${d.counts.pending})` : ''}`], ['active', 'Active'], ['resellers', 'Sub-Agents'], ['all', 'All agents'], ['withdrawals', `Withdrawals${d?.counts?.open_withdrawals ? ` (${d.counts.open_withdrawals})` : ''}`], ['leaderboard', 'Leaderboard'], ['fees', 'Sub-Agent fees'], ['groups', 'Groups'], ['free', 'Free data'], ['spin', 'Spin wheel'], ['vouchers', 'Month codes'], ['announce', 'Announcements'], ['birthdays', 'Birthdays']] as const).map(([v, l]) => <button key={v} className={tab === v ? 'active' : ''} onClick={() => setTab(v)}>{l}</button>)}
       </div>
       {list.error && <Alert>{list.error}</Alert>}
-      {tab !== 'withdrawals' && <AgentRevenueCard />}
+      {tab !== 'withdrawals' && tab !== 'birthdays' && <AgentRevenueCard />}
       {d?.profitTotals && (tab === 'active' || tab === 'all' || tab === 'pending' || tab === 'withdrawals') && (
         <div className="row" style={{ gap: 10, marginBottom: 12 }}>
           {([['Agents\' own profit', d.profitTotals.agents_minor], ['Sub-Agents\' own profit', d.profitTotals.subagents_minor], ['Agents\' profit from their sub-agents', d.profitTotals.from_team_minor], ['Paid out so far', d.profitTotals.withdrawn_minor]] as [string, number][]).map(([l, v]) => (
@@ -49,7 +50,7 @@ export function AgentsPage() {
           ))}
         </div>
       )}
-      {tab === 'resellers' ? <ResellersPanel /> : tab === 'vouchers' ? <VouchersPanel /> : tab === 'announce' ? <AnnouncementsAdmin /> : tab === 'spin' ? <><AgentWheelAdmin /><h2 style={{ margin: '20px 0 4px' }}>Customers’ wheel</h2><p className="small muted" style={{ margin: '0 0 10px' }}>For people who buy on the main website. Agents and sub-agents do not win from this one.</p><SpinPromoManager admin /></> : tab === 'free' ? <FreeCodesManager admin /> : tab === 'groups' ? <GroupsPanel /> : tab === 'withdrawals' ? (
+      {tab === 'birthdays' ? <BirthdaysPanel /> : tab === 'resellers' ? <ResellersPanel /> : tab === 'vouchers' ? <VouchersPanel /> : tab === 'announce' ? <AnnouncementsAdmin /> : tab === 'spin' ? <><AgentWheelAdmin /><h2 style={{ margin: '20px 0 4px' }}>Customers’ wheel</h2><p className="small muted" style={{ margin: '0 0 10px' }}>For people who buy on the main website. Agents and sub-agents do not win from this one.</p><SpinPromoManager admin /></> : tab === 'free' ? <FreeCodesManager admin /> : tab === 'groups' ? <GroupsPanel /> : tab === 'withdrawals' ? (
         <Panel title="Withdrawal requests">
           {wo.data && <><PayModeSwitch what="withdrawals" paystack={wo.data.byPaystack} onChanged={refreshW} /><PayoutSummary o={wo.data} /><WithdrawLimits o={wo.data} onSaved={refreshW} /><a className="btn btn-light btn-sm" href="/api/admin/withdrawals/records" download style={{ marginBottom: 14 }}>Download all records</a></>}
           {sent && <div style={{ margin: '12px 0' }}><Alert kind={sent.startsWith('Not sent') ? 'warn' : 'success'}>{sent}</Alert></div>}

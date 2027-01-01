@@ -24,6 +24,9 @@ import {
 } from '../services/orders.js';
 import { adminAdjustWallet, confirmDeposit, walletBalance } from '../services/wallet.js';
 import { clearEtaCache } from '../services/eta.js';
+import { birthdayGift, birthdayList, birthdaySettings, birthdaySms } from '../services/birthdays.js';
+import { REPEAT } from '../services/repeats.js';
+import { supplierStates } from '../services/supplierready.js';
 import { VERIFIED_SINCE, recheckUnverified, smsAgents, tellAgents, verifiedNow } from '../services/verifiednow.js';
 import { createAgentVouchers, adminAgentPlan, adminMakeAgent, adminMakeFullAgent, adminAgentStatus, agentBalance, leaderboard, storePrices, type AgentRow } from '../services/agents.js';
 import { adminWheel, nextWheelSettings } from '../services/agentwheel.js';
@@ -74,7 +77,7 @@ function adminOrderRow(o: any, ctx: Ctx) {
     customer: o.customer_name ? `${o.customer_name}` : 'Guest', customerEmail: isNoEmail(o.contact_email) ? '' : full ? o.contact_email : maskEmail(o.contact_email),
     totalMinor: o.total_minor, paymentStatus: o.payment_source === 'wallet' ? 'wallet' : o.payment_status || 'none', supplierReference: o.supplier_reference, fulfilmentMode: o.fulfilment_mode,
     payRef: o.pay_ref ?? null, paidAt: o.paid_at ?? null, gb: o.product_snapshot?.data_mb ? Math.round((Number(o.product_snapshot.data_mb) / 1024) * 100) / 100 : null,
-    escalated: o.escalated, investigating: !!o.investigating_at, isTest: o.is_test, createdAt: o.created_at, deliveredAt: o.delivered_at ?? null, updatedAt: o.updated_at,
+    repeat: o.repeat ?? null, escalated: o.escalated, investigating: !!o.investigating_at, isTest: o.is_test, createdAt: o.created_at, deliveredAt: o.delivered_at ?? null, updatedAt: o.updated_at,
     cancelledBy: o.cancelled_at ? o.cancelled_by_name || 'Agent' : null, cancelledByRole: o.cancelled_by_role ?? null, cancelledAt: o.cancelled_at ?? null,
     store: o.via_store ? o.store_name ?? 'Agent store' : null, sellerRole: o.via_store ? (o.store_is_reseller ? 'Sub-Agent' : 'Agent') : null, parentStore: o.via_store && o.store_is_reseller ? o.parent_store ?? null : null, discountMinor: Number(o.discount_minor ?? 0),
   };
@@ -248,7 +251,7 @@ export function registerAdminRoutes(r: Router) {
     const rows = await q(`SELECT o.*, u.full_name AS customer_name, cu.full_name AS cancelled_by_name, st.store_name AS store_name, (st.parent_agent_id IS NOT NULL) AS store_is_reseller, pst.store_name AS parent_store,
         (SELECT status FROM payments py WHERE py.order_id = o.id ORDER BY (py.status='success') DESC, py.id DESC LIMIT 1) AS payment_status,
         (SELECT py.provider_reference FROM payments py WHERE py.order_id = o.id ORDER BY (py.status='success') DESC, py.id DESC LIMIT 1) AS pay_ref,
-        count(*) OVER()::int AS total
+        ${REPEAT} AS repeat, count(*) OVER()::int AS total
       FROM orders o LEFT JOIN users u ON u.id = o.user_id LEFT JOIN users cu ON cu.id = o.cancelled_by_user_id LEFT JOIN agents st ON st.id = o.agent_id AND o.via_store LEFT JOIN agents pst ON pst.id = st.parent_agent_id
       WHERE ($1::text IS NULL OR o.status = $1 OR ($1 = 'unpaid' AND o.status IN ('pending_payment','payment_failed','expired'))) AND ($2::text IS NULL OR o.network_code = $2)
         AND ($3::text IS NULL OR o.reference ILIKE '%' || $3 || '%' OR o.recipient_phone LIKE '%' || $3 || '%' OR o.contact_email ILIKE '%' || $3 || '%' OR o.supplier_reference ILIKE '%' || $3 || '%' OR EXISTS (SELECT 1 FROM payments sp WHERE sp.order_id = o.id AND sp.provider_reference ILIKE '%' || $3 || '%') OR EXISTS (SELECT 1 FROM delivery_attempts sa WHERE sa.order_id = o.id AND (sa.supplier_reference ILIKE '%' || $3 || '%' OR sa.request_id ILIKE '%' || $3 || '%')) OR st.store_name ILIKE '%' || $3 || '%')
@@ -262,7 +265,7 @@ export function registerAdminRoutes(r: Router) {
   });
 
   r.get('/api/admin/orders/:ref', requirePerm('orders.view'), async (ctx) => {
-    const o = await one(`SELECT o.*, u.full_name AS customer_name, u.email AS customer_email, u.id AS customer_id, a.referral_code AS agent_code,
+    const o = await one(`SELECT o.*, ${REPEAT} AS repeat, u.full_name AS customer_name, u.email AS customer_email, u.id AS customer_id, a.referral_code AS agent_code,
         a.store_name AS agent_store, a.slug AS agent_slug, pa.store_name AS parent_store, cu.full_name AS cancelled_by_name
       FROM orders o LEFT JOIN users u ON u.id = o.user_id LEFT JOIN agents a ON a.id = o.agent_id LEFT JOIN agents pa ON pa.id = o.parent_agent_id
       LEFT JOIN users cu ON cu.id = o.cancelled_by_user_id WHERE o.reference = $1`, [ctx.params.ref.toUpperCase()]);
@@ -849,11 +852,17 @@ export function registerAdminRoutes(r: Router) {
       FROM blocked_numbers b LEFT JOIN agents a ON a.id = b.last_store_id
       WHERE ($1 = '' OR b.phone LIKE '%' || $1 || '%') AND NOT ${VERIFIED_SINCE} ORDER BY b.last_seen DESC LIMIT 1000`, [term]);
     const moved = (await one<{ n: number }>(`SELECT count(DISTINCT b.phone)::int AS n FROM blocked_numbers b WHERE ($1 = '' OR b.phone LIKE '%' || $1 || '%') AND ${VERIFIED_SINCE}`, [term]))!.n;
-    return { total: rows.length, moved, items: rows.map((x: any) => ({ id: Number(x.id), phone: x.phone, network: x.network_code, attempts: Number(x.attempts), firstSeen: x.first_seen, lastSeen: x.last_seen, source: x.last_source, blocked: x.blocked !== false, state: x.state || null, store: x.store_name || null })) };
+    const can1 = await supplierStates(rows.filter((x: any) => x.network_code === 'MTN').map((x: any) => x.phone));
+    return { total: rows.length, moved, items: rows.map((x: any) => ({ suppliers: can1[x.phone] ?? [], id: Number(x.id), phone: x.phone, network: x.network_code, attempts: Number(x.attempts), firstSeen: x.first_seen, lastSeen: x.last_seen, source: x.last_source, blocked: x.blocked !== false, state: x.state || null, store: x.store_name || null })) };
   });
 
   // Numbers that were refused before and are verified now, by customer and by agent.
-  r.get('/api/admin/blocked-numbers/verified', requirePerm('orders.view'), async () => verifiedNow());
+  r.get('/api/admin/blocked-numbers/verified', requirePerm('orders.view'), async () => { const d = await verifiedNow(); const open = [...d.customers, ...d.agents.flatMap((g: any) => g.numbers)].filter((x: any) => !x.bought); const s1 = await supplierStates(open.filter((x: any) => x.network === 'MTN').map((x: any) => x.phone)); for (const x of open as any[]) x.suppliers = s1[x.phone] ?? []; return d; });
+  // ---------- Birthdays of agents and sub-agents ----------
+  r.get('/api/admin/birthdays', requirePerm('agents.manage'), async () => birthdayList());
+  r.post('/api/admin/birthdays/settings', requirePerm('agents.manage'), async (ctx) => { const b = z.object({ auto: z.boolean(), text: z.string().trim().min(5, 'Write the message').max(300) }).parse(ctx.body); await birthdaySettings(ctx, b.auto, b.text); return { ok: true }; });
+  r.post('/api/admin/birthdays/:id/sms', requirePerm('agents.manage'), async (ctx) => birthdaySms(ctx, zId.parse(ctx.params.id)));
+  r.post('/api/admin/birthdays/:id/gift', requirePerm('orders.fulfil'), async (ctx) => birthdayGift(ctx, zId.parse(ctx.params.id), z.object({ product_id: zId }).parse(ctx.body).product_id));
   r.post('/api/admin/blocked-numbers/recheck', requirePerm('orders.fulfil'), async (ctx) => recheckUnverified(ctx));
   r.post('/api/admin/blocked-numbers/sms-agents', requirePerm('agents.manage'), async (ctx) => smsAgents(ctx, z.object({ ids: z.array(zId).min(1).max(100) }).parse(ctx.body).ids));
   r.post('/api/admin/blocked-numbers/tell-agents', requirePerm('agents.manage'), async (ctx) => tellAgents(ctx, z.object({ ids: z.array(zId).min(1).max(500) }).parse(ctx.body).ids));

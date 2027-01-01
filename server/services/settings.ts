@@ -87,6 +87,9 @@ export const settingSchemas = {
     withdraw_fee_bps: z.number().int().min(0).max(2000).optional(),
     // Who sends the money of an approved withdrawal: the owner by hand (default), or Paystack.
     withdraw_by: z.enum(['hand', 'paystack']).optional(),
+    // Birthday SMS to agents and sub-agents: by itself on the day, and the words ({name} = first name).
+    birthday_sms: z.boolean().optional(),
+    birthday_text: z.string().trim().min(5).max(300).optional(),
     sub_min_withdrawal_minor: z.number().int().min(0).max(10_000_000).optional(),
     sub_max_withdrawal_minor: z.number().int().min(0).max(100_000_000).optional(),
     // Announcement banners the owner writes for agents and resellers (shown at the top of their dashboards).

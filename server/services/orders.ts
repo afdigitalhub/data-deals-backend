@@ -23,6 +23,7 @@ import { clearUnpaidAfa, reconcileServicePayments } from './storeservices.js';
 import { agentBySlug, agentByUser, creditStoreProfit, normalizeCode, promoUses, reconcileFeePayments, reverseStoreProfit, storeQuote, agentRenewalReminders } from './agents.js';
 import { availablePhoneCredits, reservePhoneCredit, voidSpinFromOrder } from './orderspin.js';
 import { linkForOrder } from './refgift.js';
+import { sentByHand } from './repeats.js';
 import { availableInviteCredits, platformPromo, releaseInviteCredit, rewardDiscountBps, rewardsOnDelivered, rewardsOnRefund } from './rewards.js';
 export { customerStatus, customerTimeline } from './status.js';
 export { clearEtaCache } from './eta.js';
@@ -840,6 +841,7 @@ export async function periodicTasks() {
   await (await import('./shaizy.js')).speedNews().catch((e) => log.warn('speed news failed', { err: e }));
   await checkFasterSupplier().catch((e) => log.warn('supplier speed check failed', { err: e }));
   await birthdayGreetings().catch((e) => log.warn('birthday greetings failed', { err: e }));
+  await (await import('./supplierready.js')).keepChecking().catch((e) => log.warn('number queue failed', { err: e }));
   await unpaidOrderAlerts().catch((e) => log.warn('unpaid order alerts failed', { err: e }));
   await pollServiceOrders().catch((e) => log.warn('service orders poll failed', { err: e }));
   await fillMissingCosts().catch((e) => log.warn('cost fill failed', { err: e }));
@@ -1285,6 +1287,7 @@ export async function adminSendAgain(ctx: Ctx, reference: string, input: { note:
       await db.query(`UPDATE delivery_attempts SET status = 'failed', error_message = 'Closed by admin: checked with the supplier and it was not delivered', completed_at = now() WHERE order_id = $1 AND status IN ('sending','pending','unknown')`, [o.id]);
       await addEvent(db, o.id, 'attempt_closed', `Admin checked with the supplier and confirmed the earlier request (${open.length}) was not delivered`, admin);
     }
+    if (!input.supplierChecked) { const h = await sentByHand(o.reference, db); if (h) throw conflict(`You already sent ${h.product} to ${o.recipient_phone} by hand after this order was paid (${h.reference}). If that was for this order, mark it Delivered. If this is a different order, tick "I checked with the supplier: it was not delivered" and send again.`, 'sent_by_hand'); }
     let supplierName: string | null = null;
     if (input.supplierId) {
       const s = await one('SELECT * FROM suppliers WHERE id = $1', [input.supplierId], db);
@@ -1349,15 +1352,16 @@ export async function birthdayGreetings() {
   const rows = await q<any>(`UPDATE agents SET birthday_greeted_year = $2 WHERE birth_date IS NOT NULL AND substr(birth_date, 6, 5) = $1 AND status IN ('active','paused') AND COALESCE(birthday_greeted_year, 0) < $2
       RETURNING id, user_id, store_name, name`, [md, year]);
   if (!rows.length) return;
-  const staff = (await q<{ id: number }>(`SELECT id FROM users WHERE role <> 'customer' AND status = 'active'`)).map((u) => Number(u.id));
+  const staff = (await q<{ id: number }>(`SELECT id FROM users WHERE role <> 'customer' AND status = 'active'`)).map((u) => Number(u.id)); const bySms = !!((await getSetting('agents')) as any)?.birthday_sms;
   for (const a of rows) {
+    if (bySms) await (await import('./birthdays.js')).birthdaySms(null, Number(a.id), now).catch((e) => log.warn('birthday sms failed', { err: e }));
     const first = String(a.name || '').trim().split(/\s+/)[0] || 'friend';
     const title = `Happy birthday, ${first}! \u{1F382}`;
     const body = 'Everyone at AIG Data Solution wishes you a blessed year ahead. Thank you for selling with us.';
     await notify({ userId: Number(a.user_id), type: 'birthday', title, body });
     await queueUserPush([Number(a.user_id)], { title, body, url: '/agent', tag: 'birthday' }, `birthday:${a.id}:${year}`);
-    for (const sid of staff) await notify({ userId: sid, type: 'birthday', title: `\u{1F382} Birthday today: ${a.store_name || a.name}`, body: `${a.name} is celebrating a birthday today. Send them a message to say congratulations.` }).catch(() => {});
-    if (staff.length) await queueUserPush(staff, { title: `\u{1F382} Birthday today: ${a.store_name || a.name}`, body: `${a.name} (${a.store_name || 'agent'}) is celebrating a birthday today. Send them a message to say congratulations.`, url: '/admin/agents', tag: 'birthday-admin' }, `birthday-admin:${a.id}:${year}`);
+    for (const sid of staff) await notify({ userId: sid, type: 'birthday', title: `\u{1F382} Birthday today: ${a.store_name || a.name}`, body: `${a.name} is celebrating a birthday today. Open Agents, Birthdays, to send an SMS or free data.` }).catch(() => {});
+    if (staff.length) await queueUserPush(staff, { title: `\u{1F382} Birthday today: ${a.store_name || a.name}`, body: `${a.name} (${a.store_name || 'agent'}) is celebrating a birthday today. Send an SMS or free data.`, url: '/admin/agents?tab=birthdays', tag: 'birthday-admin' }, `birthday-admin:${a.id}:${year}`);
   }
 }
 

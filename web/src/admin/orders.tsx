@@ -3,6 +3,7 @@ import { post } from '../lib/api';
 import { NETWORK_META, dateTime, ghs } from '../lib/format';
 import { Link, navigate, useLocation, usePageTitle } from '../lib/router';
 import { Alert, CopyButton, Field, Input, Loading, Modal, NetworkBadge, StatusPill, Spinner, Textarea, errMsg } from '../components/ui';
+import { RepeatMark } from './marks';
 import { Pager, Panel, useLoad } from './common';
 import { OrderCard, Hl, type OrderCardData } from '../components/OrderCard';
 import { IcBack, IcCheckCircle, IcChat } from '../components/icons';
@@ -106,6 +107,7 @@ export function OrdersPage({ queue }: { queue?: 'manual' | 'review' | 'failed' |
         <div className="only-narrow ocard-list">{data.orders.map((o: any) => (
           <OrderCard key={o.reference} hl={term} onOpen={() => navigate(`/admin/orders/${o.reference}`)} check={canBulk ? { checked: sel.has(o.reference), onChange: (on) => tog(o.reference, on) } : undefined}
             o={{ reference: o.reference, network: o.network, product: o.product, status: o.status, totalMinor: o.totalMinor, phone: o.recipientPhone, createdAt: o.createdAt, deliveredAt: o.deliveredAt, supplierReference: o.supplierReference, payRef: o.payRef, paidAt: o.paidAt, gb: o.gb, soldBy: o.store ? `${o.store} (${o.sellerRole || 'store'})` : 'Main site', note: o.cancelledBy ? `Cancelled by ${o.cancelledBy}` : null } as OrderCardData}>
+            <RepeatMark r={o.repeat} />
             {UNPAID.includes(o.status) && <VerifyPayment reference={o.reference} onDone={reload} />}
             {(o.status === 'failed' || (['needs_review', 'queued'].includes(o.status) && o.paidAt) || (o.status === 'processing' && o.paidAt && Date.now() - new Date(o.paidAt).getTime() > 86_400_000)) && <button type="button" className="btn btn-light btn-sm" style={{ marginTop: 8 }} onClick={(e) => { e.stopPropagation(); navigate(`/admin/orders/${o.reference}?do=refund`); }}>Refund</button>}
             {canBulk && liveSups.length > 0 && ['needs_review', 'queued', 'failed', 'paid'].includes(o.status) && <QuickSend ref0={o.reference} sups={liveSups} onPick={(sp) => setQuick({ ref: o.reference, supplier: sp })} />}
@@ -121,7 +123,7 @@ export function OrdersPage({ queue }: { queue?: 'manual' | 'review' | 'failed' |
                 <td>{o.customer}<div className="tiny muted">{o.customerEmail}</div></td>
                 <td className="nowrap"><Hl text={o.recipientPhone} term={term} /></td>
                 <td><NetworkBadge code={o.network} size="sm" /></td>
-                <td>{o.product}</td>
+                <td>{o.product}<RepeatMark r={o.repeat} /></td>
                 <td className="small">{o.store ? <><b>{o.store}</b><div className="tiny muted">{o.sellerRole}{o.parentStore ? ` of ${o.parentStore}` : ''}</div></> : <span className="muted">Main site</span>}</td>
                 <td className="num nowrap">{ghs(o.totalMinor)}</td>
                 <td><StatusPill status={o.paymentStatus === 'none' ? 'initialized' : o.paymentStatus} label={o.paymentStatus === 'none' ? 'None' : o.paymentStatus === 'wallet' ? 'Wallet' : undefined} /></td>
@@ -179,6 +181,7 @@ export function OrderDetailPage({ reference }: { reference: string }) {
   return (
     <>
       <button className="btn btn-ghost btn-sm" onClick={() => history.length > 1 ? history.back() : navigate('/admin/orders')} style={{ paddingLeft: 0 }}><IcBack width={18} height={18} />Back</button>
+      <RepeatMark r={o.repeat} />
       <div className="admin-head">
         <div><div className="row" style={{ gap: 8 }}><h1 className="mono">{o.reference}</h1><CopyButton text={o.reference} /></div><div className="row small" style={{ marginTop: 6, gap: 8 }}><StatusPill status={o.status} label={o.statusLabel} />{o.is_test && <span className="tag-test">TEST ORDER</span>}{o.escalated && <span className="pill pill-danger">Escalated</span>}<span className="muted">Created {dateTime(o.created_at)}</span></div></div>
         <div className="row">

@@ -64,7 +64,7 @@ export async function myNumberList(ctx: Ctx) {
 export async function checkDueNumbers(only?: string[]): Promise<number> {
   const due = await q<{ phone: string }>(`UPDATE number_checks SET checked_at = now(), checks = checks + 1 WHERE phone IN (
       SELECT phone FROM number_checks WHERE status <> 'ready' AND asked_at > now() - interval '7 days' AND ($1::text[] IS NULL OR phone = ANY($1::text[]))
-        AND (checked_at IS NULL OR checked_at < now() - CASE WHEN status = 'refused' THEN interval '3 hours' WHEN asked_at > now() - interval '30 minutes' THEN interval '2 minutes' ELSE interval '10 minutes' END)
+        AND (checked_at IS NULL OR checked_at < now() - CASE WHEN status = 'refused' THEN interval '3 hours' WHEN asked_at > now() - interval '30 minutes' THEN interval '2 minutes' WHEN checks > 30 THEN interval '1 hour' ELSE interval '10 minutes' END)
       ORDER BY checked_at NULLS FIRST LIMIT $2 FOR UPDATE SKIP LOCKED) RETURNING phone`, [only ?? null, PER_ROUND]);
   const ready: string[] = []; const queue = due.map((d) => d.phone);
   await Promise.all(Array.from({ length: LANES }, async () => {
@@ -74,7 +74,7 @@ export async function checkDueNumbers(only?: string[]): Promise<number> {
       else await q(`UPDATE number_checks SET status = $2 WHERE phone = $1 AND status <> 'ready'`, [p, a.pending ? 'checking' : 'refused']);
     }
   }));
-  if (ready.length) await tellReady(ready);
+  if (ready.length) { await tellReady(ready); await (await import('./supplierready.js')).tellOwnerReady(ready).catch(() => {}); }
   return due.length;
 }
 

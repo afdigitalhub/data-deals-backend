@@ -1,6 +1,7 @@
 // Stage 4 admin screens: suppliers & routing, hold list, cancelled & refunds, messages, contacts,
 // site & brand (edit everything without code) and two-step verification.
 import { copyToClipboard } from '../components/OrderCard';
+import { RepeatMark } from './marks';
 import { welcomeStyle } from '../components/layout';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import qrcode from 'qrcode-generator';
@@ -292,6 +293,7 @@ export function HoldsPage() {
                       <div className="tiny muted">{o.reasonLabel} · paid {o.paidAt ? timeAgo(o.paidAt) : '—'} · {o.store ? `${o.store} store` : o.customer || 'Guest'}{o.routedTo ? ` · sent to ${o.routedTo}` : ''}</div>
                     </div>
                     <div className="hold-side"><b className="num">{ghs(o.totalMinor)}</b><Link to={`/admin/orders/${o.reference}`} className="mono tiny link" onClick={(e) => e.stopPropagation()}>{o.reference}</Link></div>
+                    {o.repeat && <div style={{ flex: '1 0 100%' }}><RepeatMark r={o.repeat} /></div>}
                   </label>
                 ))}
               </div>
@@ -332,6 +334,7 @@ function RefundRequests({ items, byHand, canRefund, onDone, title = 'To review' 
             <div className="row between" style={{ gap: 10 }}><b>{x.product} · {x.recipient}</b><b className="nowrap">{ghs(x.amountMinor)}</b></div>
             <div className="small muted">{x.requestedBy} · {dateTime(x.createdAt)}</div>
             <div className="small" style={{ margin: '4px 0 8px', overflowWrap: 'anywhere' }}>{x.reason}</div>
+            {!x.delivered && <RepeatMark r={x.repeat} />}
             <dl className="kv">
               <dt>Order</dt><dd><Link to={`/admin/orders/${x.reference}`} className="link mono">{x.reference}</Link></dd>
               <dt>We got the money</dt><dd>{x.paidAt ? dateTime(x.paidAt) : 'Not recorded'}</dd>
@@ -1036,10 +1039,11 @@ function PriceListModal({ s, onClose }: { s: any; onClose: () => void }) {
 export function SendFromSupplierPage() {
   usePageTitle('Send from a supplier');
   const { data, error } = useLoad<any>('/api/admin/send-options');
-  const [supplier, setSupplier] = useState('');
+  const [from] = useState<any>(() => { try { const x = JSON.parse(sessionStorage.getItem('aig_send') || 'null'); sessionStorage.removeItem('aig_send'); return x; } catch { return null; } });
+  const [supplier, setSupplier] = useState(from?.supplier ? String(from.supplier) : '');
   const [net, setNet] = useState('MTN');
   const [product, setProduct] = useState('');
-  const [phones, setPhones] = useState('');
+  const [phones, setPhones] = useState(() => (from?.phones ?? []).join('\n'));
   const [note, setNote] = useState('');
   const [key, setKey] = useState(() => `b${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`);
   const [busy, setBusy] = useState(false);
@@ -1052,7 +1056,7 @@ export function SendFromSupplierPage() {
   // MTN Express has its own line in the network list, so it is easy to find and never mixed up with the normal bundles.
   const prods = data.products.filter((p: any) => (net === 'EXPRESS' ? p.express : p.network === net && !p.express));
   const hub = data.suppliers.find((s: any) => s.express);
-  const list = phones.split(/[\s,;]+/).filter(Boolean);
+  const list = phones.split(/[\s,;]+/).filter(Boolean) as string[];
   const body = (confirm: boolean) => ({ supplier_id: Number(supplier), product_id: Number(product), phones: list, batch_key: key, note: note || null, confirm });
   const check = async () => { setBusy(true); setErr(''); setRes(null); try { setPrev(await post<any>('/api/admin/send-from-supplier', body(false))); } catch (e) { setErr(errMsg(e)); setPrev(null); } finally { setBusy(false); } };
   const send = async () => { setBusy(true); setErr(''); try { setRes(await post<any>('/api/admin/send-from-supplier', body(true))); setPrev(null); setPhones(''); setNote(''); setKey(`b${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`); } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); } };

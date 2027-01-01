@@ -20,7 +20,7 @@ test('all accounts: kinds, suspend, reactivate (agent follows), delete rules', a
   await sql(`INSERT INTO agents (user_id, name, phone, referral_code, store_name, slug, status, parent_agent_id) VALUES ($1,'B','0245000003','RB','Store B','store-b','active',$2)`, [sub, parent]);
   const all = (await owner.get('/api/admin/customers')).data.customers;
   const kind = (id) => all.find((x) => x.id === id).kind;
-  assert.equal(kind(cust), 'Customer'); assert.equal(kind(ag), 'Agent'); assert.equal(kind(sub), 'Reseller');
+  assert.equal(kind(cust), 'Customer'); assert.equal(kind(ag), 'Agent'); assert.equal(kind(sub), 'Sub-Agent');
   assert.equal((await owner.get('/api/admin/customers?kind=subagent')).data.customers.length, 1);
 
   assert.equal((await owner.post(`/api/admin/customers/${ag}/restrict`, { reason: 'Testing suspend' })).status, 200);

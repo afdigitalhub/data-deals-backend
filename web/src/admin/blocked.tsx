@@ -6,6 +6,7 @@ import { Link, navigate, usePageTitle } from '../lib/router';
 import { Alert, Loading, Modal, NetworkBadge, Spinner, StatusPill, errMsg } from '../components/ui';
 import { CopyAll, CopyRow, copyToClipboard } from '../components/OrderCard';
 import { Panel, useLoad } from './common';
+import { SupplierChips, orderFor } from './marks';
 
 /** Numbers that paid, could not receive data and got their money back (or are waiting for it). Kept for good. */
 function RefundedNumbers() {
@@ -44,7 +45,7 @@ function RefundedNumbers() {
   );
 }
 
-type Num = { phone: string; name: string | null; bought: boolean; told: boolean; texted?: boolean; checkedAt: string | null };
+type Num = { phone: string; name: string | null; bought: boolean; told: boolean; texted?: boolean; suppliers?: any[]; checkedAt: string | null };
 /** Refused before, verified now. Customers of the main website first, then each agent with his own numbers. */
 function VerifiedNow() {
   usePageTitle('Verified numbers');
@@ -71,13 +72,13 @@ function VerifiedNow() {
         <label className="check small"><input type="checkbox" checked={old} onChange={(e) => { setOld(e.target.checked); setPick(new Set()); setPickA(new Set()); }} />Show the ones that already got data{data ? ` (${[...data.customers, ...data.agents.flatMap((g: any) => g.numbers)].filter((x: Num) => x.bought).length})` : ''}</label></div>
       {!data ? <Loading /> : who === 'customers' ? <Panel title="Customers of the main website">
         {customers.length === 0 ? <div className="small muted">{old ? 'None yet.' : 'None right now. Tap Check all again to ask the network.'}</div> : <>
-          <div className="pick-bar"><label><input type="checkbox" checked={allC} onChange={() => setPick(allC ? new Set() : new Set(customers.map((c) => c.phone)))} />Select all</label><span className="row" style={{ gap: 8 }}><button className="btn btn-light btn-sm" disabled={!chosen.length} onClick={() => copy(chosen)}>Copy{chosen.length ? ` (${chosen.length})` : ''}</button>{!old && <button className="btn btn-dark btn-sm" disabled={!chosen.length} onClick={() => sms(chosen)}>Send SMS</button>}</span></div>
-          <ul className="pick-list">{customers.map((c) => <li key={c.phone} className={pick.has(c.phone) ? 'on' : ''}><label><input type="checkbox" checked={pick.has(c.phone)} onChange={() => setPick(flip(pick, c.phone))} /><span><b>{c.phone}</b><small>{[c.name, c.bought ? 'Already got data' : c.checkedAt ? `Verified ${dateTime(c.checkedAt)}` : 'Verified'].filter(Boolean).join(' · ')}</small></span></label></li>)}</ul></>}
+          <div className="pick-bar can-wrap"><label><input type="checkbox" checked={allC} onChange={() => setPick(allC ? new Set() : new Set(customers.map((c) => c.phone)))} />Select all</label><span className="row" style={{ gap: 8 }}><button className="btn btn-light btn-sm" disabled={!chosen.length} onClick={() => copy(chosen)}>Copy{chosen.length ? ` (${chosen.length})` : ''}</button>{!old && <button className="btn btn-light btn-sm" disabled={!chosen.length || chosen.length > 30} onClick={() => orderFor(chosen, customers.find((c) => c.phone === chosen[0])?.suppliers)}>Order</button>}{!old && <button className="btn btn-dark btn-sm" disabled={!chosen.length} onClick={() => sms(chosen)}>Send SMS</button>}</span></div>
+          <ul className="pick-list">{customers.map((c) => <li key={c.phone} className={pick.has(c.phone) ? 'on' : ''}><label><input type="checkbox" checked={pick.has(c.phone)} onChange={() => setPick(flip(pick, c.phone))} /><span><b>{c.phone}</b><small>{[c.name, c.bought ? 'Already got data' : c.checkedAt ? `Verified ${dateTime(c.checkedAt)}` : 'Verified'].filter(Boolean).join(' · ')}</small></span></label>{!old && <SupplierChips list={c.suppliers} />}</li>)}</ul></>}
       </Panel> : <Panel title="Agents and sub-agents">
         {agents.length === 0 ? <div className="small muted">{old ? 'None yet.' : 'None right now. Tap Check all again to ask the network.'}</div> : <>
           {!old && <div className="pick-bar can-wrap"><label><input type="checkbox" checked={allA} disabled={!fresh.length} onChange={() => setPickA(allA ? new Set() : new Set(fresh.map((g) => g.id)))} />Select all</label><span className="row" style={{ gap: 8 }}>{data.smsOn && <button className="btn btn-light btn-sm" disabled={!smsA.length || !!busy} onClick={() => setText(smsA)}>SMS{smsA.length ? ` (${smsA.length})` : ''}</button>}<button className="btn btn-dark btn-sm" disabled={!chosenA.length || busy === 'tell'} onClick={() => tell(chosenA)}>{busy === 'tell' ? <Spinner /> : `Tell them${chosenA.length ? ` (${chosenA.length})` : ''}`}</button></span></div>}
           <ul className="pick-list vn-agents">{agents.map((g) => { const can = !old && fresh.includes(g); return <li key={g.id}><label>{can && <input type="checkbox" checked={pickA.has(g.id)} onChange={() => setPickA(flip(pickA, g.id))} />}<span><b>{g.store}</b><small>{g.reseller ? 'Sub-Agent' : 'Agent'} · {g.list.length} number{g.list.length === 1 ? '' : 's'}{old ? '' : `${g.canTell ? (canTell(g) ? '' : ' · Told already') : ' · No login'}${g.list.every((x: Num) => x.texted) ? ' · SMS sent' : ''}`}</small></span></label>
-            <p className="vn-nums">{g.list.map((x: Num) => <span key={x.phone}>{x.phone}</span>)}</p><div className="row" style={{ gap: 8 }}><button type="button" className="btn btn-light btn-sm" onClick={() => copy(g.list.map((x: Num) => x.phone))}>Copy</button>{!old && canSms(g) && <button type="button" className="btn btn-light btn-sm" disabled={!!busy} onClick={() => setText([g])}>SMS</button>}{!old && g.phone && <a className="btn btn-light btn-sm" target="_blank" rel="noopener" href={`https://wa.me/${intl(g.phone)}?text=${encodeURIComponent(words(g))}`}>WhatsApp</a>}</div></li>; })}</ul>
+            <p className="vn-nums">{g.list.map((x: Num) => <span key={x.phone}>{x.phone}</span>)}</p>{!old && <SupplierChips list={g.list[0]?.suppliers} />}<div className="row" style={{ gap: 8 }}><button type="button" className="btn btn-light btn-sm" onClick={() => copy(g.list.map((x: Num) => x.phone))}>Copy</button>{!old && <button type="button" className="btn btn-light btn-sm" onClick={() => orderFor(g.list.map((x: Num) => x.phone), g.list[0]?.suppliers)}>Order</button>}{!old && canSms(g) && <button type="button" className="btn btn-light btn-sm" disabled={!!busy} onClick={() => setText([g])}>SMS</button>}{!old && g.phone && <a className="btn btn-light btn-sm" target="_blank" rel="noopener" href={`https://wa.me/${intl(g.phone)}?text=${encodeURIComponent(words(g))}`}>WhatsApp</a>}</div></li>; })}</ul>
           {!old && <p className="tiny muted">Tell them sends each one only their own numbers, in their inbox and on their phone. It is free. SMS goes to the phone number they registered with and uses your SMS credit.</p>}</>}
       </Panel>}
       {text && <Modal title={text.length === 1 ? `SMS to ${text[0].store}` : `SMS to ${text.length} agents`} onClose={() => setText(null)}>
@@ -117,7 +118,7 @@ function AllUnverified({ onVerified }: { onVerified: () => void }) {
   return (
     <>
       <div className="admin-head"><h1>Unverified numbers</h1><button className="btn btn-light btn-sm" onClick={reload}>{loading ? <Spinner /> : 'Refresh'}</button></div>
-      <p className="muted small" style={{ marginTop: -6 }}>Numbers the supplier says are not verified for data bundles, saved here every time, whether we stopped the sale or let it through. Tap a card to select it. Newest first.{data?.moved ? <> <button type="button" className="link" onClick={onVerified}>{data.moved} verified number{data.moved === 1 ? '' : 's'} moved to Verified</button>.</> : ''}</p>
+      <p className="muted small" style={{ marginTop: -6 }}>Numbers the supplier says are not verified for data bundles, saved here every time, whether we stopped the sale or let it through. The website asks about them again by itself. Newest first.{data?.moved ? <> <button type="button" className="link" onClick={onVerified}>{data.moved} verified number{data.moved === 1 ? '' : 's'} moved to Verified</button>.</> : ''}</p>
       <form className="search-row" onSubmit={(e) => { e.preventDefault(); setTerm(q.trim()); setSel(new Set()); }}><input className="input" placeholder="Search a phone number" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search a phone number" /><button className="btn btn-dark">Search</button></form>
       {error && <Alert>{error}</Alert>}
       {!data ? <Loading /> : items.length === 0 ? <div className="panel empty">{data.moved ? (term ? 'This number is verified now. Open Verified to see it.' : 'No unverified number right now.') : 'No unverified numbers yet.'} They are recorded here when a customer tries to buy for a number the supplier has not verified.</div> : (
@@ -143,6 +144,7 @@ function AllUnverified({ onVerified }: { onVerified: () => void }) {
               <div className="ocard-line"><span className="ocard-label">First tried</span><span>{dateTime(i.firstSeen)}</span></div>
               <div className="ocard-line"><span className="ocard-label">Last tried</span><span>{dateTime(i.lastSeen)}</span></div>
               {i.store && <div className="ocard-line"><span className="ocard-label">Store</span><span>{i.store}</span></div>}
+              <SupplierChips list={i.suppliers} />
               <CopyAll text={detail(i)} />
             </article>
           ))}</div>

@@ -1,5 +1,6 @@
 // Stage 4 admin power: supplier routing, hold list, order control, cancellations and refunds, messages,
 // saved contacts, uploaded images, two-step login. Every change is audited.
+import { REPEAT } from '../services/repeats.js';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { one, q, tx } from '../db/pool.js';
@@ -82,7 +83,7 @@ async function heldOrders(where: string, params: unknown[]) {
       u.full_name AS customer_name, ag.store_name, (SELECT p.provider_reference FROM payments p WHERE p.order_id = o.id ORDER BY (p.status = 'success') DESC, p.id DESC LIMIT 1) AS pay_ref, o.product_snapshot->>'data_mb' AS data_mb,
       (SELECT e.event_type FROM order_events e WHERE e.order_id = o.id ORDER BY e.id DESC LIMIT 1) AS last_event,
       (SELECT a.status FROM delivery_attempts a WHERE a.order_id = o.id ORDER BY a.attempt_no DESC LIMIT 1) AS last_attempt,
-      NOT EXISTS (SELECT 1 FROM orders d WHERE d.recipient_phone = o.recipient_phone AND d.status = 'successful') AS first_time
+      ${REPEAT} AS repeat, NOT EXISTS (SELECT 1 FROM orders d WHERE d.recipient_phone = o.recipient_phone AND d.status = 'successful') AS first_time
     FROM orders o LEFT JOIN suppliers s ON s.id = o.supplier_id LEFT JOIN suppliers rs ON rs.id = o.route_supplier_id
       LEFT JOIN users u ON u.id = o.user_id LEFT JOIN agents ag ON ag.id = o.agent_id AND o.via_store
     WHERE (${HELD}) ${where} ORDER BY o.paid_at DESC NULLS LAST, o.id DESC LIMIT 500`, params);
@@ -187,7 +188,7 @@ export function registerControlRoutes(r: Router) {
       groups.get(k).orders.push({
         reference: o.reference, status: o.status, word: customerStatus(o.status).label, reason, reasonLabel: HOLD_LABEL[reason], product: o.product, totalMinor: Number(o.total_minor),
         paidAt: o.paid_at, placedAt: o.created_at, payRef: o.pay_ref, gb: o.data_mb ? Math.round((Number(o.data_mb) / 1024) * 100) / 100 : null, supplier: o.supplier_name, routedTo: o.route_supplier_name, customer: o.customer_name, store: o.store_name, isTest: o.is_test, payment: o.payment_source,
-        canSend: o.last_attempt !== 'unknown' && o.last_attempt !== 'pending' && o.last_attempt !== 'sending',
+        repeat: o.repeat ?? null, canSend: o.last_attempt !== 'unknown' && o.last_attempt !== 'pending' && o.last_attempt !== 'sending',
       });
     }
     const counts: Record<string, number> = {};
@@ -270,7 +271,7 @@ export function registerControlRoutes(r: Router) {
     const method = ctx.query.get('method');
     const supplierId = Number(ctx.query.get('supplier')) || null; const s = findBy(ctx);
     const { from, to } = range(ctx);
-    const rows = await q(`SELECT r.id, r.amount_minor, r.reason, r.status, r.created_at, r.processed_at, r.requested_by_type, r.provider_refund_id, r.proof_txn, r.proof_time, r.payout_momo, r.payout_name, o.status AS order_status, o.delivered_at, o.paid_at, o.contact_phone, o.product_snapshot->>'name' AS product, p.provider_reference AS pay_ref, NULLIF(COALESCE(p.payer, (SELECT x.payer FROM payments x WHERE x.order_id = o.id AND x.status = 'success' ORDER BY x.id LIMIT 1)), '') AS payer, r.notes,
+    const rows = await q(`SELECT r.id, r.amount_minor, r.reason, r.status, r.created_at, r.processed_at, r.requested_by_type, r.provider_refund_id, r.proof_txn, r.proof_time, r.payout_momo, r.payout_name, CASE WHEN r.status IN ('requested','approved') THEN ${REPEAT} END AS repeat, o.status AS order_status, o.delivered_at, o.paid_at, o.contact_phone, o.product_snapshot->>'name' AS product, p.provider_reference AS pay_ref, NULLIF(COALESCE(p.payer, (SELECT x.payer FROM payments x WHERE x.order_id = o.id AND x.status = 'success' ORDER BY x.id LIMIT 1)), '') AS payer, r.notes,
         CASE WHEN o.payment_source = 'wallet' THEN 'wallet' ELSE 'paystack' END AS method,
         o.reference, o.network_code, o.recipient_phone, s.name AS supplier, s.id AS supplier_id, rq.full_name AS requested_by, rv.full_name AS reviewed_by
       FROM refunds r JOIN orders o ON o.id = r.order_id LEFT JOIN suppliers s ON s.id = o.supplier_id LEFT JOIN payments p ON p.id = r.payment_id
@@ -283,7 +284,7 @@ export function registerControlRoutes(r: Router) {
     const list = rows.map((x) => ({
       id: Number(x.id), reference: x.reference, amountMinor: Number(x.amount_minor), reason: x.reason, status: x.status, method: x.method, createdAt: x.created_at, processedAt: x.processed_at,
       network: x.network_code, recipient: x.recipient_phone, supplier: x.supplier, supplierId: x.supplier_id, requestedBy: x.requested_by || (x.requested_by_type === 'admin' ? 'Admin' : 'Customer'), reviewedBy: x.reviewed_by,
-      txnId: x.proof_txn, paidTime: x.proof_time, momo: x.payout_momo, momoName: x.payout_name, paidAt: x.paid_at, contactPhone: x.contact_phone, product: x.product, payRef: x.pay_ref, sentRef: x.provider_refund_id, payer: x.payer,
+      repeat: x.repeat ?? null, txnId: x.proof_txn, paidTime: x.proof_time, momo: x.payout_momo, momoName: x.payout_name, paidAt: x.paid_at, contactPhone: x.contact_phone, product: x.product, payRef: x.pay_ref, sentRef: x.provider_refund_id, payer: x.payer,
       sentTo: x.status !== 'processed' && x.status !== 'processing' ? null : x.method === 'wallet' ? 'Wallet on this website' : x.provider_refund_id ? (x.payer || 'The same MoMo or card that paid') : x.payout_momo ? `${x.payout_momo}${x.payout_name ? ` (${x.payout_name})` : ''}, by hand` : `By hand${x.notes ? `: ${String(x.notes).replace(/^Refunded by hand:\s*/, '')}` : ''}`,
       canSend: ['requested', 'approved'].includes(x.status) && (x.order_status === 'failed' || String(x.reason).startsWith('Duplicate payment')), deliveredAt: x.delivered_at, delivered: x.order_status === 'successful' && !String(x.reason).startsWith('Duplicate payment'),
     }));

@@ -307,7 +307,7 @@ test('reseller price floor is the agent store price; orders stay private to each
   assert.ok(sb.includes(rb.data.reference) && !sb.includes(ra.data.reference));
   assert.equal((await parent.get('/api/agent/orders?q=0241234581')).data.orders.length, 0, 'search never reaches another store');
   const all = (await owner.get('/api/admin/orders?seller=store')).data;
-  assert.ok(all.orders.some((o) => o.reference === rb.data.reference && o.sellerRole === 'Reseller' && o.parentStore === 'Nana Data'));
+  assert.ok(all.orders.some((o) => o.reference === rb.data.reference && o.sellerRole === 'Sub-Agent' && o.parentStore === 'Nana Data'));
   const one = (await owner.get(`/api/admin/orders?seller=${ap.data.agent.id}`)).data.orders.map((o) => o.reference);
   assert.deepEqual(one, [rb.data.reference]);
   assert.ok(all.sellers.some((x) => x.name === 'Kojo Data' && x.reseller));
