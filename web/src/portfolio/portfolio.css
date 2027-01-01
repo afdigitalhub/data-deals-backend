@@ -178,3 +178,6 @@ body { background: transparent; }
 /* Phones: services that are not websites use a short row instead of a tall card */
 @media (max-width: 639px) { .pf-svc:has(.pf-pic:not(.web)) { display: grid; grid-template-columns: 96px minmax(0, 1fr); column-gap: 12px; align-items: start; } .pf-svc .pf-pic:not(.web) { grid-row: span 3; } .pf-svc .pf-pic:not(.web) .pf-shot { aspect-ratio: 3/4; } .pf-svc:has(.pf-pic:not(.web)) > h3 { padding: 2px 2px 0 0; } .pf-svc:has(.pf-pic:not(.web)) > p { padding-left: 0; padding-top: 5px; font-size: .93rem; } .pf .pf-svc:has(.pf-pic:not(.web)) .pf-price { padding: 8px 0 0; } .pf-svc:has(.pf-pic:not(.web)) .pf-btn { grid-column: 1/-1; margin-top: 12px; } }
 @media (max-width: 559px) { .pf-form .two { grid-template-columns: minmax(0, 1fr); } .pf-stat small svg { display: none; } }
+
+/* The 3D logo */
+.pf-brand { display: flex; align-items: center; gap: 11px; font-size: 1.05rem; } .pf-brand img { width: 74px; height: auto; filter: drop-shadow(0 4px 16px rgba(37,99,255,.55)); } .pf-foot-brand > a:first-child { display: inline-flex; align-items: center; gap: 12px; } .pf-foot-brand > a img { width: 86px; height: auto; }

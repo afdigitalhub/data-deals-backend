@@ -35,7 +35,7 @@ const crumbs = (items: Array<[string, string]>) => ({ '@context': 'https://schem
 async function pageMeta(path: string): Promise<Meta> {
   const s = await getStore().catch(() => null);
   const name = s?.name || '3D Interactive';
-  const base = { image: `${config.publicBaseUrl}/icons/og.jpg?v=3`, index: true, status: 200 };
+  const base = { image: `${config.publicBaseUrl}/icons/share.jpg`, index: true, status: 200 };
   const general = `${name} builds websites, apps, data platforms, chatbots and design in Ghana. Order on WhatsApp.`;
   if (path === '/') {
     const url = `${config.publicBaseUrl}/`;
@@ -92,7 +92,7 @@ async function renderIndex(ctx: Ctx, path: string) {
     `<link rel="canonical" href="${esc(canonical)}">`,
     `<meta property="og:type" content="website"><meta property="og:site_name" content="3D Interactive">`,
     `<meta property="og:title" content="${esc(m.title)}"><meta property="og:description" content="${esc(m.description)}">`,
-    `<meta property="og:url" content="${esc(canonical)}"><meta property="og:image" content="${esc(m.image)}">`,
+    `<meta property="og:url" content="${esc(canonical)}"><meta property="og:image" content="${esc(m.image)}">${m.image === `${config.publicBaseUrl}/icons/share.jpg` ? '<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="3D Interactive logo">' : ''}`,
     `<meta name="twitter:card" content="summary_large_image">`,
     ...(m.ld || []).map((o) => `<script type="application/ld+json">${JSON.stringify(o).replace(/</g, '\\u003c')}</script>`),
   ].join('\n    ');

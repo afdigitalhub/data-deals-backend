@@ -59,7 +59,7 @@ export function Layout({ children }: { children: ReactNode }) {
 
       <footer className="pf-foot">
         <div className="pf-wrap pf-foot-in">
-          <div className="pf-foot-brand"><Link to="/">3D Interactive</Link><p>Websites and web applications by Adonle Fameye, full-stack web developer in Ghana.</p>
+          <div className="pf-foot-brand"><Link to="/"><img src="/icons/logo.webp" alt="" width={360} height={176} loading="lazy" />3D Interactive</Link><p>Websites and web applications by Adonle Fameye, full-stack web developer in Ghana.</p>
             <a className="pf-btn pf-glass" href={waLink(intl, 'Hello Adonle, I have a question.')} target="_blank" rel="noopener"><IcWhatsApp width={17} height={17} />WhatsApp me</a></div>
           <div><h2>Pages</h2>{NAV.map(([id, l]) => <Link key={id} to={id === 'home' ? '/' : `/#${id}`}>{l}</Link>)}<Link to="/#technologies">Technologies</Link></div>
           <div><h2>Services</h2><Link to="/#services">Websites</Link><Link to="/#services">Web applications</Link><Link to="/#services">Hosting and domains</Link><Link to="/#services">SEO and speed</Link><Link to="/shop">More services</Link></div>

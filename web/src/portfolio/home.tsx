@@ -47,7 +47,7 @@ function Hero({ wa, ready }: { wa: string; ready: boolean }) {
     <section className="pf-hero" id="home" aria-labelledby="hero-title">
       <div className="pf-wrap pf-hero-in">
         <div className="pf-hero-copy">
-          <p className="pf-brand">3D Interactive</p>
+          <p className="pf-brand"><img src="/icons/logo.webp" alt="" width={360} height={176} />3D Interactive</p>
           <h1 id="hero-title"><span className="blue">Turning Ideas</span> Into Powerful Digital Experiences.</h1>
           <Typed lines={ROLES} />
           <p className="pf-lead">I'm Adonle Fameye, a Full-Stack Web Developer building modern websites, powerful web applications and digital solutions that help businesses grow.</p>
