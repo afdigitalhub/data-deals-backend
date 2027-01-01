@@ -1,4 +1,5 @@
 import { DayBox } from '../components/DayBox';
+import { SmsReply } from '../components/SmsReply';
 import { CommunityCard, CommunityFeed, CommunityPost } from './community';
 import { ClaimNudge } from '../components/Claim';
 import { SmallTracker } from '../components/HeroTracker';
@@ -55,10 +56,13 @@ const TABS = [
   { to: '/agent/subagents', label: 'Resellers', topOnly: true },
   { to: '/agent/leaderboard', label: 'Leaderboard' },
   { to: '/agent/flyers', label: 'My flyers' },
+  { to: '/agent/sms-reply', label: 'SMS auto-reply' },
   { to: '/agent/app', label: 'Get app' },
   { to: '/support', label: 'Support center' },
   { to: '/agent/settings', label: 'Store settings' },
 ];
+
+const AgentSmsReply = () => { const { agent, user } = useApp(); return <AgentShell title="SMS auto-reply">{agent?.slug ? <SmsReply key={agent.slug} store={agent.storeName || 'my data store'} link={storeUrl(agent.slug)} number={user?.phone || ''} /> : <Loading />}</AgentShell>; };
 
 function GetStoreApp() {
   const { agent } = useApp();
@@ -427,7 +431,7 @@ type Period = 'today' | 'week' | 'month' | 'all';
 const PERIOD_LABEL: Record<Period, string> = { today: 'Today', week: 'This week', month: 'This month', all: 'All time' };
 
 /** The owner's own colour for each tool icon. */
-const TOOL_COLOR: Record<string, string> = {"/agent/community": "#0B7285", "/number-check?many=1": "#2F80B7", "/agent/products": "#0D4F38", "/agent/free": "#D6336C", "/agent/spin": "#F59F00", "/agent/messages": "#1C7ED6", "/agent/customers": "#7048E8", "/agent/subagents": "#0CA678", "/agent/promos": "#E8590C", "/agent/settings": "#495057", "/agent/flyers": "#C2255C", "/agent/app": "#0B7285", "/agent/profit": "#2B8A3E", "/agent/withdraw": "#2B8A3E"};
+const TOOL_COLOR: Record<string, string> = {"/agent/community": "#0B7285", "/number-check?many=1": "#2F80B7", "/agent/products": "#0D4F38", "/agent/free": "#D6336C", "/agent/spin": "#F59F00", "/agent/messages": "#1C7ED6", "/agent/customers": "#7048E8", "/agent/subagents": "#0CA678", "/agent/promos": "#E8590C", "/agent/settings": "#495057", "/agent/flyers": "#C2255C", "/agent/sms-reply": "#1864AB", "/agent/app": "#0B7285", "/agent/profit": "#2B8A3E", "/agent/withdraw": "#2B8A3E"};
 function WatchGuide() {
   const [open, setOpen] = useState(false);
   return (
@@ -476,6 +480,7 @@ export function AgentDashboard() {
           ...(agent?.isSubAgent ? [] : [['/agent/subagents', 'Resellers', 'Team, ranking and approvals', IcTeam]]),
           ['/agent/promos', 'Promo codes', 'Discount codes for your store', IcTag],
           ['/agent/flyers', 'My flyers', 'Show your brand on your store link', IcGift],
+          ['/agent/sms-reply', 'SMS auto-reply', 'Your phone answers Hi with your store link', IcChat],
           ['/agent/app', 'Get app', 'Put your store on your phone', IcPhone],
           ['/agent/settings', 'Store settings', 'ON/OFF, WhatsApp group, logo', IcStore],
           ['/agent/withdraw', 'Withdraw', 'Your profit and cash out', IcWallet],
@@ -1614,6 +1619,7 @@ export function AgentRoute({ path }: { path: string }) {
   if (path === '/agent/subagents') return <AgentSubagents />;
   if (path === '/agent/leaderboard') return <AgentLeaderboard />;
   if (path === '/agent/settings') return <AgentSettings />;
+  if (path === '/agent/sms-reply') return <AgentSmsReply />;
   if (path === '/agent/app') return <AgentShell title="Get app"><GetStoreApp /></AgentShell>;
   if (path === '/agent/flyers') return <AgentShell title="My flyers"><h2 style={{ fontSize: '1.5rem' }}>My flyers</h2><FlyerManager /></AgentShell>;
   if (path === '/agent/messages') return <AgentMessages />;

@@ -86,6 +86,7 @@ export function agentMenu(v: MenuViewer): MenuGroup[] {
       ...(v.offers?.spin === false ? [] : [{ to: '/agent/spin', label: 'My spin wheel', icon: 'spin' as const }]),
       { to: '/agent/holds', label: 'Hold list', icon: 'clock' }, { to: '/agent/leaderboard', label: 'Best agents', icon: 'trophy' },
       ...(v.community === false ? [] : [{ to: '/agent/community', label: 'Community', icon: 'users' as const }]),
+      { to: '/agent/sms-reply', label: 'SMS auto-reply', icon: 'msg' },
       { to: '/agent/app', label: 'Store app', icon: 'app' },
     ] },
     { title: 'My account', fold: true, items: [
