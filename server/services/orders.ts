@@ -702,6 +702,10 @@ export async function applyDeliveryResult(attemptId: number, result: DeliveryRes
 }
 
 async function onDelivered(db: Queryable, order: any) {
+  // The data arrived after the customer had asked for the money back: the request closes by itself, so it can never be paid by mistake.
+  // A payment made twice is another matter and stays open.
+  const closed = await db.query(`UPDATE refunds SET status = 'rejected', reviewed_at = now(), notes = 'Closed by itself: the order was delivered', updated_at = now() WHERE order_id = $1 AND status = 'requested' AND reason NOT LIKE 'Duplicate payment%' RETURNING id`, [order.id]);
+  if (closed.rowCount) await addEvent(db, order.id, 'refund_closed', 'The order was delivered, so the open refund request was closed. No money was sent.', { type: 'system' });
   // Rewards first: an invite reward earned on a store sale is paid out of that sale's agent profit.
   await rewardsOnDelivered(db, order);
   await creditStoreProfit(db, order);

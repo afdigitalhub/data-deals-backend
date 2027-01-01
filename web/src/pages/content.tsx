@@ -108,7 +108,7 @@ function SupportForm({ defaultOrder, orderToken, defaultType }: { defaultOrder: 
       </div>}
       <Field label="What is it about?">
         <Select value={f.category} onChange={set('category')}>
-          <option value="general">General question</option><option value="order">An order</option><option value="failed_transaction">Paid but not delivered / failed</option><option value="refund">Refund request</option><option value="account">My account</option>
+          <option value="general">General question</option><option value="order">An order</option><option value="failed_transaction">Paid but not delivered / failed</option><option value="refund">Refund (the data did not arrive)</option><option value="account">My account</option>
         </Select>
       </Field>
       {needsOrder && <Field label="Order reference" error={fieldErr(err, 'order_reference')} hint="Starts with AIG. It is on your receipt"><Input value={f.order_reference} onChange={set('order_reference')} placeholder="AIG…" style={{ textTransform: 'uppercase' }} /></Field>}

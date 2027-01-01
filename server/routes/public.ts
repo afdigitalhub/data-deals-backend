@@ -430,6 +430,14 @@ export function registerPublicRoutes(r: Router) {
       orderId = order.id;
     }
     if (['refund', 'failed_transaction'].includes(b.category) && !orderId) throw new HttpError(400, 'Add the order reference for refund or failed-transaction reports', 'order_required');
+    // Only an order that was paid and did not arrive can ask for its money back. Anything else can still be written about, as "An order".
+    if (b.category === 'refund' && order.status !== 'failed') {
+      const write = 'If something is wrong, choose "An order" above and write to us.';
+      throw conflict(order.status === 'successful' ? `This order was already delivered to ${order.recipient_phone}, so it cannot be refunded. Please check the data balance on that SIM. ${write}`
+        : ['refunded', 'refund_pending'].includes(order.status) ? 'The money for this order was already returned or is on its way back.'
+        : ['pending_payment', 'payment_failed', 'expired'].includes(order.status) ? `We did not receive a payment for this order, so there is nothing to refund. ${write}`
+        : `This order is not finished yet, so it cannot be refunded now. Only an order that shows Pending can ask for a refund. ${write}`, order.status === 'successful' ? 'already_delivered' : 'not_refundable');
+    }
     const ticket = await tx(async (db) => {
       let t: any;
       for (let i = 0; i < 5 && !t; i++) {

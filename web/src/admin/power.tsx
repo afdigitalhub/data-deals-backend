@@ -9,7 +9,7 @@ import { useApp } from '../lib/app-state';
 import { dateOnly, dateTime, ghs, timeAgo } from '../lib/format';
 import { Link, navigate, usePageTitle } from '../lib/router';
 import { Alert, CopyButton, Field, Input, Loading, Modal, NetworkBadge, Select, Spinner, StatusPill, Textarea, errMsg, fieldErr } from '../components/ui';
-import { IcCheck, IcSearch, IcWhatsApp } from '../components/icons';
+import { IcCheck, IcCheckCircle, IcSearch, IcWhatsApp } from '../components/icons';
 import { ReasonAction } from './orders';
 import { PayModeSwitch } from './payouts';
 import { Panel, useLoad } from './common';
@@ -318,6 +318,7 @@ const useLater = (v: string) => { const [t, setT] = useState(v); useEffect(() =>
 function RefundRequests({ items, byHand, canRefund, onDone, title = 'To review' }: { items: any[]; byHand: boolean; canRefund: boolean; onDone: (m: string) => void; title?: string }) {
   const [ask, setAsk] = useState<number | null>(null); const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null); const [no, setNo] = useState<any>(null);
   const send = async (x: any) => { setBusy(true); setErr(null); try { await post(`/api/admin/orders/${x.reference}/refund`, { reason: 'Refund approved after review', refund_id: x.id }); setAsk(null); onDone(`${ghs(x.amountMinor)} is on its way back for ${x.reference}.`); } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); } };
+  const close = async (x: any) => { setBusy(true); setErr(null); try { await post(`/api/admin/refunds/${x.id}/reject`, { note: 'The order was already delivered' }); onDone(`Closed. ${x.reference} was delivered, so no money was sent.`); } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); } };
   if (!items.length) return null;
   return (
     <Panel title={`${title} (${items.length})`}>
@@ -336,15 +337,15 @@ function RefundRequests({ items, byHand, canRefund, onDone, title = 'To review' 
               {!wallet && !hand && x.payer && <><dt>Goes back to</dt><dd>{x.payer}</dd></>}
               {hand && x.momo && <><dt>Send to</dt><dd><b className="mono">{x.momo}</b> {x.momoName}</dd></>}
             </dl>
-            {x.delivered ? <p className="small" style={{ margin: '8px 0' }}><b>This order was delivered,</b> so there is nothing to refund. You can reject the request.</p>
+            {x.delivered ? <p className="small" style={{ margin: '8px 0' }}>The data arrived{x.deliveredAt ? ` on ${dateTime(x.deliveredAt)}` : ''}, so there is nothing to refund. Close the request.</p>
               : !x.canSend ? <p className="small" style={{ margin: '8px 0' }}>This order is not marked failed yet. Open it first.</p>
               : waitId ? <p className="small" style={{ margin: '8px 0' }}>The button opens when the customer sends the transaction ID. To refund without it, open the order.</p> : null}
-            {err && ask === x.id && <div style={{ marginBottom: 8 }}><Alert>{err}</Alert></div>}
+            {err && (ask === x.id || x.delivered) && <div style={{ marginBottom: 8 }}><Alert>{err}</Alert></div>}
             {canRefund && <div className="row" style={{ gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
-              {hand ? <Link to={`/admin/orders/${x.reference}`} className="btn btn-dark btn-sm">Open and pay by MoMo</Link>
+              {x.delivered ? <><span className="rf-done"><IcCheckCircle width={18} height={18} aria-hidden="true" />Already delivered</span><button className="btn btn-light btn-sm" disabled={busy} onClick={() => close(x)}>Close request</button></> : hand ? <Link to={`/admin/orders/${x.reference}`} className="btn btn-dark btn-sm">Open and pay by MoMo</Link>
                 : ask === x.id ? <><button className="btn btn-dark btn-sm" disabled={busy} onClick={() => send(x)}>{busy ? <Spinner /> : `Yes, send ${ghs(x.amountMinor)} now`}</button><button className="btn btn-light btn-sm" disabled={busy} onClick={() => setAsk(null)}>No</button></>
                 : <button className="btn btn-dark btn-sm" disabled={!x.canSend || waitId} onClick={() => { setErr(null); setAsk(x.id); }}>Approve and send</button>}
-              {ask !== x.id && <button className="btn btn-light btn-sm" onClick={() => setNo(x)}>Reject</button>}
+              {ask !== x.id && !x.delivered && <button className="btn btn-light btn-sm" onClick={() => setNo(x)}>Reject</button>}
             </div>}
           </div>
         );
