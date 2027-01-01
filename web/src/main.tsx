@@ -17,7 +17,7 @@ import { AdminApp, LinkPage, OwnerGate } from './admin/admin';
 const TempoPage = lazy(() => import('./tempo/tempo').then((m) => ({ default: m.TempoPage })));
 
 // Chrome offers "add to home screen" early, before TEMPO has opened, so the offer is kept for TEMPO's own button.
-if (location.pathname.replace(/\/+$/, '') === '/tempo') window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); (window as any).tempoInstall = e; window.dispatchEvent(new Event('tempo:install')); });
+if (location.pathname.replace(/\/+$/, '') === '/tempo' || document.documentElement.dataset.app === 'tempo') window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); (window as any).tempoInstall = e; window.dispatchEvent(new Event('tempo:install')); });
 
 function GoHome() { useEffect(() => { const t = setTimeout(() => navigate('/#services', { replace: true }), 0); return () => clearTimeout(t); }, []); return null; }
 
@@ -26,7 +26,7 @@ function Routes() {
   const link = match('/admin/link/:token', path);
   if (link) return <LinkPage token={link.token} />;
   if (path === '/admin' || path.startsWith('/admin/')) return <AdminApp path={path} />;
-  if (path === '/tempo') return <OwnerGate><Suspense fallback={<div className="tp" />}><TempoPage /></Suspense></OwnerGate>;
+  if (path === '/tempo' || document.documentElement.dataset.app === 'tempo') return <OwnerGate><Suspense fallback={<div className="tp" />}><TempoPage /></Suspense></OwnerGate>;
   // Old catalogue pages that the new price list replaced now open the price list, so nobody meets two different prices.
   const old = match('/item/:slug', path);
   if (old && REPLACED_ITEMS.includes(old.slug)) return <GoHome />;

@@ -1,0 +1,36 @@
+# TEMPO's own address. A free static site; everything private still comes from the main website's server.
+services:
+  - type: web
+    runtime: static
+    name: tempo-robot
+    repo: https://github.com/afdigitalhub/data-deals-backend
+    branch: 3dshop
+    buildCommand: npm install && node tools/tempo-site.mjs
+    staticPublishPath: dist/tempo
+    autoDeployTrigger: commit
+    routes:
+      - type: rewrite
+        source: /api/*
+        destination: https://threed-interactive-shop.onrender.com/api/*
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      - path: /*
+        name: Content-Security-Policy
+        value: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://images.unsplash.com; connect-src 'self'; manifest-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+      - path: /*
+        name: Permissions-Policy
+        value: camera=(), microphone=(self), geolocation=(), payment=()
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
+      - path: /assets/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable

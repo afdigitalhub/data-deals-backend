@@ -52,7 +52,7 @@ export function registerTempoRoutes(r: Router) {
   });
 
   r.post('/api/tempo/ask', ownerOnly, rateLimit('tempo-ask', 60, 10 * 60_000), async (ctx) => {
-    const b = z.object({ text: z.string().trim().min(1).max(1500), before: z.array(z.object({ me: z.boolean(), text: z.string().max(1500) })).max(8).default([]) }).parse(ctx.body);
+    const b = z.object({ text: z.string().trim().min(1).max(1500), before: z.array(z.object({ me: z.boolean(), text: z.string().max(1500) })).max(16).default([]) }).parse(ctx.body);
     // A question that names one of his people is private, so it is never looked up outside.
     const plain = async () => { const mine = await q<{ text: string; value: string | null }>(`SELECT text, value FROM tempo_items WHERE user_id = $1 AND kind IN ('person','nick')`, [ctx.user!.id]); const t = ` ${b.text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ')} `; if (mine.some((x) => [x.value ?? x.text].some((n) => n && t.includes(` ${n.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `)))) return { say: null, do: '' }; const r = await look(b.text); return r ? { say: r.say, do: '', from: r.from, url: r.url } : { say: null, do: '' }; };
     if (!brainOn()) return plain();

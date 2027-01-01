@@ -5,6 +5,7 @@ import { pool } from './db/pool.js';
 import { createApp } from './app.js';
 import { log } from './lib/log.js';
 import { look } from './lib/look.js';
+import { brainCheck } from './lib/brain.js';
 
 async function main() {
   const problems = assertProductionConfig();
@@ -20,7 +21,7 @@ async function main() {
   server.requestTimeout = 60_000;
   server.listen(config.port, () => log.info('3D Interactive store running', { port: config.port, env: config.nodeEnv, baseUrl: config.publicBaseUrl }));
   // Once after each start: can TEMPO still reach the places he finds answers?
-  if (config.nodeEnv === 'production') setTimeout(() => { for (const x of ['who is the president of Ghana', 'what is photosynthesis', 'weather in Kumasi']) void look(x).then((r) => log.info('tempo lookup check', { ask: x, ok: !!r, say: r?.say.slice(0, 200) ?? '' })); }, 5000).unref();
+  if (config.nodeEnv === 'production') setTimeout(() => { void brainCheck(); for (const x of ['who is the president of Ghana', 'what is photosynthesis', 'weather in Kumasi']) void look(x).then((r) => log.info('tempo lookup check', { ask: x, ok: !!r, say: r?.say.slice(0, 200) ?? '' })); }, 5000).unref();
 
   const shutdown = (sig: string) => {
     log.info('shutting down', { sig });

@@ -107,13 +107,13 @@ function Login({ onDone }: { onDone: (u: Me) => void }) {
   };
   return (
     <div className="gate site"><form className="gate-card" onSubmit={go}>
-      <Wordmark light />
-      <h1>Staff log in</h1>
+      {document.documentElement.dataset.app === 'tempo' ? <img src="/icons/tempo-192.png" alt="" width={84} height={84} style={{ borderRadius: 22 }} /> : <Wordmark light />}
+      <h1>{document.documentElement.dataset.app === 'tempo' ? 'TEMPO' : 'Staff log in'}</h1>
       <Field label="Email"><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" required /></Field>
       <Field label="Password"><input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required /></Field>
       {error && <Notice>{error}</Notice>}
       <button className="btn btn-dark btn-wide" disabled={busy}>{busy ? 'Logging in' : 'Log in'}</button>
-      <p className="fine"><Link to="/">Back to the site</Link></p>
+      {document.documentElement.dataset.app !== 'tempo' && <p className="fine"><Link to="/">Back to the site</Link></p>}
     </form></div>
   );
 }

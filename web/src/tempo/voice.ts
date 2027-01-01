@@ -27,7 +27,8 @@ export function hush() { talk++; try { speechSynthesis.cancel(); } catch { /* no
 export function speak(text: string, then: () => void) {
   hush(); const mine = talk; let done = false; const end = () => { if (done) return; done = true; clearTimeout(guard); if (mine === talk) then(); }; const guard = setTimeout(end, 2500 + text.length * 95);
   if (!('speechSynthesis' in window)) { end(); return; }
-  const u = new SpeechSynthesisUtterance(text.replace(/GHS\s?/g, 'Ghana cedis ').replace(/–/g, ' to ')); const v = pickVoice(); if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'en-GB'; u.rate = 1.02; u.pitch = 0.95; u.onend = end; u.onerror = end;
-  speechSynthesis.speak(u);
+  // Chrome goes quiet in the middle of a long speech, so it is spoken sentence by sentence.
+  const v = pickVoice(); const words = text.replace(/GHS\s?/g, 'Ghana cedis ').replace(/–/g, ' to ').replace(/\bchale\b/gi, 'Charlie'); const bits: string[] = []; for (const p of words.match(/[^.!?\n]+[.!?]*\s*/g) ?? [words]) { const last = bits[bits.length - 1]; if (last !== undefined && last.length + p.length < 170) bits[bits.length - 1] = last + p; else bits.push(p); }
+  bits.forEach((b, i) => { const u = new SpeechSynthesisUtterance(b.trim() || ' '); if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'en-GB'; u.rate = 1.02; u.pitch = 0.95; if (i === bits.length - 1) u.onend = end; u.onerror = (e) => { if (e.error !== 'interrupted' || mine !== talk) end(); }; speechSynthesis.speak(u); });
 }
 if (typeof window !== 'undefined' && 'speechSynthesis' in window) speechSynthesis.getVoices();

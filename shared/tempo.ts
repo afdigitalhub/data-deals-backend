@@ -44,7 +44,7 @@ export type Intent =
   | { type: 'contacts' } | { type: 'dialer' } | { type: 'cannot'; what: string } | { type: 'chat'; who: string } | { type: 'online' } | { type: 'person'; name: string; phone: string }
   | { type: 'open'; name: string; url: string } | { type: 'search'; what: string; where: 'google' | 'youtube' }
   | { type: 'remind'; text: string; due: Date | null } | { type: 'todos' } | { type: 'done'; text: string }
-  | { type: 'enquiries' } | { type: 'sites' } | { type: 'report'; which: SiteKey | 'all' } | { type: 'readNote' } | { type: 'notes' } | { type: 'deleteNote' }
+  | { type: 'enquiries' } | { type: 'googleIt' } | { type: 'sites' } | { type: 'report'; which: SiteKey | 'all' } | { type: 'readNote' } | { type: 'notes' } | { type: 'deleteNote' }
   | { type: 'nick'; nick: string; name: string } | { type: 'whoIs'; nick: string } | { type: 'fact'; text: string } | { type: 'facts' } | { type: 'talk'; say: string; offer?: string; only?: boolean } | { type: 'yes' } | { type: 'time' } | { type: 'date' } | { type: 'sum'; spoken: string; value: number } | { type: 'price'; id: string } | { type: 'prices' }
   | { type: 'hello' } | { type: 'how' } | { type: 'thanks' } | { type: 'who' } | { type: 'help' } | { type: 'stop' } | { type: 'unknown'; text: string };
 
@@ -228,6 +228,9 @@ function single(said: string, people: string[] = [], now = new Date(), nicks: Re
   if ((m = /^(?:open|turn on|switch on|turn off|switch off|show me|show|go to|take|put on|start)\s+(?:my |the |a )?(camera|gallery|photos?|pictures?|settings|calculator|clock|files?|file manager|flashlight|torch|light|wi-?fi|bluetooth|mobile data|hotspot|picture|photo|selfie|volume|music|recorder)(?: for me)?$/.exec(t))) return { type: 'cannot', what: m[1]! };
   if ((m = /^(?:set|put|create)\s+(?:an?\s+|my\s+)?alarm(?:\s+for me)?(?:\s+for|\s+at|\s+to)?\s*(.*)$/i.exec(raw)) || (m = /^wake me(?: up)?(?:\s+by)?\s*(.*)$/i.exec(raw))) { const x = takeTime(/^\d/.test(m[1]!) ? `at ${m[1]}` : m[1]!, now); return x.due ? { type: 'remind', text: tidy(x.text || (/wake/i.test(raw) ? 'Wake up' : 'Alarm')), due: x.due } : { type: 'cannot', what: 'clock' }; }
 
+  // "Write me a caption", "write a letter to my landlord": that needs thinking, it is not dictation.
+  if (/^(?:write|draft|compose|create|make|prepare)(?: (?:for )?me| us)?(?: up)? (?:an?|some|the|my|nice|good|short|professional|\d+)\b.*\b(captions?|letters?|essays?|posts?|emails?|bio|story|stories|poem|speech|cv|resume|plan|proposal|adverts?|ads?|flyer|slogan|description|summary|script|article|code|function|page|component|invoice|quotation|quote|apology|prayer|toast|wishes|ideas?|list of|schedule|timetable|budget|contract|agreement)\b/.test(t) && !/^(?:write|make) (?:me )?a note\b/.test(t)) return { type: 'unknown', text: raw };
+
   // Writing
   if ((m = /^(?:write|type|note|jot)(?: (?:this|it|that))?(?: (?:down))?(?: for me)?(?: that)?[\s,:]+(.+)$/is.exec(raw)) || (m = /^(?:take|make|save|add|write)(?: me)? a note(?: that| saying| to self)?[\s,:]+(.+)$/is.exec(raw))) {
     const rest = m[1]!.trim(); const msg = /^(?:a |this )?(?:message|text|whatsapp) (?:to|for) (.+)$/is.exec(rest); if (msg) return { type: 'message', ...splitWho(msg[1]!, people) };
@@ -261,7 +264,7 @@ function single(said: string, people: string[] = [], now = new Date(), nicks: Re
 
   // To-do list
   if ((m = /^(?:remind me|set a reminder|reminder|don'?t let me forget|add(?: a)? (?:task|to ?do))(?:\s+(?:to|that|about|for))?[\s,:]+(.+)$/is.exec(raw)) || (m = /^add (.+?) to (?:my )?(?:to.?do )?(?:list|tasks)[.!?]*$/is.exec(raw))) { const x = takeTime(m[1]!, now); if (x.text) return { type: 'remind', text: tidy(x.text), due: x.due }; }
-  if (/\b(what (do|have) i (have|got|need)|what('s| is) (on )?my (day|plan|list|schedule|to.?do)|read my (list|to.?do|tasks?|reminders?)|my (to.?do|tasks?|reminders?|list)\b|what am i doing|what should i do)/.test(t) && !/note/.test(t)) return { type: 'todos' };
+  if (/\b(what (do|have) i (have|got|need)|what('s| is) (on )?my (day|plan|list|schedule|to.?do)|read my (list|to.?do|tasks?|reminders?)|my (to.?do|tasks?|reminders?|list)\b)/.test(t) && !/note/.test(t) && t.split(' ').length < 11 || /^(?:so |now |and )?what (?:am i doing|should i do)(?: now| today| next| this morning| this evening)?$/.test(t)) return { type: 'todos' };
   if ((m = /^(?:i(?:'ve| have)?\s+)?(?:done with|finished(?: with)?|completed?|mark|tick(?: off)?)\s+(.+?)(?:\s+(?:as\s+)?(?:done|finished|complete|off))?[.!?]*$/i.exec(raw))) return { type: 'done', text: m[1]! };
 
   // His business
@@ -277,6 +280,7 @@ function single(said: string, people: string[] = [], now = new Date(), nicks: Re
   if (/\b(my|show|read|all|open)\b.*\bnotes\b/.test(t)) return { type: 'notes' };
 
   // Searching and opening
+  if (/^(?:google|search|find|look|check)(?: (?:it|that|this|that one|this one))?(?: up)?(?: on google| in google)?(?: for me)?$/.test(t) && /google|search|look|find|check/.test(t)) return { type: 'googleIt' };
   if ((m = /^(?:play|watch)\s+(.+?)(?:\s+on\s+you ?tube)?[.!?]*$/i.exec(raw))) return { type: 'search', what: m[1]!, where: 'youtube' };
   if ((m = /^(?:open\s+you ?tube\s+and\s+)?(?:search|find|look up|look for|play)\s+(?:you ?tube\s+for\s+|for\s+)?(.+?)\s+(?:on|in)\s+you ?tube[.!?]*$/i.exec(raw)) || (m = /^(?:open\s+you ?tube\s+and\s+(?:search|play|find|look)(?:\s+for)?|search\s+you ?tube\s+for)\s+(.+?)[.!?]*$/i.exec(raw))) return { type: 'search', what: m[1]!, where: 'youtube' };
   if ((m = /^(?:open\s+google\s+and\s+)?(?:search(?:\s+google)?(?:\s+for)?|google|look up|look for|find out(?: about)?|find(?: me)?)\s+(.+?)(?:\s+on\s+google)?[.!?]*$/i.exec(raw))) return { type: 'search', what: m[1]!, where: 'google' };
