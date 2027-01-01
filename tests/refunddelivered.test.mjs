@@ -24,3 +24,10 @@ test('the data arrives after the request: it closes by itself, a double payment 
   const list = (await owner.get('/api/admin/refunds/all?open=1')).data.refunds; const row = list.find((y) => y.reference === old.ref); assert.equal(row.delivered, true); assert.ok(row.deliveredAt); assert.equal(row.canSend, false); assert.ok(!list.some((y) => y.reference === a.ref));
   assert.notEqual((await owner.post(`/api/admin/orders/${old.ref}/refund`, { reason: 'Approve it now', refund_id: row.id })).status, 200); assert.equal((await owner.post(`/api/admin/refunds/${row.id}/reject`, { note: 'The order was already delivered' })).status, 200);
 });
+test('on the order page too: only an order that shows Pending can ask, one under Reviewing or Sending cannot', async () => {
+  const { sha256 } = await import('node:crypto').then((c) => ({ sha256: (s) => c.createHash('sha256').update(s).digest('hex') }));
+  const go = async (status, event) => { const o = await make(status); await sql('UPDATE orders SET access_token_hash = $2, created_at = now() - interval \'3 days\' WHERE id = $1', [o.id, sha256('tok')]); await sql(`INSERT INTO order_events (order_id, event_type, to_status, message, actor_type, created_at) VALUES ($1,$2,$3,'x','system',now() - interval '2 days')`, [o.id, event, status]);
+    const v = (await new Client().get(`/api/orders/${o.ref}?t=tok`)).data.order; const r = await new Client().post(`/api/orders/${o.ref}/refund-request?t=tok`, { momo: '0551234567', name: 'Ama Owusu', txn_id: 'MP123456' }); return { ...o, label: v.statusLabel, can: !!v.refundOffer?.canRequest, offer: v.refundOffer, status: r.status, n: (await refunds(o.id)).length }; };
+  for (const [s, e] of [['needs_review', 'number_refused'], ['needs_review', 'review_required'], ['processing', 'delivery_requested'], ['queued', 'queued'], ['successful', 'delivered']]) { const x = await go(s, e); assert.equal(x.offer, null, `${s} ${e}`); assert.equal(x.status, 409, `${s} ${e}`); assert.equal(x.n, 0); }
+  const f = await go('failed', 'delivery_failed'); assert.equal(f.label, 'Pending'); assert.equal(f.can, true); assert.equal(f.status, 200); assert.equal(f.n, 1);
+});

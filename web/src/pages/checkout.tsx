@@ -353,7 +353,7 @@ export function OrderPage({ reference }: { reference: string }) {
         )}
 
         {order.investigating && <div style={{ marginTop: 16 }}><Alert kind="info"><b>Under investigation.</b> We are looking into this order. We will update this page as soon as we know more.</Alert></div>}
-        {(s === 'failed' || (s === 'registering' && order.refundOffer)) && !order.refundNote && <RefundRequestCard order={order} token={token} onChange={setOrder} />}
+        {s === 'failed' && !order.refundNote && <RefundRequestCard order={order} token={token} onChange={setOrder} />}
         <div className="card-soft" style={{ marginTop: 16 }}>
           <b>Need help with this order?</b>
           <p className="small muted" style={{ margin: '4px 0 12px' }}>Quote your order number <span className="mono">{order.reference}</span> and we'll look into it. You can also check this order any time at <Link to="/track" className="link">Track order</Link> with that number and your phone number.</p>

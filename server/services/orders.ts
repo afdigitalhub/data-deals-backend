@@ -1444,12 +1444,6 @@ export async function failedSince(orderId: number, db: Queryable = pool): Promis
 }
 
 /** What the customer can do about a failed order: ask for a refund once it has been failed for 24 hours. */
-/** In review only because the supplier did not accept the number: nothing was sent, so it can be refunded like a failed order. */
-async function numberRefused(o: any, db: Queryable = pool): Promise<boolean> {
-  if (o.status !== 'needs_review') return false;
-  const last = await one<{ event_type: string }>(`SELECT event_type FROM order_events WHERE order_id = $1 AND to_status = 'needs_review' ORDER BY id DESC LIMIT 1`, [o.id], db);
-  return last?.event_type === 'number_refused';
-}
 /**
  * The note the admin typed when refunding, for the customer to read. What a customer typed, how a refund was paid by hand,
  * who did it and what Paystack answered are left out, and any phone number inside the note is hidden.
@@ -1480,7 +1474,8 @@ export async function withRefundState<T extends { reference: string; status: str
 }
 export async function refundOffer(o: any, db: Queryable = pool): Promise<{ canRequest: boolean; hoursLeft: number; needsMomo: boolean; needsTxn?: boolean; numberNeeded?: boolean }> {
   const paid = o.payment_source !== 'wallet'; const byHand = paid && await refundByHand();
-  if ((o.status !== 'failed' && !(await numberRefused(o, db))) || !o.paid_at) return { canRequest: false, hoursLeft: 0, needsMomo: false };
+  // Only an order that customers see as Pending. Sending, Reviewing, Delivered and unpaid orders have no refund button.
+  if (o.status !== 'failed' || !o.paid_at) return { canRequest: false, hoursLeft: 0, needsMomo: false };
   const open = await one(`SELECT status, payout_momo, proof_txn FROM refunds WHERE order_id = $1 AND status NOT IN ('rejected','failed') ORDER BY id DESC LIMIT 1`, [o.id], db);
   // The admin already decided to refund: no 24 hour wait, we only need to know where to send the money.
   if (open?.status === 'requested' && !open.payout_momo && (byHand || !open.proof_txn) && paid && o.status === 'failed') return { canRequest: true, hoursLeft: 0, needsMomo: byHand, needsTxn: !open.proof_txn, numberNeeded: true };
@@ -1494,17 +1489,13 @@ export async function refundOffer(o: any, db: Queryable = pool): Promise<{ canRe
 export async function customerRequestRefund(ctx: Ctx, reference: string, input: { momo?: string | null; name?: string | null; paidTime?: string | null; txnId?: string | null }) {
   await tx(async (db) => {
     let o = await loadForUpdate(db, reference);
-    if (o.status !== 'failed' && !(await numberRefused(o, db))) throw conflict('Only an order that did not get delivered can be refunded.');
+    if (o.status !== 'failed') throw conflict(o.status === 'successful' ? 'This order was already delivered, so it cannot be refunded.' : 'Only an order that shows Pending can ask for a refund.');
     const offer = await refundOffer(o, db);
     if (!offer.canRequest) throw conflict(offer.hoursLeft > 0 ? `You can ask for a refund after ${REFUND_WAIT_HOURS} hours. Please check again in about ${offer.hoursLeft} hour${offer.hoursLeft === 1 ? '' : 's'}.` : 'A refund is already being handled for this order.');
     const unresolved = await one(`SELECT 1 FROM delivery_attempts WHERE order_id = $1 AND status IN ('sending','pending','unknown')`, [o.id], db);
     if (unresolved) throw conflict('We are still checking this order with the supplier. Please try again later.');
     if (offer.needsMomo && (!input.momo || !input.name)) throw new HttpError(400, 'Enter the Mobile Money number and the name on it', 'momo_required');
     if (offer.needsTxn && !input.txnId) throw new HttpError(400, 'Enter the transaction ID from your Mobile Money message, so we know you are the one who paid', 'proof_required');
-    if (o.status === 'needs_review') {
-      await transition(db, o, 'failed', { type: 'customer', userId: ctx.user?.id ?? null }, 'marked_failed', 'The number was not accepted and the customer asked for the money back');
-      o = await loadForUpdate(db, reference);
-    }
     const payment = await one(`SELECT id, amount_minor FROM payments WHERE order_id = $1 AND status = 'success' ORDER BY id LIMIT 1`, [o.id], db);
     const amount = Number(payment?.amount_minor ?? o.total_minor);
     if (offer.numberNeeded) {

@@ -45,7 +45,7 @@ test('waits while checking, then goes out once and stays delivered', async () =>
   assert.equal(await orderStatus(ref), 'successful'); assert.equal(buys.length, 3);
   await due(); await mod.jobs.drainJobs(); assert.equal(buys.length, 3, 'nothing is sent again after delivery');
 });
-test('gives up after about an hour; a "weeks" answer goes to review at once; then the admin or the customer can ask for the refund', async () => {
+test('gives up after about an hour; a "weeks" answer goes to review at once; then the admin asks for the refund, and the customer can only when it shows Pending', async () => {
   mode = 'checking'; const before = buys.length; const ref = await buy('0241270002');
   for (let i = 0; i < 14; i++) { await due(); await mod.jobs.drainJobs(); }
   assert.equal(await orderStatus(ref), 'needs_review'); assert.equal(buys.length - before, 12);
@@ -55,15 +55,18 @@ test('gives up after about an hour; a "weeks" answer goes to review at once; the
   assert.equal(await orderStatus(w), 'needs_review');
   const url = `/api/orders/${w}?t=${encodeURIComponent(t)}`;
   let v = (await g.get(url)).data.order;
-  assert.equal(v.statusLabel, 'Reviewing'); assert.equal(v.refundOffer.canRequest, false); assert.ok(v.refundOffer.hoursLeft > 0);
+  assert.equal(v.statusLabel, 'Reviewing'); assert.equal(v.refundOffer, null, 'no refund button while it shows Reviewing');
   // the admin taps Refund needed: no extra supplier question, because nothing is open there
   const rn = await owner.post(`/api/admin/orders/${ref}/refund-needed`, { note: 'Number not accepted' });
   assert.equal(rn.status, 200, JSON.stringify(rn.data)); assert.equal(await orderStatus(ref), 'failed');
   assert.equal((await sql(`SELECT count(*)::int AS n FROM refunds r JOIN orders o ON o.id = r.order_id WHERE o.reference = $1 AND r.status = 'requested'`, [ref]))[0].n, 1);
-  // the customer can ask too, once 24 hours have passed
+  // under Reviewing the customer cannot ask, however long it takes; once it shows Pending for 24 hours he can
   const body = { momo: '0551234567', name: 'Kofi Mensah', paid_time: 'about 11 am', txn_id: 'MP2612251100' };
   assert.equal((await g.post(`/api/orders/${w}/refund-request?t=${encodeURIComponent(t)}`, body)).status, 409);
   await sql('ALTER TABLE order_events DISABLE TRIGGER USER'); await sql(`UPDATE order_events SET created_at = now() - interval '30 hours' WHERE order_id = (SELECT id FROM orders WHERE reference = $1)`, [w]); await sql('ALTER TABLE order_events ENABLE TRIGGER USER');
+  assert.equal((await g.post(`/api/orders/${w}/refund-request?t=${encodeURIComponent(t)}`, body)).status, 409);
+  assert.equal((await owner.post('/api/admin/orders/bulk', { references: [w], action: 'failed', note: 'Number not accepted', supplier_checked: true })).data.ok, 1); await sql('ALTER TABLE order_events DISABLE TRIGGER USER'); await sql(`UPDATE order_events SET created_at = now() - interval '30 hours' WHERE order_id = (SELECT id FROM orders WHERE reference = $1)`, [w]); await sql('ALTER TABLE order_events ENABLE TRIGGER USER');
+  v = (await g.get(url)).data.order; assert.equal(v.statusLabel, 'Pending'); assert.equal(v.refundOffer.canRequest, true);
   const ask = await g.post(`/api/orders/${w}/refund-request?t=${encodeURIComponent(t)}`, body);
   assert.equal(ask.status, 200, JSON.stringify(ask.data)); assert.equal(await orderStatus(w), 'failed');
 });
