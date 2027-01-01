@@ -134,6 +134,19 @@ test('hold list groups held orders by number; bulk send to a supplier, mark deli
   assert.equal((await new Client().post('/api/admin/orders/bulk', { references: [c], action: 'failed', note: 'nope nope' })).status, 401);
 });
 
+test('an order leaves the hold list the moment it is being sent, and comes back if nobody took it', async () => {
+  const r = await paidGuestOrder(mtn, '0241000077'); const id = (await sql('SELECT id FROM orders WHERE reference = $1', [r]))[0].id;
+  const held = async () => { const d = (await owner.get('/api/admin/holds?test=1')).data; return { on: d.groups.some((g) => g.orders.some((o) => o.reference === r)), sending: d.sending }; };
+  const before = await held(); assert.equal(before.on, true);
+  const job = (run, status = 'pending') => sql(`INSERT INTO jobs (type, payload, status, run_at, locked_at) VALUES ('fulfil', $1, $2, now() + make_interval(secs => $3), now())`, [{ orderId: id }, status, run]);
+  const clear = () => sql(`DELETE FROM jobs WHERE type = 'fulfil' AND payload->>'orderId' = $1`, [String(id)]);
+  await clear(); await job(0); const now = await held(); assert.equal(now.on, false, 'being sent'); assert.equal(now.sending, before.sending + 1);
+  await clear(); await job(-20, 'running'); assert.equal((await held()).on, false);
+  await clear(); await job(600); assert.equal((await held()).on, true, 'waiting for a later try is still on hold');
+  await clear(); await job(-900); assert.equal((await held()).on, true, 'stuck for 15 minutes is on hold');
+  await clear(); await sql(`UPDATE orders SET status = 'processing' WHERE id = $1`, [id]); assert.equal((await held()).on, false);
+});
+
 test('hold status for customers shows only the typed number, masked, with no other people’s data', async () => {
   await setRouting(noRouting);
   const mine = await paidGuestOrder(mtn, '0241000070');

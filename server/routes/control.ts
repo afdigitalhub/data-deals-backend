@@ -61,7 +61,10 @@ function supplierView(s: any) {
 }
 
 // ---------- Hold list ----------
-const HELD = `o.status IN ('queued','needs_review') OR (o.status = 'paid' AND o.paid_at < now() - interval '5 minutes')`;
+/** Being sent this moment: the website is working on it or is about to. If that takes over 5 minutes something is wrong, so it counts as on hold again. */
+const GOING = `o.status IN ('paid','queued') AND EXISTS (SELECT 1 FROM jobs j WHERE j.type = 'fulfil' AND j.payload->>'orderId' = o.id::text
+    AND ((j.status = 'pending' AND j.run_at BETWEEN now() - interval '5 minutes' AND now() + interval '5 seconds') OR (j.status = 'running' AND j.locked_at > now() - interval '5 minutes')))`;
+const HELD = `(o.status IN ('queued','needs_review') OR (o.status = 'paid' AND o.paid_at < now() - interval '5 minutes')) AND NOT (${GOING})`;
 export type HoldReason = 'registering' | 'supplier_check' | 'wallet_empty' | 'waiting_manual' | 'waiting';
 function holdReason(o: any): HoldReason {
   if (o.status === 'needs_review') return o.last_event === 'marked_registering' ? 'registering' : o.last_attempt === 'unknown' ? 'supplier_check' : 'registering';
@@ -190,7 +193,8 @@ export function registerControlRoutes(r: Router) {
     const counts: Record<string, number> = {};
     for (const o of rows) { const r0 = holdReason(o); counts[r0] = (counts[r0] ?? 0) + 1; }
     const suppliers = (await q('SELECT * FROM suppliers ORDER BY id')).map(supplierView).filter((s) => s.api && s.isEnabled && s.ready);
-    return { groups: [...groups.values()], total: rows.length, counts, firstTime: rows.filter((o) => o.first_time).length, suppliers };
+    const sending = (await one<{ n: number }>(`SELECT count(*)::int AS n FROM orders o WHERE (o.status = 'processing' OR (${GOING})) AND o.paid_at IS NOT NULL ${includeTest ? '' : 'AND NOT o.is_test'}`))!.n;
+    return { groups: [...groups.values()], total: rows.length, sending, counts, firstTime: rows.filter((o) => o.first_time).length, suppliers };
   });
 
   r.post('/api/admin/orders/bulk', requirePerm('orders.fulfil'), async (ctx) => {

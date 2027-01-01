@@ -53,7 +53,7 @@ export function OrdersPage({ queue }: { queue?: 'manual' | 'review' | 'failed' |
   const { search } = useLocation();
   const q2 = queue || (search.get('queue') as any) || '';
   usePageTitle(q2 === 'manual' ? 'Manual delivery queue' : q2 === 'review' ? 'Needs review' : q2 === 'failed' ? 'Failed orders' : q2 === 'cancelled' ? 'Cancelled by agents' : 'Orders');
-  const [status, setStatus] = useState('');
+  const [status, setStatus] = useState(() => (!queue && search.get('status') === 'processing' ? 'processing' : ''));
   const [network, setNetwork] = useState('');
   const [seller, setSeller] = useState('');
   const [q, setQ] = useState('');

@@ -247,12 +247,15 @@ export function HoldsPage() {
   const [act, setAct] = useState<BulkAction | null>(null);
   const [res, setRes] = useState<any>(null);
   const groups = useMemo(() => (data?.groups || []).map((g: any) => ({ ...g, orders: g.orders.filter((o: any) => !reason || o.reason === reason) })).filter((g: any) => g.orders.length), [data, reason]);
+  // An order leaves this list by itself the moment it is being sent, so the page keeps itself up to date.
+  useEffect(() => { const id = setInterval(() => { if (!document.hidden) reload(); }, res ? 5000 : 15000); return () => clearInterval(id); }, [reload, res]);
+  useEffect(() => { if (!data || act) return; const here = new Set<string>(data.groups.flatMap((g: any) => g.orders.map((o: any) => o.reference))); setSel((s) => ([...s].every((x) => here.has(x)) ? s : new Set([...s].filter((x) => here.has(x))))); }, [data, act]);
   const toggle = (refs: string[], on: boolean) => { const n = new Set(sel); refs.forEach((r) => (on ? n.add(r) : n.delete(r))); setSel(n); };
-  if (error) return <Alert>{error}</Alert>;
+  if (error && !data) return <Alert>{error}</Alert>;
   return (
     <>
       <div className="admin-head"><h1>Hold list</h1><button className="btn btn-light btn-sm" onClick={reload}>{loading ? <Spinner /> : 'Refresh'}</button></div>
-      <p className="muted small" style={{ marginTop: -6 }}>Every paid order that is not on its way yet, grouped by number. Customers, agents and resellers see these as Reviewing or Sending.</p>
+      <p className="muted small" style={{ marginTop: -6 }}>Every paid order that is not on its way yet, grouped by number. Once an order is being sent it leaves this list and moves to <Link to="/admin/orders?status=processing" className="link">Sending{data ? ` (${data.sending})` : ''}</Link>.</p>
       {!data ? <Loading /> : (
         <>
           <div className="hold-stats">
