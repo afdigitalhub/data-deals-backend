@@ -774,7 +774,8 @@ function makeEcube(prefix: string | null): SupplierAdapter {
  *  POST /data-purchase { networkKey, recipient, capacity (GB as text), clientReference (1-64, unique) } -> { success, data: { reference, status: PROCESSING }, balance }
  *  GET  /order-status?reference=...  -> data.status: INITIATED | PENDING | PROCESSING | SUCCESSFUL | FAILED | REFUNDED | CANCELLED
  *  GET  /balance -> { success, data: { balance, currency } }   read only, used for "Check connection" and the wallet figure.
- *  POST /verify { networkKey, recipient } -> read-only number check, the fallback when an account has no /balance.
+ *  POST /verify { networkKey, recipient } -> read-only number check in their documents. On 1 Jan 2027 it answered 404 (page not found) for every number,
+ *       so until it works only numbers that already received MTN Instant can buy it.
  * networkKey is exactly one of YELLO, MTN_XPRESS, MTN_INSTANT, AT_PREMIUM, TELECEL, AT_BIGTIME (capital letters, as their own reply says).
  * clientReference is our attempt id, so a repeat of the same attempt can never charge twice. Set DATAHUB_MTN_NETWORK=mtn_xpress to sell MTN through
  * MTN Express instead of the normal MTN line, and DATAHUB_AT_NETWORK=AT_BIGTIME for BigTime instead of iShare.
@@ -806,17 +807,6 @@ const dhStatus = (d: any) => String(d?.status ?? d?.orderStatus ?? '').toUpperCa
 export function interpretDatahubVerify(http: number, json: any): boolean | null {
   if (http >= 500 || http === 401 || http === 403 || http === 404 || http === 429 || !json) return null; const d = json.data && typeof json.data === 'object' ? json.data : json; const msg = `${json.message ?? ''} ${json.error ?? ''} ${d.message ?? ''} ${d.reason ?? ''}`;
   if (/not eligible|ineligible|cannot (buy|receive)|not allowed to buy/i.test(msg)) return false; for (const k of ['eligible', 'isEligible', 'canBuy', 'canReceive']) if (typeof d[k] === 'boolean') return d[k]; return http < 300 && json.success !== false && /\beligible\b/i.test(msg) ? true : null;
-}
-
-/** Asks their free number check and writes how it answers (numbers hidden), so our reading of it can be proved. Nothing is ordered. */
-export async function datahubVerifyProbe(recipient: string, label: string): Promise<void> {
-  const e = dhEnv('DATAHUB'); if (!e.apiKey) return; const root = e.baseUrl.replace(/\/external$/, ''); const q = `networkKey=${e.instant}&recipient=${recipient}`;
-  for (const [m, u] of [['POST', `${e.baseUrl}/verify`], ['GET', `${e.baseUrl}/verify?${q}`], ['POST', `${e.baseUrl}/verify-number`], ['POST', `${e.baseUrl}/verify-recipient`], ['POST', `${e.baseUrl}/number-verification`], ['POST', `${root}/verify`]] as const) {
-    try {
-      const r = await fetch(u, { method: m, headers: { 'X-API-Key': e.apiKey, Accept: 'application/json', 'Content-Type': 'application/json' }, body: m === 'POST' ? JSON.stringify({ networkKey: e.instant, recipient }) : undefined, signal: AbortSignal.timeout(12_000) }); const t = (await r.text()).replace(/\s+/g, ' ').replace(/\d{7,}/g, '#');
-      log.info('datahub number check answer', { label, ask: `${m} ${new URL(u).pathname}`, http: r.status, type: r.headers.get('content-type'), answer: t.slice(0, t.startsWith('<') ? 120 : 600) });
-    } catch (x) { log.info('datahub number check answer', { label, ask: m, err: x instanceof Error ? x.name : 'error' }); }
-  }
 }
 
 export function interpretDatahubOrder(http: number, json: any): DeliveryResult {

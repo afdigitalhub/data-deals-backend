@@ -36,7 +36,7 @@ export function CheckoutPage() {
   useEffect(() => { if (storeSlug) get(`/api/store/${encodeURIComponent(storeSlug)}`).then((r) => setStoreName(r.store.storeName)).catch(() => {}); }, [storeSlug]);
 
   const [quote, setQuote] = useState<Quote | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null); const [refused, setRefused] = useState<{ text: string; normal?: string; mb: number } | null>(null);
   const [email, setEmail] = useState('');
   const [method, setMethod] = useState<Method>('mobile_money');
   const [payer, setPayer] = useState('');
@@ -79,6 +79,7 @@ export function CheckoutPage() {
         setPromoBusy(false);
         // A promo code that does not apply is not a reason to stop the checkout: drop it and say why.
         if (promo && e instanceof ApiError && (e.code || '').startsWith('promo')) { setPromoErr(e.message); setPromo(null); return; }
+        if (e instanceof ApiError && e.code === 'instant_not_allowed') { setRefused({ text: e.message, normal: e.details?.normal_product, mb: Number(e.details?.normal_mb) || 0 }); return; }
         setLoadError(errMsg(e));
       });
   }, [productId, phone, amount, storeSlug, promo, inviteToken]);
@@ -105,10 +106,22 @@ export function CheckoutPage() {
       navigate(`/order/${r.reference}?t=${r.accessToken}${method === 'wallet' ? '&paid=1' : ''}`);
     } catch (e) {
       if (user && e instanceof ApiError && e.code === 'unauthenticated') { navigate(`/login?next=${encodeURIComponent(location.pathname + location.search)}`); return; }
+      if (e instanceof ApiError && e.code === 'instant_not_allowed') { setRefused({ text: e.message, normal: e.details?.normal_product, mb: Number(e.details?.normal_mb) || 0 }); return; }
       setError(e); submitted.current = false; setBusy(false);
     }
   };
 
+  if (refused) {
+    // A full page load, so the new bundle gets its own payment key and price. The number and the store stay the same.
+    const other = storeSlug ? `/store/${encodeURIComponent(storeSlug)}` : '/data-bundles?network=MTN'; const to = refused.normal ? `/checkout?product=${refused.normal}&network=MTN&phone=${phone}${storeSlug ? `&store=${encodeURIComponent(storeSlug)}` : ''}` : other; const size = refused.mb ? dataSize(refused.mb) : '';
+    return (
+      <SiteLayout><div className="container" style={{ maxWidth: 520, padding: '24px 16px 48px' }}>
+        <div className="card ino"><span className="ino-ic" aria-hidden="true"><IcAlert width={26} height={26} /></span><h1>Use the normal MTN bundle</h1><p className="ino-num">{phone}</p><p role="alert">{refused.text}</p>
+          <a className="btn btn-yellow btn-block btn-lg" href={to}>{refused.normal ? `Buy normal MTN${size ? ` ${size}` : ' bundle'}` : 'See normal MTN bundles'}</a>
+          {refused.normal && <a className="btn btn-light btn-block" href={other}>See all MTN bundles</a>}
+          <button type="button" className="btn btn-ghost btn-block" onClick={() => history.back()}>Use another number</button></div>
+      </div></SiteLayout>);
+  }
   if (loadError) return <SiteLayout><div className="container section"><Empty icon={<IcAlert />} title="We can't start this checkout">{loadError}</Empty><div className="row" style={{ justifyContent: 'center' }}><Link to="/" className="btn btn-dark">Back to home</Link></div></div></SiteLayout>;
 
   const net = NETWORK_META[network];

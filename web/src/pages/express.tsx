@@ -22,7 +22,7 @@ export function ExpressPage({ line = 'express' }: { line?: 'express' | 'instant'
   const close = () => { setBuying(null); if (search.get('buy')) navigate(path, { replace: true }); };
   return (
     <SiteLayout>
-      <div className="container page-head"><h1>{name}</h1><p className="muted" style={{ maxWidth: '56ch', marginBottom: 0 }}>A separate MTN package with its own prices. For MTN numbers only.</p></div>
+      <div className="container page-head"><h1>{name}</h1><p className="muted" style={{ maxWidth: '56ch', marginBottom: 0 }}>A separate MTN package with its own prices. {line === 'instant' ? 'Not every MTN number can receive it. We check the number before you pay.' : 'For MTN numbers only.'}</p></div>
       <div className="container" style={{ paddingBottom: 40 }}>
         {err && <Alert>We couldn't load {name}. Check your connection and refresh.</Alert>}
         {!err && items === null && <div className="bcard-grid">{[0, 1, 2, 3].map((i) => <div key={i} className="skeleton" style={{ height: 118 }} />)}</div>}

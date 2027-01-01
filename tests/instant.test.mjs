@@ -90,6 +90,7 @@ test('a paid order goes to the Instant line once; agents and Sub-Agents set thei
   assert.equal((await agent.put('/api/agent/prices', { items: [{ product_id: id, price_minor: 560 }] })).status, 200); assert.equal((await mine(sub)).costMinor, 560);
   assert.equal((await sub.put('/api/agent/prices', { items: [{ product_id: id, price_minor: 600 }] })).status, 200);
   const st = (await guest.get('/api/store/in-sub')).data.products; assert.equal(st.filter((p) => p.name.startsWith('MTN Instant')).length, 14); assert.equal(st.filter((p) => p.name.startsWith('MTN Express')).length, 15);
+  globalThis.verifyReply = [200, { success: true, data: { eligible: true } }];
   const o = await checkout(guest, { id, network_code: 'MTN' }, { recipient_phone: '0241234888', store_slug: 'in-sub' }); assert.equal(o.data.totalMinor, 600, JSON.stringify(o.data));
   const before = sent().length; await payOrder(o.data.reference); await mod.jobs.drainJobs(); await mod.jobs.drainJobs();
   assert.equal(sent().length, before + 1); assert.equal(sent().at(-1).b.networkKey, 'MTN_INSTANT'); assert.equal(sent().at(-1).b.recipient, '0241234888');
@@ -99,13 +100,19 @@ test('a paid order goes to the Instant line once; agents and Sub-Agents set thei
   assert.equal((await guest.post('/api/checkout/quote', { product_id: id })).status, 404);
 });
 
-test('a number that cannot receive MTN Instant is stopped before payment; a silent supplier never blocks a sale', async () => {
-  const { interpretDatahubVerify } = await import('../dist/server/suppliers/adapters.js').catch(() => ({}));
-  if (interpretDatahubVerify) { assert.equal(interpretDatahubVerify(400, { message: 'This number is not eligible to buy MTN Instant data.' }), false); assert.equal(interpretDatahubVerify(200, { data: { eligible: true } }), true); assert.equal(interpretDatahubVerify(500, {}), null); assert.equal(interpretDatahubVerify(200, { success: true, data: { verified: false } }), null); }
-  await sql(`UPDATE suppliers SET is_enabled = true, balance_minor = 50000 WHERE id = $1`, [dh.id]); await turn(true); const p = (await list()).products[0]; const buy = (n) => checkout(new Client(), { id: p.id, network_code: 'MTN' }, { recipient_phone: n });
-  const orders = async () => Number((await sql('SELECT count(*) AS n FROM orders'))[0].n); const n0 = await orders();
-  globalThis.verifyReply = [400, { success: false, message: 'This number is not eligible to buy MTN Instant data.' }]; let r = await buy('0241234777'); assert.equal(r.status, 422, JSON.stringify(r.data)); assert.equal(r.data.error.code, 'instant_not_allowed'); assert.equal(await orders(), n0, 'no order and nothing to pay');
-  globalThis.verifyReply = null; r = await buy('0241234778'); assert.equal(r.status, 200, JSON.stringify(r.data));
+test('money is taken only for a number that surely can receive MTN Instant; the rest are sent to the normal bundle', async () => {
+  const { interpretDatahubVerify } = await import('../dist/server/suppliers/adapters.js');
+  assert.equal(interpretDatahubVerify(400, { message: 'This number is not eligible to buy MTN Instant data.' }), false); assert.equal(interpretDatahubVerify(200, { data: { eligible: true } }), true); assert.equal(interpretDatahubVerify(500, {}), null); assert.equal(interpretDatahubVerify(404, null), null); assert.equal(interpretDatahubVerify(200, { success: true, data: { verified: false } }), null);
+  await sql(`UPDATE suppliers SET is_enabled = true, balance_minor = 50000 WHERE id = $1`, [dh.id]); await turn(true); const p = (await list()).products[1]; const buy = (n, more = {}) => checkout(new Client(), { id: p.id, network_code: 'MTN' }, { recipient_phone: n, ...more });
+  const look = (n) => new Client().post('/api/checkout/quote', { product_id: p.id, recipient_phone: n }); const orders = async () => Number((await sql('SELECT count(*) AS n FROM orders'))[0].n); const n0 = await orders();
+  const same = (await sql(`SELECT id FROM products WHERE status = 'live' AND network_code = 'MTN' AND data_mb = 2048 AND COALESCE(category,'') <> 'express' ORDER BY price_minor, id LIMIT 1`))[0];
+  assert.ok(same, 'a normal 2GB is on sale'); const no = [400, { success: false, message: 'This number is not eligible to buy MTN Instant data.' }]; const yes = [200, { success: true, data: { eligible: true } }];
+  for (const v of [no, null, [500, {}], [200, { success: true, data: { verified: false } }]]) { globalThis.verifyReply = v; for (const r of [await look('0241234777'), await buy('0241234777'), await buy('0241234777', { store_slug: 'in-sub' })]) { assert.equal(r.status, 422, JSON.stringify(r.data)); assert.equal(r.data.error.code, 'instant_not_allowed'); assert.match(r.data.error.message, /normal MTN bundle/); assert.equal(r.data.error.details.normal_product, same ? String(same.id) : undefined); } }
+  assert.equal(await orders(), n0, 'no order and nothing to pay');
+  globalThis.verifyReply = null; assert.equal((await look('0241234888')).status, 200, 'it received MTN Instant before'); assert.equal((await list()).numberCheck, false);
+  assert.equal((await checkout(new Client(), normal, { recipient_phone: '0241234777' })).status, 200, 'the normal bundle still sells to that number');
+  globalThis.verifyReply = yes; assert.equal((await list()).numberCheck, true); assert.equal((await look('0241234778')).status, 200); const r = await buy('0241234778'); assert.equal(r.status, 200, JSON.stringify(r.data));
   await sql(`INSERT INTO delivery_attempts (order_id, attempt_no, supplier_id, request_id, status, error_message) SELECT id, 99, $1, 'x-elig', 'failed', 'Datahub refused the order (nothing was charged): This number is not eligible to buy MTN Instant data.' FROM orders WHERE recipient_phone = '0241234778'`, [dh.id]);
-  await sql(`UPDATE orders SET status = 'failed' WHERE recipient_phone = '0241234778'`); r = await buy('0241234778'); assert.equal(r.data.error?.code, 'instant_not_allowed', 'remembered from before');
+  await sql(`UPDATE orders SET status = 'failed' WHERE recipient_phone = '0241234778'`); globalThis.verifyReply = null; assert.match((await look('0241234778')).data.error.message, /cannot receive MTN Instant/, 'remembered from before');
+  assert.equal((await new Client().post('/api/checkout/quote', { product_id: p.id })).status, 200, 'the price can still be seen without a number');
 });

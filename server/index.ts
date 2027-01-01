@@ -7,7 +7,7 @@ import { loadPersistedBans } from './http/security.js';
 import { finishJobs, startWorker } from './services/jobs.js';
 import { periodicTasks, reconcileOpenPayments, recheckOpenDeliveries } from './services/orders.js';
 import { log } from './lib/log.js';
-import { databosshubLines, datahubVerifyProbe, myztaPrices } from './suppliers/adapters.js';
+import { databosshubLines, myztaPrices } from './suppliers/adapters.js';
 import { checkDueNumbers } from './services/numberlists.js';
 import { watchSite } from './services/watch.js';
 import { chatReminders } from './services/chat.js';
@@ -45,8 +45,6 @@ async function main() {
     void (async () => { const [c] = (await pool.query(`SELECT count(*)::int AS n FROM suppliers WHERE adapter LIKE 'databosshub%'`)).rows; if (!c.n) for (const l of await databosshubLines()) log.info('databosshub prices', l); })().catch((e) => log.warn('databosshub prices not read', { err: e }));
     // MyZtaData: its price list is read once at start until it is switched on, for comparing. It only reads.
     void (async () => { if (!process.env.MYZTADATA_API_KEY) return; const [c] = (await pool.query(`SELECT count(*)::int AS n FROM suppliers WHERE adapter = 'myztadata' AND is_enabled`)).rows; if (!c.n) log.info('myztadata prices', await myztaPrices()); })().catch((e) => log.warn('myztadata prices not read', { err: e }));
-    // Datahub's number check is read once at start with one number it refused and one it delivered to, to prove our reading of its answer. It only asks.
-    void (async () => { const { rows } = await pool.query(`SELECT DISTINCT ON (t.status) t.status, o.recipient_phone AS phone FROM delivery_attempts t JOIN orders o ON o.id = t.order_id JOIN products p ON p.id = o.product_id WHERE p.supplier_product_code = 'INSTANT' AND (t.status = 'success' OR t.error_message ILIKE '%not eligible%') ORDER BY t.status, t.started_at DESC`); for (const r of rows) await datahubVerifyProbe(r.phone, r.status === 'success' ? 'delivered before' : 'refused before'); })().catch((e) => log.warn('datahub number check not read', { err: e }));
     let asking = false;
     setInterval(async () => {
       if (asking) return;

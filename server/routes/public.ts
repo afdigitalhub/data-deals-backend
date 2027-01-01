@@ -12,7 +12,7 @@ import { createSession, destroySession, permissionsFor, requireUser, revokeAllSe
 import { paymentProvider } from '../payments/provider.js';
 import { audit } from '../services/audit.js';
 import { alertAdmins, emailConfigured, sendEmail } from '../services/notify.js';
-import { confirmPayment, createOrder, customerRequestRefund, priceOrder, refundOffer, retryPayment, stillWaiting, withRefundState, refundWordsFor } from '../services/orders.js';
+import { assertInstantNumber, confirmPayment, createOrder, customerRequestRefund, priceOrder, refundOffer, retryPayment, stillWaiting, withRefundState, refundWordsFor } from '../services/orders.js';
 import { attachReferral } from '../services/rewards.js';
 import { publicGift } from '../services/refgift.js';
 import { customerStatus, customerTimeline } from '../services/status.js';
@@ -173,6 +173,8 @@ export function registerPublicRoutes(r: Router) {
     }).parse(ctx.body);
     // Promo code guessing: at most 30 tries with a code per 10 minutes from one address.
     if ((b.promo_code || b.promo_codes?.length) && !(config.isTest && process.env.RATE_LIMITS !== 'on')) hit(`promo-try:${ctx.ip}`, 30, 10 * 60_000);
+    // A number that cannot receive MTN Instant is told at once, before the payment choices.
+    if (b.recipient_phone) await assertInstantNumber(b.product_id, b.recipient_phone);
     const pr = await priceOrder(ctx, { productId: b.product_id, amountMinor: b.amount_minor, storeSlug: b.store_slug || undefined, promoCodes: [...(b.promo_codes || []), ...(b.promo_code ? [b.promo_code] : [])],
       recipientPhone: b.recipient_phone ?? null, contactPhone: b.contact_phone ?? null, email: b.email ?? null, inviteToken: b.invite_token });
     const qt = pr.qt;

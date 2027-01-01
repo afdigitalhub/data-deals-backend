@@ -3,7 +3,9 @@
 import type { Ctx } from '../http/core.js';
 import { HttpError, conflict } from '../http/core.js';
 import { one, q, tx, type Queryable } from '../db/pool.js';
-import { DH_INSTANT, databosshubExpress, isAdapterReady } from '../suppliers/adapters.js';
+import { DH_INSTANT, adapterFor, databosshubExpress, isAdapterReady, type DeliveryRequest } from '../suppliers/adapters.js';
+import { config } from '../config.js';
+import { memo } from '../lib/memo.js';
 import { formatGhs } from '../lib/util.js';
 import { audit } from './audit.js';
 
@@ -28,14 +30,20 @@ async function theSupplier(line: Line) {
   return one<any>(`SELECT s.id, s.name, s.adapter, s.is_enabled, s.balance_minor FROM suppliers s WHERE s.id = (SELECT supplier_id FROM products WHERE category = 'express' AND ${IS[line]} AND supplier_id IS NOT NULL ORDER BY id LIMIT 1)`);
 }
 
+/** True when the supplier's number check answers for a number that received MTN Instant before. Null when there is no such number yet. */
+async function numberCheckWorks(adapter: string): Promise<boolean | null> {
+  const r = await one<any>(`SELECT o.recipient_phone AS phone FROM delivery_attempts t JOIN orders o ON o.id = t.order_id JOIN products p ON p.id = o.product_id WHERE p.supplier_product_code = 'INSTANT' AND t.status = 'success' ORDER BY t.started_at DESC LIMIT 1`);
+  const a = adapterFor(adapter); if (!r || !a?.canReceive) return null; return (await a.canReceive({ requestId: 'check', kind: 'data', network: 'MTN', recipient: r.phone, productCode: DH_INSTANT } as DeliveryRequest)) !== null;
+}
+
 export async function expressAdmin(line: Line = 'express') {
-  const s = await theSupplier(line);
+  const s = await theSupplier(line); const check = line === 'instant' && s && isAdapterReady(s.adapter) ? await memo('instant-check', config.isTest ? 0 : 60_000, () => numberCheckWorks(s.adapter).catch(() => false)) : null;
   const rows = await q<any>(`SELECT p.id, p.name, p.data_mb, p.price_minor, p.cost_minor, p.sold_out, p.status,
       (SELECT min(o.price_minor + o.fee_minor) FROM products o WHERE o.status = 'live' AND o.kind = 'data' AND o.network_code = p.network_code AND o.data_mb = p.data_mb) AS normal
     FROM products p WHERE p.category = 'express' AND ${IS[line].replace('supplier_product_code', 'p.supplier_product_code')} AND p.status <> 'draft' ORDER BY p.data_mb, p.id`);
   return {
     supplier: s ? { id: Number(s.id), name: s.name as string, isOn: !!s.is_enabled, ready: isAdapterReady(s.adapter), balanceMinor: s.balance_minor === null ? null : Number(s.balance_minor) } : null,
-    on: rows.some((r) => r.status === 'express'),
+    on: rows.some((r) => r.status === 'express'), numberCheck: check,
     products: rows.map((r) => ({ id: Number(r.id), name: r.name as string, gb: Number(r.data_mb) / 1024, priceMinor: Number(r.price_minor), costMinor: r.cost_minor === null ? null : Number(r.cost_minor),
       profitMinor: profitOf(Number(r.price_minor), r.cost_minor === null ? null : Number(r.cost_minor)), normalMinor: r.normal === null ? null : Number(r.normal), soldOut: !!r.sold_out })),
   };

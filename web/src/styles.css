@@ -4185,3 +4185,7 @@ html body .store-hero .free-data-btn::before { inset: -2px; box-shadow: 0 0 0 8p
 @media (min-width: 900px) { .rgp { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); } .rgp-top { padding: 30px; } .rgp-body { padding: 30px; align-self: center; } .rgift-how { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; padding: 26px; } .rgift-how li { padding: 0; } .rgift-how li:not(:last-child)::after { display: none; } }
 @media (max-width: 345px) { .rgp-top, .rgp-body { padding-left: 16px; padding-right: 16px; } .rgp-ticket { min-width: 76px; padding-inline: 12px; } .rgp-ticket b { font-size: 1.35rem; } .rgp-track small { font-size: .74rem; } }
 .rf-done { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 14px; border-radius: 10px; background: color-mix(in srgb, #1F8F4E 14%, transparent); color: #17663A; font-size: .9rem; font-weight: 700; } [data-theme="dark"] .rf-done { color: #7FDBA6; }
+
+/* MTN Instant: this number cannot receive it */
+.ino { text-align: center; padding: 26px 20px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; } .ino h1 { font-size: 1.45rem; margin: 0; } .ino p { margin: 0; } .ino .btn { margin: 0; white-space: normal; text-align: center; }
+.ino-ic { width: 54px; height: 54px; border-radius: 50%; display: grid; place-items: center; margin: 0 auto; background: var(--soft); } .ino-num { font-weight: 800; font-size: 1.15rem; font-variant-numeric: tabular-nums; }
