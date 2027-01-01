@@ -39,6 +39,9 @@ test('an SMS goes to the phone he registered with, only his own numbers, once; a
   assert.ok([401, 403, 404].includes((await guest.post(url, { ids: [a1] })).status)); await sql(`UPDATE users SET phone = '0242220001' WHERE id = $1`, [u1]); p.connected = () => false;
 });
 test('check again puts only the ones still waiting in line; visitors can do none of it', async () => {
+  const left = (await owner.get('/api/admin/blocked-numbers')).data; assert.deepEqual(left.items.map((x) => x.phone).sort(), ['0242110002', '0242110006'], 'verified numbers are not in the unverified list'); assert.equal(left.moved, 5);
+  const aud = await owner.post('/api/admin/messages/preview', { audience: { type: 'unverified_numbers' }, kind: 'service', body: 'Hello there' }); assert.equal(aud.data.preview.total, 2, JSON.stringify(aud.data));
+  await sql(`UPDATE blocked_numbers SET last_seen = now() + interval '1 second' WHERE phone = '0242110001'`); assert.equal((await owner.get('/api/admin/blocked-numbers?q=0242110001')).data.items.length, 1, 'refused again: it comes back'); assert.ok(!(await see()).customers.some((x) => x.phone === '0242110001')); await sql(`UPDATE blocked_numbers SET last_seen = now() - interval '2 days' WHERE phone = '0242110001'`);
   const r = await owner.post('/api/admin/blocked-numbers/recheck', {}); assert.equal(r.data.count, 2); const q = await sql(`SELECT phone FROM number_checks WHERE status = 'checking' ORDER BY phone`); assert.deepEqual(q.map((x) => x.phone), ['0242110002', '0242110006']);
   assert.ok([401, 403, 404].includes((await guest.get('/api/admin/blocked-numbers/verified')).status)); assert.ok([401, 403, 404].includes((await guest.post('/api/admin/blocked-numbers/recheck', {})).status)); assert.ok([401, 403, 404].includes((await guest.post('/api/admin/blocked-numbers/tell-agents', { ids: [a1] })).status));
 });

@@ -1,3 +1,4 @@
+import { VERIFIED_SINCE } from './verifiednow.js';
 import { z } from 'zod';
 import { one, q, tx } from '../db/pool.js';
 import { conflict, type Ctx } from '../http/core.js';
@@ -70,9 +71,9 @@ export async function resolveAudience(a: Audience): Promise<{ label: string; rec
     }
     case 'unverified_numbers':
     case 'phones': {
-      label = a.type === 'unverified_numbers' ? 'Unverified and blocked numbers' : `${a.phones.length} chosen number${a.phones.length === 1 ? '' : 's'}`;
+      label = a.type === 'unverified_numbers' ? 'Unverified numbers' : `${a.phones.length} chosen number${a.phones.length === 1 ? '' : 's'}`;
       rows = await q(`SELECT u.id AS user_id, p.phone, u.full_name AS name, COALESCE(u.promo_opt_out, false) AS opted_out
-        FROM (${a.type === 'unverified_numbers' ? `SELECT DISTINCT phone FROM blocked_numbers` : `SELECT unnest($1::text[]) AS phone`}) p
+        FROM (${a.type === 'unverified_numbers' ? `SELECT DISTINCT b.phone FROM blocked_numbers b WHERE NOT ${VERIFIED_SINCE}` : `SELECT unnest($1::text[]) AS phone`}) p
         LEFT JOIN LATERAL (SELECT * FROM users x WHERE x.phone = p.phone AND x.status = 'active' ORDER BY x.id LIMIT 1) u ON true`,
         a.type === 'phones' ? [a.phones] : []);
       break;

@@ -47,7 +47,7 @@ function RefundedNumbers() {
 type Num = { phone: string; name: string | null; bought: boolean; told: boolean; texted?: boolean; checkedAt: string | null };
 /** Refused before, verified now. Customers of the main website first, then each agent with his own numbers. */
 function VerifiedNow() {
-  usePageTitle('Verified now');
+  usePageTitle('Verified numbers');
   const { data, error, reload } = useLoad<any>('/api/admin/blocked-numbers/verified'); const [who, setWho] = useState<'customers' | 'agents'>('customers'); const [old, setOld] = useState(false);
   const [pick, setPick] = useState<Set<string>>(new Set()); const [pickA, setPickA] = useState<Set<number>>(new Set()); const [busy, setBusy] = useState(''); const [msg, setMsg] = useState(''); const [err, setErr] = useState('');
   const show = (l: Num[]) => l.filter((x) => x.bought === old); const customers: Num[] = show(data?.customers ?? []);
@@ -64,11 +64,11 @@ function VerifiedNow() {
   const intl = (p: string) => '233' + p.replace(/\D/g, '').replace(/^0/, ''); const words = (g: any) => `Hello ${g.store}, these numbers are verified now and can receive MTN data:\n${g.list.map((x: Num) => x.phone).join('\n')}\nYou can sell to them. AIG Data Solution`;
   return (
     <>
-      <div className="admin-head"><h1>Verified now</h1><button className="btn btn-light btn-sm" disabled={!!busy} onClick={() => run('check', async () => { const r = await post<any>('/api/admin/blocked-numbers/recheck'); return r.count ? `Checking ${r.count} number${r.count === 1 ? '' : 's'} with the network, a few every minute. You can leave this page and come back.` : 'Every number was checked a moment ago.'; })}>{busy === 'check' ? <Spinner /> : 'Check all again'}</button></div>
-      <p className="muted small" style={{ marginTop: -6 }}>These numbers were refused before and the network accepts them now.{data ? ` Still not verified: ${data.waiting}${data.checking ? ` (${data.checking} being checked)` : ''}.` : ''}{data?.lastChecked ? ` Last check: ${dateTime(data.lastChecked)}.` : ''}</p>
+      <div className="admin-head"><h1>Verified numbers</h1><button className="btn btn-light btn-sm" disabled={!!busy} onClick={() => run('check', async () => { const r = await post<any>('/api/admin/blocked-numbers/recheck'); return r.count ? `Checking ${r.count} number${r.count === 1 ? '' : 's'} with the network, a few every minute. You can leave this page and come back.` : 'Every number was checked a moment ago.'; })}>{busy === 'check' ? <Spinner /> : 'Check all again'}</button></div>
+      <p className="muted small" style={{ marginTop: -6 }}>These numbers were refused before and are verified now. They left the unverified list by themselves.{data ? ` Still not verified: ${data.waiting}${data.checking ? ` (${data.checking} being checked)` : ''}.` : ''}{data?.lastChecked ? ` Last check: ${dateTime(data.lastChecked)}.` : ''}</p>
       {error && <Alert>{error}</Alert>}{err && <div style={{ marginBottom: 12 }}><Alert>{err}</Alert></div>}{msg && <div style={{ marginBottom: 12 }}><Alert kind="success">{msg}</Alert></div>}
       <div className="vn-bar"><div className="seg" role="tablist" aria-label="Whose numbers">{([['customers', `Customers (${customers.length})`], ['agents', `Agents & resellers (${total})`]] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={who === k} className={who === k ? 'active' : ''} onClick={() => setWho(k)}>{l}</button>)}</div>
-        <label className="check small"><input type="checkbox" checked={old} onChange={(e) => { setOld(e.target.checked); setPick(new Set()); setPickA(new Set()); }} />Show the ones that already got data</label></div>
+        <label className="check small"><input type="checkbox" checked={old} onChange={(e) => { setOld(e.target.checked); setPick(new Set()); setPickA(new Set()); }} />Show the ones that already got data{data ? ` (${[...data.customers, ...data.agents.flatMap((g: any) => g.numbers)].filter((x: Num) => x.bought).length})` : ''}</label></div>
       {!data ? <Loading /> : who === 'customers' ? <Panel title="Customers of the main website">
         {customers.length === 0 ? <div className="small muted">{old ? 'None yet.' : 'None right now. Tap Check all again to ask the network.'}</div> : <>
           <div className="pick-bar"><label><input type="checkbox" checked={allC} onChange={() => setPick(allC ? new Set() : new Set(customers.map((c) => c.phone)))} />Select all</label><span className="row" style={{ gap: 8 }}><button className="btn btn-light btn-sm" disabled={!chosen.length} onClick={() => copy(chosen)}>Copy{chosen.length ? ` (${chosen.length})` : ''}</button>{!old && <button className="btn btn-dark btn-sm" disabled={!chosen.length} onClick={() => sms(chosen)}>Send SMS</button>}</span></div>
@@ -95,14 +95,14 @@ export function BlockedNumbersPage() {
     <>
       <div className="row" role="tablist" aria-label="Which numbers" style={{ gap: 8, marginBottom: 14, flexWrap: 'wrap' }}>
         <button type="button" role="tab" aria-selected={tab === 'all'} className={`btn btn-sm ${tab === 'all' ? 'btn-dark' : 'btn-light'}`} onClick={() => setTab('all')}>All unverified</button>
-        <button type="button" role="tab" aria-selected={tab === 'verified'} className={`btn btn-sm ${tab === 'verified' ? 'btn-dark' : 'btn-light'}`} onClick={() => setTab('verified')}>Verified now</button>
+        <button type="button" role="tab" aria-selected={tab === 'verified'} className={`btn btn-sm ${tab === 'verified' ? 'btn-dark' : 'btn-light'}`} onClick={() => setTab('verified')}>Verified</button>
         <button type="button" role="tab" aria-selected={tab === 'refunded'} className={`btn btn-sm ${tab === 'refunded' ? 'btn-dark' : 'btn-light'}`} onClick={() => setTab('refunded')}>Paid, then refunded</button>
       </div>
-      {tab === 'all' ? <AllUnverified /> : tab === 'verified' ? <VerifiedNow /> : <><div className="admin-head"><h1>Refunded numbers</h1></div><RefundedNumbers /></>}
+      {tab === 'all' ? <AllUnverified onVerified={() => setTab('verified')} /> : tab === 'verified' ? <VerifiedNow /> : <><div className="admin-head"><h1>Refunded numbers</h1></div><RefundedNumbers /></>}
     </>
   );
 }
-function AllUnverified() {
+function AllUnverified({ onVerified }: { onVerified: () => void }) {
   usePageTitle('Unverified numbers');
   const [q, setQ] = useState('');
   const [term, setTerm] = useState('');
@@ -117,10 +117,10 @@ function AllUnverified() {
   return (
     <>
       <div className="admin-head"><h1>Unverified numbers</h1><button className="btn btn-light btn-sm" onClick={reload}>{loading ? <Spinner /> : 'Refresh'}</button></div>
-      <p className="muted small" style={{ marginTop: -6 }}>Numbers the supplier says are not verified for data bundles, saved here every time, whether we stopped the sale or let it through. Tap a card to select it. Newest first.</p>
+      <p className="muted small" style={{ marginTop: -6 }}>Numbers the supplier says are not verified for data bundles, saved here every time, whether we stopped the sale or let it through. Tap a card to select it. Newest first.{data?.moved ? <> <button type="button" className="link" onClick={onVerified}>{data.moved} verified number{data.moved === 1 ? '' : 's'} moved to Verified</button>.</> : ''}</p>
       <form className="search-row" onSubmit={(e) => { e.preventDefault(); setTerm(q.trim()); setSel(new Set()); }}><input className="input" placeholder="Search a phone number" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search a phone number" /><button className="btn btn-dark">Search</button></form>
       {error && <Alert>{error}</Alert>}
-      {!data ? <Loading /> : items.length === 0 ? <div className="panel empty">No blocked numbers yet. They are recorded here when a customer tries to buy for a number the supplier has not verified.</div> : (
+      {!data ? <Loading /> : items.length === 0 ? <div className="panel empty">{data.moved ? (term ? 'This number is verified now. Open Verified to see it.' : 'No unverified number right now.') : 'No unverified numbers yet.'} They are recorded here when a customer tries to buy for a number the supplier has not verified.</div> : (
         <>
           <div className="toolbar" style={{ alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
             <label className="check small"><input type="checkbox" checked={allOn} onChange={(e) => setSel(e.target.checked ? new Set(items.map((i) => i.id)) : new Set())} />Select all ({items.length})</label>
@@ -136,7 +136,7 @@ function AllUnverified() {
               <header className="ocard-head">
                 <input type="checkbox" aria-label={`Select ${i.phone}`} checked={sel.has(i.id)} onClick={(e) => e.stopPropagation()} onChange={(e) => { const n = new Set(sel); if (e.target.checked) n.add(i.id); else n.delete(i.id); setSel(n); }} />
                 <NetworkBadge code={i.network} size="sm" />
-                <div className="ocard-title"><b>{i.state === 'checking' ? 'Checking' : 'Unverified'}</b>{!i.blocked && <span className="pill pill-warn">Let through</span>}{i.verifiedSince && <span className="pill pill-success">Verified since</span>}</div>
+                <div className="ocard-title"><b>{i.state === 'checking' ? 'Checking' : 'Unverified'}</b>{!i.blocked && <span className="pill pill-warn">Let through</span>}</div>
                 <b className="ocard-price">{i.attempts}×</b>
               </header>
               <CopyRow label="Phone" value={i.phone} />

@@ -1,3 +1,4 @@
+import { VERIFIED_SINCE } from './verifiednow.js';
 import { one, q } from '../db/pool.js';
 import { NETWORKS, ghs, type Link } from './assistant.js';
 import { comingProfit, recordDays } from './records.js';
@@ -96,7 +97,7 @@ export async function ownerReport(t: string, raw: string): Promise<OwnerReply | 
   }
   if (/\b(sub ?agents?|resellers?)\b/.test(s) && /\b(best|top|perform\w*|sold|sales|selling|rank\w*|most|how many)\b/.test(s)) return sellers(p ?? periodIn('this month')!, true);
   if (/\bagents?\b/.test(s) && /\b(best|top|perform\w*|sold|sales|selling|rank\w*|most|how many|highest)\b/.test(s)) return sellers(p ?? periodIn('this month')!, false);
-  if (/\bunverified\b/.test(s) && /\b(how many|list|numbers?)\b/.test(s)) { const r = (await one(`SELECT count(*) FILTER (WHERE last_seen > now() - interval '24 hours')::int AS d, count(*)::int AS n FROM blocked_numbers WHERE state IS DISTINCT FROM 'checking'`))!; return { reply: `Unverified numbers people tried in the last 24 hours: ${r.d}\nSaved in all: ${r.n}`, links: [to('Unverified numbers', '/admin/blocked')] }; }
+  if (/\bunverified\b/.test(s) && /\b(how many|list|numbers?)\b/.test(s)) { const r = (await one(`SELECT count(*) FILTER (WHERE last_seen > now() - interval '24 hours')::int AS d, count(*)::int AS n FROM blocked_numbers b WHERE b.state IS DISTINCT FROM 'checking' AND NOT ${VERIFIED_SINCE}`))!; return { reply: `Unverified numbers people tried in the last 24 hours: ${r.d}\nStill unverified in all: ${r.n}`, links: [to('Unverified numbers', '/admin/blocked')] }; }
   if (/\bcomplain\w*|\bsupport (messages?|tickets?)\b|\bunhappy customers?\b/.test(s)) return complaints(p);
   if (/\brefund(s|ed)?\b/.test(s) && !/\bhow (do|to|can)\b/.test(s)) return refunds(p ?? periodIn('this month')!);
   if (/\b(new|how many|number of|total)\b.*\b(customers?|users?|accounts?|people)\b/.test(s)) return customers(p ?? today);

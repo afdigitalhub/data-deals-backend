@@ -9,10 +9,13 @@ import { queueUserPush } from './push.js';
 import { smsParts, smsProvider } from './sms.js';
 
 const DAYS = 7; // an answer from the network older than this is asked again before we call a number ready
+const BOUGHT = `EXISTS (SELECT 1 FROM orders o WHERE o.recipient_phone = b.phone AND o.status = 'successful' AND o.delivered_at > b.last_seen)`;
+const READY = (c: string) => `((${c}.status = 'ready' AND ${c}.ready_at > now() - interval '${DAYS} days' AND NOT (b.state = 'unverified' AND b.last_seen > ${c}.ready_at)) OR EXISTS (SELECT 1 FROM verified_numbers v WHERE v.phone = b.phone))`;
+/** For blocked_numbers b: the network accepts this number now, or data already reached it. Such a number is in the Verified folder and nowhere else. A new refusal brings it back. */
+export const VERIFIED_SINCE = `(${BOUGHT} OR EXISTS (SELECT 1 FROM verified_numbers v WHERE v.phone = b.phone) OR EXISTS (SELECT 1 FROM number_checks k WHERE k.phone = b.phone AND ${READY('k')}))`;
 /** One row for each number. `bought` = it already received data after it was refused, so nobody has to be told. */
 const ROWS = `SELECT DISTINCT ON (b.phone) b.phone, b.network_code AS network, b.last_seen, c.status, c.checked_at, c.ready_at, ag.id AS agent_id, COALESCE(ag.store_name, ag.name) AS agent, ag.parent_agent_id IS NOT NULL AS reseller, ag.user_id, COALESCE(ag.whatsapp, ag.phone) AS agent_phone, COALESCE(ag.login_phone, ag.phone) AS sms_phone, u.full_name AS name,
-    EXISTS (SELECT 1 FROM orders o WHERE o.recipient_phone = b.phone AND o.status = 'successful' AND o.delivered_at > b.first_seen) AS bought,
-    (c.status = 'ready' AND c.ready_at > now() - interval '${DAYS} days') OR EXISTS (SELECT 1 FROM verified_numbers v WHERE v.phone = b.phone) AS ready,
+    ${BOUGHT} AS bought, COALESCE(${READY('c')}, false) AS ready,
     EXISTS (SELECT 1 FROM notifications n WHERE n.user_id = ag.user_id AND n.type = 'numbers_verified' AND n.created_at > b.last_seen AND strpos(n.body, b.phone) > 0) AS told,
     EXISTS (SELECT 1 FROM audit_logs l WHERE l.action = 'numbers.sms_agent' AND l.entity_id = ag.id::text AND l.created_at > b.last_seen AND strpos(l.after_data::text, b.phone) > 0) AS texted
   FROM blocked_numbers b LEFT JOIN number_checks c ON c.phone = b.phone LEFT JOIN users u ON u.phone = b.phone
@@ -38,8 +41,7 @@ export async function verifiedNow() {
 /** Puts every number that is still not verified back in the line the website already works through, a few every minute. */
 export async function recheckUnverified(ctx: Ctx) {
   const r = await q(`INSERT INTO number_checks (phone) SELECT DISTINCT b.phone FROM blocked_numbers b LEFT JOIN number_checks c ON c.phone = b.phone WHERE b.network_code = 'MTN'
-      AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.recipient_phone = b.phone AND o.status = 'successful' AND o.delivered_at > b.first_seen) AND NOT EXISTS (SELECT 1 FROM verified_numbers v WHERE v.phone = b.phone)
-      AND (c.phone IS NULL OR ((c.status <> 'ready' OR c.ready_at < now() - interval '${DAYS} days') AND (c.checked_at IS NULL OR c.checked_at < now() - interval '2 minutes')))
+      AND NOT ${VERIFIED_SINCE} AND (c.phone IS NULL OR c.checked_at IS NULL OR c.checked_at < now() - interval '2 minutes')
     ON CONFLICT (phone) DO UPDATE SET asked_at = now(), checked_at = NULL, status = 'checking' RETURNING phone`);
   await audit(ctx, 'numbers.recheck', 'number', null, null, { count: r.length }); return { count: r.length };
 }
