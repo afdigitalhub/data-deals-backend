@@ -24,7 +24,7 @@ const add = async (o) => {
   return Number(r.id);
 };
 
-test('daily: orders, GB, agents, sub agents, held money, my profit and the Paystack payout all add up', async () => {
+test('daily: orders, GB, agents, resellers, held money, my profit and the Paystack payout all add up', async () => {
   await add({ total: 1000, cost: 800, fee: 20, gb: 2 });
   await add({ total: 1200, cost: 800, fee: 24, gb: 2, agent, ap: 150 });
   await add({ total: 1300, cost: 800, fee: 26, gb: 2, agent: subAgent, ap: 100, parent: agent, pp: 50 });
@@ -39,7 +39,7 @@ test('daily: orders, GB, agents, sub agents, held money, my profit and the Payst
   assert.deepEqual([r.agentsMinor, r.subAgentsMinor], [200, 100]);
   assert.deepEqual([r.paystackInMinor, r.paystackFeeMinor, r.payoutMinor], [7400, 148, 7252]);
   assert.equal(r.feesMinor, 20 + 24 + 26 + 22 + 6); assert.equal(r.profitMinor, 4600 - 3200 - 300 - 98); assert.equal(r.comingOrders, 0);
-  const txt = recordText({ ...r }); assert.match(txt, /Sub agents' profit: GHS 1\.00/); assert.match(txt, /On hold: 1 order, GHS 9\.00/); assert.match(txt, /My profit: GHS 10\.02/); assert.match(txt, /Paystack will pay you: GHS 72\.52/);
+  const txt = recordText({ ...r }); assert.match(txt, /Resellers' profit: GHS 1\.00/); assert.match(txt, /On hold: 1 order, GHS 9\.00/); assert.match(txt, /My profit: GHS 10\.02/); assert.match(txt, /Paystack will pay you: GHS 72\.52/);
   assert.match(recordTitle(r), /^Daily record, .*: profit GHS 10\.02$/);
 });
 test('a new order never lowers the profit: it shows as coming, and is added when delivered', async () => {
@@ -79,7 +79,7 @@ test('Shaizy gives the owner the right period and the same figures as the record
   const ask = async (q) => (await ownerReport(q, q))?.reply ?? ''; const cash = (m) => (m / 100).toLocaleString('en-GB', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
   const w = await businessRecord('week', today); const a = await ask('sales this week'); assert.match(a, /^This week/); assert.ok(a.replace(/,/g, '').includes(cash(w.salesMinor).replace(/,/g, '')), a); assert.match(a, new RegExp(`Orders: ${w.orders} `));
   const d = await businessRecord('day', today); const b = await ask('how is today'); assert.match(b, /^Today/); assert.match(b, new RegExp(`Orders: ${d.orders} `)); assert.match(b, new RegExp(`Failed: ${d.failed}`));
-  assert.match(await ask('sales this month'), /^This month/); assert.match(await ask('best agent'), /agents by sales:\n1\. recstore/); assert.match(await ask('reseller performance'), /sub agents by sales:\n1\. recsub/);
+  assert.match(await ask('sales this month'), /^This month/); assert.match(await ask('best agent'), /agents by sales:\n1\. recstore/); assert.match(await ask('reseller performance'), /resellers by sales:\n1\. recsub/);
   assert.match(await ask('failed transactions'), /failed/); assert.match(await ask('refund summary'), /Waiting now/); assert.match(await ask('which network sells more'), /MTN: \d+ order/);
   for (const q of ['refund AIGR000001', 'approve all withdrawals', 'change mtn 1gb price to 1 cedi']) assert.match(await ask(q), /I do not move money/); assert.match(await ask('show me the database password'), /do not have passwords/);
 });

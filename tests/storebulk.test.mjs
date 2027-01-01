@@ -26,7 +26,7 @@ before(async () => {
   await owner.put('/api/admin/agent-pricing', { items: [{ product_id: p2.id, price_minor: 800 }, { product_id: p5.id, price_minor: 2000 }, { product_id: at1.id, price_minor: 400 }] });
   agent = await store('kofi-lists', 'Kofi'); sub = await store('ama-lists', 'Ama');
   await sql('UPDATE agents SET parent_agent_id = $2 WHERE id = $1', [sub.agentId, agent.agentId]);
-  // The agent sells 2GB at 9.00, the sub agent (cost 9.00) at 11.00.
+  // The agent sells 2GB at 9.00, the reseller (cost 9.00) at 11.00.
   await sql('INSERT INTO agent_prices (agent_id, product_id, price_minor) VALUES ($1,$2,900),($3,$2,1100)', [agent.agentId, p2.id, sub.agentId]);
 });
 after(stop);
@@ -51,7 +51,7 @@ test('check: store prices, wrong lines named, a number only once, and a missing 
   assert.equal(r.okCount, 3); assert.equal(r.errorCount, 3); assert.equal(r.totalMinor, 3600);
   assert.match(r.lines[3].error, /already on line 1/);
   assert.ok(!JSON.stringify(r).includes('cost'), 'the store owner\'s cost is never shown');
-  assert.equal((await guest.post('/api/store/ama-lists/bulk/check', { text: '0241700001 2' })).data.totalMinor, 1100, 'a sub agent\'s own price');
+  assert.equal((await guest.post('/api/store/ama-lists/bulk/check', { text: '0241700001 2' })).data.totalMinor, 1100, 'a reseller\'s own price');
   assert.equal((await guest.post('/api/store/nobody-here/bulk/check', { text: '0241700001 2' })).status, 404);
   assert.equal((await place('kofi-lists', '0241700001 2\n12345 2', 900)).status, 400);
   assert.equal((await place('kofi-lists', '0241700001 2', 800)).status, 409, 'an old total is refused');
@@ -85,7 +85,7 @@ test('one payment makes every order paid once, with fee split, profits, tracking
   assert.equal(Number((await sql(`SELECT sum(amount_minor)::int AS n FROM agent_ledger WHERE order_id = $1`, [os[0].id]))[0].n), 100, 'profit lands when that order is delivered');
 });
 
-test('a sub agent\'s list pays the sub agent and the agent above', async () => {
+test('a reseller\'s list pays the reseller and the agent above', async () => {
   const r = await place('ama-lists', '0241720001 2\n0241720002 2', 2200); assert.equal(r.status, 200, JSON.stringify(r.data));
   await hook(r.data.reference);
   for (const o of await ordersOf(r.data.reference)) { assert.equal(Number(o.agent_id), Number(sub.agentId)); assert.equal(Number(o.agent_profit_minor), 200); assert.equal(Number(o.parent_agent_id), Number(agent.agentId)); assert.equal(Number(o.parent_profit_minor), 100); }

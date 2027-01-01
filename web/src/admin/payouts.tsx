@@ -72,7 +72,7 @@ export function SendByPaystack({ w, o, onDone, onHand, onReject }: { w: any; o: 
   );
 }
 
-/** The smallest and largest withdrawal, for agents and sub agents. */
+/** The smallest and largest withdrawal, for agents and resellers. */
 export function WithdrawLimits({ o, onSaved }: { o: any; onSaved: () => void }) {
   const { user } = useApp(); const may = user?.permissions?.includes('settings.manage') ?? false;
   const [open, setOpen] = useState(false); const [min, setMin] = useState(''); const [max, setMax] = useState(''); const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null);

@@ -1,4 +1,4 @@
-// The reward wheel for agents and sub agents: the admin's settings, and the card on the agent's dashboard.
+// The reward wheel for agents and resellers: the admin's settings, and the card on the agent's dashboard.
 import { useEffect, useRef, useState } from 'react';
 import { get, post, put } from '../lib/api';
 import { dateOnly, ghs } from '../lib/format';
@@ -6,7 +6,7 @@ import { Alert, Field, Loading, MoneyInput, Select, Spinner, errMsg } from './ui
 import { PrizeClaim } from './PrizeClaim';
 import { Wheel } from '../pages/rewards';
 
-const WHO: Record<string, string> = { both: 'Agents and sub agents', agents: 'Agents only', sub_agents: 'Sub agents only' };
+const WHO: Record<string, string> = { both: 'Agents and resellers', agents: 'Agents only', sub_agents: 'Resellers only' };
 const range = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 
 export function AgentWheelAdmin() {
@@ -26,7 +26,7 @@ export function AgentWheelAdmin() {
   return (
     <section className="card" style={{ marginBottom: 12 }}>
       <div className="row" style={{ justifyContent: 'space-between', gap: 10 }}><h2 style={{ margin: 0 }}>Agents’ wheel</h2><span className={`pill ${live.enabled ? 'pill-success' : 'pill-neutral'}`}>{live.enabled ? 'On' : 'Off'}</span></div>
-      <p className="small muted" style={{ margin: '6px 0 12px' }}>Agents and sub agents earn spins on their dashboard when orders on their store are delivered. You pay for the prizes that are won.</p>
+      <p className="small muted" style={{ margin: '6px 0 12px' }}>Agents and resellers earn spins on their dashboard when orders on their store are delivered. You pay for the prizes that are won.</p>
       <div className="grid-2">
         <Field label="Who can win"><Select value={v.who} onChange={(e) => set({ who: e.target.value })}>{Object.entries(WHO).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Field>
         <Field label="Delivered orders needed"><Select value={v.orders} onChange={(e) => set({ orders: Number(e.target.value) })}>{range(3, 8).map((n) => <option key={n} value={n}>{n} orders</option>)}</Select></Field>

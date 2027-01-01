@@ -239,12 +239,12 @@ async function ownerAnswer(t: string, raw: string): Promise<ShaizyReply | null> 
   if (/\b(profit|sales|sold|made|make|earn(ed)?|today|yesterday|week|agents?|sub|give|pay|business|how is|summary|record)\b/.test(t)) {
     const week = /\bweek/.test(t); const y = /\byesterday\b/.test(t); const day = new Date(Date.now() - (y ? 86_400_000 : 0)).toISOString().slice(0, 10);
     const [r, c] = await Promise.all([businessRecord(week ? 'week' : 'day', day), comingProfit()]); const when = week ? 'This week' : y ? 'Yesterday' : 'Today';
-    const way = !y && c.comingOrders ? Math.max(0, c.comingMinor) : 0; return out(`${when} your profit is ${ghs(r.profitMinor + way)}.${way ? `\nDelivered: ${ghs(r.profitMinor)}. Still being sent (${plural(c.comingOrders, 'order')}): about ${ghs(way)}.` : ''}\n\nOrders: ${r.orders} (${(r.dataMb / 1024).toLocaleString('en-GB', { maximumFractionDigits: 1 })}GB)\nSales: ${ghs(r.salesMinor)}\nDelivered: ${r.delivered}\n\nFor your agents: ${ghs(r.agentsMinor)}\nFor sub agents: ${ghs(r.subAgentsMinor)}\nTotal to put aside: ${ghs(r.agentsMinor + r.subAgentsMinor)}\n\nPaystack will pay you: ${ghs(r.payoutMinor)}`, [{ label: 'Full record', to: '/admin/books' }]);
+    const way = !y && c.comingOrders ? Math.max(0, c.comingMinor) : 0; return out(`${when} your profit is ${ghs(r.profitMinor + way)}.${way ? `\nDelivered: ${ghs(r.profitMinor)}. Still being sent (${plural(c.comingOrders, 'order')}): about ${ghs(way)}.` : ''}\n\nOrders: ${r.orders} (${(r.dataMb / 1024).toLocaleString('en-GB', { maximumFractionDigits: 1 })}GB)\nSales: ${ghs(r.salesMinor)}\nDelivered: ${r.delivered}\n\nFor your agents: ${ghs(r.agentsMinor)}\nFor resellers: ${ghs(r.subAgentsMinor)}\nTotal to put aside: ${ghs(r.agentsMinor + r.subAgentsMinor)}\n\nPaystack will pay you: ${ghs(r.payoutMinor)}`, [{ label: 'Full record', to: '/admin/books' }]);
   }
   return null;
 }
 
-// ---------- Agents and sub agents ----------
+// ---------- Agents and resellers ----------
 async function agentAnswer(t: string, v: Viewer): Promise<ShaizyReply | null> {
   const a = v.agent!; const out = (reply: string, links: Link[]): ShaizyReply => ({ reply, links, handoff: false, topic: 'agent', chips: ['My profit', 'My sales today', 'How do I withdraw?', 'Is MTN fast now?'] });
   if (/\bwithdraw\b|\bpay ?out\b|\bget my (money|profit)\b/.test(t)) {
@@ -260,7 +260,7 @@ async function agentAnswer(t: string, v: Viewer): Promise<ShaizyReply | null> {
   }
   if (/\bsub ?agents?\b/.test(t) && !a.parent_agent_id) {
     const s = (await one(`SELECT count(*) FILTER (WHERE status = 'active')::int AS n FROM agents WHERE parent_agent_id = $1`, [a.id]))!;
-    return out(`You have ${plural(s.n, 'active sub agent')}. When they sell, you earn the difference between your price and the price you set for them. Send your invite link from the Sub agents page to add more.`, [{ label: 'Sub agents', to: '/agent/subagents' }]);
+    return out(`You have ${plural(s.n, 'active reseller')}. When they sell, you earn the difference between your price and the price you set for them. Send your invite link from the Resellers page to add more.`, [{ label: 'Resellers', to: '/agent/subagents' }]);
   }
   return null;
 }
@@ -468,7 +468,7 @@ export async function speedPosts(): Promise<{ key: string; title: string; text: 
 }
 
 /**
- * Tells customers, agents and sub agents when a network becomes slow or fast again. It waits until it is sure (3 or more paid
+ * Tells customers, agents and resellers when a network becomes slow or fast again. It waits until it is sure (3 or more paid
  * orders waiting over 30 minutes, or quick deliveries with nothing stuck), only between 7am and 9pm, and never repeats itself.
  */
 export async function speedNews(now = new Date()): Promise<string[]> {

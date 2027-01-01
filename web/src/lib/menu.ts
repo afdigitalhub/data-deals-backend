@@ -33,7 +33,7 @@ export function buildMenu(v: MenuViewer): MenuGroup[] {
   ] });
   if (v.isAgent) g.push({ title: 'My business', items: [
     { to: '/agent/products', label: 'Prices', icon: 'tag' },
-    ...(v.isSubAgent ? [] : [{ to: '/agent/subagents', label: 'Sub agents', icon: 'users' as const }]),
+    ...(v.isSubAgent ? [] : [{ to: '/agent/subagents', label: 'Resellers', icon: 'users' as const }]),
     { to: '/agent/customers', label: 'Customers', icon: 'users' },
     { to: '/agent/messages', label: 'Messages', icon: 'msg' },
     ...(v.offers?.free === false ? [] : [{ to: '/agent/free', label: 'Free data codes', icon: 'gift' as const }]),
@@ -59,7 +59,7 @@ export function buildMenu(v: MenuViewer): MenuGroup[] {
   return g;
 }
 
-/** The menu of an agent or sub agent: the store first, then selling, then the rest folded. Nothing from the old menu is lost. */
+/** The menu of an agent or reseller: the store first, then selling, then the rest folded. Nothing from the old menu is lost. */
 export function agentMenu(v: MenuViewer): MenuGroup[] {
   const old = buildMenu({ ...v, isAgent: true }); const fold = (t: string) => old.find((g) => g.title === t)?.items ?? [];
   return [
@@ -69,7 +69,7 @@ export function agentMenu(v: MenuViewer): MenuGroup[] {
       { to: '/agent/products', label: 'Products & prices', icon: 'tag' },
       { to: '/agent/customers', label: 'Customers', icon: 'users' },
       { to: '/agent/messages', label: 'Messages', icon: 'msg' },
-      ...(v.isSubAgent ? [] : [{ to: '/agent/subagents', label: 'Sub agents', icon: 'team' as const }]),
+      ...(v.isSubAgent ? [] : [{ to: '/agent/subagents', label: 'Resellers', icon: 'team' as const }]),
       { to: '/agent/profit', label: 'Profit & withdrawals', icon: 'wallet' },
       { to: '/agent/settings', label: 'Store settings', icon: 'store' },
     ] },

@@ -280,7 +280,7 @@ test('reseller price floor is the agent store price; orders stay private to each
   assert.equal((await parent.put('/api/agent/prices', { items: [{ product_id: product.id, price_minor: 1000 }] })).status, 200); // admin 8.00 + 2.00 added
   const below = await parent.put('/api/agent/sub-prices', { items: [{ product_id: product.id, price_minor: 700 }] });
   assert.equal(below.status, 400, 'below the admin price');
-  assert.equal((await parent.put('/api/agent/sub-prices', { items: [{ product_id: product.id, price_minor: 900 }] })).status, 200, 'a sub agent discount below the store price is allowed');
+  assert.equal((await parent.put('/api/agent/sub-prices', { items: [{ product_id: product.id, price_minor: 900 }] })).status, 200, 'a reseller discount below the store price is allowed');
   assert.equal((await parent.put('/api/agent/sub-prices', { items: [{ product_id: product.id, price_minor: 1100 }] })).status, 200);
   const mk = await parent.post('/api/agent/markup', { target: 'sub', mode: 'fixed', value: 0.5 });
   assert.equal(mk.data.products.find((x) => x.productId === product.id).subPriceMinor, 1050, 'markup starts from the store price');
@@ -293,7 +293,7 @@ test('reseller price floor is the agent store price; orders stay private to each
   const sp = (await sub.get('/api/agent/products')).data.products.find((x) => x.productId === product.id);
   assert.equal(sp.costMinor, 1050, 'reseller cost = what the agent charges resellers');
   assert.equal(sp.parentCostMinor, 800);
-  // the sub agent price the agent set stays as set, even when his own store price goes above it
+  // the reseller price the agent set stays as set, even when his own store price goes above it
   assert.equal((await parent.put('/api/agent/prices', { items: [{ product_id: product.id, price_minor: 1200 }] })).status, 200);
   assert.equal((await sub.get('/api/agent/products')).data.products.find((x) => x.productId === product.id).costMinor, 1050);
 
@@ -307,7 +307,7 @@ test('reseller price floor is the agent store price; orders stay private to each
   assert.ok(sb.includes(rb.data.reference) && !sb.includes(ra.data.reference));
   assert.equal((await parent.get('/api/agent/orders?q=0241234581')).data.orders.length, 0, 'search never reaches another store');
   const all = (await owner.get('/api/admin/orders?seller=store')).data;
-  assert.ok(all.orders.some((o) => o.reference === rb.data.reference && o.sellerRole === 'Sub agent' && o.parentStore === 'Nana Data'));
+  assert.ok(all.orders.some((o) => o.reference === rb.data.reference && o.sellerRole === 'Reseller' && o.parentStore === 'Nana Data'));
   const one = (await owner.get(`/api/admin/orders?seller=${ap.data.agent.id}`)).data.orders.map((o) => o.reference);
   assert.deepEqual(one, [rb.data.reference]);
   assert.ok(all.sellers.some((x) => x.name === 'Kojo Data' && x.reseller));
@@ -361,9 +361,9 @@ test('weekly leaderboard ranks by delivered sales and shows store names only', a
   const lb = await (await activeAgent('lb-viewer', 'Viewer')).get('/api/agent/leaderboard');
   assert.equal(lb.status, 200);
   const names = lb.data.top.map((t) => t.storeName);
-  assert.equal(names[0], 'Selorm Data'); assert.ok(!names.includes('Abena Data'), 'sub agents are on their own list: ' + names.join(','));
+  assert.equal(names[0], 'Selorm Data'); assert.ok(!names.includes('Abena Data'), 'resellers are on their own list: ' + names.join(','));
   assert.equal(lb.data.kind, 'agent'); assert.ok(lb.data.top.every((t) => !('id' in t) && !('under' in t)), 'agents never see ids or who is under whom');
-  // The owner sees both lists; the sub agent's list says who they are under. Last week is its own list.
+  // The owner sees both lists; the reseller's list says who they are under. Last week is its own list.
   const board = async (qs) => (await owner.get(`/api/admin/agents/leaderboard?${qs}`)).data;
   const subs = await board('kind=sub'); assert.deepEqual(subs.top.map((t) => [t.rank, t.storeName]), [[1, 'Abena Data']]); assert.ok(subs.top[0].under && subs.top[0].id > 0);
   assert.deepEqual((await board('kind=agent')).top.map((t) => t.storeName), names);

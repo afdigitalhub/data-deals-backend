@@ -41,12 +41,12 @@ const gbs = (x: number) => `${x.toLocaleString('en-GB', { maximumFractionDigits:
 async function summary(p: Period): Promise<OwnerReply> {
   const r = await money(p);
   return { reply: [`${p.name}`, '', `Your profit: ${ghs(r.profit + r.coming)}${r.coming ? `\n(${ghs(r.profit)} delivered, about ${ghs(r.coming)} on ${n(r.comingN, 'order')} still being sent)` : ''}`, '', `Sales: ${ghs(r.sales)}`, `Orders: ${r.orders} (${gbs(r.gb)})`, `Delivered: ${r.delivered}`, `On the way: ${r.way}`, `Failed: ${r.failed}`, `Reviewing: ${r.review + r.hold}`, `Refunded: ${r.refunded}${r.refunded ? ` (${ghs(r.refundedM)})` : ''}`, '',
-    `Agents’ profit: ${ghs(r.agents)}`, `Sub agents’ profit: ${ghs(r.subs)}`, `Total to put aside: ${ghs(r.agents + r.subs)}`, '', `Paystack will pay you: ${ghs(r.payout)}`].join('\n'), links: [to('Full record', '/admin/books')] };
+    `Agents’ profit: ${ghs(r.agents)}`, `Resellers’ profit: ${ghs(r.subs)}`, `Total to put aside: ${ghs(r.agents + r.subs)}`, '', `Paystack will pay you: ${ghs(r.payout)}`].join('\n'), links: [to('Full record', '/admin/books')] };
 }
 async function sellers(p: Period, sub: boolean): Promise<OwnerReply> {
   const rows = await q(`SELECT a.id, a.store_name, a.name, count(*)::int AS n, count(*) FILTER (WHERE o.status = 'successful')::int AS done, COALESCE(sum(o.total_minor),0)::bigint AS sales, COALESCE(sum(o.agent_profit_minor) FILTER (WHERE o.status = 'successful'),0)::bigint AS profit
       FROM orders o JOIN agents a ON a.id = o.agent_id WHERE o.via_store AND ${PAID} AND o.status NOT IN ('refunded','refund_pending') AND (a.parent_agent_id IS NOT NULL) = $3 AND ${IN('o.paid_at')} GROUP BY a.id ORDER BY sales DESC LIMIT 8`, [p.from, p.to, sub]);
-  const c = (await one(`SELECT count(*)::int AS n FROM agents WHERE status = 'active' AND removed_at IS NULL AND (parent_agent_id IS NOT NULL) = $1`, [sub]))!; const w = sub ? 'sub agent' : 'agent'; const links = [to('Agents', '/admin/agents')];
+  const c = (await one(`SELECT count(*)::int AS n FROM agents WHERE status = 'active' AND removed_at IS NULL AND (parent_agent_id IS NOT NULL) = $1`, [sub]))!; const w = sub ? 'reseller' : 'agent'; const links = [to('Agents', '/admin/agents')];
   if (!rows.length) return { reply: `${p.name}: no ${w} has sold yet. You have ${n(c.n, `active ${w}`)}.`, links };
   return { reply: `${p.name}, ${w}s by sales:\n${rows.map((x: any, i: number) => `${i + 1}. ${x.store_name || x.name}: ${ghs(Number(x.sales))}, ${n(x.n, 'order')} (${x.done} delivered), profit ${ghs(Number(x.profit))}`).join('\n')}\n\nYou have ${n(c.n, `active ${w}`)}.`, links };
 }

@@ -39,11 +39,11 @@ async function team(quiet: boolean, p: Period): Promise<OwnerReply> {
   if (quiet) {
     const rows = await q<any>(`SELECT a.store_name, a.name, a.parent_agent_id, (SELECT max(o.paid_at) FROM orders o WHERE o.agent_id = a.id AND o.via_store AND ${PAID}) AS last FROM agents a WHERE a.status = 'active' AND a.removed_at IS NULL
         AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.agent_id = a.id AND o.via_store AND ${PAID} AND ${IN('o.paid_at')}) ORDER BY last DESC NULLS LAST, a.id LIMIT 60`, [p.from, p.to]);
-    return { reply: rows.length ? `${p.name}, ${n(rows.length, 'agent')} sold nothing:\n${rows.slice(0, 20).map((x) => `• ${x.store_name || x.name}${x.parent_agent_id ? ' (sub agent)' : ''}: ${x.last ? `last sale ${when(x.last)}` : 'never sold'}`).join('\n')}${rows.length > 20 ? `\nand ${rows.length - 20} more` : ''}\n\nA short message from you can wake them up.` : `${p.name}: every agent has sold.`, links: [...links, to('Messages', '/admin/messages')] };
+    return { reply: rows.length ? `${p.name}, ${n(rows.length, 'agent')} sold nothing:\n${rows.slice(0, 20).map((x) => `• ${x.store_name || x.name}${x.parent_agent_id ? ' (reseller)' : ''}: ${x.last ? `last sale ${when(x.last)}` : 'never sold'}`).join('\n')}${rows.length > 20 ? `\nand ${rows.length - 20} more` : ''}\n\nA short message from you can wake them up.` : `${p.name}: every agent has sold.`, links: [...links, to('Messages', '/admin/messages')] };
   }
   const c = (await one<any>(`SELECT count(*) FILTER (WHERE status = 'active' AND parent_agent_id IS NULL)::int AS agents, count(*) FILTER (WHERE status = 'active' AND parent_agent_id IS NOT NULL)::int AS subs, count(*) FILTER (WHERE status = 'pending')::int AS pending,
       count(*) FILTER (WHERE status = 'pending_payment')::int AS unpaid, count(*) FILTER (WHERE status IN ('paused','suspended'))::int AS paused FROM agents WHERE removed_at IS NULL`))!;
-  return { reply: `Active agents: ${c.agents}\nActive sub agents: ${c.subs}\nWaiting for approval: ${c.pending}\nApplied but not paid: ${c.unpaid}\nPaused: ${c.paused}`, links };
+  return { reply: `Active agents: ${c.agents}\nActive resellers: ${c.subs}\nWaiting for approval: ${c.pending}\nApplied but not paid: ${c.unpaid}\nPaused: ${c.paused}`, links };
 }
 async function bestCustomers(p: Period): Promise<OwnerReply> {
   const rows = await q<any>(`SELECT o.recipient_phone AS ph, count(*)::int AS n, sum(o.total_minor)::bigint AS m FROM orders o WHERE ${PAID} AND o.status NOT IN ('refunded','refund_pending') AND ${IN('o.paid_at')} GROUP BY 1 ORDER BY m DESC LIMIT 8`, [p.from, p.to]);

@@ -45,7 +45,7 @@ test('a slow supplier is named, with the balance, and it is not blamed on the we
 test('Paystack dates, his own money, one agent, and how to do things', async () => {
   for (const [q, re] of [
     ['when will paystack pay me', /NEXT day/], ['why is paystack payout different from my dashboard', /NEXT day/], ['how much can i take', /You can take: GHS/], ['BABA Data paid but not active', /NOT active yet.*GHS 12/s],
-    ['how do i activate an agent myself', /Open store now.*Month codes/s], ['how do i change a customer to agent', /Make an agent/], ['how do i renew an agent for free', /Paid until/], ['does the system keeps sending when it failed', /up to 12 times/], ['what does needs review mean', /waits for you/],
+    ['how do i activate an agent myself', /Open store now.*Month codes/s], ['how do i change a customer to agent', /Make an agent/], ['how do i move a sub agent to agent', /Resellers tab/], ['how do i renew an agent for free', /Paid until/], ['does the system keeps sending when it failed', /up to 12 times/], ['what does needs review mean', /waits for you/],
     ['how do i switch off a supplier', /customers can pay but nothing is sent/], ['agent forgot password', /Password reset link/], ['how do i top up my supplier', /own website/], ['how do i put the site on maintenance', /Maintenance mode/],
     ['how do i give free data', /Free data/], ['customer wants refund', /delivered, no refund/], ['system is not working', /to fix|Nothing is wrong/],
   ]) { const r = await ask(q); assert.match(r.reply, re, `${q}: ${r.reply}`); }

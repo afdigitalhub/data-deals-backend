@@ -1545,7 +1545,7 @@ export async function adminRefundNeeded(ctx: Ctx, reference: string, input: { no
   await tellRefundNeeded(told.o, told.amount, told.needNumber).catch((e) => log.warn('refund notice failed', { err: e }));
 }
 
-/** Tells the buyer (in the app, on their phone, by email and by SMS) and the agent and sub agent of the store that the money is going back, and what to do. */
+/** Tells the buyer (in the app, on their phone, by email and by SMS) and the agent and reseller of the store that the money is going back, and what to do. */
 async function tellRefundNeeded(o: any, amount: number, needNumber: boolean) {
   const byHand = await refundByHand();
   const what = `${o.product_snapshot?.name ?? 'bundle'} to ${o.recipient_phone}`;
@@ -1564,7 +1564,7 @@ async function tellRefundNeeded(o: any, amount: number, needNumber: boolean) {
     const ag = await one('SELECT user_id FROM agents WHERE id = $1', [id]);
     if (!ag || Number(ag.user_id) === Number(o.user_id)) continue;
     const t = `Refund needed: order ${o.reference}`;
-    const b = `${what}, sold ${Number(id) === Number(o.agent_id) ? 'in your store' : 'by your sub agent'}, was not delivered. The customer gets ${formatGhs(amount)} back.${needNumber ? ` Ask them to open ${link} and send their ${byHand ? 'Mobile Money number' : 'transaction ID'}.` : ''}`;
+    const b = `${what}, sold ${Number(id) === Number(o.agent_id) ? 'in your store' : 'by your reseller'}, was not delivered. The customer gets ${formatGhs(amount)} back.${needNumber ? ` Ask them to open ${link} and send their ${byHand ? 'Mobile Money number' : 'transaction ID'}.` : ''}`;
     await notify({ userId: Number(ag.user_id), type: 'store_refund', title: t, body: b });
     await queueUserPush([Number(ag.user_id)], { title: '💸 ' + t, body: b, url: '/agent/orders', tag: `store-refund-${o.reference}` }, `push-store-refund:${o.id}:${id}`);
   }

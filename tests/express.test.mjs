@@ -103,7 +103,7 @@ test('a spin credit on the phone is kept for a normal bundle, not used on Expres
   const e = await owner.post('/api/checkout/quote', { product_id: id, recipient_phone: '0241234777' }); assert.equal(e.data.quote.totalMinor, 500);
 });
 
-test('agent and sub agent stores: on the store and the price list, own prices on top, right profit, never in bulk, wheels or free codes', async () => {
+test('agent and reseller stores: on the store and the price list, own prices on top, right profit, never in bulk, wheels or free codes', async () => {
   const mk = async (n, slug) => {
     const c = new Client(); const r = await c.post('/api/auth/register', { full_name: `Kofi ${slug}`, email: `${slug}@example.com`, phone: `024001009${n}`, password: 'Kelewele24x' }); assert.equal(r.status, 201);
     const ap = await c.post('/api/agent/apply', { store_name: `${slug} Data`, whatsapp: '0241112233', slug }); assert.equal(ap.status, 201, JSON.stringify(ap.data));

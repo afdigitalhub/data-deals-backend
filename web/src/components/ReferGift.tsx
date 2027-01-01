@@ -11,7 +11,7 @@ const size = (mb: number) => (mb >= 1024 ? `${mb / 1024}GB` : `${mb}MB`);
 
 export function ReferCard() {
   const { config, agent, agentKnown, user, userLoaded } = useApp(); const g = config?.referGift;
-  // Agents and sub agents never see it. The owner and the team do, even with a store of their own, so they can check it.
+  // Agents and resellers never see it. The owner and the team do, even with a store of their own, so they can check it.
   const staff = !!user && user.role !== 'customer'; if (!g || !userLoaded || (user && !staff && (!agentKnown || agent))) return null;
   return (
     <section className="rgift" aria-label="Refer friends">

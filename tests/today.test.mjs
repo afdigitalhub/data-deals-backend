@@ -12,7 +12,7 @@ const add = (o) => sql(`INSERT INTO orders (reference, idempotency_key, access_t
 [`AIGT${String(++i).padStart(6, '0')}`, randomUUID(), product.id, { name: 'x', data_mb: (o.gb ?? 1) * 1024 }, o.total ?? 1000, o.status ?? 'successful', o.user ?? null, o.agent ?? null, !!o.agent, o.daysAgo ?? 0]);
 const join = async (email) => { const c = new Client(); const r = await c.post('/api/auth/register', { full_name: 'Test Person', email, phone: `02455500${String(++i).padStart(2, '0')}`, password: 'Kelewele24x', accept_terms: true }); assert.ok(r.status < 300, JSON.stringify(r.data)); return { c, id: Number((await sql('SELECT id FROM users WHERE email = $1', [email]))[0].id) }; };
 
-test('customer, agent, sub agent and admin each get the right figures', async () => {
+test('customer, agent, reseller and admin each get the right figures', async () => {
   const cust = await join('box1@example.com'); const ag = await join('box2@example.com'); const sub = await join('box3@example.com');
   const mk = async (u, slug, parent) => Number((await sql(`INSERT INTO agents (user_id, name, phone, referral_code, slug, store_name, status, parent_agent_id) VALUES ($1,'A','0245550099',$2,$2,$2,'active',$3) RETURNING id`, [u.id, slug, parent]))[0].id);
   const a = await mk(ag, 'boxstore', null); const s = await mk(sub, 'boxsub', a);

@@ -10,7 +10,7 @@ import { queueUserPush } from './push.js';
 import { getSetting } from './settings.js';
 
 /**
- * Agent and sub agent withdrawals sent by Paystack, after the owner approves each one.
+ * Agent and reseller withdrawals sent by Paystack, after the owner approves each one.
  *  - Nothing is ever sent without the owner's tap, and only when he chose "Through Paystack".
  *  - Our reference is saved first. While Paystack has not given a final answer, the withdrawal can not be sent again,
  *    marked paid by hand or rejected, so an agent is never paid twice.

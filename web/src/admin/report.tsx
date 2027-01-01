@@ -59,7 +59,7 @@ export function DailyReportCard() {
 
 interface Win { orders: number; salesMinor: number }
 interface Grp { stores: number; day: Win; week: Win; month: Win }
-/** Delivered sales made through agent stores, agents and sub agents side by side, for today, 7 days and 30 days. */
+/** Delivered sales made through agent stores, agents and resellers side by side, for today, 7 days and 30 days. */
 export function AgentRevenueCard() {
   const { data } = useLoad<{ agents: Grp; subAgents: Grp; top: { store: string; slug: string; isSub: boolean; orders: number; salesMinor: number }[] }>('/api/admin/agent-revenue');
   if (!data) return null;
@@ -74,13 +74,13 @@ export function AgentRevenueCard() {
   );
   return (
     <div className="dr-card">
-      <div className="dr-head"><b>Agent and sub agent sales</b><span>Delivered orders only</span></div>
-      <div className="dr-days">{col('Agents', data.agents)}{col('Sub agents', data.subAgents)}</div>
+      <div className="dr-head"><b>Agent and reseller sales</b><span>Delivered orders only</span></div>
+      <div className="dr-days">{col('Agents', data.agents)}{col('Resellers', data.subAgents)}</div>
       {data.top.length > 0 && (
         <div className="ar-top">
           <div className="dr-label">Top stores, last 30 days</div>
           {data.top.map((t) => (
-            <div key={t.slug} className="ar-top-row"><span>{t.store} <i>{t.isSub ? 'Sub agent' : 'Agent'}</i></span><b>{ghs(t.salesMinor)}</b></div>
+            <div key={t.slug} className="ar-top-row"><span>{t.store} <i>{t.isSub ? 'Reseller' : 'Agent'}</i></span><b>{ghs(t.salesMinor)}</b></div>
           ))}
         </div>
       )}

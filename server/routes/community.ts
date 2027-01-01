@@ -25,7 +25,7 @@ export function hideNumbers(t: string) {
 const text = (min: number, max: number, short: string) => z.string().trim().min(min, short).max(max, `Keep it under ${max} letters`).transform(hideNumbers);
 
 interface Member { id: number; staff: boolean }
-/** Agents and sub agents whose store is running, and the team. Nobody else can read or write here. */
+/** Agents and resellers whose store is running, and the team. Nobody else can read or write here. */
 async function member(ctx: Ctx, writing = false): Promise<Member> {
   requireUser(ctx);
   const id = Number(ctx.user!.id);
@@ -41,7 +41,7 @@ const AUTHOR = `u.role AS author_role, a.store_name, to_jsonb(a)->>'level' AS le
 const JOIN = (t: string) => `JOIN users u ON u.id = ${t}.user_id LEFT JOIN agents a ON a.user_id = u.id`;
 const author = (x: any) => x.author_role !== 'customer'
   ? { name: x.first_name as string, team: true, tag: 'Team' }
-  : { name: (x.store_name || x.first_name) as string, team: false, tag: x.level === 'super' ? 'Super agent' : x.level === 'vip' ? 'VIP agent' : x.is_sub ? 'Sub agent' : 'Agent' };
+  : { name: (x.store_name || x.first_name) as string, team: false, tag: x.level === 'super' ? 'Super agent' : x.level === 'vip' ? 'VIP agent' : x.is_sub ? 'Reseller' : 'Agent' };
 const postOut = (p: any, m: Member) => ({
   id: Number(p.id), kind: p.kind, title: p.title, body: p.body, author: author(p), mine: Number(p.user_id) === m.id, at: p.created_at, lastAt: p.last_activity_at,
   ideaStatus: p.idea_status, ideaLabel: p.idea_status ? IDEA_LABEL[p.idea_status] : null, answered: !!p.answer_id, answerId: p.answer_id ? Number(p.answer_id) : null,

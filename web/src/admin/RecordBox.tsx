@@ -80,7 +80,7 @@ export function RecordBox() {
         <div className="rec-card">
           <h2>{all ? 'Agents’ profit so far' : 'Money to put aside'}</h2>
           <ul className="rec-list">
-            <Cols /><Line name="Agents' profit" v={(d?.agentsMinor ?? 0) + wayA} k={now ? now.agentsMinor + wayA : undefined} /><Line name="Sub agents' profit" v={(d?.subAgentsMinor ?? 0) + wayS} k={now ? now.subAgentsMinor + wayS : undefined} />
+            <Cols /><Line name="Agents' profit" v={(d?.agentsMinor ?? 0) + wayA} k={now ? now.agentsMinor + wayA : undefined} /><Line name="Resellers' profit" v={(d?.subAgentsMinor ?? 0) + wayS} k={now ? now.subAgentsMinor + wayS : undefined} />
             <Line sum name={all ? 'Total for agents' : `Put aside ${latest ? w : ''}`} v={(d?.agentsMinor ?? 0) + (d?.subAgentsMinor ?? 0) + wayA + wayS} k={now ? now.agentsMinor + now.subAgentsMinor + wayA + wayS : undefined} />
           </ul>
           {wayA + wayS > 0 && <p className="small muted" style={{ margin: '8px 0 0' }}>GHS {cedis(wayA + wayS)} of this is on orders still being sent. It leaves if an order fails, goes on hold or under review.</p>}
@@ -113,7 +113,7 @@ export function RecordBox() {
           <ul className="rec-list">
             <Line name="Delivered sales" v={d?.doneSalesMinor ?? 0} />
             {d?.joinFeesMinor > 0 && <Line name="Agent joining fees" v={d.joinFeesMinor} />}
-            <Line minus name="Supplier cost" v={d?.costMinor ?? 0} /><Line minus name="Agents and sub agents" v={(d?.agentsMinor ?? 0) + (d?.subAgentsMinor ?? 0)} /><Line minus name="Paystack fee on these orders" v={d?.feesMinor ?? 0} />
+            <Line minus name="Supplier cost" v={d?.costMinor ?? 0} /><Line minus name="Agents and resellers" v={(d?.agentsMinor ?? 0) + (d?.subAgentsMinor ?? 0)} /><Line minus name="Paystack fee on these orders" v={d?.feesMinor ?? 0} />
             {d?.rewardsMinor > 0 && <Line minus name="Rewards given to customers" v={d.rewardsMinor} />}
             {way > 0 && <><Line sum name="Profit from delivered orders" v={d?.profitMinor ?? 0} /><Line name={`Orders still being sent (${d.comingOrders})`} v={way} /></>}
             <Line sum name={all ? 'My total profit' : 'My profit'} v={(d?.profitMinor ?? 0) + way} />
@@ -138,7 +138,7 @@ export function RecordTable() {
       <header className="cc-card-head"><div><h2>My records</h2><p>Last 60 days, amounts in GHS. My profit is after supplier cost, agents and Paystack.</p></div><a className="btn btn-dark btn-sm" href="/api/admin/records/list?format=csv" download>Download</a></header>
       {bad ? <p className="small muted">Could not load the records. Refresh the page.</p> : !rows ? <div className="skeleton" style={{ height: 120, borderRadius: 12 }} /> : rows.length === 0 ? <p className="small muted">No records yet.</p> : (
         <div className="table-wrap"><table className="table">
-          <thead><tr><th>Day</th><th className="num">My profit</th><th className="num">Orders</th><th className="num">GB</th><th className="num">Sales</th><th className="num">Agents</th><th className="num">Sub agents</th><th className="num">Failed</th><th className="num">Reviewing</th><th className="num">On hold</th><th className="num">Paystack pays</th></tr></thead>
+          <thead><tr><th>Day</th><th className="num">My profit</th><th className="num">Orders</th><th className="num">GB</th><th className="num">Sales</th><th className="num">Agents</th><th className="num">Resellers</th><th className="num">Failed</th><th className="num">Reviewing</th><th className="num">On hold</th><th className="num">Paystack pays</th></tr></thead>
           <tbody>{rows.map((r) => <tr key={r.day}><td style={{ whiteSpace: 'nowrap' }}>{dayName(r.day)}</td><td className="num"><b>{c(r.profitMinor)}</b></td><td className="num">{r.orders}</td><td className="num">{+(r.dataMb / 1024).toFixed(1)}</td><td className="num">{c(r.salesMinor)}</td><td className="num">{c(r.agentsMinor)}</td><td className="num">{c(r.subAgentsMinor)}</td><td className="num">{c(r.failedMinor)}</td><td className="num">{c(r.reviewMinor)}</td><td className="num">{c(r.holdMinor)}</td><td className="num">{c(r.payoutMinor)}</td></tr>)}</tbody>
         </table></div>
       )}

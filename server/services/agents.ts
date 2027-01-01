@@ -94,7 +94,7 @@ export async function storePrices(agent: AgentRow, db?: Queryable, opts: { expre
     const isSub = !!agent.parent_agent_id;
     // A reseller's cost is the agent's own store price (admin price plus what the agent added), never below it.
     const parentFloor = Math.max(topCost, r.parent_sell !== null ? Number(r.parent_sell) : topCost);
-    // The agent may price a sub agent anywhere from the admin price upward, even below his own store price (a sub agent discount).
+    // The agent may price a reseller anywhere from the admin price upward, even below his own store price (a reseller discount).
     const cost = isSub ? (r.parent_sub_price !== null ? Math.max(topCost, Number(r.parent_sub_price)) : parentFloor) : topCost;
     const sell = Math.max(cost, r.my_sell !== null ? Number(r.my_sell) : retail);
     const ownFloor = Math.max(topCost, r.my_sell !== null ? Number(r.my_sell) : topCost);
@@ -193,7 +193,7 @@ export async function creditStoreProfit(db: Queryable, order: any) {
   if (order.parent_agent_id && Number(order.parent_profit_minor) > 0) rows.push([Number(order.parent_agent_id), 'sub_profit', Number(order.parent_profit_minor)]);
   for (const [agentId, type, amount] of rows) {
     await db.query(`INSERT INTO agent_ledger (agent_id, order_id, type, amount_minor, note) VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`,
-      [agentId, order.id, type, amount, `${type === 'sale_profit' ? 'Profit' : 'Sub agent profit'} on ${order.reference}`]);
+      [agentId, order.id, type, amount, `${type === 'sale_profit' ? 'Profit' : 'Reseller profit'} on ${order.reference}`]);
   }
 }
 
@@ -238,7 +238,7 @@ export async function applyAgent(ctx: Ctx, input: ApplyInput) {
   const slug = input.slug.toLowerCase();
   if (!slugOk(slug)) throw new HttpError(400, 'Store link: use 3 to 30 letters, numbers or dashes', 'bad_slug', { slug: 'Use 3 to 30 letters, numbers or dashes' });
   for (const ph of new Set([user.phone, input.whatsapp].filter(Boolean) as string[])) {
-    if (await phoneBelongsToAgent(ph, user.id)) throw new HttpError(409, 'This phone number already belongs to an agent or sub agent account. Each person can have only one. Please log in to that account.', 'phone_is_agent', { whatsapp: 'Already used by another agent or reseller' });
+    if (await phoneBelongsToAgent(ph, user.id)) throw new HttpError(409, 'This phone number already belongs to an agent or reseller account. Each person can have only one. Please log in to that account.', 'phone_is_agent', { whatsapp: 'Already used by another agent or reseller' });
   }
   const existing = await agentByUser(user.id);
   if (existing && existing.status !== 'pending_payment') throw conflict(existing.status === 'rejected' ? 'Your application was not approved. Please contact support.' : 'You already have an agent account');
@@ -255,7 +255,7 @@ export async function applyAgent(ctx: Ctx, input: ApplyInput) {
     }
     // Resellers pay the fee their agent set, kept inside the range the admin allows.
     let fee = parent ? subFeeFor(parent, s) : s.plan === 'free' ? 0 : s.fee_minor;
-    const plan = parent ? 'sub' : s.plan; // sub agents always pay once (or join free): no monthly sub agent fees
+    const plan = parent ? 'sub' : s.plan; // resellers always pay once (or join free): no monthly reseller fees
     // Refer & earn reward: enough referral sales opens a store free once (the first fee is waived).
     let freeStore = false;
     if (!parent && fee > 0) {
@@ -292,7 +292,7 @@ export async function applyAgent(ctx: Ctx, input: ApplyInput) {
   if (created.status === 'active' && !created.parent_agent_id) alertAdmins('New agent', `${created.store_name} (${created.slug}) joined as an agent.`);
   if (created.parent_agent_id) {
     const par = await one<{ user_id: number }>('SELECT user_id FROM agents WHERE id = $1', [created.parent_agent_id]);
-    if (par) await notify({ userId: Number(par.user_id), type: 'subagent_applied', title: created.status === 'active' ? 'New sub agent joined your team' : 'New sub agent waiting for your approval', body: `${created.store_name} (${created.slug}) ${created.status === 'active' ? 'joined' : 'applied to join'} your team.${created.status === 'active' ? '' : ' Open Sub agents to approve.'}` }).catch(() => {});
+    if (par) await notify({ userId: Number(par.user_id), type: 'subagent_applied', title: created.status === 'active' ? 'New reseller joined your team' : 'New reseller waiting for your approval', body: `${created.store_name} (${created.slug}) ${created.status === 'active' ? 'joined' : 'applied to join'} your team.${created.status === 'active' ? '' : ' Open Resellers to approve.'}` }).catch(() => {});
   }
   if (created.status === 'pending' && !created.parent_agent_id) alertAdmins('Agent waiting for approval', `${created.store_name} (${created.slug}) applied${created.parent_agent_id ? ' as a reseller' : ''}.`);
   let payment: { reference: string; authorizationUrl: string | null; paid: boolean } | null = null;
@@ -325,7 +325,7 @@ export async function payAgentFee(ctx: Ctx, agent: AgentRow, kind: 'signup' | 'r
       const pay = (await insertFeePayment(db, agent, kind, 'wallet', amount, payee, isTest))!;
       await db.query(`UPDATE agent_fee_payments SET status = 'success', paid_at = now(), verified_at = now(), channel = 'wallet' WHERE id = $1`, [pay.id]);
       await db.query(`INSERT INTO wallet_ledger (user_id, type, amount_minor, fee_payment_id, note) VALUES ($1,'agent_fee',$2,$3,$4)`,
-        [ctx.user!.id, -amount, pay.id, `${kind === 'renewal' ? 'Store renewal' : kind === 'sub_registration' ? 'Sub agent registration fee' : kind === 'sub_renewal' ? 'Sub agent monthly fee' : 'Agent sign-up fee'} ${pay.reference}`]);
+        [ctx.user!.id, -amount, pay.id, `${kind === 'renewal' ? 'Store renewal' : kind === 'sub_registration' ? 'Reseller registration fee' : kind === 'sub_renewal' ? 'Reseller monthly fee' : 'Agent sign-up fee'} ${pay.reference}`]);
       await applyFeeEffects(db, { ...pay, status: 'success' });
       return pay.reference as string;
     });
@@ -412,7 +412,7 @@ export async function redeemAgentVoucher(ctx: Ctx, agentId: number, rawCode: str
     if (!v || v.void_at) throw conflict('That code is not valid. Check it and try again.');
     if (v.redeemed_at) throw conflict('That code has already been used.');
     const a = await lockAgent(db, agentId);
-    if (a.parent_agent_id) throw conflict('Sub agent fees are paid to your agent. This code is for agents.');
+    if (a.parent_agent_id) throw conflict('Reseller fees are paid to your agent. This code is for agents.');
     const sets: string[] = [];
     if (a.status === 'pending_payment') sets.push(`status = 'active'`, 'approved_at = now()');
     else if (a.plan !== 'monthly') throw conflict('Your plan does not need renewing.');
@@ -524,7 +524,7 @@ export async function transferProfitToWallet(ctx: Ctx, agentId: number, amountMi
 export async function adminAgentStatus(ctx: Ctx, agentId: number, action: 'approve' | 'reject' | 'pause' | 'restore', note: string) {
   return tx(async (db) => {
     const a = await lockAgent(db, agentId);
-    if (action === 'approve' && a.status === 'pending_payment' && a.parent_agent_id) throw conflict('Sub agents pay their own agent, so only that agent can open this store.');
+    if (action === 'approve' && a.status === 'pending_payment' && a.parent_agent_id) throw conflict('Resellers pay their own agent, so only that agent can open this store.');
     const allowed: Record<string, string[]> = { approve: ['pending', 'pending_payment'], reject: ['pending', 'pending_payment'], pause: ['active'], restore: ['paused', 'suspended'] };
     if (!allowed[action].includes(a.status)) throw conflict(`This agent is "${a.status.replace('_', ' ')}", so it cannot be ${action === 'approve' ? 'approved' : action === 'reject' ? 'rejected' : action === 'pause' ? 'paused' : 'restored'}`);
     const to = action === 'approve' || action === 'restore' ? 'active' : action === 'reject' ? 'rejected' : 'paused';
@@ -541,7 +541,7 @@ export async function adminAgentStatus(ctx: Ctx, agentId: number, action: 'appro
 export async function adminAgentPlan(ctx: Ctx, agentId: number, input: { plan: 'free' | 'one_time' | 'monthly'; feeMinor: number; paidUntil?: string | null }) {
   return tx(async (db) => {
     const a = await lockAgent(db, agentId);
-    if (a.parent_agent_id) throw conflict('Sub agents are on their agent\'s plan');
+    if (a.parent_agent_id) throw conflict('Resellers are on their agent\'s plan');
     await db.query(`UPDATE agents SET plan = $2, fee_minor = $3, paid_until = CASE WHEN $4::boolean THEN $5::timestamptz ELSE paid_until END, updated_at = now() WHERE id = $1`,
       [a.id, input.plan, input.feeMinor, input.paidUntil !== undefined, input.paidUntil ?? null]);
     // Waiting only for the fee, and the owner has just taken the fee away: nothing is left to pay, so the store opens.
@@ -551,6 +551,26 @@ export async function adminAgentPlan(ctx: Ctx, agentId: number, input: { plan: '
     await audit(ctx, 'agent.plan', 'agent', a.id, { plan: a.plan, fee_minor: a.fee_minor, paid_until: a.paid_until, status: a.status }, { ...input, ...(opened ? { status: 'active' } : {}) }, db);
     if (opened) await notify({ userId: Number(a.user_id), type: 'agent_status', title: 'Your store is open', body: `You do not need to pay. Your store link is ready: ${config.publicBaseUrl}/store/${a.slug}` }, db);
     return { opened };
+  });
+}
+
+/**
+ * The owner lifts a reseller out of an agent's team: from now on he is an agent of his own, buying at the agent price. Login, store link,
+ * prices, customers and earnings stay. Sales already made keep the agent they were made under, so nobody loses profit already earned.
+ */
+export async function adminMakeFullAgent(ctx: Ctx, agentId: number) {
+  return tx(async (db) => {
+    const a = await lockAgent(db, agentId);
+    if (!a.parent_agent_id) throw conflict(`${a.store_name || a.name} is already an agent`);
+    if (a.removed_at) throw conflict('This person was removed from the team. Tap Bring back first.');
+    if (a.status === 'rejected') throw conflict('This application was rejected');
+    const parent = await one<any>('SELECT id, user_id, store_name FROM agents WHERE id = $1', [a.parent_agent_id], db); const waiting = ['pending', 'pending_payment'].includes(a.status);
+    await db.query(`UPDATE agents SET parent_agent_id = NULL, plan = 'free', fee_minor = 0, paid_until = NULL, status = CASE WHEN $2 THEN 'active' ELSE status END, approved_at = CASE WHEN $2 THEN COALESCE(approved_at, now()) ELSE approved_at END,
+        approved_by = CASE WHEN $2 THEN $3 ELSE approved_by END, updated_at = now() WHERE id = $1`, [a.id, waiting, ctx.user!.id]);
+    await audit(ctx, 'agent.made_full_agent', 'agent', a.id, { parent_agent_id: Number(a.parent_agent_id), plan: a.plan, status: a.status }, { parent_agent_id: null, plan: 'free', status: waiting ? 'active' : a.status }, db);
+    if (a.user_id) await notify({ userId: Number(a.user_id), type: 'agent_status', title: 'You are now an agent', body: `You no longer sell under ${parent?.store_name || 'another agent'}. You buy at the agent price, and you can invite your own resellers. Your login, store link, customers and profit stay the same. Please check your prices.` }, db);
+    if (parent?.user_id) await notify({ userId: Number(parent.user_id), type: 'agent_status', title: `${a.store_name} left your team`, body: `${a.store_name} is now an agent on their own. The profit you already earned from their sales stays yours. New sales will not add to your profit.` }, db);
+    return { storeName: (a.store_name || a.name) as string };
   });
 }
 
@@ -565,7 +585,7 @@ export async function adminMakeAgent(ctx: Ctx, userId: number, input: { storeNam
     const had = await one<any>('SELECT id, store_name, status FROM agents WHERE user_id = $1', [userId], db);
     if (had) throw conflict(had.status === 'pending_payment' || had.status === 'pending' ? `This person already applied as "${had.store_name}". Open that store under Agents and tap Open store now.` : `This person already has the store "${had.store_name}".`);
     for (const ph of new Set([u.phone, input.whatsapp].filter(Boolean) as string[])) {
-      if (await phoneBelongsToAgent(ph, userId)) throw new HttpError(409, 'That phone number already belongs to another agent or sub agent', 'phone_is_agent', { whatsapp: 'Already used by another agent or sub agent' });
+      if (await phoneBelongsToAgent(ph, userId)) throw new HttpError(409, 'That phone number already belongs to another agent or reseller', 'phone_is_agent', { whatsapp: 'Already used by another agent or reseller' });
     }
     for (let i = 0; i < 5; i++) {
       try {
@@ -587,7 +607,7 @@ export async function adminMakeAgent(ctx: Ctx, userId: number, input: { storeNam
 }
 
 // ---------- Leaderboard (Sunday to Saturday, Ghana time) ----------
-/** Agents and sub agents are ranked apart, so a sub agent competes only with other sub agents. */
+/** Agents and resellers are ranked apart, so a reseller competes only with other resellers. */
 export type BoardKind = 'agent' | 'sub';
 export async function leaderboard(viewerAgentId: number | null, limit = 20, kind: BoardKind = 'agent', period: 'week' | 'last' = 'week', forOwner = false) {
   const includeTest = paymentsMode() !== 'live';

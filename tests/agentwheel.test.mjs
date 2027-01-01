@@ -1,4 +1,4 @@
-// The admin's reward wheel for agents and sub agents: earned by delivered store orders, the chance the admin set, never above the week's budget.
+// The admin's reward wheel for agents and resellers: earned by delivered store orders, the chance the admin set, never above the week's budget.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -22,7 +22,7 @@ test('off until the admin switches it on; only his ranges are accepted; only the
 test('delivered store orders after the start give spins; old, failed and unfinished orders do not', async () => {
   assert.equal((await set()).status, 200); let w = await wheel(agent); assert.deepEqual([w.available, w.have, w.need], [0, 0, 3]);
   await sell(agent, 2); await sell(agent, 2, { status: 'failed' }); await sell(agent, 1, { status: 'processing', at: null }); w = await wheel(agent); assert.deepEqual([w.available, w.have, w.need], [0, 2, 1]); assert.equal((await spin(agent)).status, 409);
-  await sell(agent, 1); assert.equal((await wheel(agent)).available, 1); assert.equal((await wheel(sub)).available, 0, 'the sub agent’s count is his own');
+  await sell(agent, 1); assert.equal((await wheel(agent)).available, 1); assert.equal((await wheel(sub)).available, 0, 'the reseller’s count is his own');
   const two = await Promise.all([spin(agent), spin(agent)]); assert.deepEqual(two.map((x) => x.status).sort(), [200, 409], 'one spin cannot be used twice'); assert.equal((await wheel(agent)).available, 0);
   await set({ spins: 2 }); await sell(agent, 3); assert.equal((await wheel(agent)).available, 2);
 });

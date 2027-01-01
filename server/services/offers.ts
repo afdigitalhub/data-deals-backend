@@ -1,4 +1,4 @@
-// One tap to close Spin & win, promo codes or free data for everybody: customers, agents and sub agents. Turning it on again brings back
+// One tap to close Spin & win, promo codes or free data for everybody: customers, agents and resellers. Turning it on again brings back
 // exactly what was set before. A prize or a code a person already won is theirs, so it can still be used while an offer is closed.
 import { HttpError, type Ctx } from '../http/core.js';
 import { audit } from './audit.js';

@@ -255,7 +255,7 @@ export function registerControlRoutes(r: Router) {
     sendCsv(ctx, 'withdrawals.csv', toCsv(['No', 'Asked', 'Store', 'Agent', 'Under agent', 'Asked for (GHS)', 'Your charge (GHS)', 'Sent (GHS)', 'Paystack charge (GHS)', 'Network', 'MoMo number', 'Name', 'Status', 'Paid by', 'Paid at', 'Reference', 'Handled by', 'Note'],
       rows.map((w: any) => [w.id, t(w.created_at), w.store_name, w.agent_name, w.parent_store ?? '', m(w.amount_minor), m(w.fee_minor), w.status === 'paid' ? m(Number(w.amount_minor) - Number(w.fee_minor || 0)) : '', w.transfer_state === 'success' ? m(TRANSFER_FEE_MINOR) : '', w.momo_network ?? '', w.momo_number, w.momo_name ?? '', w.status, w.status === 'paid' ? (w.transfer_state === 'success' ? 'Paystack' : 'By hand') : '', t(w.processed_at), w.payout_reference ?? '', w.by_name ?? '', w.note ?? w.transfer_error ?? ''])));
   });
-  // The smallest and largest withdrawal, set by the owner next to the requests. One rule for agents and sub agents.
+  // The smallest and largest withdrawal, set by the owner next to the requests. One rule for agents and resellers.
   r.put('/api/admin/withdraw-limits', requirePerm('settings.manage'), async (ctx) => {
     const b = z.object({ min_minor: z.number().int().min(100, 'The smallest can not be below GHS 1').max(10_000_000), max_minor: z.number().int().min(0).max(100_000_000) }).refine((v) => !v.max_minor || v.max_minor >= v.min_minor, { message: 'The largest must be more than the smallest', path: ['max_minor'] }).parse(ctx.body);
     const cur = await getSetting('agents'); await putSetting('agents', { ...cur, min_withdrawal_minor: b.min_minor, max_withdrawal_minor: b.max_minor, sub_min_withdrawal_minor: 0, sub_max_withdrawal_minor: 0 } as any, ctx.user!.id);
@@ -348,7 +348,7 @@ export function registerControlRoutes(r: Router) {
     if (ctx.query.get('format') === 'csv') {
       await audit(ctx, 'contacts.export', 'user', null, null, { role, rows: list.length });
       return sendCsv(ctx, `contacts-${role}.csv`, toCsv(['Name', 'Phone', 'Email', 'Role', 'Store', 'Under agent', 'Last order', 'Delivered orders', 'Joined', 'Promotions off'],
-        list.map((x) => [x.name, x.phone, x.email, x.role === 'sub_agent' ? 'Sub agent' : x.role === 'agent' ? 'Agent' : 'Customer', x.store, x.parentStore, x.lastOrderAt, x.delivered, x.joinedAt, x.promoOptOut ? 'yes' : 'no'])));
+        list.map((x) => [x.name, x.phone, x.email, x.role === 'sub_agent' ? 'Reseller' : x.role === 'agent' ? 'Agent' : 'Customer', x.store, x.parentStore, x.lastOrderAt, x.delivered, x.joinedAt, x.promoOptOut ? 'yes' : 'no'])));
     }
     const counts = { all: rows.length, customers: rows.filter((x) => x.role === 'customer').length, agents: rows.filter((x) => x.role === 'agent').length, subagents: rows.filter((x) => x.role === 'sub_agent').length };
     return { contacts: list.slice(0, 300), counts, total: list.length };

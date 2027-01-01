@@ -24,7 +24,7 @@ import {
 } from '../services/orders.js';
 import { adminAdjustWallet, confirmDeposit, walletBalance } from '../services/wallet.js';
 import { clearEtaCache } from '../services/eta.js';
-import { createAgentVouchers, adminAgentPlan, adminMakeAgent, adminAgentStatus, agentBalance, leaderboard, storePrices, type AgentRow } from '../services/agents.js';
+import { createAgentVouchers, adminAgentPlan, adminMakeAgent, adminMakeFullAgent, adminAgentStatus, agentBalance, leaderboard, storePrices, type AgentRow } from '../services/agents.js';
 import { adminWheel, nextWheelSettings } from '../services/agentwheel.js';
 import { getSetting, getSettings, putSetting, settingSchemas, type SettingKey } from '../services/settings.js';
 import { smsStatus } from '../services/messaging.js';
@@ -75,7 +75,7 @@ function adminOrderRow(o: any, ctx: Ctx) {
     payRef: o.pay_ref ?? null, paidAt: o.paid_at ?? null, gb: o.product_snapshot?.data_mb ? Math.round((Number(o.product_snapshot.data_mb) / 1024) * 100) / 100 : null,
     escalated: o.escalated, investigating: !!o.investigating_at, isTest: o.is_test, createdAt: o.created_at, deliveredAt: o.delivered_at ?? null, updatedAt: o.updated_at,
     cancelledBy: o.cancelled_at ? o.cancelled_by_name || 'Agent' : null, cancelledByRole: o.cancelled_by_role ?? null, cancelledAt: o.cancelled_at ?? null,
-    store: o.via_store ? o.store_name ?? 'Agent store' : null, sellerRole: o.via_store ? (o.store_is_reseller ? 'Sub agent' : 'Agent') : null, parentStore: o.via_store && o.store_is_reseller ? o.parent_store ?? null : null, discountMinor: Number(o.discount_minor ?? 0),
+    store: o.via_store ? o.store_name ?? 'Agent store' : null, sellerRole: o.via_store ? (o.store_is_reseller ? 'Reseller' : 'Agent') : null, parentStore: o.via_store && o.store_is_reseller ? o.parent_store ?? null : null, discountMinor: Number(o.discount_minor ?? 0),
   };
 }
 
@@ -86,7 +86,7 @@ export function registerAdminRoutes(r: Router) {
     const [today, yesterday] = await Promise.all([dailyReport(isoDay(now)), dailyReport(isoDay(new Date(now.getTime() - 86_400_000)))]);
     return { today, yesterday };
   });
-  // Sales made through agent stores, split into agents and sub agents: today, last 7 days, last 30 days.
+  // Sales made through agent stores, split into agents and resellers: today, last 7 days, last 30 days.
   r.get('/api/admin/agent-revenue', requirePerm('analytics.view'), async () => {
     const rows = await q(`SELECT (a.parent_agent_id IS NOT NULL) AS is_sub,
         count(DISTINCT a.id)::int AS stores,
@@ -520,7 +520,7 @@ export function registerAdminRoutes(r: Router) {
     const full = can(ctx.user, 'customers.restrict');
     const rows = await q(`SELECT u.id, u.full_name, u.email, u.phone, u.status, u.created_at, u.last_login_at,
         ag.id AS agent_id, ag.status AS agent_status, ag.store_name,
-        CASE WHEN ag.id IS NULL THEN 'Customer' WHEN ag.parent_agent_id IS NOT NULL THEN 'Sub-agent' ELSE 'Agent' END AS kind,
+        CASE WHEN ag.id IS NULL THEN 'Customer' WHEN ag.parent_agent_id IS NOT NULL THEN 'Reseller' ELSE 'Agent' END AS kind,
         (SELECT count(*)::int FROM orders o WHERE o.user_id = u.id AND o.status IN ${MONEY_IN}) AS paid_orders,
         (SELECT COALESCE(sum(total_minor),0)::bigint FROM orders o WHERE o.user_id = u.id AND o.status = 'successful') AS spent,
         (SELECT COALESCE(sum(amount_minor),0)::bigint FROM wallet_ledger l WHERE l.user_id = u.id) AS wallet_minor,
@@ -631,7 +631,7 @@ export function registerAdminRoutes(r: Router) {
         const wd = await one<{ n: number }>(`SELECT count(*)::int AS n FROM agent_withdrawals WHERE agent_id = $1 AND status IN ('requested','processing')`, [ag.id], db);
         if (wd!.n > 0) throw conflict('This agent has a withdrawal waiting. Pay or reject it first.');
         const subs = await one<{ n: number }>(`SELECT count(*)::int AS n FROM agents WHERE parent_agent_id = $1 AND status IN ('active','pending','paused','suspended','pending_payment')`, [ag.id], db);
-        if (subs!.n > 0) throw conflict('This agent still has sub-agents. Delete or move them first.');
+        if (subs!.n > 0) throw conflict('This agent still has resellers. Delete or move them first.');
         await db.query(`UPDATE agents SET status = 'rejected', name = 'Deleted account', phone = '', store_name = 'Closed store', slug = 'closed-' || id, updated_at = now() WHERE id = $1`, [ag.id]);
       }
       await db.query(`UPDATE users SET full_name = 'Deleted account', email = $2, phone = NULL, password_hash = $3, status = 'restricted', restricted_reason = $4, updated_at = now() WHERE id = $1`,
@@ -782,7 +782,7 @@ export function registerAdminRoutes(r: Router) {
     const status = ctx.query.get('status') || null;
     const includeTest = paymentsMode() !== 'live';
     return {
-      agents: await q(`SELECT a.id, a.user_id, a.birth_date, a.name, a.phone, a.referral_code, a.status, a.store_name, a.slug, a.plan, a.fee_minor, a.paid_until, a.parent_agent_id, a.commission_bps, a.created_at,
+      agents: await q(`SELECT a.id, a.user_id, a.birth_date, a.name, a.phone, a.referral_code, a.status, a.store_name, a.slug, a.plan, a.fee_minor, a.paid_until, a.parent_agent_id, a.removed_at, a.commission_bps, a.created_at,
           u.email, p.store_name AS parent_store,
           COALESCE((SELECT sum(amount_minor) FROM agent_ledger l WHERE l.agent_id = a.id),0)::bigint AS balance_minor,
           (SELECT count(*)::int FROM orders o WHERE o.agent_id = a.id AND o.via_store AND o.status = 'successful' AND ($2 OR NOT o.is_test)) AS sales,
@@ -896,7 +896,7 @@ export function registerAdminRoutes(r: Router) {
     await audit(ctx, 'spinpromo.start', 'spin_promo', null, null, { budget_minor: b.budget_minor });
     return { ok: true };
   });
-  // The reward wheel for agents and sub agents.
+  // The reward wheel for agents and resellers.
   r.get('/api/admin/agent-wheel', requirePerm('agents.manage'), async () => adminWheel());
   r.put('/api/admin/agent-wheel', requirePerm('agents.manage'), async (ctx) => {
     const b = settingSchemas.agent_wheel.omit({ counts_from: true }).parse(ctx.body); const v = await nextWheelSettings(b);
@@ -1041,6 +1041,12 @@ export function registerAdminRoutes(r: Router) {
   r.post('/api/admin/agent-vouchers/:id/void', requirePerm('agents.manage'), async (ctx) => {
     await q('UPDATE agent_vouchers SET void_at = now() WHERE id = $1 AND redeemed_at IS NULL', [zId.parse(ctx.params.id)]);
     return { ok: true };
+  });
+  // Resellers become agents of their own, one or many at once. Each one is done alone, so one problem never stops the others.
+  r.post('/api/admin/make-full-agents', requirePerm('agents.manage'), async (ctx) => {
+    const b = z.object({ ids: z.array(zId).min(1).max(200) }).parse(ctx.body); const done: string[] = []; const failed: { id: number; message: string }[] = [];
+    for (const id of new Set(b.ids)) { try { done.push((await adminMakeFullAgent(ctx, id)).storeName); } catch (e) { if (!(e instanceof HttpError)) throw e; failed.push({ id, message: e.message }); } }
+    return { done, failed };
   });
   r.post('/api/admin/agents/:id/plan', requirePerm('agents.manage'), async (ctx) => {
     const b = z.object({ plan: z.enum(['free', 'one_time', 'monthly']), fee_minor: z.number().int().min(0).max(10_000_000), paid_until: z.string().datetime().nullable().optional() }).parse(ctx.body);

@@ -1,4 +1,4 @@
-// The menu of an agent or sub agent: the store card on top, simple lines in the middle, and the money they can take out always in view.
+// The menu of an agent or reseller: the store card on top, simple lines in the middle, and the money they can take out always in view.
 import { useEffect, useState, type ReactNode } from 'react';
 import { get } from '../lib/api';
 import { useApp } from '../lib/app-state';
@@ -38,7 +38,7 @@ export function AgentMenu({ icons, tone, path, staff, onClose }: { icons: Record
         <div className="am-body">
           <section className="am-store">
             <StoreMotif />
-            <span className="am-k">{agent.isSubAgent ? 'Your store (sub agent)' : 'Your store'}</span><b>{agent.storeName || 'My store'}</b>
+            <span className="am-k">{agent.isSubAgent ? 'Your store (reseller)' : 'Your store'}</span><b>{agent.storeName || 'My store'}</b>
             <span className={`am-open${open ? '' : ' is-shut'}`}><i aria-hidden="true" />{open ? 'Open' : 'Closed'}</span>
             {agent.slug && <div className="am-acts"><Link to={`/store/${agent.slug}`}><IcStore width={17} height={17} aria-hidden="true" />View store</Link><CopyButton text={`${location.origin}/store/${agent.slug}`} label="Copy link" /></div>}
           </section>

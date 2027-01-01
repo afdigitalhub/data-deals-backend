@@ -20,7 +20,7 @@ test('all accounts: kinds, suspend, reactivate (agent follows), delete rules', a
   await sql(`INSERT INTO agents (user_id, name, phone, referral_code, store_name, slug, status, parent_agent_id) VALUES ($1,'B','0245000003','RB','Store B','store-b','active',$2)`, [sub, parent]);
   const all = (await owner.get('/api/admin/customers')).data.customers;
   const kind = (id) => all.find((x) => x.id === id).kind;
-  assert.equal(kind(cust), 'Customer'); assert.equal(kind(ag), 'Agent'); assert.equal(kind(sub), 'Sub-agent');
+  assert.equal(kind(cust), 'Customer'); assert.equal(kind(ag), 'Agent'); assert.equal(kind(sub), 'Reseller');
   assert.equal((await owner.get('/api/admin/customers?kind=subagent')).data.customers.length, 1);
 
   assert.equal((await owner.post(`/api/admin/customers/${ag}/restrict`, { reason: 'Testing suspend' })).status, 200);
@@ -29,7 +29,7 @@ test('all accounts: kinds, suspend, reactivate (agent follows), delete rules', a
   assert.equal((await owner.post(`/api/admin/customers/${ag}/restore`)).status, 200);
   assert.equal((await sql(`SELECT status FROM agents WHERE user_id=$1`, [ag]))[0].status, 'active');
 
-  // parent with an active sub-agent cannot be deleted
+  // parent with an active reseller cannot be deleted
   const bad = await owner.post(`/api/admin/customers/${ag}/delete`, { reason: 'Testing delete', confirm: 'DELETE' });
   assert.equal(bad.status, 409);
   // wrong confirm word refused
@@ -47,7 +47,7 @@ test('all accounts: kinds, suspend, reactivate (agent follows), delete rules', a
   assert.ok(!(await owner.get('/api/admin/customers')).data.customers.some((x) => x.id === cust), 'hidden from list');
   const login = await new Client().post('/api/auth/login', { email: 'p1@example.com', password: 'Kelewele24x' });
   assert.notEqual(login.status, 200);
-  // sub-agent can be deleted, then the parent
+  // reseller can be deleted, then the parent
   assert.equal((await owner.post(`/api/admin/customers/${sub}/delete`, { reason: 'Testing delete', confirm: 'DELETE' })).status, 200);
   assert.equal((await owner.post(`/api/admin/customers/${ag}/delete`, { reason: 'Testing delete', confirm: 'DELETE' })).status, 200);
 });

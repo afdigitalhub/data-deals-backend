@@ -121,7 +121,7 @@ function OnOff({ on, onChange }: { on: boolean; onChange: (on: boolean) => void 
   if (!user?.permissions.includes('agents.manage')) return null;
   return (
     <div className="cm-switch">
-      <label className="switch-row"><span className="switch-label"><b>{on ? 'Community is on' : 'Community is off'}</b><small>{on ? 'Agents and sub agents can read and post.' : 'Agents and sub agents cannot open it. Your posts are kept.'}</small></span>
+      <label className="switch-row"><span className="switch-label"><b>{on ? 'Community is on' : 'Community is off'}</b><small>{on ? 'Agents and resellers can read and post.' : 'Agents and resellers cannot open it. Your posts are kept.'}</small></span>
         <span className={`switch ${on ? 'on' : ''}`}><input type="checkbox" role="switch" checked={on} disabled={busy} aria-label="Community on or off" onChange={async (e) => { const x = e.target.checked; setBusy(true); setErr(null); try { await put('/api/community/switch', { enabled: x }); onChange(x); } catch (e2) { setErr(errMsg(e2)); } finally { setBusy(false); } }} /><span className="switch-track" aria-hidden="true"><span className="switch-knob" /></span></span></label>
       {err && <Alert>{err}</Alert>}
     </div>
@@ -139,7 +139,7 @@ export function CommunityDoor() {
     <SiteLayout>
       <div className="container cm-door">
         <h1>Agent community</h1>
-        <p className="cm-door-lead">Where our agents and sub agents talk to each other and to our team.</p>
+        <p className="cm-door-lead">Where our agents and resellers talk to each other and to our team.</p>
         <ul className="cm-door-list">
           <li><IcLife aria-hidden="true" /><div><b>Ask questions</b><p>Get answers from agents who already sell every day.</p></div></li>
           <li><IcTag aria-hidden="true" /><div><b>Suggest ideas</b><p>Tell us what to add. The ideas with the most votes come first.</p></div></li>
