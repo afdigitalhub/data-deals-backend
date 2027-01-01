@@ -76,7 +76,7 @@ function adminOrderRow(o: any, ctx: Ctx) {
     payRef: o.pay_ref ?? null, paidAt: o.paid_at ?? null, gb: o.product_snapshot?.data_mb ? Math.round((Number(o.product_snapshot.data_mb) / 1024) * 100) / 100 : null,
     escalated: o.escalated, investigating: !!o.investigating_at, isTest: o.is_test, createdAt: o.created_at, deliveredAt: o.delivered_at ?? null, updatedAt: o.updated_at,
     cancelledBy: o.cancelled_at ? o.cancelled_by_name || 'Agent' : null, cancelledByRole: o.cancelled_by_role ?? null, cancelledAt: o.cancelled_at ?? null,
-    store: o.via_store ? o.store_name ?? 'Agent store' : null, sellerRole: o.via_store ? (o.store_is_reseller ? 'Reseller' : 'Agent') : null, parentStore: o.via_store && o.store_is_reseller ? o.parent_store ?? null : null, discountMinor: Number(o.discount_minor ?? 0),
+    store: o.via_store ? o.store_name ?? 'Agent store' : null, sellerRole: o.via_store ? (o.store_is_reseller ? 'Sub-Agent' : 'Agent') : null, parentStore: o.via_store && o.store_is_reseller ? o.parent_store ?? null : null, discountMinor: Number(o.discount_minor ?? 0),
   };
 }
 
@@ -521,7 +521,7 @@ export function registerAdminRoutes(r: Router) {
     const full = can(ctx.user, 'customers.restrict');
     const rows = await q(`SELECT u.id, u.full_name, u.email, u.phone, u.status, u.created_at, u.last_login_at,
         ag.id AS agent_id, ag.status AS agent_status, ag.store_name,
-        CASE WHEN ag.id IS NULL THEN 'Customer' WHEN ag.parent_agent_id IS NOT NULL THEN 'Reseller' ELSE 'Agent' END AS kind,
+        CASE WHEN ag.id IS NULL THEN 'Customer' WHEN ag.parent_agent_id IS NOT NULL THEN 'Sub-Agent' ELSE 'Agent' END AS kind,
         (SELECT count(*)::int FROM orders o WHERE o.user_id = u.id AND o.status IN ${MONEY_IN}) AS paid_orders,
         (SELECT COALESCE(sum(total_minor),0)::bigint FROM orders o WHERE o.user_id = u.id AND o.status = 'successful') AS spent,
         (SELECT COALESCE(sum(amount_minor),0)::bigint FROM wallet_ledger l WHERE l.user_id = u.id) AS wallet_minor,
@@ -632,7 +632,7 @@ export function registerAdminRoutes(r: Router) {
         const wd = await one<{ n: number }>(`SELECT count(*)::int AS n FROM agent_withdrawals WHERE agent_id = $1 AND status IN ('requested','processing')`, [ag.id], db);
         if (wd!.n > 0) throw conflict('This agent has a withdrawal waiting. Pay or reject it first.');
         const subs = await one<{ n: number }>(`SELECT count(*)::int AS n FROM agents WHERE parent_agent_id = $1 AND status IN ('active','pending','paused','suspended','pending_payment')`, [ag.id], db);
-        if (subs!.n > 0) throw conflict('This agent still has resellers. Delete or move them first.');
+        if (subs!.n > 0) throw conflict('This agent still has sub-agents. Delete or move them first.');
         await db.query(`UPDATE agents SET status = 'rejected', name = 'Deleted account', phone = '', store_name = 'Closed store', slug = 'closed-' || id, updated_at = now() WHERE id = $1`, [ag.id]);
       }
       await db.query(`UPDATE users SET full_name = 'Deleted account', email = $2, phone = NULL, password_hash = $3, status = 'restricted', restricted_reason = $4, updated_at = now() WHERE id = $1`,

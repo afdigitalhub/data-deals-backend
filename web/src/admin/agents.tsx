@@ -17,8 +17,8 @@ import { PayModeSwitch, PayoutSummary, SendByPaystack, WithdrawLimits } from './
 import { AgentRevenueCard } from './report';
 
 const STATUS_LABEL: Record<string, string> = { pending_payment: 'Not paid yet', pending: 'Waiting for approval', active: 'Active', paused: 'Paused', rejected: 'Rejected', suspended: 'Suspended' };
-const PLAN_LABEL: Record<string, string> = { free: 'Free', one_time: 'One-time', monthly: 'Monthly', sub: 'Reseller (one-time fee)', sub_monthly: 'Reseller (monthly fee)' };
-const FEE_LABEL: Record<string, string> = { signup: 'Sign-up fee', renewal: 'Monthly renewal', sub_registration: 'Reseller joining fee', sub_renewal: 'Reseller monthly fee' };
+const PLAN_LABEL: Record<string, string> = { free: 'Free', one_time: 'One-time', monthly: 'Monthly', sub: 'Sub-Agent (one-time fee)', sub_monthly: 'Sub-Agent (monthly fee)' };
+const FEE_LABEL: Record<string, string> = { signup: 'Sign-up fee', renewal: 'Monthly renewal', sub_registration: 'Sub-Agent joining fee', sub_renewal: 'Sub-Agent monthly fee' };
 const pill = (s: string) => (s === 'pending_payment' || s === 'pending' ? 'pending' : s);
 
 export function AgentsPage() {
@@ -38,18 +38,18 @@ export function AgentsPage() {
     <>
       <div className="admin-head"><h1>Agents</h1><div className="row"><Link to="/admin/agents/pricing" className="btn btn-light btn-sm">Agent prices</Link><Link to="/admin/settings" className="btn btn-light btn-sm">Subscription settings</Link></div></div>
       <div className="seg" style={{ marginBottom: 14 }}>
-        {([['pending', `Approvals${d?.counts?.pending ? ` (${d.counts.pending})` : ''}`], ['active', 'Active'], ['resellers', 'Resellers'], ['all', 'All agents'], ['withdrawals', `Withdrawals${d?.counts?.open_withdrawals ? ` (${d.counts.open_withdrawals})` : ''}`], ['leaderboard', 'Leaderboard'], ['fees', 'Reseller fees'], ['groups', 'Groups'], ['free', 'Free data'], ['spin', 'Spin wheel'], ['vouchers', 'Month codes'], ['announce', 'Announcements']] as const).map(([v, l]) => <button key={v} className={tab === v ? 'active' : ''} onClick={() => setTab(v)}>{l}</button>)}
+        {([['pending', `Approvals${d?.counts?.pending ? ` (${d.counts.pending})` : ''}`], ['active', 'Active'], ['resellers', 'Sub-Agents'], ['all', 'All agents'], ['withdrawals', `Withdrawals${d?.counts?.open_withdrawals ? ` (${d.counts.open_withdrawals})` : ''}`], ['leaderboard', 'Leaderboard'], ['fees', 'Sub-Agent fees'], ['groups', 'Groups'], ['free', 'Free data'], ['spin', 'Spin wheel'], ['vouchers', 'Month codes'], ['announce', 'Announcements']] as const).map(([v, l]) => <button key={v} className={tab === v ? 'active' : ''} onClick={() => setTab(v)}>{l}</button>)}
       </div>
       {list.error && <Alert>{list.error}</Alert>}
       {tab !== 'withdrawals' && <AgentRevenueCard />}
       {d?.profitTotals && (tab === 'active' || tab === 'all' || tab === 'pending' || tab === 'withdrawals') && (
         <div className="row" style={{ gap: 10, marginBottom: 12 }}>
-          {([['Agents\' own profit', d.profitTotals.agents_minor], ['Resellers\' own profit', d.profitTotals.subagents_minor], ['Agents\' profit from their resellers', d.profitTotals.from_team_minor], ['Paid out so far', d.profitTotals.withdrawn_minor]] as [string, number][]).map(([l, v]) => (
+          {([['Agents\' own profit', d.profitTotals.agents_minor], ['Sub-Agents\' own profit', d.profitTotals.subagents_minor], ['Agents\' profit from their sub-agents', d.profitTotals.from_team_minor], ['Paid out so far', d.profitTotals.withdrawn_minor]] as [string, number][]).map(([l, v]) => (
             <div key={l} className="panel" style={{ margin: 0, flex: '1 1 150px' }}><div className="small muted">{l}</div><div style={{ fontWeight: 800, fontSize: '1.2rem' }}>{ghs(v)}</div></div>
           ))}
         </div>
       )}
-      {tab === 'resellers' ? <ResellersPanel /> : tab === 'vouchers' ? <VouchersPanel /> : tab === 'announce' ? <AnnouncementsAdmin /> : tab === 'spin' ? <><AgentWheelAdmin /><h2 style={{ margin: '20px 0 4px' }}>Customers’ wheel</h2><p className="small muted" style={{ margin: '0 0 10px' }}>For people who buy on the main website. Agents and resellers do not win from this one.</p><SpinPromoManager admin /></> : tab === 'free' ? <FreeCodesManager admin /> : tab === 'groups' ? <GroupsPanel /> : tab === 'withdrawals' ? (
+      {tab === 'resellers' ? <ResellersPanel /> : tab === 'vouchers' ? <VouchersPanel /> : tab === 'announce' ? <AnnouncementsAdmin /> : tab === 'spin' ? <><AgentWheelAdmin /><h2 style={{ margin: '20px 0 4px' }}>Customers’ wheel</h2><p className="small muted" style={{ margin: '0 0 10px' }}>For people who buy on the main website. Agents and sub-agents do not win from this one.</p><SpinPromoManager admin /></> : tab === 'free' ? <FreeCodesManager admin /> : tab === 'groups' ? <GroupsPanel /> : tab === 'withdrawals' ? (
         <Panel title="Withdrawal requests">
           {wo.data && <><PayModeSwitch what="withdrawals" paystack={wo.data.byPaystack} onChanged={refreshW} /><PayoutSummary o={wo.data} /><WithdrawLimits o={wo.data} onSaved={refreshW} /><a className="btn btn-light btn-sm" href="/api/admin/withdrawals/records" download style={{ marginBottom: 14 }}>Download all records</a></>}
           {sent && <div style={{ margin: '12px 0' }}><Alert kind={sent.startsWith('Not sent') ? 'warn' : 'success'}>{sent}</Alert></div>}
@@ -60,7 +60,7 @@ export function AgentsPage() {
                 : w.status === 'requested' ? <div className="row" style={{ gap: 8 }}><button className="btn btn-dark btn-sm" onClick={async () => { try { await post(`/api/admin/withdrawals/${w.id}`, { action: 'processing' }); list.reload(); } catch { /* shown on reload */ } }}>Start payment</button><button className="btn btn-light btn-sm" onClick={() => setReject(w)}>Reject</button></div> : w.status === 'processing' ? <div className="row" style={{ gap: 8 }}><StatusPill status="pending" label="Processing" /><button className="btn btn-dark btn-sm" onClick={() => setPay(w)}>Mark paid</button><button className="btn btn-light btn-sm" onClick={() => setReject(w)}>Reject</button></div> : w.status === 'paid' ? <div className="row" style={{ gap: 8 }}><StatusPill status="paid" />{w.receipt_sent_at ? <><span className="tiny muted">Agent told{w.receipt_sms === 'sent' ? ' (app + SMS)' : w.receipt_sms === 'failed' ? ' (app; SMS failed)' : ' (app; SMS not connected)'}</span>{w.receipt_sms !== 'sent' && <button className="btn btn-light btn-sm" onClick={async () => { try { const r = await post(`/api/admin/withdrawals/${w.id}/receipt`, { smsOnly: true }); alert(r.sms === 'sent' ? 'SMS sent.' : 'SMS not sent: ' + (r.smsWhy || 'SMS is not connected yet')); list.reload(); } catch (e) { alert(errMsg(e)); } }}>Resend SMS</button>}</> : <button className="btn btn-dark btn-sm" onClick={async () => { try { const r = await post(`/api/admin/withdrawals/${w.id}/receipt`, {}); alert(r.sms === 'sent' ? 'Agent notified in the app and by SMS.' : 'Agent notified in the app. SMS was not sent (' + (r.sms === 'failed' ? (r.smsWhy || 'the SMS service refused it') : 'SMS is not connected yet') + ').'); list.reload(); } catch (e) { alert(errMsg(e)); } }}>Send receipt</button>}</div> : <StatusPill status={w.status} />}
             </div>
           ))}
-          <p className="tiny muted" style={{ marginTop: 10 }}>Every agent and reseller withdraws from their own Profit & withdrawals page. By Paystack: tap Approve and send, and the agent is told when the money is sent. By hand: tap Start payment, send the money by Mobile Money, then tap Mark paid and enter the transaction ID. Then tap Send receipt: the agent gets a notification in the app and an SMS with the business name, amount earned, amount paid and the payment ID. Rejecting returns the amount to their profit.</p>
+          <p className="tiny muted" style={{ marginTop: 10 }}>Every agent and sub-agent withdraws from their own Profit & withdrawals page. By Paystack: tap Approve and send, and the agent is told when the money is sent. By hand: tap Start payment, send the money by Mobile Money, then tap Mark paid and enter the transaction ID. Then tap Send receipt: the agent gets a notification in the app and an SMS with the business name, amount earned, amount paid and the payment ID. Rejecting returns the amount to their profit.</p>
         </Panel>
       ) : tab === 'fees' ? (
         <>
@@ -68,9 +68,9 @@ export function AgentsPage() {
             <div className="panel" style={{ margin: 0, flex: '1 1 180px' }}><div className="small muted">AIG Data share received</div><div style={{ fontWeight: 800, fontSize: '1.3rem' }}>{fees.data ? ghs(fees.data.totals.platform_minor) : '—'}</div></div>
             <div className="panel" style={{ margin: 0, flex: '1 1 180px' }}><div className="small muted">Fees paid</div><div style={{ fontWeight: 800, fontSize: '1.3rem' }}>{fees.data ? fees.data.totals.n : '—'}</div></div>
           </div>
-          {!fees.data ? <Loading /> : fees.data.fees.length === 0 ? <div className="panel empty">No reseller fees paid yet.</div> : (
+          {!fees.data ? <Loading /> : fees.data.fees.length === 0 ? <div className="panel empty">No sub-agent fees paid yet.</div> : (
             <div className="table-wrap"><table className="table">
-              <thead><tr><th>Paid</th><th>Reseller</th><th>Agent</th><th>Type</th><th className="num">Fee</th><th className="num">AIG Data</th><th className="num">Agent</th></tr></thead>
+              <thead><tr><th>Paid</th><th>Sub-Agent</th><th>Agent</th><th>Type</th><th className="num">Fee</th><th className="num">AIG Data</th><th className="num">Agent</th></tr></thead>
               <tbody>{fees.data.fees.map((f: any) => <tr key={f.reference}><td className="small nowrap">{dateTime(f.paid_at)}</td><td><b>{f.subagent}</b><div className="tiny muted mono">{f.reference}</div></td><td>{f.agent}</td><td className="small">{f.kind === 'sub_renewal' ? 'Monthly' : 'Joining'}</td><td className="num">{ghs(f.amount_minor)}</td><td className="num"><b>{ghs(f.platform_share_minor)}</b></td><td className="num">{ghs(f.agent_share_minor)}</td></tr>)}</tbody>
             </table></div>
           )}
@@ -79,7 +79,7 @@ export function AgentsPage() {
         <TopAgents page />
       ) : !d ? <Loading /> : d.agents.length === 0 ? <div className="panel empty">{tab === 'pending' ? 'No applications waiting.' : 'No agents yet.'}</div> : (
         <div className="table-wrap"><table className="table">
-          <thead><tr><th>Store</th><th>Owner</th><th>Plan</th><th>Status</th><th className="num">Delivered sales</th><th className="num">Own profit</th><th className="num">From resellers</th><th className="num">Earnings</th><th className="num">Resellers</th><th>Joined</th><th>Buying wallet</th></tr></thead>
+          <thead><tr><th>Store</th><th>Owner</th><th>Plan</th><th>Status</th><th className="num">Delivered sales</th><th className="num">Own profit</th><th className="num">From sub-agents</th><th className="num">Earnings</th><th className="num">Sub-Agents</th><th>Joined</th><th>Buying wallet</th></tr></thead>
           <tbody>{d.agents.map((a: any) => (
             <tr key={a.id} className="clickable" onClick={() => navigate(`/admin/agents/${a.id}`)}>
               <td><b>{a.store_name || a.name}</b><div className="tiny muted mono">/store/{a.slug || '—'}</div>{a.parent_store && <div className="tiny muted">Under {a.parent_store}</div>}</td>
@@ -103,7 +103,7 @@ export function AgentsPage() {
   );
 }
 
-/** What changes and what stays, before resellers become agents of their own. */
+/** What changes and what stays, before sub-agents become agents of their own. */
 function LiftModal({ list, onClose, onDone }: { list: { id: number; name: string; under?: string }[]; onClose: () => void; onDone: (m: string) => void }) {
   const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null); const one = list.length === 1;
   const go = async () => {
@@ -126,17 +126,17 @@ function LiftModal({ list, onClose, onDone }: { list: { id: number; name: string
   );
 }
 
-/** Every reseller and the agent he is under. Tick one or many to make them agents of their own. */
+/** Every sub-agent and the agent he is under. Tick one or many to make them agents of their own. */
 function ResellersPanel() {
   const { data, error, reload } = useLoad<any>('/api/admin/agents'); const [pick, setPick] = useState<number[]>([]); const [ask, setAsk] = useState(false); const [msg, setMsg] = useState('');
   if (error) return <Alert>{error}</Alert>; if (!data) return <Loading />;
   const rows: any[] = data.agents.filter((a: any) => a.parent_agent_id && a.status !== 'rejected' && !a.removed_at).sort((a: any, b: any) => String(a.parent_store).localeCompare(String(b.parent_store)) || a.id - b.id);
   const on = rows.filter((r) => pick.includes(Number(r.id))); const all = on.length === rows.length && rows.length > 0;
   return (
-    <Panel title={`Resellers (${rows.length})`}>
+    <Panel title={`Sub-Agents (${rows.length})`}>
       <p className="small muted" style={{ marginTop: 0 }}>These people sell under an agent. Tick the ones who should be agents of their own.</p>
       {msg && <div style={{ marginBottom: 12 }}><Alert kind="success">{msg}</Alert></div>}
-      {rows.length === 0 ? <div className="small muted">No resellers now.</div> : <>
+      {rows.length === 0 ? <div className="small muted">No sub-agents now.</div> : <>
         <div className="pick-bar"><label><input type="checkbox" checked={all} onChange={() => setPick(all ? [] : rows.map((r) => Number(r.id)))} />Select all</label><button className="btn btn-dark btn-sm" disabled={!on.length} onClick={() => { setMsg(''); setAsk(true); }}>{on.length > 1 ? `Make ${on.length} agents` : 'Make an agent'}</button></div>
         <ul className="pick-list">{rows.map((r) => { const id = Number(r.id); const x = pick.includes(id); return (
           <li key={id} className={x ? 'on' : ''}><label><input type="checkbox" checked={x} onChange={() => setPick(x ? pick.filter((v) => v !== id) : [...pick, id])} /><span><b>{r.store_name || r.name}</b><small>Under {r.parent_store} · {r.status === 'active' ? `${r.sales} order${r.sales === 1 ? '' : 's'} sold` : STATUS_LABEL[r.status]}</small></span></label><Link to={`/admin/agents/${id}`} className="link small">Open</Link></li>); })}</ul>
@@ -159,7 +159,7 @@ function PayModal({ w, onClose, onDone }: { w: any; onClose: () => void; onDone:
   );
 }
 
-const LEDGER_LABEL: Record<string, string> = { sale_profit: 'Store profit', sub_profit: 'Profit from reseller', profit_reversal: 'Profit reversed (refund)', sub_fee: 'Reseller registration fee', withdrawal: 'Withdrawal', reversal: 'Withdrawal returned', commission: 'Referral commission', adjustment: 'Adjustment' };
+const LEDGER_LABEL: Record<string, string> = { sale_profit: 'Store profit', sub_profit: 'Profit from sub-agent', profit_reversal: 'Profit reversed (refund)', sub_fee: 'Sub-Agent registration fee', withdrawal: 'Withdrawal', reversal: 'Withdrawal returned', commission: 'Referral commission', adjustment: 'Adjustment' };
 
 export function AgentDetailPage({ id }: { id: string }) {
   usePageTitle('Agent');
@@ -180,7 +180,7 @@ export function AgentDetailPage({ id }: { id: string }) {
     <>
       <button className="btn btn-ghost btn-sm" onClick={() => navigate('/admin/agents')} style={{ paddingLeft: 0 }}><IcBack width={18} height={18} />Agents</button>
       <div className="admin-head">
-        <div><h1>{a.store_name || a.name}</h1><div className="row small" style={{ gap: 8, marginTop: 4 }}><StatusPill status={pill(a.status)} label={STATUS_LABEL[a.status]} /><span className="muted">{a.parent_agent_id ? `Reseller of ${data.parent?.store_name}` : `${PLAN_LABEL[a.plan]} plan`} · /store/{a.slug}</span></div></div>
+        <div><h1>{a.store_name || a.name}</h1><div className="row small" style={{ gap: 8, marginTop: 4 }}><StatusPill status={pill(a.status)} label={STATUS_LABEL[a.status]} /><span className="muted">{a.parent_agent_id ? `Sub-Agent of ${data.parent?.store_name}` : `${PLAN_LABEL[a.plan]} plan`} · /store/{a.slug}</span></div></div>
         <div className="row">
           {a.status === 'pending' && <button className="btn btn-yellow btn-sm" onClick={() => setAct('approve')}>Approve</button>}
           {a.status === 'pending_payment' && !a.parent_agent_id && <button className="btn btn-yellow btn-sm" onClick={() => setAct('approve')}>Open store now</button>}
@@ -215,8 +215,8 @@ export function AgentDetailPage({ id }: { id: string }) {
           </dl>
         </Panel>
         <EditDetails a={a} onDone={(m) => { setMsg(m); reload(); }} />
-        <Panel title={a.parent_agent_id ? 'Team' : `Resellers (${data.subagents.length})`}>
-          {a.parent_agent_id ? <div className="small">Belongs to <Link to={`/admin/agents/${data.parent?.id}`} className="link">{data.parent?.store_name}</Link>. Resellers cannot recruit.</div>
+        <Panel title={a.parent_agent_id ? 'Team' : `Sub-Agents (${data.subagents.length})`}>
+          {a.parent_agent_id ? <div className="small">Belongs to <Link to={`/admin/agents/${data.parent?.id}`} className="link">{data.parent?.store_name}</Link>. Sub-Agents cannot recruit.</div>
             : data.subagents.length === 0 ? <div className="small muted">No resellers.</div>
               : <ul className="tree">{data.subagents.map((s: any) => <li key={s.id}><Link to={`/admin/agents/${s.id}`} className="link">{s.store_name}</Link> <span className="tiny muted">/store/{s.slug} · {ghs(s.sales_minor)} delivered</span> <StatusPill status={pill(s.status)} label={STATUS_LABEL[s.status]} /></li>)}</ul>}
         </Panel>
@@ -235,7 +235,7 @@ export function AgentDetailPage({ id }: { id: string }) {
       {act && act !== 'plan' && <ReasonAction title={act === 'approve' ? (a.status === 'pending_payment' ? 'Open without payment' : 'Approve this agent') : act === 'reject' ? 'Reject this application' : act === 'pause' ? 'Pause this store' : 'Restore this store'} label="Note (recorded permanently; the agent sees it)" confirmLabel={act === 'approve' ? (a.status === 'pending_payment' ? 'Open store now' : 'Approve') : act === 'reject' ? 'Reject' : act === 'pause' ? 'Pause store' : 'Restore'} onClose={() => setAct(null)} run={(note) => post(`/api/admin/agents/${id}/status`, { action: act, note })} onDone={() => done(act === 'approve' ? 'Agent approved. Their store is live.' : 'Saved.')} />}
       {topup !== null && <AdjustWallet id={String(a.user_id)} name={a.store_name || a.name} balance={topup} onClose={() => setTopup(null)} onDone={(m) => { setTopup(null); setMsg(m); reload(); }} />}
       {act === 'plan' && <PlanModal a={a} onClose={() => setAct(null)} onDone={(opened) => done(opened ? 'Plan updated. Nothing is left to pay, so the store is open now.' : 'Plan updated.')} />}
-      {ctl && <ReasonAction title={ctl === 'reinstate' ? 'Bring this reseller back' : ctl === 'block_withdrawals' ? 'Hold withdrawals' : 'Allow withdrawals'} label="Note (recorded permanently)" confirmLabel={ctl === 'reinstate' ? 'Bring back and reopen the store' : ctl === 'block_withdrawals' ? 'Hold withdrawals' : 'Allow withdrawals'} onClose={() => setCtl(null)} run={(note) => post(`/api/admin/agents/${id}/controls`, { action: ctl, note })} onDone={() => { setCtl(null); setMsg('Saved.'); reload(); }} />}
+      {ctl && <ReasonAction title={ctl === 'reinstate' ? 'Bring this sub-agent back' : ctl === 'block_withdrawals' ? 'Hold withdrawals' : 'Allow withdrawals'} label="Note (recorded permanently)" confirmLabel={ctl === 'reinstate' ? 'Bring back and reopen the store' : ctl === 'block_withdrawals' ? 'Hold withdrawals' : 'Allow withdrawals'} onClose={() => setCtl(null)} run={(note) => post(`/api/admin/agents/${id}/controls`, { action: ctl, note })} onDone={() => { setCtl(null); setMsg('Saved.'); reload(); }} />}
     </>
   );
 }
@@ -276,7 +276,7 @@ export function AgentPricingPage() {
         setBusy(true); setErr(null); setMsg(null);
         try { await put('/api/admin/agent-pricing', { items: Object.entries(edit).map(([pid, v]) => ({ product_id: Number(pid), price_minor: v.trim() === '' ? null : cedisToMinor(v) })) }); setEdit({}); setMsg('Agent prices saved.'); reload(); } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); }
       }}>{busy ? <Spinner /> : 'Save changes'}</button></div>
-      <Alert kind="info">What agents pay per bundle. Leave a price empty to use the default: retail minus {(data.defaultDiscountBps / 100).toFixed(2)}% (change it in Settings). Keep agent prices above your supplier cost. Customer prices are set in Products. Each agent then sets their own reseller price above the price you set here.</Alert>
+      <Alert kind="info">What agents pay per bundle. Leave a price empty to use the default: retail minus {(data.defaultDiscountBps / 100).toFixed(2)}% (change it in Settings). Keep agent prices above your supplier cost. Customer prices are set in Products. Each agent then sets their own sub-agent price above the price you set here.</Alert>
       {msg && <div style={{ marginTop: 10 }}><Alert kind="success">{msg}</Alert></div>}
       {err && <div style={{ marginTop: 10 }}><Alert>{err}</Alert></div>}
       <div className="table-wrap" style={{ marginTop: 12 }}><table className="table">
@@ -364,7 +364,7 @@ function EditDetails({ a, onDone }: { a: any; onDone: (m: string) => void }) {
 }
 
 
-// ---------- Announcement banners for agents and resellers ----------
+// ---------- Announcement banners for agents and sub-agents ----------
 const TONES: [string, string][] = [['green', 'Green'], ['gold', 'Gold'], ['blue', 'Blue'], ['red', 'Red (urgent)']];
 const newId = () => Math.random().toString(36).slice(2, 10);
 function AnnouncementsAdmin() {
@@ -391,10 +391,10 @@ function AnnouncementsAdmin() {
         <div key={a.id} className="ann-edit">
           {(() => { const pv = { id: a.id, title: a.title, text: a.text || 'Your message shows here', tone: a.tone || 'green', linkLabel: a.link_label, linkUrl: a.link_url }; return a.show === 'popup' ? <div className="annp-pre"><PopupCard a={pv} preview /></div> : <AnnouncementCard a={pv} />; })()}
           <Field label="Heading (optional)"><Input value={a.title || ''} maxLength={80} onChange={(e) => patch(i, { title: e.target.value })} placeholder="e.g. New prices from Monday" /></Field>
-          <Field label="Message"><Textarea value={a.text || ''} maxLength={600} onChange={(e) => patch(i, { text: e.target.value })} placeholder="Write what you want your agents and resellers to know" /></Field>
+          <Field label="Message"><Textarea value={a.text || ''} maxLength={600} onChange={(e) => patch(i, { text: e.target.value })} placeholder="Write what you want your agents and sub-agents to know" /></Field>
           <div className="grid-2" style={{ gap: 8 }}>
             <Field label="How it shows"><Select value={a.show || 'bar'} onChange={(e) => patch(i, { show: e.target.value })}><option value="popup">Pop-up in the middle of the screen</option><option value="bar">Line at the top of the dashboard</option></Select></Field>
-            <Field label="Who sees it"><Select value={a.audience || 'all'} onChange={(e) => patch(i, { audience: e.target.value })}><option value="everyone">Everyone (customers, agents and resellers)</option><option value="customers">Customers only</option><option value="all">Agents and resellers</option><option value="agents">Agents only</option><option value="resellers">Resellers only</option></Select></Field>
+            <Field label="Who sees it"><Select value={a.audience || 'all'} onChange={(e) => patch(i, { audience: e.target.value })}><option value="everyone">Everyone (customers, agents and sub-agents)</option><option value="customers">Customers only</option><option value="all">Agents and sub-agents</option><option value="agents">Agents only</option><option value="resellers">Sub-Agents only</option></Select></Field>
             <Field label="Colour"><Select value={a.tone || 'green'} onChange={(e) => patch(i, { tone: e.target.value })}>{TONES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></Field>
             <Field label="Button text (optional)"><Input value={a.link_label || ''} maxLength={30} onChange={(e) => patch(i, { link_label: e.target.value })} placeholder="e.g. Read more" /></Field>
             <Field label="Button link (optional)" hint="Starts with / or https://"><Input value={a.link_url || ''} maxLength={300} onChange={(e) => patch(i, { link_url: e.target.value })} placeholder="https://..." /></Field>

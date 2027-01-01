@@ -427,7 +427,7 @@ type Period = 'today' | 'week' | 'month' | 'all';
 const PERIOD_LABEL: Record<Period, string> = { today: 'Today', week: 'This week', month: 'This month', all: 'All time' };
 
 /** The owner's own colour for each tool icon. */
-const TOOL_COLOR: Record<string, string> = {"/agent/community": "#0B7285", "/number-check?many=1": "#2F80B7", "/agent/products": "#0D4F38", "/agent/free": "#D6336C", "/agent/spin": "#F59F00", "/agent/messages": "#1C7ED6", "/agent/customers": "#7048E8", "/agent/subagents": "#0CA678", "/agent/promos": "#E8590C", "/agent/settings": "#495057", "/agent/flyers": "#C2255C", "/agent/app": "#0B7285", "/agent/profit": "#2B8A3E"};
+const TOOL_COLOR: Record<string, string> = {"/agent/community": "#0B7285", "/number-check?many=1": "#2F80B7", "/agent/products": "#0D4F38", "/agent/free": "#D6336C", "/agent/spin": "#F59F00", "/agent/messages": "#1C7ED6", "/agent/customers": "#7048E8", "/agent/subagents": "#0CA678", "/agent/promos": "#E8590C", "/agent/settings": "#495057", "/agent/flyers": "#C2255C", "/agent/app": "#0B7285", "/agent/profit": "#2B8A3E", "/agent/withdraw": "#2B8A3E"};
 function WatchGuide() {
   const [open, setOpen] = useState(false);
   return (
@@ -478,7 +478,7 @@ export function AgentDashboard() {
           ['/agent/flyers', 'My flyers', 'Show your brand on your store link', IcGift],
           ['/agent/app', 'Get app', 'Put your store on your phone', IcPhone],
           ['/agent/settings', 'Store settings', 'ON/OFF, WhatsApp group, logo', IcStore],
-          ['/agent/profit', 'Withdraw', 'Your profit and cash out', IcWallet],
+          ['/agent/withdraw', 'Withdraw', 'Your profit and cash out', IcWallet],
         ] as [string, string, string, any][]).filter(([to]) => !offerPath(to)).map(([to, t, sub, Ic]) => <Link key={to} to={to} className="agent-tool" title={sub} style={{ ['--tc' as any]: TOOL_COLOR[to] || '#0D4F38' }}><span className="agent-tool-ic"><Ic width={22} height={22} /></span><b>{t}</b></Link>)}
       </div>
       </section>
@@ -493,7 +493,7 @@ export function AgentDashboard() {
         </div>
         <div className="wal-quick">
           <Link to="/agent/profit#transfer"><span className="wq-ic"><IcWallet /></span>Move to wallet</Link>
-          <Link to="/agent/profit"><span className="wq-ic"><IcWallet /></span>Withdraw</Link>
+          <Link to="/agent/withdraw"><span className="wq-ic"><IcWallet /></span>Withdraw</Link>
           <a href={waShare(`Buy cheap data from my store: ${link}`)} target="_blank" rel="noopener"><span className="wq-ic"><IcShare /></span>Share store</a>
         </div>
       </section>
@@ -847,11 +847,11 @@ export function AgentMoneyBody() {
           <div className="tiny muted">{p && p.pendingMinor > 0 ? <><b>{ghs(p.availableMinor)}</b> is ready to withdraw. <b>{ghs(p.pendingMinor)}</b> is on orders still being sent: you can withdraw it once they are delivered. If an order fails or is refunded, its profit is taken away.</> : 'Withdraw it, or move it to your wallet.'}</div>
         </div>
       </div>
-      <a href="#withdraw" className="withdraw-cta" onClick={(e) => { const el = document.getElementById('withdraw'); if (el) { e.preventDefault(); el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }}>
+      <Link to="/agent/withdraw" className="withdraw-cta">
         <span className="wc-ic"><IcWallet /></span>
         <span className="wc-tx"><b>Withdraw my profit</b><small>{p ? `${ghs(p.availableMinor)} ready to send to your Mobile Money` : 'Send your profit to Mobile Money'}</small></span>
         <span className="wc-go" aria-hidden="true">Tap</span>
-      </a>
+      </Link>
       <form id="transfer" className="card" noValidate style={{ marginBottom: 14 }} onSubmit={async (e) => {
         e.preventDefault(); setTErr(null); setTMsg(null); setTBusy(true);
         try { const r: any = await post('/api/agent/profit/transfer', { amount_minor: cedis(tAmt) }); setTAmt(''); setTMsg(`Done. Your wallet now has ${ghs(r.walletMinor)} and your profit is ${ghs(r.profitMinor)}.`); loadP(); } catch (e2) { setTErr(e2); } finally { setTBusy(false); }
@@ -929,7 +929,9 @@ function WithdrawalCard({ w }: { w: any }) {
 
 function WithdrawShell({ embedded, children }: { embedded?: boolean; children: ReactNode }) { return embedded ? <>{children}</> : <AgentShell title="Withdrawals">{children}</AgentShell>; }
 
-export function AgentWithdrawals({ embedded }: { embedded?: boolean } = {}) {
+/** Straight to the form: what can be withdrawn and where to send it. Wallet, profit and history stay on the Profit page. */
+export const WithdrawPage = () => <AgentWithdrawals only />;
+export function AgentWithdrawals({ embedded, only }: { embedded?: boolean; only?: boolean } = {}) {
   const [wdFilter, setWdFilter] = useState<'all' | 'paid' | 'processing' | 'rejected'>('all');
   const { user } = useApp();
   const [d, setD] = useState<any>(null);
@@ -937,7 +939,7 @@ export function AgentWithdrawals({ embedded }: { embedded?: boolean } = {}) {
   const [auth, setAuth] = useState({ pin: '', code: '' });
   const [sec, setSec] = useState<any>(null);
   const [codeMsg, setCodeMsg] = useState<string | null>(null);
-  const [setup, setSetup] = useState({ password: '', pin: '', old_pin: '' });
+  const [setup, setSetup] = useState({ password: '', pin: '', old_pin: '' }); const [pinOpen, setPinOpen] = useState(false); const showPin = !only || pinOpen || (!!sec && !sec.hasPin && !sec.emailReady);
   const [setupMsg, setSetupMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const [err, setErr] = useState<unknown>(null);
   const [msg, setMsg] = useState<string | null>(null);
@@ -979,7 +981,8 @@ export function AgentWithdrawals({ embedded }: { embedded?: boolean } = {}) {
         {err && !fieldErr(err, 'number') && !fieldErr(err, 'name') && !fieldErr(err, 'pin') && !fieldErr(err, 'code') ? <div style={{ marginBottom: 12 }}><Alert>{errMsg(err)}</Alert></div> : null}
         <button className="btn btn-yellow btn-block btn-lg" disabled={busy || !f.amount}>{busy ? <Spinner /> : f.amount ? `Withdraw ${ghs(cedis(f.amount))}${d && d.feeBps > 0 ? ` · you get ${ghs(Math.max(0, cedis(f.amount) - Math.round(cedis(f.amount) * d.feeBps / 10000)))}` : ''}` : 'Withdraw'}</button>
       </form>
-      <h3 style={{ marginTop: 20 }}>Withdrawal PIN</h3>
+      {only && <div className="wd-more">{sec && !showPin && <button type="button" className="link" onClick={() => setPinOpen(true)}>{sec.hasPin ? 'Change my PIN' : 'Set a withdrawal PIN'}</button>}<Link to="/agent/profit" className="link">See my past withdrawals</Link></div>}
+      {showPin && <><h3 style={{ marginTop: 20 }}>Withdrawal PIN</h3>
       <form className="card" noValidate onSubmit={async (e) => {
         e.preventDefault(); setSetupMsg(null);
         try { await post('/api/agent/withdraw-pin', { password: setup.password, pin: setup.pin, old_pin: setup.old_pin || undefined }); setSetup({ password: '', pin: '', old_pin: '' }); setSetupMsg({ ok: true, t: 'Your withdrawal PIN is saved.' }); loadSec(); } catch (e4) { setSetupMsg({ ok: false, t: errMsg(e4) }); }
@@ -990,12 +993,12 @@ export function AgentWithdrawals({ embedded }: { embedded?: boolean } = {}) {
         <Field label="Your account password"><Input type="password" autoComplete="current-password" value={setup.password} onChange={(e) => setSetup({ ...setup, password: e.target.value })} /></Field>
         {setupMsg && <div style={{ marginBottom: 10 }}><Alert kind={setupMsg.ok ? 'success' : 'error'}>{setupMsg.t}</Alert></div>}
         <button className="btn btn-dark btn-block" disabled={setup.pin.length < 4 || !setup.password}>{sec?.hasPin ? 'Change PIN' : 'Save PIN'}</button>
-      </form>
-      <h3 style={{ marginTop: 20 }}>Withdrawal history</h3>
+      </form></>}
+      {!only && <><h3 style={{ marginTop: 20 }}>Withdrawal history</h3>
       <div className="wd-filters" role="tablist" aria-label="Filter withdrawals">
         {([['all', 'All'], ['paid', 'Completed'], ['processing', 'Processing'], ['rejected', 'Rejected']] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={wdFilter === k} className={wdFilter === k ? 'on' : ''} onClick={() => setWdFilter(k)}>{l}</button>)}
       </div>
-      {!d ? <Loading /> : d.withdrawals.length === 0 ? <div className="card"><Empty icon={<IcWallet />} title="No withdrawals yet" /></div> : d.withdrawals.filter((w: any) => wdFilter === 'all' || (wdFilter === 'processing' ? (w.status === 'requested' || w.status === 'processing') : w.status === wdFilter)).map((w: any) => <WithdrawalCard key={w.id} w={w} />)}
+      {!d ? <Loading /> : d.withdrawals.length === 0 ? <div className="card"><Empty icon={<IcWallet />} title="No withdrawals yet" /></div> : d.withdrawals.filter((w: any) => wdFilter === 'all' || (wdFilter === 'processing' ? (w.status === 'requested' || w.status === 'processing') : w.status === wdFilter)).map((w: any) => <WithdrawalCard key={w.id} w={w} />)}</>}
     </WithdrawShell>
   );
 }
@@ -1583,6 +1586,7 @@ export function AgentRoute({ path }: { path: string }) {
   if (path === '/agent/orders') return <AgentOrders />;
   if (path === '/agent/holds') return <AgentHolds />;
   if (path === '/agent/customers') return <AgentCustomers />;
+  if (path === '/agent/withdraw') return <WithdrawPage />;
   if (path === '/agent/withdrawals' || path === '/agent/profit') return <AgentProfit />;
   if (path === '/agent/subagents') return <AgentSubagents />;
   if (path === '/agent/leaderboard') return <AgentLeaderboard />;

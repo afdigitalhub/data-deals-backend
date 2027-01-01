@@ -143,9 +143,9 @@ export function recordText(r: BusinessRecord): string {
   return [
     r.range === 'week' ? `YOUR WEEK, ${label(r.from)} to ${label(r.to)}` : `YOUR DAY, ${label(r.day)}`,
     `Total orders: ${r.orders}`, `Data sold: ${gb} GB`, `Sales: ${ghs(r.salesMinor)}`, ...otherSales(r).map(([w, n, m]) => `  ${w}: ${n}, ${ghs(m)} (inside the sales)`), `Delivered: ${r.delivered}`, '',
-    'MONEY TO PUT ASIDE', `Agents' profit: ${ghs(r.agentsMinor)}`, `Resellers' profit: ${ghs(r.subAgentsMinor)}`, `Total to put aside: ${ghs(r.agentsMinor + r.subAgentsMinor)}`, '',
+    'MONEY TO PUT ASIDE', `Agents' profit: ${ghs(r.agentsMinor)}`, `Sub-Agents' profit: ${ghs(r.subAgentsMinor)}`, `Total to put aside: ${ghs(r.agentsMinor + r.subAgentsMinor)}`, '',
     'ORDERS NOT DELIVERED', held('Failed', r.failed, r.failedMinor), held('Reviewing', r.review, r.reviewMinor), held('On hold', r.hold, r.holdMinor), ...(r.onWay ? [held('Still sending', r.onWay, r.onWayMinor)] : []), '',
-    'YOUR PROFIT', `Delivered sales: ${ghs(r.doneSalesMinor)}`, ...(r.joinFeesMinor ? [`Agent joining fees: +${ghs(r.joinFeesMinor)}`] : []), `Supplier cost: -${ghs(r.costMinor)}`, `Agents and resellers: -${ghs(r.agentsMinor + r.subAgentsMinor)}`, `Paystack fee: -${ghs(r.feesMinor)}`,
+    'YOUR PROFIT', `Delivered sales: ${ghs(r.doneSalesMinor)}`, ...(r.joinFeesMinor ? [`Agent joining fees: +${ghs(r.joinFeesMinor)}`] : []), `Supplier cost: -${ghs(r.costMinor)}`, `Agents and sub-agents: -${ghs(r.agentsMinor + r.subAgentsMinor)}`, `Paystack fee: -${ghs(r.feesMinor)}`,
     ...(r.rewardsMinor ? [`Rewards given to customers: -${ghs(r.rewardsMinor)}`] : []), `My profit: ${ghs(r.profitMinor)}`, ...(r.noCost ? [`Note: ${r.noCost} delivered order${r.noCost === 1 ? ' has' : 's have'} no supplier cost, so the profit may be a little high.`] : []), '',
     'PAYSTACK', `Customers paid: ${ghs(r.paystackInMinor)}`, `Paystack fee (about 2%): -${ghs(r.paystackFeeMinor)}`, ...(r.paystackRefundMinor ? [`Refunded by Paystack: -${ghs(r.paystackRefundMinor)}`] : []), `Paystack will pay you: ${ghs(r.payoutMinor)}`,
     ...(r.range === 'week' ? ['', 'DAY BY DAY', ...r.days.map((d) => `${label(d.day)}: ${d.orders} orders, profit ${ghs(d.profitMinor)}, Paystack pays ${ghs(d.payoutMinor)}`)] : []),

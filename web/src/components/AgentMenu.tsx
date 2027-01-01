@@ -51,7 +51,7 @@ export function AgentMenu({ icons, tone, path, staff, onClose }: { icons: Record
           <TextSize className="in-drawer" />
         </div>
         <div className="am-foot">
-          <div className="am-bal"><div><span>Available balance</span><b>{money ? ghs(Math.max(0, money.availableMinor)) : bad ? 'Not loaded' : '…'}</b></div><Link to="/agent/withdrawals">Withdraw</Link></div>
+          <div className="am-bal"><div><span>Available balance</span><b>{money ? ghs(Math.max(0, money.availableMinor)) : bad ? 'Not loaded' : '…'}</b></div><Link to="/agent/withdraw">Withdraw</Link></div>
           {money && min > 0 && money.availableMinor < min && <p>You can withdraw from {ghs(min)}.</p>}
           <div className="am-me"><span className="am-av" aria-hidden="true">{(user.fullName || '?').trim().charAt(0).toUpperCase()}</span><span className="am-who"><b>{user.fullName}</b><span>{user.email}</span></span>
             <button type="button" aria-label="Log out" title="Log out" onClick={async () => { await logout(); onClose(); navigate('/'); }}><IcLogout /></button></div>
