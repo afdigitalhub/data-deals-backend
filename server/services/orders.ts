@@ -545,8 +545,10 @@ export async function resolveSupplier(db: Queryable, order: any, product: any) {
   const routing = await getSetting('routing').catch(() => null);
   const pick = pickSupplierId({ routeSupplierId: order.route_supplier_id ? Number(order.route_supplier_id) : null, productSupplierId: product.supplier_id ? Number(product.supplier_id) : null, network: order.network_code }, routing, product.kind === 'airtime' ? 'AIRTIME' : undefined);
   const supplier = pick.supplierId ? await one('SELECT * FROM suppliers WHERE id = $1', [pick.supplierId], db) : null;
-  // The first supplier is not answering at all: a new order goes straight to the second one.
-  if (supplier && pick.source !== 'admin' && supplierDown(Number(supplier.id))) {
+  // The first supplier is switched off, or is not answering at all: a new order goes straight to the second one.
+  // MTN Express has its own line and price, so a switched-off Express supplier is never replaced by a normal one.
+  const off = supplier && !supplier.is_enabled && supplier.adapter !== 'manual' && product.category !== 'express';
+  if (supplier && pick.source !== 'admin' && (off || supplierDown(Number(supplier.id)))) {
     const second = await secondSupplier(db, order, product, Number(supplier.id));
     if (second) return { supplier: second, source: 'admin' as RouteSource };
   }

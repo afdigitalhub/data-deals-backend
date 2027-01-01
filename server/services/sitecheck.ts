@@ -5,6 +5,7 @@ import { config } from '../config.js';
 import { formatGhs } from '../lib/util.js';
 import { alertAdmins } from './notify.js';
 import { getSetting } from './settings.js';
+import { standIn } from './eta.js';
 
 export interface Problem { key: string; title: string; body: string; link: string; label: string; once?: boolean }
 const NET: Record<string, string> = { MTN: 'MTN', TELECEL: 'Telecel', AT: 'AT' }; const at = (d: Date | string) => new Date(d).toLocaleString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true });
@@ -37,7 +38,7 @@ export async function findProblems(): Promise<Problem[]> {
   for (const n of await q<any>(`SELECT p.network_code AS net, count(*)::int AS n FROM products p JOIN networks w ON w.code = p.network_code AND w.is_active WHERE p.kind = 'data' AND p.status = 'live' AND NOT p.sold_out AND p.supplier_id IS NULL GROUP BY 1 ORDER BY 1`)) {
     const id = Number(routing?.networks?.[n.net] ?? routing?.default_supplier_id ?? 0); if (!id) continue;
     const s = await one<any>('SELECT name, is_enabled, adapter FROM suppliers WHERE id = $1', [id]);
-    if (s && !s.is_enabled && s.adapter !== 'manual') out.push({ key: `off:${n.net}`, title: `${NET[n.net] ?? n.net} orders are not being sent`, body: `${s.name} is switched off, but ${NET[n.net] ?? n.net} orders go to it. Customers can still pay and their orders will wait. Switch ${s.name} on, choose another supplier, or mark ${NET[n.net] ?? n.net} out of stock.`, link: '/admin/suppliers', label: 'Open suppliers' });
+    if (s && !s.is_enabled && s.adapter !== 'manual' && !(await standIn(id, n.net, routing))) out.push({ key: `off:${n.net}`, title: `${NET[n.net] ?? n.net} orders are not being sent`, body: `${s.name} is switched off, but ${NET[n.net] ?? n.net} orders go to it. Customers can still pay and their orders will wait. Switch ${s.name} on, choose another supplier, or mark ${NET[n.net] ?? n.net} out of stock.`, link: '/admin/suppliers', label: 'Open suppliers' });
   }
   const held = (await one<any>(`SELECT count(*)::int AS n, sum(total_minor)::bigint AS m FROM orders WHERE status = 'queued' AND fulfilment_mode = 'manual' AND NOT is_test AND paid_at < now() - interval '10 minutes'`))!;
   if (held.n) out.push({ key: 'held', title: 'Paid orders are waiting for you', body: `${orders(held.n)} (${formatGhs(Number(held.m))}) paid but not sent to any supplier. Open the hold list and send ${held.n === 1 ? 'it' : 'them'}.`, link: '/admin/holds', label: 'Open hold list' });

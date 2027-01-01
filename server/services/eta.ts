@@ -2,7 +2,7 @@ import { paymentsMode } from '../config.js';
 import { one, q } from '../db/pool.js';
 import { supplierDown } from './watch.js';
 import { getSetting } from './settings.js';
-import { datamartLastDelivery, type LastDelivery } from '../suppliers/adapters.js';
+import { datamartLastDelivery, isAdapterReady, type LastDelivery } from '../suppliers/adapters.js';
 
 export type EtaNetwork = 'MTN' | 'AT' | 'TELECEL';
 export interface Eta { network: EtaNetwork; minutes: number; seconds: number; source: 'recent' | 'typical'; sample: number; text: string }
@@ -13,11 +13,20 @@ const RECENT_WINDOW = 20;
 const CACHE_MS = 60_000;
 const cache = new Map<string, { at: number; value: Eta }>();
 
-/** The supplier currently handling a network (Suppliers & routing: the network's own pick, else the default), or null if none is set. */
+/** The supplier currently handling a network (Suppliers & routing: the network's own pick, else the default), or null if none is set.
+ * While that one is switched off, the owner's second supplier for the network, when it is on and connected. */
 export async function activeSupplierId(net: string): Promise<number | null> {
   const routing: any = await getSetting('routing').catch(() => null);
   const id = routing?.networks?.[net] ?? routing?.default_supplier_id ?? null;
-  return id ? Number(id) : null;
+  if (!id) return null;
+  return (await standIn(Number(id), net, routing)) ?? Number(id);
+}
+/** The second supplier, only when the first one (never the manual one) is switched off and the second is on and connected. */
+export async function standIn(firstId: number, net: string, routing: any): Promise<number | null> {
+  const id = Number(routing?.backup?.[net] ?? 0); if (!id || id === firstId) return null;
+  const rows = await q<{ id: number; adapter: string; is_enabled: boolean }>('SELECT id, adapter, is_enabled FROM suppliers WHERE id = ANY($1)', [[firstId, id]]);
+  const first = rows.find((r) => Number(r.id) === firstId); const second = rows.find((r) => Number(r.id) === id);
+  return first && first.adapter !== 'manual' && !first.is_enabled && second?.is_enabled && second.adapter !== 'manual' && isAdapterReady(second.adapter) ? id : null;
 }
 /** Orders that failed, went to review, or were fixed by hand are left out of the speed numbers: one late retry must not make the whole network look slow. */
 /** SQL test: the order was delivered by supplier $n (no filter when no supplier is set). */

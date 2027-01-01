@@ -8,6 +8,7 @@ import { HttpError, conflict, notFound, type Ctx } from '../http/core.js';
 import { audit } from './audit.js';
 import { alertAdmins } from './notify.js';
 import { pickSupplierId } from './orders.js';
+import { standIn } from './eta.js';
 import { getSetting } from './settings.js';
 
 const SYSTEM = { user: null, ip: null } as unknown as Ctx;
@@ -26,8 +27,13 @@ export async function marginRows() {
   const r = (await getSetting('margin')) as MarginRule; const routing = await getSetting('routing') as any; const discount = Number((await getSetting('agents'))?.default_discount_bps ?? 0);
   const rows = await q<any>(`SELECT p.*, ac.price_minor AS agent_price FROM products p LEFT JOIN agent_cost_prices ac ON ac.product_id = p.id WHERE p.kind = 'data' AND p.status = 'live' ORDER BY p.network_code, p.data_mb, p.id`);
   const costs = await q<any>(`SELECT sp.supplier_id, sp.network_code, sp.gb::float AS gb, sp.price_minor, s.name FROM supplier_prices sp JOIN suppliers s ON s.id = sp.supplier_id AND s.is_enabled WHERE sp.seen_at > now() - interval '3 days'`);
+  // While the first supplier is switched off, the second one delivers, so its price is the real cost.
+  const second: Record<string, number | null> = {};
+  const main = (p: any) => pickSupplierId({ routeSupplierId: null, productSupplierId: p.supplier_id ? Number(p.supplier_id) : null, network: p.network_code }, routing).supplierId;
+  for (const p of rows) { const id = main(p); if (id && second[`${id}:${p.network_code}`] === undefined) second[`${id}:${p.network_code}`] = await standIn(Number(id), p.network_code, routing); }
   return rows.map((p) => {
-    const first = pickSupplierId({ routeSupplierId: null, productSupplierId: p.supplier_id ? Number(p.supplier_id) : null, network: p.network_code }, routing).supplierId;
+    const first0 = main(p);
+    const first = first0 ? second[`${first0}:${p.network_code}`] ?? first0 : first0;
     const live = first && p.data_mb ? costs.find((c) => Number(c.supplier_id) === Number(first) && c.network_code === p.network_code && Math.abs(c.gb * 1024 - Number(p.data_mb)) < 1) : null;
     const cost = live ? Number(live.price_minor) : p.cost_minor === null ? null : Number(p.cost_minor);
     const price = Number(p.price_minor) + Number(p.fee_minor); const own = p.min_profit_minor === null ? null : Number(p.min_profit_minor);

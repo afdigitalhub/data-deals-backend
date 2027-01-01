@@ -43,6 +43,17 @@ test('a supplier that does not answer is skipped for new orders until it is back
   say.two = { outcome: 'success', supplierReference: 'B2' }; const o = await buy('0241230006'); assert.equal(await orderStatus(o.reference), 'successful'); assert.equal(calls.one.length, 0);
   await W.supplierAnswered(one, 'First', true, t + 20 * 60_000); assert.equal(W.supplierDown(one), false);
 });
+test('a switched-off first supplier: the second one takes new orders, the warning stays away, and nothing goes twice', async () => {
+  const P = await import('../dist/server/services/sitecheck.js'); const E = await import('../dist/server/services/eta.js'); const off = async () => (await P.findProblems()).some((x) => x.key === 'off:MTN');
+  say.one = { outcome: 'success', supplierReference: 'A3' }; say.two = { outcome: 'success', supplierReference: 'B3' };
+  await sql('UPDATE suppliers SET is_enabled = false WHERE id = $1', [one]); assert.equal(await off(), false); assert.equal(await E.activeSupplierId('MTN'), two);
+  const o = await buy('0241230016'); assert.equal(await orderStatus(o.reference), 'successful'); assert.equal(calls.one.length, 0); assert.equal(calls.two.length, 1);
+  assert.equal(Number((await sql('SELECT supplier_id FROM orders WHERE reference = $1', [o.reference]))[0].supplier_id), two);
+  await sql('UPDATE suppliers SET is_enabled = false WHERE id = $1', [two]); assert.equal(await off(), true, 'both off: the owner is warned'); assert.equal(await E.activeSupplierId('MTN'), one);
+  const p = await buy('0241230017'); assert.equal(calls.one.length + calls.two.length, 0, 'both off: it waits'); assert.notEqual(await orderStatus(p.reference), 'successful');
+  await sql(`UPDATE orders SET status = 'refunded' WHERE reference = $1`, [p.reference]); await sql('UPDATE suppliers SET is_enabled = true WHERE id = ANY($1)', [[one, two]]);
+  const r = await buy('0241230018'); assert.equal(await orderStatus(r.reference), 'successful'); assert.equal(calls.one.length, 1, 'the first one is back'); assert.equal(calls.two.length, 0);
+});
 test('a failed order is refunded by itself, only when the supplier says it was not delivered', async () => {
   say.one = { outcome: 'failed', message: 'no', supplierReference: 'A9' }; say.two = { outcome: 'failed', message: 'no', supplierReference: 'B9' };
   const o = await buy('0241230007'); const [r] = await sql('SELECT id FROM orders WHERE reference = $1', [o.reference]); const n = async () => (await sql('SELECT count(*)::int AS n FROM refunds WHERE order_id = $1', [r.id]))[0].n; await sql(`UPDATE delivery_attempts SET supplier_reference = 'A9' WHERE order_id = $1`, [r.id]);
