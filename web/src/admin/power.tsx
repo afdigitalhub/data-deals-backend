@@ -481,7 +481,7 @@ export function MessagesPage() {
   const [kind, setKind] = useState<'promo' | 'service'>(pre ? 'service' : 'promo');
   const [ch, setCh] = useState<string[]>(pre ? ['sms'] : ['in_app']);
   const [title, setTitle] = useState(pre ? 'AIG Data' : '');
-  const [body, setBody] = useState(pre ? (new URLSearchParams(location.search).get('msg') === 'orders' ? 'Hello. We could not deliver your data order right now. Your payment is safe and we are sorting it out. If we cannot deliver it, you will be refunded in full. Thank you for your patience.' : 'Hello. We could not complete your data order because your number is not yet verified for data bundles. Please check the number and try again, or call 059 436 1266 for help. Thank you.') : '');
+  const [body, setBody] = useState(pre ? (new URLSearchParams(location.search).get('msg') === 'verified' ? 'Good news. Your number is now verified for data bundles. You can order again at aigdatasolution.com. Thank you for waiting.' : new URLSearchParams(location.search).get('msg') === 'orders' ? 'Hello. We could not deliver your data order right now. Your payment is safe and we are sorting it out. If we cannot deliver it, you will be refunded in full. Thank you for your patience.' : 'Hello. We could not complete your data order because your number is not yet verified for data bundles. Please check the number and try again, or call 059 436 1266 for help. Thank you.') : '');
   const [who, setWho] = useState<any>(null);
   const [whoBusy, setWhoBusy] = useState(false);
   const [pv, setPv] = useState<any>(null);

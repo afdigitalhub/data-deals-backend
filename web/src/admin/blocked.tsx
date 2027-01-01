@@ -1,10 +1,11 @@
 // Every number we could not take payment for because the supplier says it is not verified for data bundles.
 import { useMemo, useState } from 'react';
+import { post } from '../lib/api';
 import { dateTime, ghs } from '../lib/format';
 import { Link, navigate, usePageTitle } from '../lib/router';
-import { Alert, Loading, NetworkBadge, Spinner, StatusPill } from '../components/ui';
+import { Alert, Loading, NetworkBadge, Spinner, StatusPill, errMsg } from '../components/ui';
 import { CopyAll, CopyRow, copyToClipboard } from '../components/OrderCard';
-import { useLoad } from './common';
+import { Panel, useLoad } from './common';
 
 /** Numbers that paid, could not receive data and got their money back (or are waiting for it). Kept for good. */
 function RefundedNumbers() {
@@ -43,15 +44,53 @@ function RefundedNumbers() {
   );
 }
 
+type Num = { phone: string; name: string | null; bought: boolean; told: boolean; checkedAt: string | null };
+/** Refused before, verified now. Customers of the main website first, then each agent with his own numbers. */
+function VerifiedNow() {
+  usePageTitle('Verified now');
+  const { data, error, reload } = useLoad<any>('/api/admin/blocked-numbers/verified'); const [who, setWho] = useState<'customers' | 'agents'>('customers'); const [old, setOld] = useState(false);
+  const [pick, setPick] = useState<Set<string>>(new Set()); const [pickA, setPickA] = useState<Set<number>>(new Set()); const [busy, setBusy] = useState(''); const [msg, setMsg] = useState(''); const [err, setErr] = useState('');
+  const show = (l: Num[]) => l.filter((x) => x.bought === old); const customers: Num[] = show(data?.customers ?? []);
+  const agents: any[] = (data?.agents ?? []).map((g: any) => ({ ...g, list: show(g.numbers) })).filter((g: any) => g.list.length); const total = agents.reduce((n, g) => n + g.list.length, 0);
+  const run = async (k: string, fn: () => Promise<string>) => { setBusy(k); setErr(''); setMsg(''); try { setMsg(await fn()); reload(); } catch (e) { setErr(errMsg(e)); } finally { setBusy(''); } };
+  const copy = async (l: string[]) => { setErr(''); setMsg((await copyToClipboard(l.join('\n'))) ? `Copied ${l.length} number${l.length === 1 ? '' : 's'}.` : 'Could not copy. Try again.'); };
+  const sms = (l: string[]) => { try { sessionStorage.setItem('dd_msg_phones', JSON.stringify(l.slice(0, 300))); } catch { /* ignore */ } navigate('/admin/messages?aud=phones&msg=verified'); };
+  const tell = (ids: number[]) => run('tell', async () => { const r = await post<any>('/api/admin/blocked-numbers/tell-agents', { ids }); setPickA(new Set()); return `${r.agents} agent${r.agents === 1 ? ' was' : 's were'} told about ${r.numbers} number${r.numbers === 1 ? '' : 's'}.`; });
+  const flip = <T,>(s: Set<T>, v: T) => { const n = new Set(s); if (n.has(v)) n.delete(v); else n.add(v); return n; };
+  const chosen = customers.filter((c) => pick.has(c.phone)).map((c) => c.phone); const allC = customers.length > 0 && chosen.length === customers.length; const fresh = agents.filter((g) => g.canTell && g.list.some((x: Num) => !x.told)); const chosenA = fresh.filter((g) => pickA.has(g.id)).map((g) => g.id as number); const allA = fresh.length > 0 && chosenA.length === fresh.length;
+  const intl = (p: string) => '233' + p.replace(/\D/g, '').replace(/^0/, ''); const words = (g: any) => `Hello ${g.store}, these numbers are verified now and can receive MTN data:\n${g.list.map((x: Num) => x.phone).join('\n')}\nYou can sell to them. AIG Data Solution`;
+  return (
+    <>
+      <div className="admin-head"><h1>Verified now</h1><button className="btn btn-light btn-sm" disabled={!!busy} onClick={() => run('check', async () => { const r = await post<any>('/api/admin/blocked-numbers/recheck'); return r.count ? `Checking ${r.count} number${r.count === 1 ? '' : 's'} with the network, a few every minute. You can leave this page and come back.` : 'Every number was checked a moment ago.'; })}>{busy === 'check' ? <Spinner /> : 'Check all again'}</button></div>
+      <p className="muted small" style={{ marginTop: -6 }}>These numbers were refused before and the network accepts them now.{data ? ` Still not verified: ${data.waiting}${data.checking ? ` (${data.checking} being checked)` : ''}.` : ''}{data?.lastChecked ? ` Last check: ${dateTime(data.lastChecked)}.` : ''}</p>
+      {error && <Alert>{error}</Alert>}{err && <div style={{ marginBottom: 12 }}><Alert>{err}</Alert></div>}{msg && <div style={{ marginBottom: 12 }}><Alert kind="success">{msg}</Alert></div>}
+      <div className="vn-bar"><div className="seg" role="tablist" aria-label="Whose numbers">{([['customers', `Customers (${customers.length})`], ['agents', `Agents & resellers (${total})`]] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={who === k} className={who === k ? 'active' : ''} onClick={() => setWho(k)}>{l}</button>)}</div>
+        <label className="check small"><input type="checkbox" checked={old} onChange={(e) => { setOld(e.target.checked); setPick(new Set()); setPickA(new Set()); }} />Show the ones that already got data</label></div>
+      {!data ? <Loading /> : who === 'customers' ? <Panel title="Customers of the main website">
+        {customers.length === 0 ? <div className="small muted">{old ? 'None yet.' : 'None right now. Tap Check all again to ask the network.'}</div> : <>
+          <div className="pick-bar"><label><input type="checkbox" checked={allC} onChange={() => setPick(allC ? new Set() : new Set(customers.map((c) => c.phone)))} />Select all</label><span className="row" style={{ gap: 8 }}><button className="btn btn-light btn-sm" disabled={!chosen.length} onClick={() => copy(chosen)}>Copy{chosen.length ? ` (${chosen.length})` : ''}</button>{!old && <button className="btn btn-dark btn-sm" disabled={!chosen.length} onClick={() => sms(chosen)}>Send SMS</button>}</span></div>
+          <ul className="pick-list">{customers.map((c) => <li key={c.phone} className={pick.has(c.phone) ? 'on' : ''}><label><input type="checkbox" checked={pick.has(c.phone)} onChange={() => setPick(flip(pick, c.phone))} /><span><b>{c.phone}</b><small>{[c.name, c.bought ? 'Already got data' : c.checkedAt ? `Verified ${dateTime(c.checkedAt)}` : 'Verified'].filter(Boolean).join(' · ')}</small></span></label></li>)}</ul></>}
+      </Panel> : <Panel title="Agents and resellers">
+        {agents.length === 0 ? <div className="small muted">{old ? 'None yet.' : 'None right now. Tap Check all again to ask the network.'}</div> : <>
+          {!old && <div className="pick-bar"><label><input type="checkbox" checked={allA} disabled={!fresh.length} onChange={() => setPickA(allA ? new Set() : new Set(fresh.map((g) => g.id)))} />Select all</label><button className="btn btn-dark btn-sm" disabled={!chosenA.length || busy === 'tell'} onClick={() => tell(chosenA)}>{busy === 'tell' ? <Spinner /> : `Tell them${chosenA.length ? ` (${chosenA.length})` : ''}`}</button></div>}
+          <ul className="pick-list vn-agents">{agents.map((g) => { const can = !old && fresh.includes(g); return <li key={g.id}><label>{can && <input type="checkbox" checked={pickA.has(g.id)} onChange={() => setPickA(flip(pickA, g.id))} />}<span><b>{g.store}</b><small>{g.reseller ? 'Reseller' : 'Agent'} · {g.list.length} number{g.list.length === 1 ? '' : 's'}{!old && !can ? (g.canTell ? ' · Told already' : ' · No login, use WhatsApp') : ''}</small></span></label>
+            <p className="vn-nums">{g.list.map((x: Num) => <span key={x.phone}>{x.phone}</span>)}</p><div className="row" style={{ gap: 8 }}><button type="button" className="btn btn-light btn-sm" onClick={() => copy(g.list.map((x: Num) => x.phone))}>Copy</button>{!old && g.phone && <a className="btn btn-light btn-sm" target="_blank" rel="noopener" href={`https://wa.me/${intl(g.phone)}?text=${encodeURIComponent(words(g))}`}>WhatsApp</a>}</div></li>; })}</ul>
+          {!old && <p className="tiny muted">Tell them sends each one only their own numbers, in their inbox and on their phone. It is free.</p>}</>}
+      </Panel>}
+    </>
+  );
+}
+
 export function BlockedNumbersPage() {
-  const [tab, setTab] = useState<'all' | 'refunded'>('all');
+  const [tab, setTab] = useState<'all' | 'verified' | 'refunded'>(() => new URLSearchParams(location.search).get('tab') === 'verified' ? 'verified' : 'all');
   return (
     <>
       <div className="row" role="tablist" aria-label="Which numbers" style={{ gap: 8, marginBottom: 14, flexWrap: 'wrap' }}>
         <button type="button" role="tab" aria-selected={tab === 'all'} className={`btn btn-sm ${tab === 'all' ? 'btn-dark' : 'btn-light'}`} onClick={() => setTab('all')}>All unverified</button>
+        <button type="button" role="tab" aria-selected={tab === 'verified'} className={`btn btn-sm ${tab === 'verified' ? 'btn-dark' : 'btn-light'}`} onClick={() => setTab('verified')}>Verified now</button>
         <button type="button" role="tab" aria-selected={tab === 'refunded'} className={`btn btn-sm ${tab === 'refunded' ? 'btn-dark' : 'btn-light'}`} onClick={() => setTab('refunded')}>Paid, then refunded</button>
       </div>
-      {tab === 'all' ? <AllUnverified /> : <><div className="admin-head"><h1>Refunded numbers</h1></div><RefundedNumbers /></>}
+      {tab === 'all' ? <AllUnverified /> : tab === 'verified' ? <VerifiedNow /> : <><div className="admin-head"><h1>Refunded numbers</h1></div><RefundedNumbers /></>}
     </>
   );
 }
