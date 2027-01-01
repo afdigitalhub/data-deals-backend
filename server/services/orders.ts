@@ -267,22 +267,22 @@ export async function assertNumberFree(phone: string, db: Queryable = pool) {
 }
 
 const INSTANT_NO = 'This number cannot receive MTN Instant. Nothing was charged. Please buy the normal MTN bundle for it.';
-const INSTANT_UNSURE = 'We cannot confirm that this number can receive MTN Instant, so we did not take your money. Please buy the normal MTN bundle for it.';
+const INSTANT_UNSURE = 'We could not check this number for MTN Instant right now, so we did not take your money. Check again, or buy the normal MTN bundle for it.';
 /**
  * MTN Instant works only on some numbers, so money is taken only for a number that surely can: the supplier's check says yes, or it
  * received MTN Instant before. A no and a "not sure" both stop here, before payment, and point to the normal bundle of the same size.
  */
-export async function instantNumber(p: { supplier_product_code: string | null; adapter: string | null }, phone: string): Promise<'yes' | 'no' | 'unsure'> {
+export async function instantNumber(p: { supplier_product_code: string | null; adapter: string | null; data_mb: number | null }, phone: string): Promise<'yes' | 'no' | 'unsure'> {
   const h = await one<any>(`SELECT max(t.started_at) FILTER (WHERE t.status = 'success') AS ok, max(t.started_at) FILTER (WHERE t.error_message ILIKE '%not eligible to buy MTN Instant%') AS no
     FROM delivery_attempts t JOIN orders o ON o.id = t.order_id JOIN products x ON x.id = o.product_id WHERE o.recipient_phone = $1 AND x.supplier_product_code = 'INSTANT' AND t.started_at > now() - interval '90 days'`, [phone]);
-  const a = p.adapter ? adapterFor(p.adapter) : null; const says = a?.canReceive ? await a.canReceive({ requestId: 'check', kind: 'data', network: 'MTN', recipient: phone, productCode: p.supplier_product_code } as DeliveryRequest) : null;
+  const a = p.adapter ? adapterFor(p.adapter) : null; const says = a?.canReceive ? await a.canReceive({ requestId: 'check', kind: 'data', network: 'MTN', recipient: phone, productCode: p.supplier_product_code, dataMb: p.data_mb } as DeliveryRequest) : null;
   if (says !== null) return says ? 'yes' : 'no'; if (h?.no && (!h.ok || h.no > h.ok)) return 'no'; return h?.ok ? 'yes' : 'unsure';
 }
 export async function assertInstantNumber(productId: number, phone: string) {
   const p = await one<any>(`SELECT p.supplier_product_code, p.data_mb, s.adapter FROM products p LEFT JOIN suppliers s ON s.id = p.supplier_id WHERE p.id = $1 AND p.category = 'express' AND p.supplier_product_code = 'INSTANT'`, [productId]); if (!p) return;
   const can = await instantNumber(p, phone); if (can === 'yes') return;
   const msg = can === 'no' ? INSTANT_NO : INSTANT_UNSURE; const same = await one<any>(`SELECT id FROM products WHERE status = 'live' AND NOT sold_out AND kind = 'data' AND network_code = 'MTN' AND data_mb = $1 AND COALESCE(category, '') <> 'express' ORDER BY price_minor, id LIMIT 1`, [p.data_mb]);
-  throw new HttpError(422, msg, 'instant_not_allowed', { recipient_phone: msg, ...(same ? { normal_product: String(same.id), normal_mb: String(p.data_mb) } : {}) });
+  throw new HttpError(422, msg, 'instant_not_allowed', { recipient_phone: msg, ...(can === 'unsure' ? { again: '1' } : {}), ...(same ? { normal_product: String(same.id), normal_mb: String(p.data_mb) } : {}) });
 }
 
 export async function createOrder(ctx: Ctx, input: CreateOrderInput) {

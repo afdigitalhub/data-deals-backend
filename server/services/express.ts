@@ -33,11 +33,11 @@ async function theSupplier(line: Line) {
 /** True when the supplier's number check answers for a number that received MTN Instant before. Null when there is no such number yet. */
 async function numberCheckWorks(adapter: string): Promise<boolean | null> {
   const r = await one<any>(`SELECT o.recipient_phone AS phone FROM delivery_attempts t JOIN orders o ON o.id = t.order_id JOIN products p ON p.id = o.product_id WHERE p.supplier_product_code = 'INSTANT' AND t.status = 'success' ORDER BY t.started_at DESC LIMIT 1`);
-  const a = adapterFor(adapter); if (!r || !a?.canReceive) return null; return (await a.canReceive({ requestId: 'check', kind: 'data', network: 'MTN', recipient: r.phone, productCode: DH_INSTANT } as DeliveryRequest)) !== null;
+  const a = adapterFor(adapter); if (!r || !a?.canReceive) return null; return (await a.canReceive({ requestId: 'check', kind: 'data', network: 'MTN', recipient: r.phone, productCode: DH_INSTANT, dataMb: 1024 } as DeliveryRequest)) !== null;
 }
 
 export async function expressAdmin(line: Line = 'express') {
-  const s = await theSupplier(line); const check = line === 'instant' && s && isAdapterReady(s.adapter) ? await memo('instant-check', config.isTest ? 0 : 60_000, () => numberCheckWorks(s.adapter).catch(() => false)) : null;
+  const s = await theSupplier(line); const check = line === 'instant' && s && isAdapterReady(s.adapter) ? await memo('instant-check', config.isTest ? 0 : 60_000, () => Promise.race([numberCheckWorks(s.adapter).catch(() => null), new Promise<null>((ok) => setTimeout(() => ok(null), 4000).unref())])) : null;
   const rows = await q<any>(`SELECT p.id, p.name, p.data_mb, p.price_minor, p.cost_minor, p.sold_out, p.status,
       (SELECT min(o.price_minor + o.fee_minor) FROM products o WHERE o.status = 'live' AND o.kind = 'data' AND o.network_code = p.network_code AND o.data_mb = p.data_mb) AS normal
     FROM products p WHERE p.category = 'express' AND ${IS[line].replace('supplier_product_code', 'p.supplier_product_code')} AND p.status <> 'draft' ORDER BY p.data_mb, p.id`);

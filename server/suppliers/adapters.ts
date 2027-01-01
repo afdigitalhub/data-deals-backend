@@ -774,8 +774,8 @@ function makeEcube(prefix: string | null): SupplierAdapter {
  *  POST /data-purchase { networkKey, recipient, capacity (GB as text), clientReference (1-64, unique) } -> { success, data: { reference, status: PROCESSING }, balance }
  *  GET  /order-status?reference=...  -> data.status: INITIATED | PENDING | PROCESSING | SUCCESSFUL | FAILED | REFUNDED | CANCELLED
  *  GET  /balance -> { success, data: { balance, currency } }   read only, used for "Check connection" and the wallet figure.
- *  POST /verify { networkKey, recipient } -> read-only number check in their documents. On 1 Jan 2027 it answered 404 (page not found) for every number,
- *       so until it works only numbers that already received MTN Instant can buy it.
+ *  POST https://user.datahubgh.com/api/external/purchases/instant-eligibility { phone, capacity (GB), is_ported_number } -> data.eligible true or false.
+ *       Free, nothing is ordered. It often answers 503 "check_unavailable" (which also says eligible: false), so that is asked again and never read as a no.
  * networkKey is exactly one of YELLO, MTN_XPRESS, MTN_INSTANT, AT_PREMIUM, TELECEL, AT_BIGTIME (capital letters, as their own reply says).
  * clientReference is our attempt id, so a repeat of the same attempt can never charge twice. Set DATAHUB_MTN_NETWORK=mtn_xpress to sell MTN through
  * MTN Express instead of the normal MTN line, and DATAHUB_AT_NETWORK=AT_BIGTIME for BigTime instead of iShare.
@@ -803,20 +803,13 @@ const dhGb = (req: DeliveryRequest) => datamartCapacity(dhInstant(req) ? { ...re
 const dhMsg = (json: any, http: number) => (json && (json.message || json.error)) ? String(json.message || json.error).slice(0, 200) : `HTTP ${http}`;
 const dhStatus = (d: any) => String(d?.status ?? d?.orderStatus ?? '').toUpperCase();
 
-/** Their number check in plain terms: only a clear no stops a sale. */
+/** What the Instant check said a moment ago, so the price step and the payment step do not ask twice. */
+const dhSaid = new Map<string, { yes: boolean; till: number }>();
+/** Their Instant check in plain terms: a clear yes, a clear no, or null when it could not be checked. */
 export function interpretDatahubVerify(http: number, json: any): boolean | null {
   if (http >= 500 || http === 401 || http === 403 || http === 404 || http === 429 || !json) return null; const d = json.data && typeof json.data === 'object' ? json.data : json; const msg = `${json.message ?? ''} ${json.error ?? ''} ${d.message ?? ''} ${d.reason ?? ''}`;
+  if (/unavailable|could not be checked|try again/i.test(msg)) return null;
   if (/not eligible|ineligible|cannot (buy|receive)|not allowed to buy/i.test(msg)) return false; for (const k of ['eligible', 'isEligible', 'canBuy', 'canReceive']) if (typeof d[k] === 'boolean') return d[k]; return http < 300 && json.success !== false && /\beligible\b/i.test(msg) ? true : null;
-}
-
-/** Asks their free Instant check once and writes how it answers (numbers hidden), to prove our reading of it. Nothing is ordered. */
-export async function datahubVerifyProbe(recipient: string, label: string): Promise<void> {
-  const e = dhEnv('DATAHUB'); if (!e.apiKey) return;
-  for (const [path, body] of [['instant-eligibility', { phone: recipient, capacity: 1, is_ported_number: false }], ['instant-eligibility', { phone: recipient, capacity: 1, is_ported_number: true }], ['instant-eligibility', { phone: recipient, capacity: 20, is_ported_number: false }], ['verify-number', { phone: recipient, is_ported_number: false }]] as const) {
-    try { const t = Date.now(); const { http, json } = await dhCall({ apiKey: e.apiKey, baseUrl: 'https://user.datahubgh.com/api/external/purchases' }, 'POST', `/${path}`, body, 15_000);
-      log.info('datahub number check answer', { label, path, ported: body.is_ported_number, gb: (body as any).capacity ?? null, http, ms: Date.now() - t, answer: JSON.stringify(json ?? null).replace(/\d{7,}/g, '#').slice(0, 900) });
-    } catch (x) { log.info('datahub number check answer', { label, path, err: x instanceof Error ? x.name : 'error' }); }
-  }
 }
 
 export function interpretDatahubOrder(http: number, json: any): DeliveryResult {
@@ -888,13 +881,17 @@ function makeDatahub(prefix: string | null): SupplierAdapter {
       if (this.unsupported!(req)) return { outcome: 'failed', message: 'Not sent: product is not set up for Datahub' };
       const { http, json } = await dhCall(e, 'POST', '/data-purchase', { networkKey: dhInstant(req) ? e.instant : net(req.network), recipient: req.recipient, capacity: dhGb(req), clientReference: `aig-${req.requestId}`.slice(0, 64) });
       const out = interpretDatahubOrder(http, json);
-      // A refused Instant number also shows how their free number check words its answer. Only the shape is written down, never the number.
-      if (dhInstant(req) && /eligible/i.test(out.message ?? '')) void dhCall(e, 'POST', '/verify', { networkKey: e.instant, recipient: req.recipient }).then((v) => log.info('datahub instant check shape', { http: v.http, top: v.json ? Object.keys(v.json).join(',') : null, data: v.json?.data && typeof v.json.data === 'object' ? Object.entries(v.json.data).map(([k, x]) => `${k}:${typeof x === 'boolean' ? x : typeof x}`).join(',') : null, message: String(v.json?.message ?? v.json?.error ?? '').replace(/\d{6,}/g, '#').slice(0, 160), means: interpretDatahubVerify(v.http, v.json) })).catch(() => {});
       return { ...out, raw: { http, reference: json?.data?.reference ?? null, status: json?.data?.status ?? null } };
     },
     async canReceive(req) {
-      const e = env(); if (!dhInstant(req) || !e.apiKey) return null;
-      try { const { http, json } = await dhCall(e, 'POST', '/verify', { networkKey: e.instant, recipient: req.recipient }, 7000); return interpretDatahubVerify(http, json); } catch { return null; }
+      const e = env(); if (!dhInstant(req) || !e.apiKey) return null; const own = /(^|\.)datahubgh\.com$/i.test(new URL(e.baseUrl).hostname); const base = own ? 'https://user.datahubgh.com/api/external/purchases' : `${e.baseUrl}/purchases`;
+      const body = { phone: req.recipient, capacity: Math.max(1, Math.round((req.dataMb ?? 1024) / 1024)), is_ported_number: !/^0(24|25|53|54|55|59)/.test(req.recipient) }; const key = `${body.phone}:${body.capacity}`; const had = dhSaid.get(key); if (had && had.till > Date.now()) return had.yes;
+      for (let n = 0; n < 3; n++) {
+        try { const { http, json } = await dhCall({ apiKey: e.apiKey, baseUrl: base }, 'POST', '/instant-eligibility', body, 9000); const yes = interpretDatahubVerify(http, json);
+          if (yes !== null) { if (dhSaid.size > 500) dhSaid.clear(); dhSaid.set(key, { yes, till: Date.now() + (config.isTest ? 0 : yes ? 10 : 2) * 60_000 }); return yes; } if (http === 401 || http === 403 || http === 404) break;
+        } catch { /* asked again below */ }
+      }
+      log.warn('datahub instant check gave no answer'); return null;
     },
   };
 }
