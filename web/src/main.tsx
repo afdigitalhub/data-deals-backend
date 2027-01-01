@@ -1,19 +1,28 @@
 import { createRoot } from 'react-dom/client';
 import './styles.css';
-import { RouterProvider, match, useLocation } from './lib/router';
+import './portfolio/portfolio.css';
+import { useEffect } from 'react';
+import { REPLACED_ITEMS } from '../../shared/services';
+import { RouterProvider, match, navigate, useLocation } from './lib/router';
 import { ShopProvider } from './lib/store';
 import { Layout } from './components/layout';
-import { CollectionPage, DeliveryPage, HomePage, NotFoundPage, PolicyPage, ShopPage } from './pages/shop';
+import { CollectionPage, DeliveryPage, NotFoundPage, PolicyPage, ShopPage } from './pages/shop';
+import { HomePage } from './portfolio/home';
 import { MySpacePage, TrackPage } from './pages/space';
 import { ItemPage } from './pages/item';
 import { BagPage, OrderSentPage } from './pages/bag';
 import { AdminApp, LinkPage } from './admin/admin';
+
+function GoHome() { useEffect(() => { const t = setTimeout(() => navigate('/#services', { replace: true }), 0); return () => clearTimeout(t); }, []); return null; }
 
 function Routes() {
   const { path } = useLocation();
   const link = match('/admin/link/:token', path);
   if (link) return <LinkPage token={link.token} />;
   if (path === '/admin' || path.startsWith('/admin/')) return <AdminApp path={path} />;
+  // Old catalogue pages that the new price list replaced now open the price list, so nobody meets two different prices.
+  const old = match('/item/:slug', path);
+  if (old && REPLACED_ITEMS.includes(old.slug)) return <GoHome />;
   let page;
   const cat = match('/shop/:slug', path);
   const item = match('/item/:slug', path);

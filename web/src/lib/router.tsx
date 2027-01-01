@@ -9,7 +9,7 @@ export function navigate(to: string, opts: { replace?: boolean } = {}) {
   if (/^https?:/.test(to)) { location.href = to; return; }
   if (opts.replace) history.replaceState(null, '', to); else history.pushState(null, '', to);
   window.dispatchEvent(new Event('pm:navigate'));
-  if (!to.includes('#')) window.scrollTo(0, 0);
+  if (!to.includes('#')) window.scrollTo({ top: 0, behavior: 'instant' });
 }
 
 export function RouterProvider({ children }: { children: ReactNode }) {

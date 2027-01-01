@@ -5,6 +5,7 @@ import { formatGhs, zEmail, zName, zPassword, zPhone } from '../lib/util.js';
 import { HttpError, conflict, notFound, type Ctx, type Router } from '../http/core.js';
 import { rateLimit } from '../http/security.js';
 import { getPolicies, POLICY_ORDER } from '../policies.js';
+import { REPLACED_ITEMS, SERVICES } from '../../shared/services.js';
 import { createSession, destroySession, revokeAllSessions, type SessionUser } from '../auth/sessions.js';
 
 export interface StoreSettings { name: string; tagline: string; whatsapp: string; phones: string[]; location: string; delivery_note: string; about: string; free_delivery_minor: number; gift_enabled: boolean; owner_name?: string; owner_title?: string }
@@ -105,8 +106,8 @@ export function registerShopRoutes(r: Router) {
     }
     const newest = ctx.query.get('sort') === 'new';
     const rows = await q(`${PRODUCT_LIST}
-      WHERE p.status IN ('live','sold_out') AND ($1::text IS NULL OR c.slug = $1) AND ($2 = '' OR p.name ILIKE '%' || $2 || '%') AND (NOT $3 OR p.is_featured)
-      ORDER BY (p.status = 'sold_out'), ${newest ? '' : 'p.is_featured DESC, '}p.created_at DESC, p.id DESC LIMIT $4`, [cat || null, search, featured, limit]);
+      WHERE p.status IN ('live','sold_out') AND p.slug <> ALL($5::text[]) AND ($1::text IS NULL OR c.slug = $1) AND ($2 = '' OR p.name ILIKE '%' || $2 || '%') AND (NOT $3 OR p.is_featured)
+      ORDER BY (p.status = 'sold_out'), ${newest ? '' : 'p.is_featured DESC, '}p.created_at DESC, p.id DESC LIMIT $4`, [cat || null, search, featured, limit, REPLACED_ITEMS]);
     return { products: rows.map(card) };
   });
 
@@ -194,6 +195,25 @@ export function registerShopRoutes(r: Router) {
       '', `Order number: ${reference}`,
     ].join('\n');
     ctx.json(201, { reference, totalMinor: total, unpriced, whatsappUrl: `https://wa.me/${waNumber(s.whatsapp)}?text=${encodeURIComponent(text)}` });
+  });
+
+  // A project enquiry from the contact form. Saved first, so it is never lost even if the visitor does not press send on WhatsApp.
+  r.post('/api/enquiries', rateLimit('enquiry', 6, 10 * 60_000), async (ctx) => {
+    const b = z.object({
+      name: zName,
+      contact: z.string().trim().regex(/^\+?[\d][\d\s()-]{7,20}$/, 'Enter a phone or WhatsApp number we can reach you on'),
+      email: z.union([z.literal(''), zEmail]).optional().default(''),
+      service: z.string().trim().max(60).optional().default(''),
+      budget: z.string().trim().max(60).optional().default(''),
+      message: z.string().trim().min(10, 'Tell me a little more about the project').max(2000),
+      website: z.string().max(200).optional().default(''),
+    }).parse(ctx.body);
+    const s = await getStore();
+    const service = SERVICES.find((x) => x.id === b.service)?.name || (b.service === 'other' ? 'Something else' : '');
+    const text = [`Hello Adonle, I just sent an enquiry on your website.`, '', `Name: ${b.name}`, ...(service ? [`Service: ${service}`] : []), ...(b.budget ? [`Budget: ${b.budget}`] : []), `Project: ${b.message.slice(0, 900)}`].join('\n');
+    // The hidden "website" box is invisible to people. Anything that fills it in is a robot, so it gets a normal answer and nothing is saved.
+    if (!b.website) await q('INSERT INTO enquiries (name, contact, email, service, budget, message, ip) VALUES ($1,$2,$3,$4,$5,$6,$7)', [b.name, b.contact, b.email || null, service, b.budget, b.message, ctx.ip]);
+    ctx.json(201, { ok: true, whatsappUrl: `https://wa.me/${waNumber(s.whatsapp)}?text=${encodeURIComponent(text)}` });
   });
 
   // Order tracking: the order number and the phone number used on the order must both match.

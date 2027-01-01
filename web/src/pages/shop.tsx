@@ -4,7 +4,7 @@ import { Link, usePageTitle } from '../lib/router';
 import { useShop, type Collection, type Product } from '../lib/store';
 import { plural } from '../lib/format';
 import { waLink } from '../components/layout';
-import { CatIcon, IcArrow, IcPin, Tick, IcSearch, IcShield, IcTruck, IcWallet, IcWhatsApp, Loading, Notice, ProductCard, errMsg } from '../components/ui';
+import { IcPin, Tick, IcSearch, IcWhatsApp, Loading, Notice, ProductCard, errMsg } from '../components/ui';
 
 function useProducts(query: string) {
   const [data, setData] = useState<Product[] | null>(null);
@@ -31,29 +31,6 @@ export function EmptyShelf({ title, body }: { title: string; body: string }) {
   );
 }
 
-/** The person behind the shop: photo, name with the owner's tick, title and where to find him. */
-export function OwnerCard() {
-  const { config } = useShop();
-  const s = config?.store;
-  if (!s || !s.ownerName) return null;
-  return (
-    <section className="band">
-      <div className="wrap">
-        <div className="owner">
-          <img src="/icons/owner.webp" alt={s.ownerName} width="720" height="720" loading="lazy" decoding="async" />
-          <div className="owner-copy">
-            <span className="owner-label">The person behind the shop</span>
-            <h2>{s.ownerName}<Tick label={`Owner of ${s.name}`} /></h2>
-            <p className="owner-title">{s.ownerTitle ? `${s.ownerTitle}, ` : ''}{s.name}</p>
-            {s.location ? <p className="owner-where"><IcPin width={18} height={18} />{s.location}</p> : null}
-            <a className="btn btn-line" href={waLink(s.whatsappIntl, `Hello ${s.ownerName}, I have a question about ${s.name}.`)} target="_blank" rel="noopener"><IcWhatsApp />Message on WhatsApp</a>
-          </div>
-        </div>
-      </div>
-    </section>
-  );
-}
-
 /** "Continue exploring": items this visitor opened recently, remembered on their phone. Loads only when there is something to show. */
 export function ContinueExploring({ exclude }: { exclude?: number }) {
   const { recent } = useShop();
@@ -77,89 +54,6 @@ export function ContinueExploring({ exclude }: { exclude?: number }) {
   );
 }
 
-const SITES: Array<{ name: string; host: string; url: string | null; to?: string; img: string | null; portrait?: boolean; tag: string; text: string }> = [
-  { name: 'AIG Data Solution', host: 'aigdatasolution.com', url: 'https://aigdatasolution.com', img: '/img/aiga.jpg', tag: 'Data and airtime store', text: 'A full data and airtime store for Ghana. Customers pay with Mobile Money. Agents and sub agents earn profit and withdraw it. The owner runs everything from an admin panel.' },
-  { name: 'AF Digital Hub Academy', host: 'afdigitalhubacademy.com', url: 'https://afdigitalhubacademy.com', img: '/img/academy.jpg', portrait: true, tag: 'Learning platform', text: 'Learn. Build. Sell. Grow. The learning home of AF Digital Hub.' },
-  { name: 'Pmsomel Enterprise', host: 'Online fashion store', url: null, to: '/item/pmsomel-enterprise', img: '/img/pmsomel.jpg', tag: 'Online store', text: 'Sneakers, outfits and shoes, ordered online and sent to WhatsApp.' },
-];
-
-export function HomePage() {
-  const { config } = useShop();
-  usePageTitle('3D Interactive | Websites, apps and digital services in Ghana');
-  const { data, error } = useProducts('');
-  const s = config?.store;
-  const services = (data || []).filter((p) => p.slug !== 'pmsomel-enterprise');
-  const wa = s ? waLink(s.whatsappIntl, `Hello ${s.name}, I want a website or app. Please send me the details.`) : '#';
-  return (
-    <>
-      <section className="h2">
-        <div className="wrap h2-in">
-          <div className="h2-copy">
-            <span className="h2-label">3D Interactive</span>
-            <h1>Everything online. Built for Ghana.</h1>
-            <p>Websites, apps, data platforms, chatbots and design. Choose what you need, order on WhatsApp, and pay when we confirm.</p>
-            <div className="h2-cta">
-              <a className="btn btn-dark" href={wa} target="_blank" rel="noopener"><IcWhatsApp />Order on WhatsApp</a>
-              <a className="btn btn-line-dark" href="#services">See services<IcArrow width={18} height={18} /></a>
-            </div>
-          </div>
-          <div className="h2-phones" aria-label="Screens of the AIG Data app">
-            <img src="/img/aiga.jpg" alt="AIG Data home screen" width={260} height={533} />
-            <img src="/img/aigb.jpg" alt="AIG Data bundle prices" width={260} height={533} />
-            <img src="/img/aigc.jpg" alt="AIG Data agent screen" width={260} height={533} />
-          </div>
-        </div>
-      </section>
-
-      <section className="band" id="built">
-        <div className="wrap">
-          <div className="band-head"><h2>Sites I have built</h2><span className="band-note">Real businesses, live today</span></div>
-          <div className="scards">
-            {SITES.map((x) => {
-              const inner = (
-                <>
-                  <span className={`scard-pic${x.portrait ? ' portrait' : ''}`}>{x.img ? <img src={x.img} alt={x.name} loading="lazy" /> : <span className="scard-mono">{x.name.split(' ').map((w) => w[0]).slice(0, 3).join('')}</span>}</span>
-                  <span className="scard-body">
-                    <span className="scard-tag">{x.tag}</span>
-                    <b>{x.name}</b>
-                    <span className="scard-host">{x.host}</span>
-                    <span className="scard-text">{x.text}</span>
-                    <span className="btn btn-line-dark scard-go">{x.url ? 'Visit site' : 'See more'}<IcArrow width={16} height={16} /></span>
-                  </span>
-                </>
-              );
-              return x.url
-                ? <a key={x.name} className="scard" href={x.url} target="_blank" rel="noopener">{inner}</a>
-                : <Link key={x.name} className="scard" to={x.to || '/shop'}>{inner}</Link>;
-            })}
-          </div>
-        </div>
-      </section>
-
-      <section className="band" id="services">
-        <div className="wrap">
-          <div className="band-head"><h2>What I build</h2><Link to="/shop" className="more">See everything</Link></div>
-          {error ? <Notice>{error}</Notice> : !data ? <Loading text="Loading services" /> : services.length === 0
-            ? <EmptyShelf title="Services are being added" body="We're adding our services to the site. Until then, message us on WhatsApp and we'll send you the details and prices." />
-            : <div className="grid grid-5">{services.map((p) => <ProductCard key={p.id} p={p} />)}</div>}
-        </div>
-      </section>
-
-      <OwnerCard />
-
-      <section className="trust">
-        <div className="wrap trust-row">
-          <Link to="/policy/delivery"><IcTruck /><span><b>Delivered online</b>Anywhere in Ghana</span></Link>
-          <Link to="/policy/terms"><IcWallet /><span><b>Pay after we confirm</b>Nothing charged on the site</span></Link>
-          <Link to="/policy/returns"><IcShield /><span><b>Free fixes</b>First month after launch</span></Link>
-          <Link to="/track"><IcSearch /><span><b>Track your order</b>With your order number</span></Link>
-          {s?.location ? <Link to="/delivery"><IcPin /><span><b>Find us</b>{s.location}</span></Link> : null}
-        </div>
-      </section>
-    </>
-  );
-}
-
 /** A "Shop by vibe" collection or an edit: a short introduction, then the pieces the owner chose for it. */
 export function CollectionPage({ slug, kind }: { slug: string; kind: 'vibe' | 'edit' }) {
   const [data, setData] = useState<{ collection: Collection; products: Product[] } | null>(null);
@@ -171,7 +65,7 @@ export function CollectionPage({ slug, kind }: { slug: string; kind: 'vibe' | 'e
     return () => { off = true; };
   }, [slug]);
   usePageTitle(data?.collection.name || 'Collection');
-  if (error) return <section className="band"><div className="wrap"><Notice>{error}</Notice><p style={{ marginTop: 16 }}><Link to="/shop" className="btn btn-dark">Shop everything</Link></p></div></section>;
+  if (error) return <section className="band"><div className="wrap"><Notice>{error}</Notice><p style={{ marginTop: 16 }}><Link to="/shop" className="btn btn-dark">See all services</Link></p></div></section>;
   if (!data) return <section className="band"><div className="wrap"><Loading /></div></section>;
   const k = data.collection;
   const others = (config?.collections || []).filter((c) => c.kind === 'vibe' && c.slug !== k.slug);
@@ -218,16 +112,16 @@ export function ShopPage({ category }: { category?: string }) {
   if (category) qs.set('category', category);
   if (search) qs.set('q', search);
   const { data, error } = useProducts(qs.toString() ? `?${qs}` : '');
-  const title = cat ? cat.name : 'Everything';
+  const title = cat ? cat.name : 'More services';
   usePageTitle(title);
   return (
     <section className="band">
       <div className="wrap">
         <div className="shop-head">
           <h1>{title}</h1>
-          {data && <span className="count">{plural(data.length, 'piece')}</span>}
+          {data && <span className="count">{plural(data.length, 'service')}</span>}
         </div>
-        <label className="search"><IcSearch /><input value={term} onChange={(e) => setTerm(e.target.value)} placeholder={`Search ${cat ? cat.name.toLowerCase() : 'the shop'}`} aria-label="Search" maxLength={60} /></label>
+        <label className="search"><IcSearch /><input value={term} onChange={(e) => setTerm(e.target.value)} placeholder={`Search ${cat ? cat.name.toLowerCase() : 'services'}`} aria-label="Search" maxLength={60} /></label>
         <div className="filters" role="navigation" aria-label="Categories">
           <Link to="/shop" className={!category ? 'on' : ''}>Everything</Link>
           {(config?.categories || []).map((c) => <Link key={c.slug} to={`/shop/${c.slug}`} className={c.slug === category ? 'on' : ''}>{c.name}</Link>)}
@@ -320,5 +214,5 @@ export function DeliveryPage() {
 
 export function NotFoundPage() {
   usePageTitle('Page not found');
-  return <section className="band"><div className="wrap"><div className="empty"><h2>That page isn't here</h2><p>The link may be old, or the item may have sold out.</p><Link to="/shop" className="btn btn-dark">Shop everything</Link></div></div></section>;
+  return <section className="band"><div className="wrap"><div className="empty"><h2>That page isn't here</h2><p>The link may be old, or the page may have moved.</p><Link to="/shop" className="btn btn-dark">See all services</Link></div></div></section>;
 }

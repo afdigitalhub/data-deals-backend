@@ -12,5 +12,5 @@
     "types": ["node"],
     "typeRoots": ["./node_modules/@types", "./devtypes"]
   },
-  "include": ["server/**/*.ts", "devtypes/**/*.d.ts"]
+  "include": ["server/**/*.ts", "shared/**/*.ts", "devtypes/**/*.d.ts"]
 }

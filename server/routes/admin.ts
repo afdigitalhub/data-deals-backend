@@ -85,6 +85,7 @@ export function registerAdminRoutes(r: Router) {
         (SELECT count(*)::int FROM products WHERE status = 'draft') AS drafts,
         (SELECT count(*)::int FROM products WHERE status = 'sold_out') AS sold_out,
         (SELECT count(*)::int FROM orders WHERE status = 'new') AS new_orders,
+        (SELECT count(*)::int FROM enquiries WHERE status = 'new') AS new_enquiries,
         (SELECT count(*)::int FROM orders WHERE created_at > now() - interval '7 days') AS orders_week,
         (SELECT count(*)::int FROM orders WHERE status IN ('confirmed','preparing','out_for_delivery')) AS orders_open,
         (SELECT count(*)::int FROM products WHERE status = 'live' AND price_minor = 0) AS no_price,
@@ -286,6 +287,16 @@ export function registerAdminRoutes(r: Router) {
     const b = z.object({ status: z.enum(ORDER_STATUSES) }).parse(ctx.body);
     const res = await q('UPDATE orders SET status = $2, updated_at = now() WHERE id = $1 RETURNING id', [Number(ctx.params.id) || 0, b.status]);
     if (!res.length) throw notFound('Order not found');
+    return { ok: true };
+  });
+
+  // ---------- Enquiries ----------
+  r.get('/api/admin/enquiries', requireStaff, async () => ({ enquiries: (await q(`SELECT id, name, contact, email, service, budget, message, status, created_at FROM enquiries ORDER BY created_at DESC LIMIT 200`)).map((e: any) => ({ id: Number(e.id), name: e.name, contact: e.contact, email: e.email, service: e.service, budget: e.budget, message: e.message, status: e.status, createdAt: e.created_at })) }));
+
+  r.post('/api/admin/enquiries/:id/status', requireStaff, async (ctx) => {
+    const b = z.object({ status: z.enum(['new', 'replied', 'closed']) }).parse(ctx.body);
+    const res = await q('UPDATE enquiries SET status = $2 WHERE id = $1 RETURNING id', [Number(ctx.params.id) || 0, b.status]);
+    if (!res.length) throw notFound('Enquiry not found');
     return { ok: true };
   });
 

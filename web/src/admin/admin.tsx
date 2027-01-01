@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { del, get, post, put } from '../lib/api';
 import { Link, navigate, usePageTitle } from '../lib/router';
 import { dateTime, ghs, prettyPhone } from '../lib/format';
-import { Field, IcArrow, IcBag, IcBox, IcCheck, IcClose, IcCog, IcDoc, IcGrid, IcHome, IcLayers, IcMenu, IcPlus, IcSearch, IcTag, IcTrash, Loading, Notice, PhotoBlank, Wordmark, errMsg } from '../components/ui';
+import { Field, IcArrow, IcBag, IcBox, IcCheck, IcClose, IcCog, IcDoc, IcGrid, IcHome, IcLayers, IcMenu, IcPlus, IcSearch, IcTag, IcTrash, IcWhatsApp, Loading, Notice, PhotoBlank, Wordmark, errMsg } from '../components/ui';
 
 interface Me { id: number; email: string; fullName: string; role: string }
 interface Img { id: number; url: string; thumb?: string }
@@ -49,15 +49,15 @@ async function shrink(file: File): Promise<{ data: string; thumb: string }> {
   } finally { URL.revokeObjectURL(url); }
 }
 
-interface Counts { live: number; drafts: number; sold_out: number; new_orders: number; orders_week: number; orders_open: number; no_price: number; no_sizes: number; no_photo: number }
+interface Counts { live: number; drafts: number; sold_out: number; new_orders: number; new_enquiries: number; orders_week: number; orders_open: number; no_price: number; no_sizes: number; no_photo: number }
 function Shell({ me, tab, children, onLogout }: { me: Me; tab: string; children: ReactNode; onLogout: () => void }) {
   const sum = useLoad<{ counts: Counts }>('/api/admin/summary');
   const fresh = sum.data?.counts.new_orders || 0;
   const [more, setMore] = useState(false);
   useEffect(() => { setMore(false); }, [tab]);
-  const main: [string, string, ReactNode][] = [['overview', 'Overview', <IcHome />], ['orders', 'Orders', <IcBag />], ['items', 'Items', <IcGrid />], ['prices', 'Prices', <IcTag />]];
-  const rest: [string, string, ReactNode][] = [['collections', 'Collections', <IcLayers />], ['categories', 'Categories', <IcBox />], ['policies', 'Policies', <IcDoc />], ['details', 'Shop details', <IcCog />]];
-  const badge = (k: string) => (k === 'orders' && fresh > 0 ? <i>{fresh}</i> : null);
+  const main: [string, string, ReactNode][] = [['overview', 'Overview', <IcHome />], ['enquiries', 'Enquiries', <IcWhatsApp />], ['orders', 'Orders', <IcBag />], ['items', 'Items', <IcGrid />]];
+  const rest: [string, string, ReactNode][] = [['prices', 'Prices', <IcTag />], ['collections', 'Collections', <IcLayers />], ['categories', 'Categories', <IcBox />], ['policies', 'Policies', <IcDoc />], ['details', 'Shop details', <IcCog />]];
+  const badge = (k: string) => (k === 'enquiries' && (sum.data?.counts.new_enquiries || 0) > 0 ? <i>{sum.data!.counts.new_enquiries}</i> : k === 'orders' && fresh > 0 ? <i>{fresh}</i> : null);
   const inRest = rest.some(([k]) => k === tab);
   return (
     <div className="adm site">
@@ -67,13 +67,13 @@ function Shell({ me, tab, children, onLogout }: { me: Me; tab: string; children:
           {[...main, ...rest].map(([k, label, icon]) => <Link key={k} to={`/admin/${k}`} className={tab === k ? 'on' : ''}>{icon}<span>{k === 'prices' ? 'Prices and sizes' : label}</span>{badge(k)}</Link>)}
         </nav>
         <div className="adm-side-foot">
-          <Link to="/" className="btn btn-line">View shop</Link>
+          <Link to="/" className="btn btn-line">View site</Link>
           <div className="adm-who"><span>{me.fullName}</span><button className="link-btn" onClick={onLogout}>Log out</button></div>
         </div>
       </aside>
       <header className="adm-top">
         <Wordmark light row to="/admin" />
-        <Link to="/" className="adm-view">View shop</Link>
+        <Link to="/" className="adm-view">View site</Link>
       </header>
       <main className="adm-main">{children}</main>
       <nav className="tabbar adm-bar" aria-label="Admin sections">
@@ -86,7 +86,7 @@ function Shell({ me, tab, children, onLogout }: { me: Me; tab: string; children:
           <div className="sheet-panel adm-more">
             <div className="adm-more-head"><b>{me.fullName}</b><button className="hbtn" onClick={() => setMore(false)} aria-label="Close"><IcClose /></button></div>
             {rest.map(([k, label, icon]) => <Link key={k} to={`/admin/${k}`} className={tab === k ? 'on' : ''}>{icon}{label}</Link>)}
-            <Link to="/"><IcArrow />View shop</Link>
+            <Link to="/"><IcArrow />View site</Link>
             <button type="button" onClick={onLogout}><IcClose />Log out</button>
           </div>
         </div>
@@ -111,7 +111,7 @@ function Login({ onDone }: { onDone: (u: Me) => void }) {
       <Field label="Password"><input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required /></Field>
       {error && <Notice>{error}</Notice>}
       <button className="btn btn-dark btn-wide" disabled={busy}>{busy ? 'Logging in' : 'Log in'}</button>
-      <p className="fine"><Link to="/">Back to the shop</Link></p>
+      <p className="fine"><Link to="/">Back to the site</Link></p>
     </form></div>
   );
 }
@@ -492,6 +492,35 @@ function Orders() {
   );
 }
 
+// ---------- Enquiries ----------
+function Enquiries() {
+  const { data, error, reload } = useLoad<{ enquiries: any[] }>('/api/admin/enquiries');
+  const [err, setErr] = useState<string | null>(null);
+  const set = async (id: number, status: string) => { setErr(null); try { await post(`/api/admin/enquiries/${id}/status`, { status }); reload(); } catch (x) { setErr(errMsg(x)); } };
+  const intl = (c: string) => { const d = c.replace(/\D/g, ''); return d.startsWith('0') ? `233${d.slice(1)}` : d; };
+  return (
+    <>
+      <div className="adm-head"><h1>Enquiries</h1></div>
+      <p className="adm-sum">People who filled in the contact form on your website. Reply on WhatsApp, then mark it as replied.</p>
+      {err && <Notice>{err}</Notice>}
+      {error ? <Notice>{error}</Notice> : !data ? <Loading /> : data.enquiries.length === 0 ? <div className="empty"><h2>No enquiries yet</h2><p>When someone sends the contact form, it shows here with their name, number and project.</p></div> : (
+        <ul className="orders">
+          {data.enquiries.map((o) => (
+            <li key={o.id} className="ord">
+              <div className="ord-top"><b>{o.service || 'General enquiry'}</b><span>{dateTime(o.createdAt)}</span>
+                <select value={o.status} onChange={(e) => set(o.id, e.target.value)} aria-label={`Status of ${o.name}`}><option value="new">New</option><option value="replied">Replied</option><option value="closed">Closed</option></select>
+              </div>
+              <div className="ord-who"><b>{o.name}</b><a href={`tel:${o.contact.replace(/[^+\d]/g, '')}`}>{o.contact}</a><a href={`https://wa.me/${intl(o.contact)}`} target="_blank" rel="noopener">WhatsApp</a>{o.email ? <a href={`mailto:${o.email}`}>{o.email}</a> : null}</div>
+              {o.budget ? <div className="ord-where">Budget: {o.budget}</div> : null}
+              <div className="ord-where" style={{ whiteSpace: 'pre-wrap' }}>{o.message}</div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
 // ---------- Categories ----------
 function Categories() {
   const { data, error, reload } = useLoad<{ categories: ACategory[] }>('/api/admin/categories');
@@ -650,6 +679,7 @@ export function AdminApp({ path }: { path: string }) {
   if (tab === 'items' && seg[1] === 'new') page = <ItemEditor key="new" id={null} />;
   else if (tab === 'items' && seg[1]) page = <ItemEditor key={seg[1]} id={Number(seg[1])} />;
   else if (tab === 'orders') page = <Orders />;
+  else if (tab === 'enquiries') page = <Enquiries />;
   else if (tab === 'collections') page = <Collections />;
   else if (tab === 'prices') page = <Prices />;
   else if (tab === 'policies') page = <Policies />;

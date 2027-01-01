@@ -1,12 +1,12 @@
 {
   "name": "3D Interactive",
   "short_name": "3D Interactive",
-  "description": "Sneakers, outfits, bags and accessories. Order on WhatsApp.",
+  "description": "Websites and web applications by Adonle Fameye, full-stack web developer in Ghana.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#ffffff",
-  "theme_color": "#ffffff",
+  "background_color": "#02030c",
+  "theme_color": "#02030c",
   "icons": [
     { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" }

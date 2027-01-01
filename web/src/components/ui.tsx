@@ -56,7 +56,7 @@ export const IcWhatsApp = (p: P) => (
 
 /** The 3D mark. "row" is the header form: mark on the left, name beside it. Without it, the stacked form for footers and sign-in. */
 export function Wordmark({ light = false, row = false, to = '/' }: { light?: boolean; row?: boolean; to?: string }) {
-  const crown = <svg className="wm-crown" viewBox="0 0 24 12" width="20" height="10" aria-hidden="true"><path d="M2 11h20L23 3l-5.500 4L12 1 6.500 7 1 3l1 8Z" fill="currentColor" /></svg>;
+  const crown = <svg className="wm-crown" viewBox="0 0 12 14" width="11" height="13" aria-hidden="true"><path d="M7.500 0 1.500 8h4L4 14l7-9H6.800Z" fill="currentColor" /></svg>;
   if (row) return (
     <Link to={to} className={`wordmark wm-row ${light ? 'on-dark' : ''}`} aria-label="3D Interactive home">
       <span className="wm-mark">{crown}<span className="wm-name">3D</span></span>
