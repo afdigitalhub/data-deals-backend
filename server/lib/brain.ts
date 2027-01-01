@@ -2,11 +2,12 @@
 // Phone numbers, notes and passwords are never sent. It can only suggest one of TEMPO's own commands; the owner still taps to send or call.
 import { z } from 'zod';
 import { log } from './log.js';
+import { look } from './look.js';
 import { SERVICES } from '../../shared/services.js';
 
 const KEY = () => (process.env.GEMINI_API_KEY || '').trim();
 const BASE = () => (process.env.GEMINI_API_BASE_URL || 'https://generativelanguage.googleapis.com/v1beta').replace(/\/+$/, '');
-const MODELS = () => (process.env.GEMINI_MODELS || 'gemini-3.8-flash,gemini-3.6-flash,gemini-3.5-flash-lite').split(',').map((s) => s.trim()).filter(Boolean);
+const MODELS = () => (process.env.GEMINI_MODELS || 'gemini-3.8-flash,gemini-3.7-flash,gemini-3.6-flash,gemini-3.5-flash,gemini-3.5-flash-lite,gemini-2.5-flash,gemini-3.1-flash-lite').split(',').map((s) => s.trim()).filter(Boolean);
 export const brainOn = () => !!KEY();
 export interface Known { name: string; facts: string[]; nicks: { nick: string; name: string }[]; people: string[]; todos: string[] }
 const Out = z.object({ say: z.string().trim().min(1).max(4000), do: z.string().trim().max(3000).optional().nullable() });
@@ -45,24 +46,30 @@ async function askModel(model: string, body: Record<string, unknown>, ms: number
 const hide = (s: string) => s.replace(/(?:\+?233|\b0)[\s-]?\d(?:[\s-]?\d){8}\b/g, '[phone number]');
 export async function think(saidRaw: string, beforeRaw: { me: boolean; text: string }[], k: Known): Promise<{ say: string; do: string } | null> {
   const said = hide(saidRaw); const before = beforeRaw.map((b) => ({ ...b, text: hide(b.text) })); while (before.length && !before[0]!.me) before.shift();
-  const base = { systemInstruction: { parts: [{ text: rules(k) }] }, contents: [...before.map((b) => ({ role: b.me ? 'user' : 'model', parts: [{ text: b.me ? b.text : JSON.stringify({ say: b.text, do: '' }) }] })), { role: 'user', parts: [{ text: said }] }] };
+  // A fresh fact is looked up first, so the answer rests on something real and not on old memory.
+  const fact = FRESH.test(said) ? await look(said).catch(() => null) : null;
+  const base = { systemInstruction: { parts: [{ text: rules(k) + (fact ? `\n\nFOUND JUST NOW on ${fact.from} for his question (use it if it fits): ${fact.say}` : '') }] }, contents: [...before.map((b) => ({ role: b.me ? 'user' : 'model', parts: [{ text: b.me ? b.text : JSON.stringify({ say: b.text, do: '' }) }] })), { role: 'user', parts: [{ text: said }] }] };
   const plain = { ...base, generationConfig: { responseMimeType: 'application/json', responseSchema: SHAPE, maxOutputTokens: 6000 } }; const live = { ...base, tools: [{ google_search: {} }], generationConfig: { maxOutputTokens: 6000 } };
-  const until = Date.now() + 26_000; const tries: [string, Record<string, unknown>, string][] = MODELS().flatMap((m, i) => (i === 0 && FRESH.test(said) ? [[m, live, 'search'], [m, plain, '']] : [[m, plain, '']]) as [string, Record<string, unknown>, string][]);
-  for (const [m, body, how] of tries) {
-    const left = until - Date.now(); if (left < 2000) break;
-    try {
-      const r = await askModel(m, body, Math.min(left, how ? 12_000 : 15_000)); if (r.out) return r.out;
-      log.warn('tempo brain refused', { model: m, how, http: r.http, reason: r.reason }); if (r.http === 401 || r.http === 403) return null;
-    } catch (e) { log.warn('tempo brain did not answer', { model: m, how, err: e instanceof Error ? e.name : 'error' }); }
-  }
-  return null;
+  const now = Date.now(); const rest = MODELS().filter((m) => (tired.get(m) ?? 0) < now); const use = rest.length ? rest : MODELS(); const tries: [string, Record<string, unknown>, string][] = use.map((m) => [m, plain, '']); if (FRESH.test(said) && (tired.get('search') ?? 0) < now) tries.unshift([use[0]!, live, 'search']);
+  // Free models are sometimes busy. The next one starts after a short wait while the first may still answer, and the first good answer is used.
+  return new Promise((done) => {
+    let at = 0; let running = 0; let over = false; let t: ReturnType<typeof setTimeout> | undefined; const end = (x: { say: string; do: string } | null) => { if (over) return; over = true; clearTimeout(t); clearTimeout(stop); done(x); }; const stop = setTimeout(() => end(null), 24_000);
+    const next = () => {
+      clearTimeout(t); if (over) return; if (at >= tries.length) { if (!running) end(null); return; } const [m, body, how] = tries[at++]!; running++; if (at < tries.length) t = setTimeout(next, 3200);
+      askModel(m, body, 20_000).then((r) => { running--; if (r.out) { end(r.out); return; } log.warn('tempo brain refused', { model: m, how, http: r.http, reason: r.reason }); if (r.http === 401 || r.http === 403) { end(null); return; } if (r.http === 429) tired.set(how || m, Date.now() + (how ? 6 * 3600_000 : 20 * 60_000)); else if (r.http === 503 || r.http === 404) tired.set(how || m, Date.now() + (r.http === 404 ? 24 * 3600_000 : 90_000)); next(); })
+        .catch((e) => { running--; log.warn('tempo brain did not answer', { model: m, how, err: e instanceof Error ? e.name : 'error' }); next(); });
+    };
+    next();
+  });
 }
+/** Models that said "busy" or "enough for now" are left alone for a while. */
+const tired = new Map<string, number>();
 
 /** After a start: does the key work, which models answer, and is live search allowed? Nothing private is sent. */
 export async function brainCheck(): Promise<void> {
   if (!brainOn()) { log.info('tempo brain is off'); return; }
   try { const r = await fetch(`${BASE()}/models?pageSize=200`, { headers: { 'x-goog-api-key': KEY() }, signal: AbortSignal.timeout(12_000) }); const j: any = await r.json().catch(() => null); log.info('tempo brain models', { http: r.status, reason: String(j?.error?.status ?? ''), flash: (j?.models ?? []).map((m: any) => String(m.name).replace('models/', '')).filter((n: string) => /^gemini-.*flash/.test(n) && !/(image|tts|audio|live|embed)/.test(n)).join(' ').slice(0, 600) }); } catch { log.warn('tempo brain list did not answer'); }
   const body = { contents: [{ role: 'user', parts: [{ text: 'Reply with JSON {"say":"ready","do":""}' }] }], generationConfig: { responseMimeType: 'application/json', responseSchema: SHAPE, maxOutputTokens: 800 } };
-  for (const m of MODELS()) { const t = Date.now(); const r = await askModel(m, body, 15_000).catch((e) => ({ http: 0, out: null, reason: e instanceof Error ? e.name : 'error' })); log.info('tempo brain check', { model: m, ok: !!r.out, http: r.http, reason: r.out ? '' : r.reason, ms: Date.now() - t }); }
-  const r = await askModel(MODELS()[0]!, { contents: [{ role: 'user', parts: [{ text: 'What is the capital of Ghana? One word.' }] }], tools: [{ google_search: {} }] }, 15_000).catch(() => null); log.info('tempo live search check', { ok: !!r?.out, http: r?.http ?? 0, reason: r?.out ? '' : r?.reason ?? 'no answer' });
+await Promise.all(MODELS().map(async (m) => { const t = Date.now(); const r = await askModel(m, body, 20_000).catch((e) => ({ http: 0, out: null, reason: e instanceof Error ? e.name : 'error' })); log.info('tempo brain check', { model: m, ok: !!r.out, http: r.http, reason: r.out ? '' : r.reason, ms: Date.now() - t }); }));
+  const t = Date.now(); const r = await think('Charlie, in one sentence, why should a small business have a website?', [], { name: 'Adonle Fameye', facts: [], nicks: [], people: [], todos: [] }); log.info('tempo full answer check', { ok: !!r, ms: Date.now() - t, say: r?.say.slice(0, 200) ?? '' });
 }
