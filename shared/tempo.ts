@@ -103,15 +103,28 @@ const PRICE_WORDS: [RegExp, string][] = [
   [/web ?app|application|custom/, 'custom-web-app'], [/redesign/, 'website-redesign'], [/bug|fix/, 'bug-fixes'], [/maintenance|maintain/, 'website-maintenance'], [/domain/, 'domain-registration'], [/hosting/, 'web-hosting'], [/ssl|padlock/, 'ssl-certificate'], [/google business|google profile/, 'google-business'], [/business|website|site/, 'business-website'],
 ];
 
+const TITLE = /^(mr|mrs|miss|ms|madam|sir|dr|pastor|uncle|auntie|aunty|aunt|bro|sis|boss|chief)$/;
+const LETTER: Record<string, string> = { mister: 'mr', missus: 'mrs', doctor: 'dr', brother: 'bro', sister: 'sis', aunty: 'auntie', jay: 'j', kay: 'k', tee: 't', dee: 'd', bee: 'b', gee: 'g', pee: 'p', vee: 'v', cee: 'c', see: 'c', ell: 'l', em: 'm', en: 'n', ess: 's', oh: 'o' };
+/** One word the way it sounds: "Mr." and "mister" match, and so do "J" and "Jay". */
+const sound = (w: string) => { const x = w.toLowerCase().replace(/['’]s$/, '').replace(/[^\p{L}\p{N}]/gu, ''); return LETTER[x] ?? x; };
+/** The saved person a spoken name means. */
+export function findName(said: string, names: string[]): string | null {
+  const k = said.trim().split(/\s+/).map(sound).filter(Boolean); if (!k.length) return null; const all = names.map((n) => ({ n, k: n.split(/\s+/).map(sound).filter(Boolean) }));
+  const same = all.find((x) => x.k.join(' ') === k.join(' ')); if (same) return same.n;
+  const starts = all.filter((x) => k.every((w, i) => w === x.k[i])); if (starts.length === 1) return starts[0]!.n;
+  if (TITLE.test(k[0]!)) { const bare = all.filter((x) => x.k[0] === k[1] && k.length === 2); return bare.length === 1 ? bare[0]!.n : null; }
+  return starts[0]?.n ?? all.find((x) => x.k[0] === k[0])?.n ?? null;
+}
 /** People he saved, longest name first, so "message Richard Tetteh hello" finds Richard Tetteh and not just Richard. */
 function splitWho(rest: string, people: string[]): { who: string; text: string } {
-  const r = rest.trim(); const low = r.toLowerCase();
+  const r = rest.trim();
   const join = /^[\s,:]*(?:(?:and\s+)?(?:tell(?:ing)?|say(?:ing)?|ask(?:ing)?)\s+(?:him|her|them|that)?\s*(?:that\s+)?|that\s+|to say\s+)?/i;
   const strip = (t: string) => t.replace(join, '').trim();
-  for (const p of [...people].sort((a, b) => b.length - a.length)) for (const k of [p, p.split(' ')[0]!]) { const l = k.toLowerCase(); if (low === l || (low.startsWith(l) && /[\s,:']/.test(low[l.length]!))) return { who: p, text: strip(r.slice(l.length)) }; }
+  const words = r.split(/\s+/); const key = words.map(sound);
+  for (const p of [...people].sort((a, b) => b.length - a.length)) { const full = p.split(/\s+/).map(sound).filter(Boolean); for (const k of TITLE.test(full[0]!) ? [full, full.slice(0, 2)] : [full, full.slice(0, 1)]) if (k.length && k.every((x, n) => x === key[n])) return { who: p, text: strip(words.slice(k.length).join(' ')) }; }
   const m = /^(.+?)\s*(?:,|:|\b(?:saying|say|telling (?:him|her|them)|and (?:tell|say|ask)|that)\b)\s*(.*)$/i.exec(r);
   if (m && m[1]!.split(' ').length <= 3) return { who: m[1]!.trim(), text: strip(m[2]!.replace(/^(him|her|them)\s+/i, '')) };
-  const w = r.split(/\s+/); return { who: w[0] ?? '', text: strip(w.slice(1).join(' ')) };
+  const n = TITLE.test(key[0] ?? '') && words[1] ? 2 : 1; return { who: words.slice(0, n).join(' ').replace(/[.,:]+$/, ''), text: strip(words.slice(n).join(' ')) };
 }
 
 /** "My woman", "my girlfriend" and "my babe" are the same person to TEMPO. */
@@ -168,6 +181,11 @@ export function understand(said: string, people: string[] = [], now = new Date()
   if ((m = /^(?:send|message|text)$/i.exec(raw))) return { type: 'message', who: '', text: '' };
   if ((m = /^(?:just )?(?:call|phone|ring|dial)\s+(.+)$/i.exec(raw))) return { type: 'call', who: m[1]!.replace(/[.!?]+$/, '').replace(/\s+(for me|now|right now|on phone|please)$/i, '').replace(/\s+for me$/i, '') };
 
+  // "Open WhatsApp, look for Mr J on my list and type thank you": nobody can press inside WhatsApp, so the message is made ready for that person.
+  if ((m = /^(?:(?:open|go to)\s+(?:my\s+)?whats ?app[\s,.]*(?:and|then|,)?\s*(?:then\s+)?)?(?:look for|find|search for|search|open|go to|check)\s+(.+?)(?:\s+(?:on|in|from)\s+(?:my\s+|the\s+)?(?:list|contacts?|whats ?app|phone|chats?)(?:\s+list)?)?[\s,.]*(?:and|then|,)\s*(?:then\s+)?(?:type|write|say|send|text|tell)\s+(?:him\s+|her\s+|them\s+)?(?:that\s+)?(.+)$/is.exec(raw)) && !/you ?tube|google/i.test(m[1]!)) return { type: 'message', who: findName(m[1]!, people) ?? m[1]!, text: m[2]! };
+  if ((m = /^(?:(?:open|go to)\s+(?:my\s+)?whats ?app[\s,.]*(?:and|then|,)?\s*)?(?:look for|find|search for|search|open|check)\s+(.+?)\s+(?:on|in|from)\s+(?:my\s+|the\s+)?(?:(?:contacts?|whats ?app|chats?)(?:\s+list)?|list)[.!?]*$/i.exec(raw))) return { type: 'message', who: findName(m[1]!, people) ?? m[1]!, text: '' };
+  if ((m = /^(?:look for|find|open)\s+(.+?)[.!?]*$/i.exec(raw)) && !TEMPO_SITES.some((s) => s.words.test(t))) { const p = findName(m[1]!, people); if (p) return { type: 'message', who: p, text: '' }; }
+
   // To-do list
   if ((m = /^(?:remind me|set a reminder|reminder|don'?t let me forget|add(?: a)? (?:task|to ?do))(?:\s+(?:to|that|about|for))?[\s,:]+(.+)$/is.exec(raw)) || (m = /^add (.+?) to (?:my )?(?:to.?do )?(?:list|tasks)[.!?]*$/is.exec(raw))) { const x = takeTime(m[1]!, now); if (x.text) return { type: 'remind', text: tidy(x.text), due: x.due }; }
   if (/\b(what (do|have) i (have|got|need)|what('s| is) (on )?my (day|plan|list|schedule|to.?do)|read my (list|to.?do|tasks?|reminders?)|my (to.?do|tasks?|reminders?|list)\b|what am i doing|what should i do)/.test(t) && !/note/.test(t)) return { type: 'todos' };
@@ -188,7 +206,7 @@ export function understand(said: string, people: string[] = [], now = new Date()
   // Searching and opening
   if ((m = /^(?:play|watch)\s+(.+?)(?:\s+on\s+you ?tube)?[.!?]*$/i.exec(raw))) return { type: 'search', what: m[1]!, where: 'youtube' };
   if ((m = /^(?:open\s+you ?tube\s+and\s+)?(?:search|find|look up|look for|play)\s+(?:you ?tube\s+for\s+|for\s+)?(.+?)\s+(?:on|in)\s+you ?tube[.!?]*$/i.exec(raw)) || (m = /^(?:open\s+you ?tube\s+and\s+(?:search|play|find|look)(?:\s+for)?|search\s+you ?tube\s+for)\s+(.+?)[.!?]*$/i.exec(raw))) return { type: 'search', what: m[1]!, where: 'youtube' };
-  if ((m = /^(?:open\s+google\s+and\s+)?(?:search(?:\s+google)?(?:\s+for)?|google|look up|find out(?: about)?)\s+(.+?)(?:\s+on\s+google)?[.!?]*$/i.exec(raw))) return { type: 'search', what: m[1]!, where: 'google' };
+  if ((m = /^(?:open\s+google\s+and\s+)?(?:search(?:\s+google)?(?:\s+for)?|google|look up|look for|find out(?: about)?|find(?: me)?)\s+(.+?)(?:\s+on\s+google)?[.!?]*$/i.exec(raw))) return { type: 'search', what: m[1]!, where: 'google' };
   if ((m = /^(?:open|go to|show me|launch|start|take me to|visit)\s+(?:the\s+|my\s+)?(.+)$/i.exec(t))) {
     const full = t.replace(/^(open|go to|show me|launch|start|take me to|visit)\s+(the\s+)?/, ''); const s = TEMPO_SITES.find((x) => x.words.test(full)); if (s) return { type: 'open', name: s.name, url: s.url };
     const d = /^((?:[a-z0-9-]+\.)+[a-z]{2,})$/.exec(full.replace(/\s*(?:\bdot\b|\.)\s*/g, '.').replace(/\s+/g, '')); if (d) return { type: 'open', name: d[1]!, url: `https://${d[1]}/` };
