@@ -27,7 +27,7 @@ export const TEMPO_SITES: TempoSite[] = [
 export type Intent =
   | { type: 'write'; text: string } | { type: 'dictate' }
   | { type: 'message'; who: string; text: string } | { type: 'call'; who: string }
-  | { type: 'person'; name: string; phone: string }
+  | { type: 'chat'; who: string } | { type: 'online' } | { type: 'person'; name: string; phone: string }
   | { type: 'open'; name: string; url: string } | { type: 'search'; what: string; where: 'google' | 'youtube' }
   | { type: 'remind'; text: string; due: Date | null } | { type: 'todos' } | { type: 'done'; text: string }
   | { type: 'enquiries' } | { type: 'sites' } | { type: 'readNote' } | { type: 'notes' } | { type: 'deleteNote' }
@@ -181,10 +181,15 @@ export function understand(said: string, people: string[] = [], now = new Date()
   if ((m = /^(?:send|message|text)$/i.exec(raw))) return { type: 'message', who: '', text: '' };
   if ((m = /^(?:just )?(?:call|phone|ring|dial)\s+(.+)$/i.exec(raw))) return { type: 'call', who: m[1]!.replace(/[.!?]+$/, '').replace(/\s+(for me|now|right now|on phone|please)$/i, '').replace(/\s+for me$/i, '') };
 
+  const nickName = (x: string) => { const y = x.replace(/\s+for me$/i, '').replace(/'s (chat|whats ?app|messages?)$/i, '').trim(); const k = /^my\s+(.+)$/i.exec(y); return (k && nicks[kin(k[1]!)]) || findName(y, people) || y; };
+  if (/\b(who|anyone|anybody|people|is .+|those)\b.*\bonline( now| right now| on whats ?app)?$/.test(t) && !/\b(sites?|websites?|stores?|shops?)\b/.test(t)) return { type: 'online' };
+  // "Open WhatsApp and look for Lillian", "open Lillian's chat"
+  if ((m = /^(?:open|go to)\s+(?:my\s+)?whats ?app(?:\s+for me)?[\s,.]*(?:and|then|,)?\s*(?:then\s+)?(?:look for|find|search for|search|open|go to|show me)\s+(.+?)(?:\s+(?:on|in|from)\s+(?:my\s+|the\s+)?(?:list|contacts?|whats ?app|phone|chats?)(?:\s+list)?)?[.!?]*$/i.exec(raw)) && !/\b(?:and|then)\s+(?:then\s+)?(?:type|write|say|send|text|tell)\b/i.test(raw)) return { type: 'chat', who: nickName(m[1]!) };
+  if ((m = /^(?:open|show me|go to)\s+(.+?)(?:'s)?\s+(?:chat|whats ?app)[.!?]*$/i.exec(raw)) && !/^(my|the)$/i.test(m[1]!)) return { type: 'chat', who: nickName(m[1]!) };
   // "Open WhatsApp, look for Mr J on my list and type thank you": nobody can press inside WhatsApp, so the message is made ready for that person.
-  if ((m = /^(?:(?:open|go to)\s+(?:my\s+)?whats ?app[\s,.]*(?:and|then|,)?\s*(?:then\s+)?)?(?:look for|find|search for|search|open|go to|check)\s+(.+?)(?:\s+(?:on|in|from)\s+(?:my\s+|the\s+)?(?:list|contacts?|whats ?app|phone|chats?)(?:\s+list)?)?[\s,.]*(?:and|then|,)\s*(?:then\s+)?(?:type|write|say|send|text|tell)\s+(?:him\s+|her\s+|them\s+)?(?:that\s+)?(.+)$/is.exec(raw)) && !/you ?tube|google/i.test(m[1]!)) return { type: 'message', who: findName(m[1]!, people) ?? m[1]!, text: m[2]! };
-  if ((m = /^(?:(?:open|go to)\s+(?:my\s+)?whats ?app[\s,.]*(?:and|then|,)?\s*)?(?:look for|find|search for|search|open|check)\s+(.+?)\s+(?:on|in|from)\s+(?:my\s+|the\s+)?(?:(?:contacts?|whats ?app|chats?)(?:\s+list)?|list)[.!?]*$/i.exec(raw))) return { type: 'message', who: findName(m[1]!, people) ?? m[1]!, text: '' };
-  if ((m = /^(?:look for|find|open)\s+(.+?)[.!?]*$/i.exec(raw)) && !TEMPO_SITES.some((s) => s.words.test(t))) { const p = findName(m[1]!, people); if (p) return { type: 'message', who: p, text: '' }; }
+  if ((m = /^(?:(?:open|go to)\s+(?:my\s+)?whats ?app[\s,.]*(?:and|then|,)?\s*(?:then\s+)?)?(?:look for|find|search for|search|open|go to|check)\s+(.+?)(?:\s+(?:on|in|from)\s+(?:my\s+|the\s+)?(?:list|contacts?|whats ?app|phone|chats?)(?:\s+list)?)?[\s,.]*(?:and|then|,)\s*(?:then\s+)?(?:type|write|say|send|text|tell)\s+(?:him\s+|her\s+|them\s+)?(?:that\s+)?(.+)$/is.exec(raw)) && !/you ?tube|google/i.test(m[1]!)) return { type: 'message', who: nickName(m[1]!), text: m[2]! };
+  if ((m = /^(?:(?:open|go to)\s+(?:my\s+)?whats ?app[\s,.]*(?:and|then|,)?\s*)?(?:look for|find|search for|search|open|check)\s+(.+?)\s+(?:on|in|from)\s+(?:my\s+|the\s+)?(?:(?:contacts?|whats ?app|chats?)(?:\s+list)?|list)[.!?]*$/i.exec(raw))) return { type: 'chat', who: nickName(m[1]!) };
+  if ((m = /^(?:look for|find|open)\s+(.+?)[.!?]*$/i.exec(raw)) && !TEMPO_SITES.some((s) => s.words.test(t))) { const p = findName(m[1]!, people); if (p || /^my /i.test(m[1]!) && nickName(m[1]!) !== m[1]!) return { type: 'chat', who: p ?? nickName(m[1]!) }; }
 
   // To-do list
   if ((m = /^(?:remind me|set a reminder|reminder|don'?t let me forget|add(?: a)? (?:task|to ?do))(?:\s+(?:to|that|about|for))?[\s,:]+(.+)$/is.exec(raw)) || (m = /^add (.+?) to (?:my )?(?:to.?do )?(?:list|tasks)[.!?]*$/is.exec(raw))) { const x = takeTime(m[1]!, now); if (x.text) return { type: 'remind', text: tidy(x.text), due: x.due }; }
@@ -240,6 +245,7 @@ export function calendarLink(text: string, due: Date): string {
 export function appLink(url: string, agent: string): string | null {
   const android = /android/i.test(agent); if (!android && !/iphone|ipad|ipod/i.test(agent)) return null;
   if (url === 'https://web.whatsapp.com/') return 'whatsapp://send';
+  const wa = /^https:\/\/wa\.me\/(\d+)(?:\?text=(.*))?$/.exec(url); if (wa) return `whatsapp://send?phone=${wa[1]}${wa[2] ? `&text=${wa[2]}` : ''}`;
   const s = TEMPO_SITES.find((x) => x.app && url.startsWith(x.url)); if (!android || !s) return null;
   return `intent://${url.replace(/^https:\/\//, '')}#Intent;scheme=https;package=${s.app};S.browser_fallback_url=${encodeURIComponent(url)};end`;
 }
