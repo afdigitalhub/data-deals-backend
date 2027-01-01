@@ -57,7 +57,7 @@ test('datahub: adapter is offered as a connection type and sends the documented 
     await a.deliver({ requestId: 'x2', kind: 'data', network: 'MTN', recipient: '0551234567', productCode: '2', faceValueMinor: null });
     await a.deliver({ requestId: 'x3', kind: 'data', network: 'AT', recipient: '0271234567', productCode: '2', faceValueMinor: null });
     const sent = seen.filter((s) => s.u === '/data-purchase').map((s) => JSON.parse(s.b).networkKey);
-    assert.deepEqual(sent, ['YELLO', 'mtn_xpress', 'AT_BIGTIME']);
+    assert.deepEqual(sent, ['YELLO', 'MTN_XPRESS', 'AT_BIGTIME']);
   } finally { srv.close(); }
 });
 

@@ -773,6 +773,7 @@ function makeEcube(prefix: string | null): SupplierAdapter {
  *  GET  /order-status?reference=...  -> data.status: INITIATED | PENDING | PROCESSING | SUCCESSFUL | FAILED | REFUNDED | CANCELLED
  *  GET  /balance -> { success, data: { balance, currency } }   read only, used for "Check connection" and the wallet figure.
  *  POST /verify { networkKey, recipient } -> read-only number check, the fallback when an account has no /balance.
+ * networkKey is exactly one of YELLO, MTN_XPRESS, MTN_INSTANT, AT_PREMIUM, TELECEL, AT_BIGTIME (capital letters, as their own reply says).
  * clientReference is our attempt id, so a repeat of the same attempt can never charge twice. Set DATAHUB_MTN_NETWORK=mtn_xpress to sell MTN through
  * MTN Express instead of the normal MTN line, and DATAHUB_AT_NETWORK=AT_BIGTIME for BigTime instead of iShare.
  */
@@ -781,7 +782,7 @@ const DH_TIMEOUT_MS = 30_000;
 const dhEnv = (prefix: string | null) => {
   const p = prefix || 'DATAHUB'; const e = process.env;
   return { apiKey: e[`${p}_API_KEY`] || '', baseUrl: (e[`${p}_API_BASE_URL`] || DH_DEFAULT_BASE).replace(/\/+$/, ''), keyName: `${p}_API_KEY`,
-    mtn: e[`${p}_MTN_NETWORK`] === 'mtn_xpress' ? 'mtn_xpress' : 'YELLO', at: e[`${p}_AT_NETWORK`] === 'AT_BIGTIME' ? 'AT_BIGTIME' : 'AT_PREMIUM', instant: (e[`${p}_INSTANT_NETWORK`] || '').trim() || 'mtn_xpress' };
+    mtn: /^mtn_xpress$/i.test(e[`${p}_MTN_NETWORK`] || '') ? 'MTN_XPRESS' : 'YELLO', at: e[`${p}_AT_NETWORK`] === 'AT_BIGTIME' ? 'AT_BIGTIME' : 'AT_PREMIUM', instant: (e[`${p}_INSTANT_NETWORK`] || '').trim().toUpperCase() || 'MTN_INSTANT' };
 };
 async function dhCall(env: { apiKey: string; baseUrl: string }, method: 'GET' | 'POST', path: string, body?: unknown): Promise<{ http: number; json: any }> {
   const headers: Record<string, string> = { 'X-API-Key': env.apiKey, Accept: 'application/json' };

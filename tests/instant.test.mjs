@@ -62,7 +62,7 @@ test('the owner can test it while it is hidden and Datahub is off; only through 
   const o = (await owner.get('/api/admin/send-options')).data; assert.equal(o.products.filter((p) => p.instant).length, 14); assert.equal(o.products.filter((p) => p.express).length, 15);
   assert.deepEqual(o.suppliers.filter((s) => s.instant).map((s) => s.name), ['Datahub Ghana']);
   const r = await send(dh.id, id, true); assert.equal(r.data.ok, 1, JSON.stringify(r.data));
-  const b = sent().at(-1).b; assert.equal(b.networkKey, 'mtn_xpress'); assert.equal(b.capacity, '1'); assert.equal(b.recipient, '0241234564');
+  const b = sent().at(-1).b; assert.equal(b.networkKey, 'MTN_INSTANT'); assert.equal(b.capacity, '1'); assert.equal(b.recipient, '0241234564');
   await send(dh.id, normal.id, true); assert.equal(sent().at(-1).b.networkKey, 'YELLO', 'a normal bundle stays on the normal line');
 });
 
@@ -91,7 +91,7 @@ test('a paid order goes to the Instant line once; agents and Sub-Agents set thei
   const st = (await guest.get('/api/store/in-sub')).data.products; assert.equal(st.filter((p) => p.name.startsWith('MTN Instant')).length, 14); assert.equal(st.filter((p) => p.name.startsWith('MTN Express')).length, 15);
   const o = await checkout(guest, { id, network_code: 'MTN' }, { recipient_phone: '0241234888', store_slug: 'in-sub' }); assert.equal(o.data.totalMinor, 600, JSON.stringify(o.data));
   const before = sent().length; await payOrder(o.data.reference); await mod.jobs.drainJobs(); await mod.jobs.drainJobs();
-  assert.equal(sent().length, before + 1); assert.equal(sent().at(-1).b.networkKey, 'mtn_xpress'); assert.equal(sent().at(-1).b.recipient, '0241234888');
+  assert.equal(sent().length, before + 1); assert.equal(sent().at(-1).b.networkKey, 'MTN_INSTANT'); assert.equal(sent().at(-1).b.recipient, '0241234888');
   const r = (await sql('SELECT status, agent_profit_minor AS a, parent_profit_minor AS p FROM orders WHERE reference = $1', [o.data.reference]))[0]; assert.equal(r.status, 'successful'); assert.equal(Number(r.a), 40); assert.equal(Number(r.p), 40);
   await sql('UPDATE suppliers SET is_enabled = false WHERE id = $1', [dh.id]);
   const off = (await guest.get('/api/store/in-sub')).data.products; assert.equal(off.filter((p) => p.name.startsWith('MTN Instant')).length, 0); assert.equal(off.filter((p) => p.name.startsWith('MTN Express')).length, 15);
