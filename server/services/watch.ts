@@ -18,7 +18,7 @@ export async function findProblems(): Promise<Problem[]> {
       -- Back near a price it already had this week is a correction, not a strange change.
       EXISTS (SELECT 1 FROM audit_logs l WHERE l.entity_type = 'product' AND l.entity_id = p.id::text AND l.action = 'product.update' AND l.created_at > now() - interval '7 days'
         AND abs((l.before_data->>'price_minor')::bigint + COALESCE((l.before_data->>'fee_minor')::bigint, 0) - p.price_minor - p.fee_minor) * 10 <= p.price_minor + p.fee_minor) AS usual,
-      (SELECT COALESCE(o.actual_cost_minor, o.expected_cost_minor) FROM orders o WHERE o.product_id = p.id AND o.status = 'successful' AND o.delivered_at > now() - interval '7 days' AND COALESCE(o.actual_cost_minor, o.expected_cost_minor) > 0 ORDER BY o.delivered_at DESC LIMIT 1) AS cost
+      (SELECT COALESCE(o.actual_cost_minor, o.expected_cost_minor) FROM orders o WHERE o.product_id = p.id AND o.status = 'successful' AND NOT o.is_test AND o.delivered_at > now() - interval '7 days' AND COALESCE(o.actual_cost_minor, o.expected_cost_minor) > 0 ORDER BY o.delivered_at DESC LIMIT 1) AS cost
     FROM products p LEFT JOIN agent_cost_prices ac ON ac.product_id = p.id WHERE p.kind = 'data' AND p.status = 'live' ORDER BY p.network_code, p.data_mb`);
   for (const p of ps) {
     const name = `${NET[p.network_code] ?? p.network_code} ${p.name}`; const price = Number(p.price_minor), fee = Number(p.fee_minor), total = price + fee, was = p.was === null ? null : Number(p.was), agent = p.agent === null ? null : Number(p.agent), cost = p.cost === null ? null : Number(p.cost); const link = '/admin/products', label = 'Open products';

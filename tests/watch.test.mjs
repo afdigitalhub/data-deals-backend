@@ -25,6 +25,7 @@ test('a supplier that stopped: every order counted once, however often it was tr
 });
 test('selling below the supplier price, and agents above customers', async () => {
   await sql(`UPDATE orders SET actual_cost_minor = 1000 WHERE status = 'successful'`); await sql(`INSERT INTO agent_cost_prices (product_id, price_minor) VALUES ($1, 960) ON CONFLICT (product_id) DO UPDATE SET price_minor = 960`, [p.id]); const k = await keys(); assert.ok(k.includes('loss') && k.includes('agent'), k.join());
+  await sql(`UPDATE orders SET is_test = true WHERE status = 'successful'`); assert.ok(!(await keys()).includes('loss'), 'the owner\'s own test order never raises the alarm'); await sql(`UPDATE orders SET is_test = false WHERE status = 'successful'`);
 });
 test('a supplier that is switched off while orders still go to it, and paid orders nobody sent', async () => {
   const none = { default_supplier_id: null, networks: { MTN: null, AT: null, TELECEL: null } }; const has = async (k) => (await W.findProblems()).find((x) => x.key === k);

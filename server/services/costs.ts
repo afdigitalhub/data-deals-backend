@@ -2,6 +2,8 @@ import { q } from '../db/pool.js';
 import { adapterFor, type SupplierPrice } from '../suppliers/adapters.js';
 import { log } from '../lib/log.js';
 
+/** Express and Instant cost more than the normal bundle of the same size, so one is never used to guess the other. */
+const LINE = (t: string) => `COALESCE((SELECT 'x' || COALESCE(p.supplier_product_code, '') FROM products p WHERE p.id = ${t}.product_id AND p.category = 'express'), '')`;
 /**
  * A delivered order must always carry what the supplier took for it, or the profit looks too high. Orders the admin marks
  * delivered by hand arrive without it. This fills the gap in expected_cost_minor (never the supplier's own figure), from the
@@ -9,9 +11,9 @@ import { log } from '../lib/log.js';
  */
 export async function fillMissingCosts(limit = 300): Promise<number> {
   const rows = await q(`SELECT o.id, o.supplier_id, o.network_code, (o.product_snapshot->>'data_mb')::int AS mb, s.adapter,
-      (SELECT x.actual_cost_minor FROM orders x WHERE x.supplier_id = o.supplier_id AND x.network_code = o.network_code AND x.kind = 'data' AND x.product_snapshot->>'data_mb' = o.product_snapshot->>'data_mb'
+      (SELECT x.actual_cost_minor FROM orders x WHERE x.supplier_id = o.supplier_id AND x.network_code = o.network_code AND x.kind = 'data' AND x.product_snapshot->>'data_mb' = o.product_snapshot->>'data_mb' AND ${LINE('x')} = ${LINE('o')}
          AND x.actual_cost_minor > 0 ORDER BY abs(extract(epoch FROM x.created_at - o.created_at)) LIMIT 1) AS same_supplier,
-      (SELECT max(x.actual_cost_minor) FROM orders x WHERE x.network_code = o.network_code AND x.kind = 'data' AND x.product_snapshot->>'data_mb' = o.product_snapshot->>'data_mb'
+      (SELECT max(x.actual_cost_minor) FROM orders x WHERE x.network_code = o.network_code AND x.kind = 'data' AND x.product_snapshot->>'data_mb' = o.product_snapshot->>'data_mb' AND ${LINE('x')} = ${LINE('o')}
          AND x.actual_cost_minor > 0 AND x.created_at > now() - interval '60 days') AS any_supplier
     FROM orders o LEFT JOIN suppliers s ON s.id = o.supplier_id
     WHERE o.status = 'successful' AND o.kind = 'data' AND o.actual_cost_minor IS NULL AND o.expected_cost_minor IS NULL AND o.delivered_at > now() - interval '60 days'
