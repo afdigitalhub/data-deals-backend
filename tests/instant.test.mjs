@@ -10,6 +10,7 @@ const fake = http.createServer((req, res) => {
     calls.push({ u: req.url, b: b ? JSON.parse(b) : null });
     res.setHeader('content-type', 'application/json');
     if (req.url.startsWith('/balance')) return res.end(JSON.stringify({ success: true, balance: 500, data: { balance: 500 } }));
+    if (req.url === '/verify') { const v = globalThis.verifyReply; if (!v) { res.statusCode = 404; return res.end('{}'); } res.statusCode = v[0]; return res.end(JSON.stringify(v[1])); }
     if (req.url === '/data-purchase') return res.end(JSON.stringify({ success: true, data: { reference: 'DH' + calls.length, status: 'SUCCESSFUL' } }));
     if (req.url === '/order') return res.end(JSON.stringify({ reference: 'EX' + calls.length, status: 'delivered' }));
     res.statusCode = 404; res.end('{}');
@@ -96,4 +97,15 @@ test('a paid order goes to the Instant line once; agents and Sub-Agents set thei
   await sql('UPDATE suppliers SET is_enabled = false WHERE id = $1', [dh.id]);
   const off = (await guest.get('/api/store/in-sub')).data.products; assert.equal(off.filter((p) => p.name.startsWith('MTN Instant')).length, 0); assert.equal(off.filter((p) => p.name.startsWith('MTN Express')).length, 15);
   assert.equal((await guest.post('/api/checkout/quote', { product_id: id })).status, 404);
+});
+
+test('a number that cannot receive MTN Instant is stopped before payment; a silent supplier never blocks a sale', async () => {
+  const { interpretDatahubVerify } = await import('../dist/server/suppliers/adapters.js').catch(() => ({}));
+  if (interpretDatahubVerify) { assert.equal(interpretDatahubVerify(400, { message: 'This number is not eligible to buy MTN Instant data.' }), false); assert.equal(interpretDatahubVerify(200, { data: { eligible: true } }), true); assert.equal(interpretDatahubVerify(500, {}), null); assert.equal(interpretDatahubVerify(200, { success: true, data: { verified: false } }), null); }
+  await sql(`UPDATE suppliers SET is_enabled = true, balance_minor = 50000 WHERE id = $1`, [dh.id]); await turn(true); const p = (await list()).products[0]; const buy = (n) => checkout(new Client(), { id: p.id, network_code: 'MTN' }, { recipient_phone: n });
+  const orders = async () => Number((await sql('SELECT count(*) AS n FROM orders'))[0].n); const n0 = await orders();
+  globalThis.verifyReply = [400, { success: false, message: 'This number is not eligible to buy MTN Instant data.' }]; let r = await buy('0241234777'); assert.equal(r.status, 422, JSON.stringify(r.data)); assert.equal(r.data.error.code, 'instant_not_allowed'); assert.equal(await orders(), n0, 'no order and nothing to pay');
+  globalThis.verifyReply = null; r = await buy('0241234778'); assert.equal(r.status, 200, JSON.stringify(r.data));
+  await sql(`INSERT INTO delivery_attempts (order_id, attempt_no, supplier_id, request_id, status, error_message) SELECT id, 99, $1, 'x-elig', 'failed', 'Datahub refused the order (nothing was charged): This number is not eligible to buy MTN Instant data.' FROM orders WHERE recipient_phone = '0241234778'`, [dh.id]);
+  await sql(`UPDATE orders SET status = 'failed' WHERE recipient_phone = '0241234778'`); r = await buy('0241234778'); assert.equal(r.data.error?.code, 'instant_not_allowed', 'remembered from before');
 });

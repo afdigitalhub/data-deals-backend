@@ -257,6 +257,8 @@ export const settingSchemas = {
     sms_provider: z.enum(['arkesel', 'mnotify', 'sailup']),
     sender_id: z.string().trim().regex(/^[A-Za-z0-9 ]{3,11}$/, 'Sender ID: 3 to 11 letters or numbers'),
     sms_unit_cost_minor: z.number().int().min(0).max(1000),
+    // The number customers are told to contact in ready text messages. Empty = the business support number.
+    support_phone: z.string().trim().regex(/^0[2-5]\d{8}$/, 'Enter a number like 0244123456').optional(),
   }),
   security: z.object({ require_staff_2fa: z.boolean() }),
   // Moving words strip (home page, dashboard, stores).

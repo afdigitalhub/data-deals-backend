@@ -477,7 +477,14 @@ function RefundsTab() {
 // Messages
 // =====================================================================================
 type Aud = { type: string; agent_id?: number; phone?: string; days?: number; phones?: string[] };
-const AUD_LABEL: Record<string, string> = { all_customers: 'All customers', all_agents: 'All agents', all_subagents: 'All sub-agents', agent_customers: "One agent's customers", recent_buyers: 'Recent buyers', unverified_numbers: 'Unverified and blocked numbers', single: 'One number' };
+const AUD_LABEL: Record<string, string> = { all_customers: 'All customers', all_agents: 'All agents', all_subagents: 'All sub-agents', agent_customers: "One agent's customers", recent_buyers: 'Recent buyers', problem_orders: 'Orders under review, failed or on hold', unverified_numbers: 'Unverified and blocked numbers', single: 'One number' };
+/** Ready texts. {n} is the contact number, which the owner can change on the page. Each fits one SMS. */
+const READY_TEXT: Record<string, [string, string]> = {
+  verify: ['Number under verification', 'Your number is under verification, so your data is delayed. For a refund, open your order on aigdatasolution.com or WhatsApp {n} only.'],
+  late: ['Order not delivered yet', 'Your data order is not delivered yet. Your money is safe. For a refund, open your order on aigdatasolution.com or WhatsApp {n} only.'],
+  unpaid: ['Number not verified', 'Your number is not yet verified for data bundles, so we could not take your order. For help, WhatsApp {n} only.'],
+  ready: ['Number now verified', 'Good news. Your number is now verified for data bundles. You can order at aigdatasolution.com. For help, WhatsApp {n} only.'],
+};
 export function MessagesPage() {
   usePageTitle('Messages');
   const can = useCan();
@@ -488,7 +495,8 @@ export function MessagesPage() {
   const [kind, setKind] = useState<'promo' | 'service'>(pre ? 'service' : 'promo');
   const [ch, setCh] = useState<string[]>(pre ? ['sms'] : ['in_app']);
   const [title, setTitle] = useState(pre ? 'AIG Data' : '');
-  const [body, setBody] = useState(pre ? (new URLSearchParams(location.search).get('msg') === 'verified' ? 'Good news. Your number is now verified for data bundles. You can order again at aigdatasolution.com. Thank you for waiting.' : new URLSearchParams(location.search).get('msg') === 'orders' ? 'Hello. We could not deliver your data order right now. Your payment is safe and we are sorting it out. If we cannot deliver it, you will be refunded in full. Thank you for your patience.' : 'Hello. We could not complete your data order because your number is not yet verified for data bundles. Please check the number and try again, or call 059 436 1266 for help. Thank you.') : '');
+  const first = pre ? (new URLSearchParams(location.search).get('msg') === 'verified' ? 'ready' : new URLSearchParams(location.search).get('msg') === 'orders' ? 'late' : 'unpaid') : null;
+  const [body, setBody] = useState(first ? READY_TEXT[first]![1] : ''); const [num, setNum] = useState(''); const [numMsg, setNumMsg] = useState(''); const [skip, setSkip] = useState(!!pre);
   const [who, setWho] = useState<any>(null);
   const [whoBusy, setWhoBusy] = useState(false);
   const [pv, setPv] = useState<any>(null);
@@ -506,16 +514,20 @@ export function MessagesPage() {
   }, [aud]);
   useEffect(() => {
     if (!audience) { setPv(null); return; }
-    const t = setTimeout(() => { post('/api/admin/messages/preview', { audience, kind, body }).then((r) => { setPv(r.preview); setPvErr(null); }).catch((e) => setPvErr(errMsg(e))); }, 300);
+    const t = setTimeout(() => { post('/api/admin/messages/preview', { audience, kind, body, skip_told: skip }).then((r) => { setPv(r.preview); setPvErr(null); }).catch((e) => setPvErr(errMsg(e))); }, 300);
     return () => clearTimeout(t);
-  }, [audience, kind, body]);
-  const sms = data?.sms;
+  }, [audience, kind, body, skip]);
+  const sms = data?.sms; const saved = sms?.supportPhone || '';
+  // The contact number goes into the text when it is known, and follows when the owner changes it.
+  useEffect(() => { if (!saved) return; setNum((x) => x || saved); setBody((b) => b.replace(/\{n\}/g, saved)); }, [saved, body]);
+  const ready1 = (k: string) => { setKind('service'); if (!title.trim()) setTitle('AIG Data'); setBody(READY_TEXT[k]![1].replace(/\{n\}/g, saved || '{n}')); setCh((c) => (sms?.connected && !c.includes('sms') ? ['sms'] : c)); setSkip(true); };
+  const saveNum = async () => { setNumMsg(''); try { const r = await post('/api/admin/messages/support-number', { phone: num }); const old = saved; setBody((b) => (old ? b.split(old).join(r.supportPhone) : b)); setNumMsg('Saved. New messages use this number.'); reload(); } catch (e) { setNumMsg(errMsg(e)); } };
   const togg = (c: string) => setCh(ch.includes(c) ? ch.filter((x) => x !== c) : [...ch, c]);
   const send = async () => {
     setBusy(true); setErr(null);
-    try { const r = await post('/api/admin/messages/send', { audience, kind, channels: ch, title, body }); setResult(r.result); setConfirm(false); setTitle(''); setBody(''); reload(); } catch (e) { setErr(e); setConfirm(false); } finally { setBusy(false); }
+    try { const r = await post('/api/admin/messages/send', { audience, kind, channels: ch, title, body, skip_told: skip }); setResult(r.result); setConfirm(false); setTitle(''); setBody(''); reload(); } catch (e) { setErr(e); setConfirm(false); } finally { setBusy(false); }
   };
-  const ready = !!audience && ch.length > 0 && title.trim().length >= 3 && body.trim().length >= 3 && (pv?.recipients ?? 0) > 0 && !(ch.includes('whatsapp') && pv?.whatsapp.tooMany);
+  const ready = !!audience && ch.length > 0 && !/\{n\}/.test(body) && title.trim().length >= 3 && body.trim().length >= 3 && (pv?.recipients ?? 0) > 0 && !(ch.includes('whatsapp') && pv?.whatsapp.tooMany);
   return (
     <>
       <div className="admin-head"><h1>Messages</h1><Link to="/admin/contacts" className="btn btn-light btn-sm">Saved contacts</Link></div>
@@ -524,11 +536,13 @@ export function MessagesPage() {
       <div className="msg-layout">
         <div className="panel">
           <h2>New message</h2>
-          <Field label="Send to"><Select value={aud.type} onChange={(e) => { setWho(null); setAud({ type: e.target.value, days: 30 }); }}>{aud.type === 'phones' && <option value="phones">{aud.phones?.length} numbers you chose</option>}{Object.entries(AUD_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>
+          <Field label="Send to"><Select value={aud.type} onChange={(e) => { setWho(null); setAud({ type: e.target.value, days: 30 }); if (e.target.value === 'problem_orders') ready1('verify'); if (e.target.value === 'unverified_numbers') ready1('unpaid'); }}>{aud.type === 'phones' && <option value="phones">{aud.phones?.length} numbers you chose</option>}{Object.entries(AUD_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>
           {aud.type === 'agent_customers' && <Field label="Agent"><Select value={aud.agent_id ?? ''} onChange={(e) => setAud({ ...aud, agent_id: Number(e.target.value) || undefined })}><option value="">Choose an agent</option>{(data?.agents || []).map((a: any) => <option key={a.id} value={a.id}>{a.name}{a.is_sub ? ' (sub-agent)' : ''}</option>)}</Select></Field>}
           {aud.type === 'single' && <Field label="Phone number"><Input inputMode="tel" value={aud.phone ?? ''} onChange={(e) => setAud({ ...aud, phone: e.target.value.replace(/\D/g, '').slice(0, 10) })} placeholder="0244123456" /></Field>}
           {aud.type === 'recent_buyers' && <Field label="Bought in the last"><Select value={aud.days} onChange={(e) => setAud({ ...aud, days: Number(e.target.value) })}>{[1, 7, 14, 30, 60, 90].map((d) => <option key={d} value={d}>{d} day{d > 1 ? 's' : ''}</option>)}</Select></Field>}
           <Field label="Type of message"><Seg value={kind} set={setKind} options={[['promo', 'Promotion'], ['service', 'Order or service update']]} /></Field>
+          <div className="field"><span className="step-label" style={{ display: 'block', fontWeight: 700, marginBottom: 8 }}>Ready messages</span><div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>{Object.entries(READY_TEXT).map(([k, [l]]) => <button key={k} type="button" className="btn btn-light btn-sm" onClick={() => ready1(k)}>{l}</button>)}</div></div>
+          {can('settings.manage') && <Field label="Contact number in the messages" hint={numMsg || 'Change it when somebody else is taking the messages.'}><div style={{ display: 'flex', gap: 8 }}><Input inputMode="tel" value={num} onChange={(e) => { setNumMsg(''); setNum(e.target.value.replace(/\D/g, '').slice(0, 10)); }} placeholder="0594361266" style={{ flex: 1, minWidth: 0 }} /><button type="button" className="btn btn-dark btn-sm" disabled={!/^0[2-5]\d{8}$/.test(num) || num === saved} onClick={saveNum}>Save</button></div></Field>}
           <Field label="Title"><Input value={title} maxLength={70} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Weekend deal on MTN" /></Field>
           <Field label="Message" hint={`${body.length}/640 characters${pv ? ` · ${pv.sms.parts || 0} SMS part${pv.sms.parts === 1 ? '' : 's'}` : ''}`}><Textarea value={body} maxLength={640} onChange={(e) => setBody(e.target.value)} placeholder="Keep it short and clear." style={{ minHeight: 120 }} /></Field>
           <div className="field"><span className="step-label" style={{ display: 'block', fontWeight: 700, marginBottom: 8 }}>Channels</span>
@@ -551,8 +565,9 @@ export function MessagesPage() {
                 <dt>SMS</dt><dd>{pv.sms.connected ? `${pv.sms.reachable} numbers · about ${ghs(pv.sms.estCostMinor)}` : 'Not connected'}</dd>
                 <dt>WhatsApp</dt><dd>{pv.whatsapp.tooMany ? `${pv.whatsapp.reachable} numbers, too many for links` : `${pv.whatsapp.reachable} numbers`}</dd>
               </dl>
+              {pv.told > 0 && <label className="channel-opt"><input type="checkbox" checked={skip} onChange={(e) => { setSkip(e.target.checked); }} /><div><b>Leave out the {pv.told} who already got a text</b><span>{pv.told === 1 ? 'This person' : 'These people'} got an SMS from you in the last {pv.toldDays} days. Tap “See who will get it” to see them.</span></div></label>}
               <button type="button" className="btn btn-light btn-sm" disabled={whoBusy} onClick={async () => { setWhoBusy(true); try { setWho(await post('/api/admin/messages/audience', { audience })); } catch { setWho(null); } finally { setWhoBusy(false); } }}>{whoBusy ? 'Loading…' : 'See who will get it'}</button>
-              {who && <div className="pv-sample" style={{ maxHeight: 320, overflow: 'auto' }}>{([['customer', 'Customers'], ['agent', 'Agents'], ['reseller', 'Sub-Agents'], ['other', 'Other numbers (no account)']] as const).map(([k, l]) => who.groups[k]?.length ? <div key={k} style={{ marginTop: 8 }}><b className="small">{l} ({who.groups[k].length})</b>{who.groups[k].map((x: any, i: number) => <div key={i} className="small">{x.name || 'No name'} <span className="muted mono">{x.phone || 'no phone'}</span></div>)}</div> : null)}</div>}
+              {who && <div className="pv-sample" style={{ maxHeight: 320, overflow: 'auto' }}>{([['customer', 'Customers'], ['agent', 'Agents'], ['reseller', 'Sub-Agents'], ['other', 'Other numbers (no account)']] as const).map(([k, l]) => who.groups[k]?.length ? <div key={k} style={{ marginTop: 8 }}><b className="small">{l} ({who.groups[k].length})</b>{who.groups[k].map((x: any, i: number) => <div key={i} className="small" style={{ padding: '3px 0' }}>{x.name || 'No name'} <span className="muted mono">{x.phone || 'no phone'}</span>{x.told && <span className="tiny" style={{ display: 'block', color: 'var(--warning, #8A5A00)' }}>{skip ? 'Left out. ' : ''}Already got a text {dateTime(x.told.at)}: “{x.told.title}…”</span>}</div>)}</div> : null)}</div>}
               {pv.sample.length > 0 && !who && <div className="pv-sample"><span className="tiny muted">For example</span>{pv.sample.map((s: any, i: number) => <div key={i} className="small">{s.name || 'Guest'} <span className="muted mono">{s.phone || ''}</span></div>)}</div>}
               {(title || body) && <div className="pv-msg"><b>{title || 'Title'}</b><p>{body || 'Your message'}</p></div>}
             </>
@@ -1115,9 +1130,9 @@ export function SendFromSupplierPage() {
       )}
       {res && (
         <Panel title={`Result: ${res.ok} sent${res.failed ? `, ${res.failed} not sent` : ''}`}>
-          <table className="table"><tbody>{res.results.map((r: any) => (
-            <tr key={r.phone}><td>{r.phone}</td><td>{r.ok ? 'OK' : 'Failed'}: {r.message}</td><td>{r.reference ? <Link to={`/admin/orders/${r.reference}`}>{r.reference}</Link> : null}</td></tr>
-          ))}</tbody></table>
+          <div style={{ display: 'grid', gap: 10 }}>{res.results.map((r: any) => (
+            <div key={r.phone} className="card-soft" style={{ margin: 0 }}><div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 }}><b className="mono">{r.phone}</b>{r.reference ? <Link to={`/admin/orders/${r.reference}`}>{r.reference}</Link> : null}</div><p className="small" style={{ margin: '6px 0 0', overflowWrap: 'anywhere' }}>{r.ok ? 'OK' : 'Failed'}: {/not eligible to buy MTN Instant/i.test(r.message) ? 'MTN does not allow this number to buy MTN Instant. Nothing was charged. Use a normal MTN bundle for this number.' : r.message}</p></div>
+          ))}</div>
           <p className="muted small">Pending ones update by themselves. Open an order to see its progress.</p>
         </Panel>
       )}

@@ -18,6 +18,8 @@ export const zAudience = z.discriminatedUnion('type', [
   z.object({ type: z.literal('recent_buyers'), days: z.number().int().min(1).max(365) }),
   // Every number saved on the Unverified numbers page (blocked or let through).
   z.object({ type: z.literal('unverified_numbers') }),
+  // Everybody who paid and is still waiting because the order is under review, failed or on hold.
+  z.object({ type: z.literal('problem_orders') }),
   // A hand-picked list of numbers (for example the ones ticked on the Unverified numbers page).
   z.object({ type: z.literal('phones'), phones: z.array(z.string().regex(/^0[2-5]\d{8}$/)).min(1).max(300) }),
 ]);
@@ -27,6 +29,7 @@ export const zMessage = z.object({
   audience: zAudience,
   kind: z.enum(['promo', 'service']),
   channels: zChannels,
+  skip_told: z.boolean().optional(),
   title: z.string().trim().min(3, 'Add a short title').max(70),
   body: z.string().trim().min(3, 'Write the message').max(640),
 });
@@ -69,6 +72,13 @@ export async function resolveAudience(a: Audience): Promise<{ label: string; rec
         ORDER BY k, paid_at DESC`, [a.type === 'agent_customers' ? a.agent_id : a.days]);
       break;
     }
+    case 'problem_orders':
+      label = 'Paid orders under review, failed or on hold';
+      rows = await q(`SELECT u.id AS user_id, p.phone, u.full_name AS name, COALESCE(u.promo_opt_out, false) AS opted_out
+        FROM (SELECT DISTINCT o.recipient_phone AS phone FROM orders o WHERE o.kind = 'data' AND NOT o.is_test AND o.paid_at IS NOT NULL AND o.status IN ('needs_review','queued','failed')
+          AND NOT EXISTS (SELECT 1 FROM refunds r WHERE r.order_id = o.id AND r.status = 'processed')) p
+        LEFT JOIN LATERAL (SELECT * FROM users x WHERE x.phone = p.phone AND x.status = 'active' ORDER BY x.id LIMIT 1) u ON true`);
+      break;
     case 'unverified_numbers':
     case 'phones': {
       label = a.type === 'unverified_numbers' ? 'Unverified numbers' : `${a.phones.length} chosen number${a.phones.length === 1 ? '' : 's'}`;
@@ -103,9 +113,10 @@ export async function listAudience(a: Audience) {
   const ids = recipients.map((r) => r.userId).filter((x): x is number => !!x);
   const kinds = ids.length ? await q(`SELECT u.id, CASE WHEN ag.id IS NULL THEN 'customer' WHEN ag.parent_agent_id IS NULL THEN 'agent' ELSE 'reseller' END AS kind
     FROM users u LEFT JOIN agents ag ON ag.user_id = u.id WHERE u.id = ANY($1::bigint[])`, [ids]) : [];
+  const told = await alreadyTold(recipients);
   const km = new Map(kinds.map((k: any) => [Number(k.id), k.kind as string]));
-  const groups: Record<string, { name: string | null; phone: string | null }[]> = { customer: [], agent: [], reseller: [], other: [] };
-  for (const r of recipients) groups[(r.userId && km.get(r.userId)) || 'other'].push({ name: r.name, phone: r.phone });
+  const groups: Record<string, { name: string | null; phone: string | null; told: { at: string; title: string } | null }[]> = { customer: [], agent: [], reseller: [], other: [] };
+  for (const r of recipients) groups[(r.userId && km.get(r.userId)) || 'other'].push({ name: r.name, phone: r.phone, told: (r.phone && told.get(r.phone)) || null });
   return { label, total: recipients.length, groups };
 }
 
@@ -114,22 +125,30 @@ export function applyOptOut(kind: 'promo' | 'service', list: Recipient[]) {
   return { send, optedOut: list.length - send.length };
 }
 
+const TOLD_DAYS = 7;
+/** Who already got a text from this page in the last 7 days, and what it said. Only texts the SMS company accepted count. */
+export async function alreadyTold(list: Recipient[]) {
+  const phones = [...new Set(list.map((r) => r.phone).filter((p): p is string => !!p))]; if (!phones.length) return new Map<string, { at: string; title: string }>();
+  const rows = await q<any>(`SELECT DISTINCT ON (d.phone) d.phone, d.created_at, c.title, c.body FROM message_deliveries d JOIN message_campaigns c ON c.id = d.campaign_id WHERE d.channel = 'sms' AND d.status = 'sent' AND d.phone = ANY($1::text[]) AND d.created_at > now() - interval '${TOLD_DAYS} days' ORDER BY d.phone, d.id DESC`, [phones]);
+  return new Map(rows.map((r) => [r.phone as string, { at: new Date(r.created_at).toISOString(), title: String(r.body || r.title).slice(0, 70) }]));
+}
+
 export async function smsStatus() {
   const m = await getSetting('messaging');
   const pref = smsProvider(m?.sms_provider || 'arkesel');
   // Use the chosen company when its key is set, otherwise whichever company has a key.
   const p = pref.connected() ? pref : (Object.values(SMS_PROVIDERS).find((x) => x.connected()) ?? pref);
-  return { provider: p.code, name: p.name, envKey: p.envKey, connected: p.connected(), senderId: m?.sender_id || 'AIGDATA', unitCostMinor: m?.sms_unit_cost_minor ?? 0 };
+  return { provider: p.code, name: p.name, envKey: p.envKey, connected: p.connected(), senderId: m?.sender_id || 'AIGDATA', supportPhone: m?.support_phone || String((await getSetting('business'))?.support_phone || '').replace(/\D/g, ''), unitCostMinor: m?.sms_unit_cost_minor ?? 0 };
 }
 
-export async function previewMessage(input: { audience: Audience; kind: 'promo' | 'service'; body: string; title?: string }) {
+export async function previewMessage(input: { audience: Audience; kind: 'promo' | 'service'; body: string; title?: string; skip_told?: boolean }) {
   const { label, recipients } = await resolveAudience(input.audience);
-  const { send, optedOut } = applyOptOut(input.kind, recipients);
+  const { send: open, optedOut } = applyOptOut(input.kind, recipients); const told = await alreadyTold(open); const send = input.skip_told ? open.filter((r) => !r.phone || !told.has(r.phone)) : open;
   const sms = await smsStatus();
   const withPhone = send.filter((r) => r.phone).length;
   const parts = smsParts(input.body);
   return {
-    label, total: recipients.length, optedOut, recipients: send.length,
+    label, total: recipients.length, optedOut, recipients: send.length, told: told.size, toldDays: TOLD_DAYS,
     inApp: send.filter((r) => r.userId).length,
     sms: { ...sms, reachable: withPhone, parts, estCostMinor: withPhone * parts * sms.unitCostMinor },
     whatsapp: { reachable: withPhone, limit: WHATSAPP_LINK_LIMIT, tooMany: withPhone > WHATSAPP_LINK_LIMIT, businessApi: false },
@@ -139,7 +158,7 @@ export async function previewMessage(input: { audience: Audience; kind: 'promo' 
 
 export async function sendMessage(ctx: Ctx, input: z.infer<typeof zMessage>) {
   const { label, recipients } = await resolveAudience(input.audience);
-  const { send, optedOut } = applyOptOut(input.kind, recipients);
+  const { send: open, optedOut } = applyOptOut(input.kind, recipients); const told = input.skip_told ? await alreadyTold(open) : null; const send = told ? open.filter((r) => !r.phone || !told.has(r.phone)) : open;
   if (!send.length) throw conflict('Nobody to send to in this audience', 'empty_audience');
   const sms = await smsStatus();
   const wantSms = input.channels.includes('sms');

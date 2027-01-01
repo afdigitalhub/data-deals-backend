@@ -304,8 +304,14 @@ export function registerControlRoutes(r: Router) {
     agents: await q(`SELECT id, COALESCE(store_name, name) AS name, parent_agent_id IS NOT NULL AS is_sub FROM agents WHERE status IN ('active','paused') ORDER BY store_name NULLS LAST, id LIMIT 500`),
   }));
   r.post('/api/admin/messages/preview', requirePerm('customers.view'), async (ctx) => {
-    const b = z.object({ audience: zAudience, kind: z.enum(['promo', 'service']), body: z.string().max(640).default('') }).parse(ctx.body);
+    const b = z.object({ audience: zAudience, kind: z.enum(['promo', 'service']), body: z.string().max(640).default(''), skip_told: z.boolean().optional() }).parse(ctx.body);
     return { preview: await previewMessage(b) };
+  });
+  // The number customers are told to contact. One place, so somebody else can take over the line.
+  r.post('/api/admin/messages/support-number', requirePerm('settings.manage'), async (ctx) => {
+    const b = z.object({ phone: z.string().trim().regex(/^0[2-5]\d{8}$/, 'Enter a number like 0244123456') }).parse(ctx.body); const m = await getSetting('messaging'); if (!m) throw conflict('Save the text message settings first');
+    const before = await putSetting('messaging', { ...m, support_phone: b.phone }, ctx.user!.id); await audit(ctx, 'setting.update', 'setting', 'messaging', before as any, { support_phone: b.phone });
+    return { supportPhone: b.phone };
   });
   r.post('/api/admin/messages/audience', requirePerm('customers.view'), async (ctx) => {
     const b = z.object({ audience: zAudience }).parse(ctx.body);

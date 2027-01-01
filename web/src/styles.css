@@ -1322,7 +1322,7 @@ p, li { text-wrap: pretty; }
 .hold-row:has(.rp-mark) { align-items: flex-start; flex-wrap: wrap; } .hold-main { flex: 1; min-width: 0; display: grid; gap: 4px; }
 .hold-side { display: grid; justify-items: end; gap: 2px; text-align: right; }
 /* Messages */
-.msg-layout { display: grid; gap: 16px; align-items: start; }
+.msg-layout { display: grid; gap: 16px; align-items: start; } .msg-layout > * { min-width: 0; }
 @media (min-width: 1000px) { .msg-layout { grid-template-columns: 1.3fr 1fr; } .msg-preview { position: sticky; top: 84px; } }
 .msg-layout .panel { margin-bottom: 0; }
 .channel-opt { display: flex; gap: 12px; align-items: flex-start; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-sm); margin-bottom: 8px; cursor: pointer; }

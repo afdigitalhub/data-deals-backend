@@ -266,11 +266,20 @@ export async function assertNumberFree(phone: string, db: Queryable = pool) {
   if (busy) throw new HttpError(409, numberBusyText(busy), 'same_number_recent');
 }
 
+const INSTANT_NO = 'MTN does not allow this number to receive MTN Instant. Nothing was charged. Please choose a normal MTN bundle for this number.';
+/** MTN Instant works only on some numbers. A number the supplier surely refuses is stopped here, before the customer pays. */
+export async function assertInstantNumber(p: { supplier_product_code: string | null; adapter: string | null }, phone: string) {
+  const a = p.adapter ? adapterFor(p.adapter) : null; if (!a?.canReceive) return;
+  const no = await one(`SELECT 1 FROM delivery_attempts t JOIN orders o ON o.id = t.order_id WHERE o.recipient_phone = $1 AND t.error_message ILIKE '%not eligible to buy MTN Instant%' AND t.started_at > now() - interval '30 days' LIMIT 1`, [phone]);
+  if (no && /^INSTANT$/i.test(p.supplier_product_code || '') || (await a.canReceive({ requestId: 'check', kind: 'data', network: 'MTN', recipient: phone, productCode: p.supplier_product_code } as DeliveryRequest)) === false) throw new HttpError(422, INSTANT_NO, 'instant_not_allowed', { recipient_phone: INSTANT_NO });
+}
+
 export async function createOrder(ctx: Ctx, input: CreateOrderInput) {
   const maintenance = await getSetting('maintenance');
   if (maintenance?.enabled && !can(ctx.user, 'settings.manage')) throw new HttpError(503, maintenance.message || 'Purchases are paused for maintenance', 'maintenance');
   // Numbers the supplier says are not verified are not sold to (the owner can switch this off in Settings).
-  const prod = await one('SELECT kind FROM products WHERE id = $1', [input.productId]);
+  const prod = await one('SELECT p.kind, p.category, p.supplier_product_code, s.adapter FROM products p LEFT JOIN suppliers s ON s.id = p.supplier_id WHERE p.id = $1', [input.productId]);
+  if (prod?.category === 'express' && input.recipientPhone) await assertInstantNumber(prod, input.recipientPhone);
   const numChk = prod?.kind === 'data' && input.recipientPhone ? await checkNumber(input.recipientPhone, input.networkCode, PAY_WAIT_MS) : null;
   const numBlocked = numChk ? await numberBlocked(numChk) : false;
   // Every number the supplier calls unverified is saved for the admin, whether we stop the sale or let it through.

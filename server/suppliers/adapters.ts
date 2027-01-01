@@ -39,6 +39,8 @@ export interface SupplierAdapter {
   unsupported?(req: DeliveryRequest): string | null;
   /** Read-only price list: what this supplier charges us per bundle. Places no order. */
   priceList?(): Promise<{ ok: boolean; message: string; items: SupplierPrice[] }>;
+  /** Asks the supplier if this number may receive this package, before anybody pays. false = surely not, null = they did not say. Sends and charges nothing. */
+  canReceive?(req: DeliveryRequest): Promise<boolean | null>;
   /** Set while a supplier is known but cannot be built yet (e.g. "Waiting for API details"). */
   waiting?: string;
 }
@@ -784,10 +786,10 @@ const dhEnv = (prefix: string | null) => {
   return { apiKey: e[`${p}_API_KEY`] || '', baseUrl: (e[`${p}_API_BASE_URL`] || DH_DEFAULT_BASE).replace(/\/+$/, ''), keyName: `${p}_API_KEY`,
     mtn: /^mtn_xpress$/i.test(e[`${p}_MTN_NETWORK`] || '') ? 'MTN_XPRESS' : 'YELLO', at: e[`${p}_AT_NETWORK`] === 'AT_BIGTIME' ? 'AT_BIGTIME' : 'AT_PREMIUM', instant: (e[`${p}_INSTANT_NETWORK`] || '').trim().toUpperCase() || 'MTN_INSTANT' };
 };
-async function dhCall(env: { apiKey: string; baseUrl: string }, method: 'GET' | 'POST', path: string, body?: unknown): Promise<{ http: number; json: any }> {
+async function dhCall(env: { apiKey: string; baseUrl: string }, method: 'GET' | 'POST', path: string, body?: unknown, ms = DH_TIMEOUT_MS): Promise<{ http: number; json: any }> {
   const headers: Record<string, string> = { 'X-API-Key': env.apiKey, Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
-  const res = await fetch(env.baseUrl + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(DH_TIMEOUT_MS) });
+  const res = await fetch(env.baseUrl + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(ms) });
   const text = await res.text();
   let json: any = null;
   try { json = text ? JSON.parse(text) : null; } catch { json = null; }
@@ -799,6 +801,12 @@ const dhInstant = (req: DeliveryRequest) => (req.productCode || '').trim().toUpp
 const dhGb = (req: DeliveryRequest) => datamartCapacity(dhInstant(req) ? { ...req, productCode: null } : req);
 const dhMsg = (json: any, http: number) => (json && (json.message || json.error)) ? String(json.message || json.error).slice(0, 200) : `HTTP ${http}`;
 const dhStatus = (d: any) => String(d?.status ?? d?.orderStatus ?? '').toUpperCase();
+
+/** Their number check in plain terms: only a clear no stops a sale. */
+export function interpretDatahubVerify(http: number, json: any): boolean | null {
+  if (http >= 500 || http === 401 || http === 403 || http === 404 || http === 429 || !json) return null; const d = json.data && typeof json.data === 'object' ? json.data : json; const msg = `${json.message ?? ''} ${json.error ?? ''} ${d.message ?? ''} ${d.reason ?? ''}`;
+  if (/not eligible|ineligible|cannot (buy|receive)|not allowed to buy/i.test(msg)) return false; for (const k of ['eligible', 'isEligible', 'canBuy', 'canReceive']) if (typeof d[k] === 'boolean') return d[k]; return http < 300 && json.success !== false && /\beligible\b/i.test(msg) ? true : null;
+}
 
 export function interpretDatahubOrder(http: number, json: any): DeliveryResult {
   const msg = dhMsg(json, http);
@@ -868,7 +876,14 @@ function makeDatahub(prefix: string | null): SupplierAdapter {
       const e = env();
       if (this.unsupported!(req)) return { outcome: 'failed', message: 'Not sent: product is not set up for Datahub' };
       const { http, json } = await dhCall(e, 'POST', '/data-purchase', { networkKey: dhInstant(req) ? e.instant : net(req.network), recipient: req.recipient, capacity: dhGb(req), clientReference: `aig-${req.requestId}`.slice(0, 64) });
-      return { ...interpretDatahubOrder(http, json), raw: { http, reference: json?.data?.reference ?? null, status: json?.data?.status ?? null } };
+      const out = interpretDatahubOrder(http, json);
+      // A refused Instant number also shows how their free number check words its answer. Only the shape is written down, never the number.
+      if (dhInstant(req) && /eligible/i.test(out.message ?? '')) void dhCall(e, 'POST', '/verify', { networkKey: e.instant, recipient: req.recipient }).then((v) => log.info('datahub instant check shape', { http: v.http, top: v.json ? Object.keys(v.json).join(',') : null, data: v.json?.data && typeof v.json.data === 'object' ? Object.entries(v.json.data).map(([k, x]) => `${k}:${typeof x === 'boolean' ? x : typeof x}`).join(',') : null, message: String(v.json?.message ?? v.json?.error ?? '').replace(/\d{6,}/g, '#').slice(0, 160), means: interpretDatahubVerify(v.http, v.json) })).catch(() => {});
+      return { ...out, raw: { http, reference: json?.data?.reference ?? null, status: json?.data?.status ?? null } };
+    },
+    async canReceive(req) {
+      const e = env(); if (!dhInstant(req) || !e.apiKey) return null;
+      try { const { http, json } = await dhCall(e, 'POST', '/verify', { networkKey: e.instant, recipient: req.recipient }, 7000); return interpretDatahubVerify(http, json); } catch { return null; }
     },
   };
 }
