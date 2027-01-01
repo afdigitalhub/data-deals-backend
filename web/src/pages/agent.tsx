@@ -29,6 +29,7 @@ import { NetworkPicker } from '../components/BuyWidget';
 import { NumberCheckLink, SizeText, validityChip } from '../components/delivery';
 import { RewardsRow } from './account';
 import { BundleCard } from './shop';
+import { LineCard } from '../components/LineCards';
 import { NetworkBreak, onBreak } from '../components/NetworkBreak';
 import { QuickPay } from '../components/QuickPay';
 import { StoreActions, StorePopular, StoreSpeed } from '../components/StoreTop';
@@ -1529,6 +1530,7 @@ export function StorePage({ slug }: { slug: string }) {
         ) : (
           <>
           <StoreFlyers list={asLogo ? flyers.slice(1) : flyers} />
+            {all.some((p) => p.category === 'express') && <div className="lcs in-store">{(['instant', 'express'] as const).map((l) => { const ex = all.filter((p) => p.category === 'express' && lineName(p) === (l === 'instant' ? 'MTN Instant' : 'MTN Express')); return ex.length > 0 && <LineCard key={l} line={l} from={Math.min(...ex.map((p) => p.priceMinor))} onOpen={() => document.getElementById(`store-${l}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />; })}</div>}
           <StoreSpeed network={[net ?? 'MTN', ...netCodes].find((c) => netCodes.includes(c) && !onBreak(all as any, c)) ?? net ?? 'MTN'} />
           <StorePopular list={all} onPick={setPick} />
           <div className="store-shop" id="store-buy">
@@ -1537,7 +1539,6 @@ export function StorePage({ slug }: { slug: string }) {
             <p className="muted store-shop-sub">Pick a bundle, type the number and pay.</p>
             <Link to={`/store/${s.slug}/bulk`} className="store-many"><IcList width={20} height={20} /><span><b>Buying for many numbers?</b><small>Paste your list and pay once</small></span><em aria-hidden="true">›</em></Link>
             <div className="store-tabs"><NetworkPicker value={net} onChange={jump} /></div>
-            {all.some((p) => p.category === 'express') && <div className="exp-jumps">{[['store-express', 'MTN Express'], ['store-instant', 'MTN Instant']].map(([id, label]) => all.some((p) => p.category === 'express' && lineName(p) === label) && <button key={id} type="button" className="chip exp-chip exp-jump" onClick={() => document.getElementById(id!)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>{label}<IcArrow aria-hidden="true" width={14} height={14} /></button>)}</div>}
             <p className="store-facts"><span>{all.length} bundle{all.length === 1 ? '' : 's'}</span><span>Fast delivery</span><span>Pay with MoMo</span></p>
             {all.length === 0 ? <div className="card-soft small">No bundles in this store yet.</div> : netCodes.map((code) => {
               const items = all.filter((p) => p.network === code && p.category !== 'express');

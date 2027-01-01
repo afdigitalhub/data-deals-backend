@@ -3,6 +3,7 @@ import { useApp, type Product } from '../lib/app-state';
 import { validityText, CATEGORY_LABEL, NETWORK_META, dataSize, ghs, lineName, normalizePhone } from '../lib/format';
 import { Link, navigate, useLocation, usePageTitle } from '../lib/router';
 import { SiteLayout } from '../components/layout';
+import { LineCards } from '../components/LineCards';
 import { BuyWidget, PhoneInput, checkoutUrl, productLabel } from '../components/BuyWidget';
 import { Alert, Empty, Modal, NetText, NetworkBadge } from '../components/ui';
 import { IcArrow, IcBolt, IcGlobe, IcHeadset, IcList, IcPhone, IcSearch, IcShield, IcStore, IcTag, IcWifi } from '../components/icons';
@@ -302,14 +303,13 @@ export function DataBundlesPage() {
           </div>
         </div>
         </div>
+        {network === 'MTN' && <LineCards />}
         <NetworkBreak code={network} list={products} onPick={(c) => { setNetwork(c); setCat('all'); }} />
         <div className="row buy-find" style={{ marginBottom: 16 }}>
           <div className="filters" style={{ flex: '1 1 260px' }}>
             {['all', ...['daily', 'weekly', 'monthly', 'non_expiry', 'other'].filter((c) => cats.includes(c))].map((c) => (
               <button key={c} className={`chip ${cat === c ? 'active' : ''}`} onClick={() => setCat(c)}>{c === 'all' ? 'All' : CATEGORY_LABEL[c]}</button>
             ))}
-            {network === 'MTN' && config?.expressOn && <Link to="/express" className="chip exp-chip">MTN Express<IcArrow aria-hidden="true" width={14} height={14} /></Link>}
-            {network === 'MTN' && config?.instantOn && <Link to="/instant" className="chip exp-chip">MTN Instant<IcArrow aria-hidden="true" width={14} height={14} /></Link>}
           </div>
           <div className="row" style={{ flex: '1 1 300px', justifyContent: 'flex-end' }}>
             <div className="input-group" style={{ flex: 1, maxWidth: 260 }}>

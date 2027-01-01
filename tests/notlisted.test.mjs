@@ -23,7 +23,7 @@ const last = async (ref) => (await sql(`SELECT message, event_type FROM order_ev
 test('no answer and not in their list: it stays under review, and one wrongly shown as Sending comes back', async () => {
   const ref = await buy('0241290001'); assert.equal(await orderStatus(ref), 'needs_review'); await age(ref, 2); await recheckOpenDeliveries(); assert.equal(await orderStatus(ref), 'needs_review', 'never called Sending');
   await sql(`WITH o AS (UPDATE orders SET status = 'processing' WHERE reference = $1 RETURNING id) INSERT INTO order_events (order_id, from_status, to_status, event_type, message, actor_type) SELECT id, 'needs_review', 'processing', 'supplier_sending', 'x', 'system' FROM o`, [ref]);
-  const n = buys; await age(ref, 3); await recheckOpenDeliveries(); assert.equal(await orderStatus(ref), 'needs_review'); assert.match((await last(ref)).message, /DataMart does not have this order.*Send again, or refund/); assert.equal(buys, n, 'nothing is bought by itself');
+  const n = buys; await age(ref, 3); await recheckOpenDeliveries(); assert.equal(await orderStatus(ref), 'needs_review'); assert.match((await last(ref)).message, /DataMart does not have this order.*Ask DataMart.*never pay twice/); assert.equal(buys, n, 'nothing is bought by itself');
   await age(ref, 4); await recheckOpenDeliveries(); assert.equal(await orderStatus(ref), 'needs_review');
 });
 test('when the admin says it is sending, his word stays', async () => {

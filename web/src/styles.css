@@ -3979,7 +3979,6 @@ html body .drun-over .btn { background: #FFD34D; border-color: #FFD34D; color: #
 }
 .exp-chip { flex: none; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
 .net-tabs .exp-tab { grid-column: 1 / -1; white-space: nowrap; }
-.exp-jumps { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; }
 .exb-in.is-cost { max-width: 128px; }
 @media (max-width: 640px) { .exb-row > span[data-l] { align-self: start; font-size: .9rem; } .exb-in.is-cost { min-height: 40px; padding: 0 8px; margin-top: 2px; } .exb-in.is-cost input { font-size: 16px; font-weight: 600; letter-spacing: -.02em; } }
 /* Share and earn: comes and goes, bottom left */
@@ -4189,3 +4188,14 @@ html body .store-hero .free-data-btn::before { inset: -2px; box-shadow: 0 0 0 8p
 /* MTN Instant: this number cannot receive it */
 .ino { text-align: center; padding: 26px 20px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; } .ino h1 { font-size: 1.45rem; margin: 0; } .ino p { margin: 0; } .ino .btn { margin: 0; white-space: normal; text-align: center; }
 .ino-ic { width: 54px; height: 54px; border-radius: 50%; display: grid; place-items: center; margin: 0 auto; background: var(--soft); } .ino-num { font-weight: 800; font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+
+/* MTN Instant and MTN Express cards (Buy page and stores) */
+.lcs { display: grid; gap: 10px; margin: 0 0 16px; } @media (min-width: 760px) { .lcs { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); max-width: 900px; } }
+.lc { display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; padding: 13px 14px; border: 0; border-radius: 18px; text-align: left; text-decoration: none; cursor: pointer; font: inherit; color: #14120A; background: #FFCB05; box-shadow: 0 8px 20px rgba(20,18,10,.14); }
+.lc.is-express { background: var(--surface); color: var(--ink); border: 1px solid var(--line); box-shadow: none; }
+.lc:hover { filter: brightness(1.03); } .lc:focus-visible { outline: 3px solid var(--brand-text); outline-offset: 2px; }
+.lc-ic { width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; background: #14120A; color: #FFCB05; } .lc.is-express .lc-ic { background: #FFCB05; color: #14120A; }
+.lc-text { min-width: 0; } .lc-text b { display: block; font-size: 1.08rem; font-weight: 800; letter-spacing: -.01em; color: inherit; } .lc-text small { display: block; font-size: .78rem; line-height: 1.35; opacity: .82; color: inherit; }
+.lc-go { display: grid; justify-items: end; gap: 3px; } .lc-go small { font-size: .74rem; white-space: nowrap; color: inherit; } .lc-go small b { font-size: .92rem; font-weight: 800; color: inherit; font-variant-numeric: tabular-nums; }
+.lc-go em { display: inline-flex; align-items: center; gap: 4px; font-style: normal; font-weight: 800; font-size: .78rem; white-space: nowrap; padding: 6px 10px; border-radius: 999px; background: #14120A; color: #fff; } .lc.is-express .lc-go em { background: var(--soft); color: var(--ink); }
+.lcs.in-store { max-width: none; }

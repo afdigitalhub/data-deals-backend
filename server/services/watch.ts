@@ -6,7 +6,9 @@ import { formatGhs } from '../lib/util.js';
 import { alertAdmins } from './notify.js';
 import { getSetting } from './settings.js';
 
-export interface Problem { key: string; title: string; body: string; link: string; label: string; once?: boolean }
+export interface Problem { key: string; title: string; body: string; link: string; label: string; once?: boolean; /** Repeat after this many hours instead of 6. */ hours?: number }
+/** Below this a supplier's wallet is called almost finished. */
+export const LOW_WALLET_MINOR = 10_000;
 const NET: Record<string, string> = { MTN: 'MTN', TELECEL: 'Telecel', AT: 'AT' }; const at = (d: Date | string) => new Date(d).toLocaleString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true });
 const orders = (n: number) => `${n} order${n === 1 ? '' : 's'}`;
 const LAST = `JOIN LATERAL (SELECT supplier_id FROM delivery_attempts x WHERE x.order_id = o.id ORDER BY x.attempt_no DESC LIMIT 1) a ON true`;
@@ -52,17 +54,23 @@ export async function findProblems(): Promise<Problem[]> {
       UNION SELECT o.reference FROM orders o JOIN delivery_attempts a ON a.order_id = o.id AND a.status = 'success' WHERE NOT o.is_test AND o.paid_at > now() - interval '7 days' GROUP BY o.id, o.reference HAVING count(*) > 1) z`))!;
   if (dbl.n) out.push({ key: `double:${dbl.l}`.slice(0, 120), title: 'An order got data and a refund, or data twice', body: `Check: ${String(dbl.l).slice(0, 300)}. Open it and see what happened before you send or refund anything else.`, link: '/admin/orders', label: 'Open orders', once: true });
   if (r.payouts) out.push({ key: 'payouts', title: 'Agents are waiting for their money', body: `${r.payouts} withdrawal${r.payouts === 1 ? ' has' : 's have'} waited over 24 hours.`, link: '/admin/agents?tab=withdrawals', label: 'Open withdrawals' });
+  // A supplier's wallet is almost finished: told at once and again every hour in the day until it is topped up. Only suppliers that orders really go to.
+  const used = [routing?.default_supplier_id, ...Object.values(routing?.networks ?? {})].map(Number).filter(Boolean);
+  for (const s of await q<any>(`SELECT s.id, s.name, s.balance_minor::bigint AS b FROM suppliers s WHERE s.is_enabled AND s.adapter <> 'manual' AND s.balance_minor < $1 AND s.balance_checked_at > now() - interval '2 hours'
+      AND (s.id = ANY($2::int[]) OR EXISTS (SELECT 1 FROM products p WHERE p.supplier_id = s.id AND p.status IN ('live', 'express')) OR EXISTS (SELECT 1 FROM orders o WHERE o.supplier_id = s.id AND NOT o.is_test AND o.paid_at > now() - interval '24 hours')) ORDER BY s.balance_minor`, [LOW_WALLET_MINOR, used])) {
+    const empty = Number(s.b) < 1000; out.push({ key: `low:${s.id}${empty ? ':empty' : ''}`, title: empty ? `${s.name} money is finished` : `${s.name} money is almost finished`, body: `${formatGhs(Number(s.b))} is left in your ${s.name} wallet. Top it up now${empty ? ', paid orders will wait until you do' : ' so orders do not stop'}. This reminder comes every hour until you top up.`, link: '/admin/suppliers', label: 'Open suppliers', hours: 1 });
+  }
   for (const s of await q<any>(`SELECT id, name, last_check_message FROM suppliers WHERE is_enabled AND last_check_ok = false`)) out.push({ key: `key:${s.id}`, title: `${s.name} does not answer the website`, body: `${String(s.last_check_message ?? 'The last check failed').slice(0, 160)}. New orders to it may fail.`, link: '/admin/suppliers', label: 'Open suppliers' });
   return out;
 }
 
-/** Every minute. A new problem is told at once. An open one is repeated every 6 hours in the day. A fixed one is confirmed once. */
+/** Every minute. A new problem is told at once. An open one is repeated every 6 hours in the day (a wallet that is finishing, every hour). A fixed one is confirmed once. */
 export async function watchSite(now = new Date()) {
   const list = await findProblems(); const keys = list.map((p) => p.key); const day = config.isTest || (now.getUTCHours() >= 6 && now.getUTCHours() < 22);
   for (const p of list) {
     const cur = await one<any>(`INSERT INTO site_problems (key, title, body, link) VALUES ($1,$2,$3,$4) ON CONFLICT (key) DO UPDATE SET title = EXCLUDED.title, body = EXCLUDED.body, link = EXCLUDED.link, first_at = CASE WHEN site_problems.fixed_at IS NULL THEN site_problems.first_at ELSE now() END, told_at = CASE WHEN site_problems.fixed_at IS NULL THEN site_problems.told_at END, fixed_at = NULL RETURNING told_at`, [p.key, p.title, p.body, p.link]);
-    const due = !cur.told_at || (!p.once && day && now.getTime() - new Date(cur.told_at).getTime() > 6 * 3600_000); if (!due) continue;
+    const due = !cur.told_at || (!p.once && day && now.getTime() - new Date(cur.told_at).getTime() > (p.hours ?? 6) * 3600_000); if (!due) continue;
     const [mine] = await q(`UPDATE site_problems SET told_at = $3 WHERE key = $1 AND told_at IS NOT DISTINCT FROM $2 RETURNING key`, [p.key, cur.told_at, now]); if (mine) await alertAdmins(p.title, p.body);
   }
-  for (const f of await q<any>(`UPDATE site_problems SET fixed_at = now() WHERE fixed_at IS NULL AND NOT (key = ANY($1::text[])) RETURNING key, title`, [keys])) if (/^(fee|stop|key|loss|off):/.test(f.key)) await alertAdmins(`Fixed: ${f.title}`, 'The website checked again and this is okay now.');
+  for (const f of await q<any>(`UPDATE site_problems SET fixed_at = now() WHERE fixed_at IS NULL AND NOT (key = ANY($1::text[])) RETURNING key, title`, [keys])) if (/^(fee|stop|key|loss|off):/.test(f.key) || (f.key.startsWith('low:') && !keys.some((k) => k.split(':').slice(0, 2).join(':') === f.key.split(':').slice(0, 2).join(':')))) await alertAdmins(`Fixed: ${f.title}`, 'The website checked again and this is okay now.');
 }
