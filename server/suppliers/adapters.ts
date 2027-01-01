@@ -809,6 +809,16 @@ export function interpretDatahubVerify(http: number, json: any): boolean | null 
   if (/not eligible|ineligible|cannot (buy|receive)|not allowed to buy/i.test(msg)) return false; for (const k of ['eligible', 'isEligible', 'canBuy', 'canReceive']) if (typeof d[k] === 'boolean') return d[k]; return http < 300 && json.success !== false && /\beligible\b/i.test(msg) ? true : null;
 }
 
+/** Asks their free Instant check once and writes how it answers (numbers hidden), to prove our reading of it. Nothing is ordered. */
+export async function datahubVerifyProbe(recipient: string, label: string): Promise<void> {
+  const e = dhEnv('DATAHUB'); if (!e.apiKey) return;
+  for (const [path, body] of [['instant-eligibility', { phone: recipient, capacity: 1, is_ported_number: false }], ['instant-eligibility', { phone: recipient, capacity: 1, is_ported_number: true }], ['instant-eligibility', { phone: recipient, capacity: 20, is_ported_number: false }], ['verify-number', { phone: recipient, is_ported_number: false }]] as const) {
+    try { const t = Date.now(); const { http, json } = await dhCall({ apiKey: e.apiKey, baseUrl: 'https://user.datahubgh.com/api/external/purchases' }, 'POST', `/${path}`, body, 15_000);
+      log.info('datahub number check answer', { label, path, ported: body.is_ported_number, gb: (body as any).capacity ?? null, http, ms: Date.now() - t, answer: JSON.stringify(json ?? null).replace(/\d{7,}/g, '#').slice(0, 900) });
+    } catch (x) { log.info('datahub number check answer', { label, path, err: x instanceof Error ? x.name : 'error' }); }
+  }
+}
+
 export function interpretDatahubOrder(http: number, json: any): DeliveryResult {
   const msg = dhMsg(json, http);
   if (http >= 200 && http < 300) {
