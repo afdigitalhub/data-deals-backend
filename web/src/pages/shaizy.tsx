@@ -1,4 +1,5 @@
 // Shaizy's own page: aigdatasolution.com/shaizy. Easy to find, and easy to send to a customer.
+import { textZoom } from '../components/TextSize';
 import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../lib/app-state';
 import { Link, usePageTitle } from '../lib/router';
@@ -12,7 +13,7 @@ export function ShaizyPublicPage() {
   const chat = useRef<HTMLDivElement>(null); const [h, setH] = useState<number | null>(null);
   useEffect(() => {
     const fit = () => { const el = chat.current; if (!el || document.documentElement.classList.contains('kb-open')) return; const nav = document.querySelector('.bottom-nav') as HTMLElement | null; const low = nav && getComputedStyle(nav).display !== 'none' ? nav.offsetHeight : 0;
-      setH(Math.max(320, Math.min(760, window.innerHeight - (el.getBoundingClientRect().top + window.scrollY) - low - 12)) / (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ts')) || 1)); };
+      setH(Math.max(320, Math.min(760, window.innerHeight - (el.getBoundingClientRect().top + window.scrollY) - low - 12)) / textZoom()); };
     fit(); const t = setTimeout(fit, 400); window.addEventListener('resize', fit); return () => { clearTimeout(t); window.removeEventListener('resize', fit); };
   }, [config?.shaizyOn, user?.id]);
   const team = (said: string) => window.dispatchEvent(new CustomEvent('dd-open-chat', { detail: { team: true, said } }));

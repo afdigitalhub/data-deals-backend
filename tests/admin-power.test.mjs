@@ -294,8 +294,11 @@ test('brand colours, homepage text and logo apply site-wide; unreadable colours 
   const img = await fetch(`${base}${cfg.brand.logoUrl}`);
   assert.equal(img.headers.get('content-type'), 'image/png');
   // Back to AIG colours: no override is injected.
+  assert.equal((await owner.put('/api/admin/settings/brand', { ...cur, text: { words: 110, headings: 130 } })).status, 200);
+  assert.match(await (await fetch(`${base}/`)).text(), /--site-ts:1\.1;--hs:1\.3/); assert.match(await (await fetch(`${base}/data-bundles`)).text(), /--site-ts:1\.1/);
+  assert.equal((await owner.put('/api/admin/settings/brand', { ...cur, text: { words: 300, headings: 100 } })).status, 400, 'only the sizes that fit a phone');
   assert.equal((await owner.put('/api/admin/settings/brand', cur)).status, 200);
-  assert.doesNotMatch(await (await fetch(`${base}/`)).text(), /brand-colours/);
+  assert.doesNotMatch(await (await fetch(`${base}/`)).text(), /brand-colours|text-size/);
   assert.equal(web.brandCss({ primary: '#0D4F38', accent: '#FFC800' }), '');
   // Pages editor: custom text replaces the built-in page.
   const pages = (await owner.get('/api/admin/settings')).data.settings.pages;

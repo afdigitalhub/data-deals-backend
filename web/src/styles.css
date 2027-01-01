@@ -3921,7 +3921,10 @@ html body .chan-fab.chan-drag.is-home:not(.placed) { left: 10px; right: auto; bo
 /* Install bar on the home page: nothing sits on top of it. The channel button waits until the bar is closed. */
 html body .install-banner ~ .chan-fab.is-home { display: none; }
 /* Text size: makes what is on the page smaller or bigger; the top bar, menu and floating buttons keep their size */
-html:not(.kb-open) #main, .site-footer { zoom: var(--ts, 1); } #main .modal { max-height: calc(92vh / var(--ts, 1)); }
+:root { --tz: var(--ts, var(--site-ts, 1)); } /* the visitor's own choice, or the size the owner set for everybody */
+html:not(.kb-open) #main, .site-footer { zoom: var(--tz); } #main .modal { max-height: calc(92vh / var(--tz)); }
+#main :is(h1, h2, h3) { zoom: var(--hs, 1); overflow-wrap: break-word; }
+.tx-row { margin: 0 0 18px; } .tx-row > b { display: block; margin-bottom: 8px; } .tx-demo { border: 1px solid var(--line); border-radius: var(--r-md); padding: 18px; background: var(--surface); } .tx-demo h1 { margin: 0 0 8px; } .tx-demo h3 { margin: 16px 0 6px; } .tx-demo p { margin: 0 0 12px; }
 .tsize { display: flex; align-items: center; gap: 6px; } .tsize-l { flex: 1; font-weight: 700; font-size: .92rem; } .tsize i { font-style: normal; }
 .tsize button { min-width: 46px; height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); font: inherit; font-weight: 800; font-size: .95rem; cursor: pointer; } .tsize button:disabled { opacity: .4; cursor: default; } .tsize .tsize-now { min-width: 58px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .tsize.in-drawer { padding: 10px 16px; border-bottom: 1px solid var(--line); } .tsize.in-footer { max-width: 300px; margin-top: 26px; }
@@ -4063,8 +4066,8 @@ body:has(.claim-fab) .share-fab, body:has(.install-banner) .share-fab, body:has(
 /* Top of an agent's store */
 .store-hero { padding: 26px 0 30px; } .store-hero h1 { font-size: clamp(1.9rem, 8.6vw, 2.9rem); line-height: 1.08; overflow-wrap: anywhere; text-wrap: balance; } .store-hero p { margin-top: 8px; }
 .store-body { margin-top: 20px; } .store-hero-inner { align-items: flex-start; } #store-buy { scroll-margin-top: 90px; }
-.stop-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 22px; }
-.stop-acts > * { min-height: 50px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 0 8px; border-radius: 12px; border: 1px solid rgba(255,255,255,.45); background: transparent; color: #fff; font: inherit; font-size: .92rem; font-weight: 600; white-space: nowrap; text-decoration: none; cursor: pointer; }
+.stop-acts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; margin-top: 22px; }
+.stop-acts > * { min-height: 50px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 0 8px; border-radius: 12px; border: 1px solid rgba(255,255,255,.45); background: transparent; color: #fff; font: inherit; font-size: .92rem; font-weight: 600; line-height: 1.25; text-align: center; text-decoration: none; cursor: pointer; } .stop-acts svg { flex: none; }
 .stop-acts .is-main { background: #fff; border-color: #fff; color: #1A5A3C; } .stop-acts > *:focus-visible, .spop button:focus-visible { outline: 3px solid var(--aig-gold); outline-offset: 2px; } .stop-acts > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 .stop-acts > :not(.is-main):hover { background: rgba(255,255,255,.12); } @media (min-width: 960px) { .stop-acts { display: flex; } .stop-acts > * { padding: 0 26px; } .spop-grid { grid-template-columns: repeat(4, 1fr) !important; } }
 .sspeed { --t: #B3261E; --b: #FDECEA; --l: #EDB8B3; border: 1px solid var(--l); background: var(--b); border-radius: 16px; padding: 16px; margin-bottom: 22px; color: #18221A; } .sspeed.is-ok { --t: #146C3B; --b: #E9F6EE; --l: #B5DCC3; } .sspeed.is-mid { --t: #8A5200; --b: #FFF4E0; --l: #EBCF9C; }

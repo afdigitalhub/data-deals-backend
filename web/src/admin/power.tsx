@@ -660,7 +660,7 @@ export function SiteBrandPage() {
   const can = useCan();
   const edit = can('settings.manage');
   const { data, error, reload } = useLoad<any>('/api/admin/settings');
-  const [tab, setTab] = useState<'brand' | 'home' | 'pages' | 'contact'>('brand');
+  const [tab, setTab] = useState<'brand' | 'text' | 'home' | 'pages' | 'contact'>('brand');
   if (error) return <Alert>{error}</Alert>;
   if (!data) return <Loading />;
   const s = data.settings;
@@ -668,9 +668,10 @@ export function SiteBrandPage() {
     <>
       <div className="admin-head"><h1>Site & brand</h1><Link to="/" className="btn btn-light btn-sm">View website</Link></div>
       <p className="muted small" style={{ marginTop: -6 }}>Change the logo, colours, home page, pages and contact numbers. Changes show on the website within a minute, with no redeploy.</p>
-      <div style={{ marginBottom: 14 }}><Seg value={tab} set={setTab} options={[['brand', 'Logo & colours'], ['home', 'Home page'], ['pages', 'Pages'], ['contact', 'Contacts & payment numbers']]} /></div>
+      <div style={{ marginBottom: 14 }}><Seg value={tab} set={setTab} options={[['brand', 'Logo & colours'], ['text', 'Text size'], ['home', 'Home page'], ['pages', 'Pages'], ['contact', 'Contacts & payment numbers']]} /></div>
       {!edit && <div style={{ marginBottom: 12 }}><Alert kind="info">You can look, but only admins can change these.</Alert></div>}
       {tab === 'brand' && <BrandEditor initial={s.brand} edit={edit} onSaved={reload} />}
+      {tab === 'text' && <TextEditor brand={s.brand} edit={edit} onSaved={reload} go={setTab} />}
       {tab === 'home' && <HomeEditor initial={s.homepage} edit={edit} onSaved={reload} />}
       {tab === 'home' && s.marquee && <MarqueeEditor initial={s.marquee} edit={edit} onSaved={reload} />}
       {tab === 'pages' && <PagesEditor initial={s.pages} edit={edit} onSaved={reload} />}
@@ -732,6 +733,30 @@ function BrandEditor({ initial, edit, onSaved }: { initial: any; edit: boolean; 
         <div className="pv-header">{logo ? <img src={logo} alt="" /> : <span className="pv-shield" />}<b>{first} <span>{rest.join(' ')}</span></b><span className="pv-login">Log in</span></div>
         <div className="pv-hero"><span className="pv-kicker">MTN · AirtelTigo · Telecel</span><b>Buy cheap data in seconds</b><span className="pv-btn">Buy data bundle</span></div>
         <div className="pv-card"><span>Wallet balance</span><b>GHS 185.33</b><span className="pv-chip">Deposit</span></div>
+      </div>
+    </div>
+  );
+}
+/** How big the words and the headings are on the whole website. The words themselves are changed under Home page and Pages. */
+function TextEditor({ brand, edit, onSaved, go }: { brand: any; edit: boolean; onSaved: () => void; go: (t: 'home' | 'pages') => void }) {
+  const was = { words: brand.text?.words ?? 100, headings: brand.text?.headings ?? 100 }; const [v, setV] = useState(was); const sv = useSaver('brand', onSaved);
+  const same = v.words === was.words && v.headings === was.headings; const pick = (k: 'words' | 'headings', l: [number, string][]) => <Seg value={String(v[k])} set={(x) => edit && setV({ ...v, [k]: Number(x) })} options={l.map(([n, t]) => [String(n), t] as [string, ReactNode])} />;
+  return (
+    <div className="brand-layout">
+      <div className="panel">
+        <h2>Text size</h2>
+        <p className="small muted" style={{ marginTop: -6 }}>For the whole website and every agent store. This dashboard keeps its own size.</p>
+        <div className="tx-row"><b>All text</b>{pick('words', [[90, 'Small'], [100, 'Normal'], [110, 'Big'], [120, 'Very big']])}</div>
+        <div className="tx-row"><b>Headings</b>{pick('headings', [[85, 'Small'], [100, 'Normal'], [115, 'Big'], [130, 'Very big']])}</div>
+        <p className="small muted">A visitor who chose a size on his own phone keeps the one he chose.</p>
+        {sv.note}
+        {edit && <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}><button className="btn btn-dark" disabled={sv.busy || same} onClick={() => sv.save({ ...brand, text: v })}>{sv.busy ? <Spinner /> : 'Save text size'}</button>{(v.words !== 100 || v.headings !== 100) && <button className="btn btn-light" onClick={() => setV({ words: 100, headings: 100 })}>Back to normal</button>}</div>}
+        <h2 style={{ marginTop: 22 }}>Change the words</h2>
+        <p className="small muted" style={{ marginTop: -6 }}>Write your own headline, welcome line, banner and moving words, or edit About, FAQs, Terms and the other pages.</p>
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}><button className="btn btn-light btn-sm" onClick={() => go('home')}>Home page words</button><button className="btn btn-light btn-sm" onClick={() => go('pages')}>Page words</button></div>
+      </div>
+      <div className="panel brand-preview"><h2>Preview</h2>
+        <div style={{ overflow: 'hidden' }}><div className="tx-demo" style={{ zoom: v.words / 100 }}><h1 style={{ zoom: v.headings / 100 }}>Buy cheap data</h1><p>Choose your network, enter the number and pay with Mobile Money.</p><h3 style={{ zoom: v.headings / 100 }}>My orders</h3><p className="small">MTN 1GB to 024 000 0000. Delivered.</p><span className="btn btn-yellow">Buy data bundle</span></div></div>
       </div>
     </div>
   );

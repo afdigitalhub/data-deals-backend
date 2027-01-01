@@ -214,6 +214,8 @@ export const settingSchemas = {
     accent: hex,
     short_name: z.string().trim().min(2).max(24),
     logo_asset_id: z.number().int().positive().nullable(),
+    // How big the words and the headings are on the whole website, in percent. Each visitor can still pick another size on his own phone.
+    text: z.object({ words: z.union([z.literal(90), z.literal(100), z.literal(110), z.literal(120)]), headings: z.union([z.literal(85), z.literal(100), z.literal(115), z.literal(130)]) }).optional(),
   }).superRefine((v, c) => {
     if (contrastRatio(v.primary, '#FFFFFF') < BRAND_MIN_CONTRAST) c.addIssue({ code: 'custom', path: ['primary'], message: `White text on this colour is hard to read (contrast ${contrastRatio(v.primary, '#FFFFFF').toFixed(1)}:1, needs ${BRAND_MIN_CONTRAST}:1). Pick a darker colour.` });
     if (contrastRatio(v.accent, BRAND_TEXT_ON_ACCENT) < BRAND_MIN_CONTRAST) c.addIssue({ code: 'custom', path: ['accent'], message: `Dark text on this colour is hard to read (contrast ${contrastRatio(v.accent, BRAND_TEXT_ON_ACCENT).toFixed(1)}:1, needs ${BRAND_MIN_CONTRAST}:1). Pick a lighter colour.` });

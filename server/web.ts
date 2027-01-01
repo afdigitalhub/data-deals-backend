@@ -74,6 +74,12 @@ export function brandCss(b: { primary: string; accent: string } | null | undefin
   return `<style id="brand-colours">:root,:root[data-theme]{--aig-green:${p};--aig-green-2:${shade(p, 0.08)};--aig-dark:${shade(p, -0.3)};--aig-gold:${a};--aig-gold-2:${shade(a, 0.25)};--yellow:${a};--yellow-2:${shade(a, 0.25)};--yellow-deep:${shade(a, -0.12)}}</style>`;
 }
 
+/** Text size from Admin → Site & brand → Text size. Nothing is added when both are normal. */
+export function textCss(t: { words: number; headings: number } | null | undefined): string {
+  const w = Number(t?.words) || 100, h = Number(t?.headings) || 100; if (w === 100 && h === 100) return '';
+  return `<style id="text-size">:root{--site-ts:${w / 100};--hs:${h / 100}}</style>`;
+}
+
 let template: string | null = null;
 function getTemplate(): string | null {
   if (template && config.isProduction) return template;
@@ -122,8 +128,8 @@ async function renderIndex(ctx: Ctx, path: string, opts: { admin?: boolean; notF
     path === '/' || path === '/about' ? `<script type="application/ld+json">${JSON.stringify(org).replace(/</g, '\\u003c')}</script>` : '',
   ].join('\n    ');
   const brand = await getSetting('brand').catch(() => null);
-  const css = brandCss(brand);
-  let html = tpl.replace('<!--HEAD-->', head + (css ? `\n    ${css}` : '') + (opts.admin ? `\n    <meta name="dd-ab" content="${esc(adminPath())}">` : ''));
+  const css = brandCss(brand); const size = opts.admin ? '' : textCss(brand?.text);
+  let html = tpl.replace('<!--HEAD-->', head + (css ? `\n    ${css}` : '') + (size ? `\n    ${size}` : '') + (opts.admin ? `\n    <meta name="dd-ab" content="${esc(adminPath())}">` : ''));
   if (css && brand) html = html.replace(/<meta name="theme-color" content="#(?:0D4F38|1A5A3C)"/g, `<meta name="theme-color" content="${brand.primary}"`);
   securityHeaders(ctx.res, { html: true });
   ctx.res.writeHead(known ? 200 : 404, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
