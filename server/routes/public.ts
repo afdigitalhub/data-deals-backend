@@ -30,6 +30,14 @@ import { tx } from '../db/pool.js';
 const publicUser = (u: SessionUser) => ({ id: u.id, email: u.email, fullName: u.full_name, phone: u.phone, role: u.role, permissions: permissionsFor(u), twoStep: !!u.totp });
 const meUser = async (u: SessionUser) => ({ ...publicUser(u), payLater: !!(await creditView(u.id)) });
 
+/** True only when somebody could really type a code here: a running shop code, this person's own code, or a code of this store. */
+async function hasCodes(userId: number | null, storeSlug: string | null, phones: string[]): Promise<boolean> {
+  const r = await one<{ y: boolean }>(`SELECT EXISTS (SELECT 1 FROM promo_codes p WHERE p.active AND NOT p.campaign AND (p.expires_at IS NULL OR p.expires_at > now()) AND (p.personal_user_id IS NULL OR p.personal_user_id = $1) AND (p.personal_phone IS NULL OR p.personal_phone = ANY($3))
+        AND (p.max_uses IS NULL OR (SELECT count(*) FROM orders o WHERE o.platform_promo_id = p.id AND o.status NOT IN ('expired','payment_failed')) < p.max_uses))
+      OR EXISTS (SELECT 1 FROM store_promos s JOIN agents a ON a.id = s.agent_id WHERE a.slug = $2 AND s.active AND s.audience = 'customers' AND (s.expires_at IS NULL OR s.expires_at > now())) AS y`, [userId, storeSlug, phones]).catch(() => ({ y: true }));
+  return !!r?.y;
+}
+
 function publicProduct(p: any) {
   return {
     id: p.id, kind: p.kind, network: p.network_code, name: p.name, category: p.category, dataMb: p.data_mb, validity: p.validity_label,
@@ -172,7 +180,7 @@ export function registerPublicRoutes(r: Router) {
     const qt = pr.qt;
     const storeDiscount = pr.store?.discountMinor ?? 0;
     return { quote: { productId: qt.productId, kind: qt.kind, network: qt.network, name: qt.name, faceValueMinor: qt.faceValueMinor, priceMinor: qt.priceMinor + storeDiscount, feeMinor: qt.feeMinor,
-      totalMinor: pr.totalMinor, currency: qt.currency, discountMinor: storeDiscount, discounts: pr.lines } };
+      totalMinor: pr.totalMinor, currency: qt.currency, discountMinor: storeDiscount, discounts: pr.lines, hasCodes: await hasCodes(ctx.user?.id ?? null, b.store_slug ?? null, [b.recipient_phone, b.contact_phone, ctx.user?.phone].filter((x): x is string => !!x)) } };
   });
 
   // Number check before payment: "verified" (we have delivered to it before) or "not verified" (first delivery

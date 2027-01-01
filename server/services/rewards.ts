@@ -477,9 +477,12 @@ export async function spinStatus(userId: number, db?: Queryable) {
     earned = (await one<{ n: number }>(`SELECT count(*)::int AS n FROM spins WHERE user_id = $1 AND source = 'daily' AND day = (now() AT TIME ZONE 'Africa/Accra')::date`, [userId], db))!.n ? 0 : 1;
   }
   const available = s.enabled ? Math.max(0, Math.min(earned, s.max_per_day - usedToday)) : 0;
-  return { enabled: s.enabled, mode: s.mode, minOrderMinor: s.min_order_minor, maxPerDay: s.max_per_day, usedToday, available, nextOrderId, progress,
+  return { enabled: s.enabled, mode: s.mode, minOrderMinor: s.min_order_minor, maxPerDay: s.max_per_day, usedToday, available, nextOrderId, progress, winPercent: winPercent(s.prizes),
     prizes: s.prizes.map((p: Prize) => ({ id: p.id, label: p.label, kind: p.kind })) };
 }
+
+/** The real chance to win anything, in percent, so the wheel never looks better than it is. */
+export function winPercent(prizes: { kind: string; weight: number }[]): number { const all = prizes.reduce((a, p) => a + p.weight, 0); const win = prizes.filter((p) => p.kind !== 'none').reduce((a, p) => a + p.weight, 0); return all ? Math.round((win / all) * 1000) / 10 : 0; }
 
 export function pickPrize(prizes: Prize[]): Prize {
   const total = prizes.reduce((a, p) => a + p.weight, 0);

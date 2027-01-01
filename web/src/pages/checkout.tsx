@@ -16,7 +16,7 @@ import { InviteCard, OrderSpinCard, ReferHowCard } from './rewards';
 const Qr = lazy(() => import('../components/Qr'));
 type Method = 'wallet' | 'mobile_money' | 'card' | 'credit';
 
-interface Quote { productId: number; kind: 'data' | 'airtime'; network: string; name: string; faceValueMinor: number | null; priceMinor: number; feeMinor: number; totalMinor: number; currency: string; discountMinor?: number; discounts?: { label: string; minor: number }[] }
+interface Quote { hasCodes?: boolean; productId: number; kind: 'data' | 'airtime'; network: string; name: string; faceValueMinor: number | null; priceMinor: number; feeMinor: number; totalMinor: number; currency: string; discountMinor?: number; discounts?: { label: string; minor: number }[] }
 
 export function CheckoutPage() {
   usePageTitle('Checkout');
@@ -181,11 +181,11 @@ export function CheckoutPage() {
                 ))}
               </div>
               {storeSlug && <p className="small" style={{ margin: '12px 0 0' }}>{check && eta?.enabled && eta.networks[network] ? <>Your data arrives {eta.networks[network].text ? `in about ${eta.networks[network].text}` : 'shortly'} after you pay.</> : 'Your data is sent to the number above as soon as payment is confirmed.'} You will enter your Mobile Money number once, on Paystack.</p>}
-              <p className="tiny muted" style={{ margin: '10px 0 0' }}>{method === 'credit' ? `Nothing is taken today. Pay ${ghs(quote.totalMinor)} by ${laterDay}. There is no extra charge. If it is late, pay later stops until you pay.` : method === 'wallet' ? 'The amount is taken from your RICHIE’S DATA CENTER wallet straight away. If the order fails, it goes back into your wallet.' : "You'll confirm the payment on Paystack's secure page. RICHIE’S DATA CENTER never sees your Mobile Money PIN or card details."}</p>
+              {ours(method) && <p className="tiny muted" style={{ margin: '10px 0 0' }}>{method === 'credit' ? `Nothing is taken today. Pay ${ghs(quote.totalMinor)} by ${laterDay}. There is no extra charge. If it is late, pay later stops until you pay.` : 'The amount is taken from your RICHIE’S DATA CENTER wallet straight away. If the order fails, it goes back into your wallet.'}</p>}
             </div>
 
 
-            {(
+            {(promo || promoErr || quote.hasCodes) && (
               <div className="card">
                 <label className="step-label" htmlFor="co-promo" style={{ display: 'block' }}>Promo code</label>
                 {promo ? <div className="row between"><span><span className="promo-code">{promo}</span> <span className="small" style={{ color: 'var(--success)', fontWeight: 700, marginLeft: 6 }}>Applied</span></span><button className="link small" onClick={() => { setPromo(null); setPromoInput(''); }}>Remove</button></div> : (
@@ -201,12 +201,13 @@ export function CheckoutPage() {
               </div>
             )}
 
-            <div className="card">
+            {/* One price and nothing added: the pay button already says it. The lines come back whenever something changes the price. */}
+            {(quote.feeMinor > 0 || (quote.discounts || []).length > 0 || quote.kind === 'airtime') && <div className="card">
               <div className="price-line"><span>{quote.kind === 'airtime' ? 'Airtime value' : 'Bundle price'}</span><span>{ghs(quote.priceMinor)}</span></div>
               <div className="price-line"><span>Service fee</span><span>{quote.feeMinor ? ghs(quote.feeMinor) : 'None'}</span></div>
               {(quote.discounts || []).map((d) => <div key={d.label} className="price-line"><span>{d.label}</span><span style={{ color: 'var(--success)', fontWeight: 700 }}>−{ghs(d.minor)}</span></div>)}
               <div className="price-line total"><span>Total to pay</span><span>{ghs(quote.totalMinor)}</span></div>
-            </div>
+            </div>}
 
             {!quote.feeMinor && <NoChargeNote className="nocharge-left" />}
             {config?.maintenance.enabled && <Alert kind="warn">{user?.permissions?.includes('settings.manage') ? 'Buying is paused for customers. You can still buy as admin.' : config.maintenance.message}</Alert>}

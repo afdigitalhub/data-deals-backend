@@ -247,7 +247,7 @@ const SLICE_INK = ['#FFD04D', '#0E1B5C', '#FFF4C2', '#1C3B8C'];
 /** Slice colour index, never repeating the first colour on the last slice. */
 const sliceIdx = (i: number, n: number) => (i === n - 1 && n > 1 && i % 4 === 0 ? 1 : i % 4);
 
-/** The wheel shows real wildlife photographs (Unsplash), never the prizes, so nobody can read what each slice is worth. */
+/** A wheel with named prizes shows the names. One without names (the agents' reward wheel) shows real wildlife photographs (Unsplash). */
 const ANIMAL_PHOTOS = [
   { id: 'photo-1793233665943-c37adbc62784', name: 'Lion' },
   { id: 'photo-1587372653831-820c40aa336d', name: 'Elephant' },
@@ -259,6 +259,7 @@ const animalUrl = (id: string) => `https://images.unsplash.com/${id}?fit=crop&fm
 
 export function Wheel({ prizes, rotation, spinning }: { prizes: { id: string; label: string; kind?: string }[]; rotation: number; spinning: boolean }) {
   const n = prizes.length; const R = 150; const C = 160; const step = 360 / n;
+  const named = prizes.some((p) => p.label);
   const pt = (deg: number, r = R) => { const a = ((deg - 90) * Math.PI) / 180; return [C + r * Math.cos(a), C + r * Math.sin(a)]; };
   return (
     <div className="wheel-wrap">
@@ -274,9 +275,10 @@ export function Wheel({ prizes, rotation, spinning }: { prizes: { id: string; la
             <g key={p.id}>
               <clipPath id={`wc-${i}`}><path d={`M${C},${C} L${x1},${y1} A${R},${R} 0 ${step > 180 ? 1 : 0} 1 ${x2},${y2} Z`} /></clipPath>
               <path d={`M${C},${C} L${x1},${y1} A${R},${R} 0 ${step > 180 ? 1 : 0} 1 ${x2},${y2} Z`} fill={SLICE_FILLS[sliceIdx(i, n)]} />
-              <g clipPath={`url(#wc-${i})`}>
+              {named && (() => { const w = p.label.split(' '); const big = w.length === 1 && p.label.length <= 4; const [lx, ly] = pt(mid, R * 0.64); return <text x={lx} y={ly} fill={SLICE_INK[sliceIdx(i, n)]} fontSize={big ? 34 : n > 8 ? 13 : 18} fontWeight={800} textAnchor="middle" transform={`rotate(${mid} ${lx} ${ly})`}>{big ? <tspan x={lx} dy="12">{p.label}</tspan> : (w.length === 2 ? w : [p.label]).map((x, k, all) => <tspan key={k} x={lx} dy={k ? '1.15em' : all.length > 1 ? '-0.2em' : '0.35em'}>{x}</tspan>)}</text>; })()}
+              {!named && <g clipPath={`url(#wc-${i})`}>
                 <image href={animalUrl(a.id)} x={tx - sz / 2} y={ty - sz / 2} width={sz} height={sz} preserveAspectRatio="xMidYMid slice" transform={`rotate(${mid} ${tx} ${ty})`} />
-              </g>
+              </g>}
               <path d={`M${C},${C} L${x1},${y1} A${R},${R} 0 ${step > 180 ? 1 : 0} 1 ${x2},${y2} Z`} fill="none" stroke="#F4EEDF" strokeWidth="2.5" strokeLinejoin="round" />
             </g>
           );
@@ -318,6 +320,7 @@ export function SpinPage() {
         <>
           <div className="card spin-card">
             <Wheel prizes={st.prizes} rotation={rotation} spinning={spinning && !reduced} />
+            {st.winPercent > 0 && <p className="tiny muted" style={{ textAlign: 'center', margin: '8px 0 0' }}>Chance to win: {st.winPercent}%. Data prizes are for MTN.</p>}
             <div className="spin-meta"><b>{st.available}</b> spin{st.available === 1 ? '' : 's'} available</div>
             {st.mode === 'per_order' && st.available <= 0 && st.progress && st.progress.need > 0 && <SpinProgress p={st.progress} minOrderMinor={st.minOrderMinor} />}
             <button className="btn btn-yellow btn-block btn-lg" disabled={spinning || st.available <= 0} onClick={go}>{spinning ? <><Spinner /> Spinning…</> : st.available > 0 ? 'Spin the wheel' : 'No spins right now'}</button>
@@ -561,7 +564,7 @@ export function OrderSpinCard({ reference, token }: { reference: string; token?:
         <>
           <Wheel prizes={st.prizes} rotation={rotation} spinning={spinning && !reduced} />
           <button className="btn btn-yellow btn-block btn-lg" disabled={spinning} onClick={go}>{spinning ? <><Spinner /> Spinning…</> : 'Spin the wheel'}</button>
-          <p className="tiny muted" style={{ textAlign: 'center', margin: '10px 0 0' }}>One spin per order. The prize is decided by our system, not by your phone.</p>
+          <p className="tiny muted" style={{ textAlign: 'center', margin: '10px 0 0' }}>One spin per order. {st.winPercent ? `Chance to win: ${st.winPercent}%. ` : ''}The prize is decided by our system, not by your phone. Data prizes are for MTN.</p>
         </>
       )}
       {err && <div style={{ marginTop: 12 }}><Alert>{err}</Alert></div>}

@@ -4,7 +4,7 @@
 import { one, q, tx, type Queryable } from '../db/pool.js';
 import { HttpError, conflict } from '../http/core.js';
 import { log } from '../lib/log.js';
-import { creditReward, customersOnly, isAgentUser, newCode, pickPrize, reverseReward, rewardsSettings, type Prize } from './rewards.js';
+import { creditReward, customersOnly, isAgentUser, newCode, pickPrize, reverseReward, rewardsSettings, type Prize , winPercent } from './rewards.js';
 import { walletBalance } from './wallet.js';
 import { claimFree, generateCodes, undelivered } from './freecodes.js';
 import { accessToken } from '../lib/crypto.js';
@@ -59,7 +59,7 @@ export async function orderSpinStatus(order: any, db?: Queryable) {
     else if (!order.paid_at || Date.now() - new Date(order.paid_at).getTime() > SPIN_DAYS * 86400_000) why = 'too_old';
     const pp = promoPrizes(promo).map((p: any) => ({ id: p.id, label: p.label, kind: p.kind }));
     if (why) return { state: 'unavailable' as const, reason: why, prizes: pp, minOrderMinor: 0 };
-    return { state: 'ready' as const, reason: null, prizes: pp, minOrderMinor: 0, progress: { every: 1, have: 0, need: 0, role: 'customer' as const } };
+    return { state: 'ready' as const, reason: null, prizes: pp, winPercent: winPercent(promoPrizes(promo)), minOrderMinor: 0, progress: { every: 1, have: 0, need: 0, role: 'customer' as const } };
   }
   let reason: string | null = null;
   if (!s.enabled) reason = 'off';
@@ -78,7 +78,7 @@ export async function orderSpinStatus(order: any, db?: Queryable) {
   if (reason) return { state: 'unavailable' as const, reason, prizes, minOrderMinor: s.min_order_minor };
   const al = await spinAllowance(order.user_id ? { userId: Number(order.user_id) } : { phone: order.contact_phone || order.recipient_phone }, db, order);
   if (al.available <= 0) return { state: 'progress' as const, reason: 'not_yet', prizes, minOrderMinor: s.min_order_minor, progress: { every: al.every, have: al.progress, need: al.need, role: al.role } };
-  return { state: 'ready' as const, reason: null, prizes, minOrderMinor: s.min_order_minor, progress: { every: al.every, have: al.progress, need: 0, role: al.role } };
+  return { state: 'ready' as const, reason: null, prizes, winPercent: winPercent(s.prizes), minOrderMinor: s.min_order_minor, progress: { every: al.every, have: al.progress, need: 0, role: al.role } };
 }
 
 const maskPhone = (p: string | null) => (p ? `${p.slice(0, 3)}••••${p.slice(-3)}` : null);
