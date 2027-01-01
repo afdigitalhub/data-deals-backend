@@ -102,12 +102,13 @@ async function renderIndex(ctx: Ctx, path: string, opts: { admin?: boolean; notF
   let title0: string | null = null; let desc0: string | null = null; let image0: string | null = OFFICIAL_LOGO;
   const sm = /^\/(?:store|join)\/([a-z0-9-]{3,40})$/.exec(path);
   if (sm) {
-    const a = await one(`SELECT store_name, name, store_description, (logo_data IS NOT NULL) AS has_logo FROM agents WHERE slug = $1 AND status = 'active' AND removed_at IS NULL`, [sm[1]]).catch(() => null);
+    const a = await one(`SELECT store_name, name, store_description, left(md5(logo_data), 8) AS logo_v FROM agents WHERE slug = $1 AND status = 'active' AND removed_at IS NULL`, [sm[1]]).catch(() => null);
     if (a) {
       const nm = String(a.store_name || a.name);
       title0 = path.startsWith('/join/') ? `Join ${nm} as a reseller` : `${nm} | Cheap data bundles`;
       desc0 = String(a.store_description || '').trim() || `Buy MTN, Telecel and AirtelTigo data from ${nm}. Pay with Mobile Money and track every order.`;
-      image0 = OFFICIAL_LOGO; // shared store and join links always show the official logo
+      // A shared store or join link shows that store's own logo; a store without one shows the official logo.
+      if (a.logo_v) image0 = `${config.publicBaseUrl}/api/store/${sm[1]}/logo?v=${a.logo_v}`;
     }
   }
   const title = title0 ?? meta?.title ?? (isPrivate ? 'RICHIE’S DATA CENTER' : 'Page not found | RICHIE’S DATA CENTER');
@@ -171,7 +172,7 @@ export async function serveWeb(ctx: Ctx) {
   const path = ctx.path;
 
   if (path === '/robots.txt') {
-    const body = `User-agent: *\nAllow: /\n${PRIVATE_PREFIXES.map((p) => `Disallow: ${p}`).join('\n')}\nDisallow: /api/\n\nSitemap: ${config.publicBaseUrl}/sitemap.xml\n`;
+    const body = `User-agent: *\nAllow: /\n${PRIVATE_PREFIXES.map((p) => `Disallow: ${p}`).join('\n')}\nDisallow: /api/\nAllow: /api/store/*/logo\n\nSitemap: ${config.publicBaseUrl}/sitemap.xml\n`;
     ctx.res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
     ctx.res.end(body);
     return;

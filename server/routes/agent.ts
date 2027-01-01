@@ -107,6 +107,16 @@ export function registerAgentRoutes(r: Router) {
     ctx.res.end(bytes);
   });
 
+  // The store's own logo as a picture, for the preview people see when the store link is shared.
+  r.get('/api/store/:slug/logo', rateLimit('store', 240, 60_000), async (ctx) => {
+    const a = await agentBySlug(String(ctx.params.slug));
+    const m = a && a.status === 'active' && a.logo_data ? /^data:(image\/(?:png|jpeg|webp));base64,(.+)$/s.exec(a.logo_data) : null;
+    if (!m) throw notFound('This store has no logo');
+    const bytes = Buffer.from(m[2], 'base64');
+    ctx.res.writeHead(200, { 'Content-Type': m[1], 'Cache-Control': 'public, max-age=86400', 'Content-Length': String(bytes.length), 'X-Content-Type-Options': 'nosniff' });
+    ctx.res.end(ctx.method === 'HEAD' ? undefined : bytes);
+  });
+
   r.get('/api/join/:slug', rateLimit('join', 60, 60_000), async (ctx) => {
     const a = await agentBySlug(String(ctx.params.slug));
     if (!a || a.parent_agent_id || a.status !== 'active') throw notFound('This recruitment link is not active');

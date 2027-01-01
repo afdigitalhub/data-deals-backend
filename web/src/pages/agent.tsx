@@ -4,7 +4,7 @@ import { DashHero, OrderTiles } from '../components/DashHero';
 import { Marquee } from '../components/Marquee';
 import { AgentAnnouncements } from '../components/Announcements';
 import { OrderCard, type OrderCardData } from '../components/OrderCard';
-import { FlyerManager, StoreFlyers } from '../components/Flyers';
+import { FlyerManager, StoreFlyers, shrink } from '../components/Flyers';
 import { SpinPromoManager } from '../components/SpinPromoManager';
 import { AgentRewardWheel } from '../components/AgentWheel';
 import { FreeCodesManager } from '../components/FreeCodesManager';
@@ -1369,8 +1369,8 @@ export function AgentSettings() {
   const link = storeUrl(agent?.slug ?? '');
   const pickLogo = (file: File | undefined) => {
     if (!file) return;
-    if (file.size > 100_000) { setErr(new Error('Use a picture under 100 KB')); return; }
-    const r = new FileReader(); r.onload = () => setF((cur) => (cur ? { ...cur, logo: String(r.result) } : cur)); r.readAsDataURL(file);
+    setErr(null); // any phone picture works: it is made small here before it is saved
+    shrink(file, 600, 85_000).then((logo) => setF((cur) => (cur ? { ...cur, logo } : cur))).catch(setErr);
   };
   return (
     <AgentShell title="Store settings">
@@ -1426,7 +1426,7 @@ export function AgentSettings() {
         </div>
         <div className="field"><span className="label">Logo (optional)</span>
           <div className="row"><StoreAvatar name={f.store_name} logo={f.logo} size={56} /><label className="btn btn-light btn-sm">Choose picture<input type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => pickLogo(e.target.files?.[0])} /></label>{f.logo && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setF({ ...f, logo: null })}>Remove</button>}</div>
-          <span className="hint">Square PNG or JPG, under 100 KB</span>
+          <span className="hint">A square picture looks best. It also shows when you share your store link. Then press Save store settings.</span>
         </div>
         {msg && <div style={{ marginBottom: 12 }}><Alert kind="success">{msg}</Alert></div>}
         {err && !fieldErr(err, 'store_name') && !fieldErr(err, 'whatsapp') ? <div style={{ marginBottom: 12 }}><Alert>{errMsg(err)}</Alert></div> : null}
