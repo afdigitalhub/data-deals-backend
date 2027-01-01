@@ -129,7 +129,7 @@ export function findName(said: string, names: string[]): string | null {
 function splitWho(rest: string, people: string[]): { who: string; text: string } {
   const r = rest.trim();
   const join = /^[\s,:]*(?:(?:and\s+)?(?:tell(?:ing)?|say(?:ing)?|ask(?:ing)?)\s+(?:him|her|them|that)?\s*(?:that\s+)?|that\s+|to say\s+)?/i;
-  const strip = (t: string) => t.replace(join, '').trim();
+  const strip = (t: string) => t.replace(join, '').trim().replace(/^(?:(?:for me|now|right now|fast|quick(?:ly)?|please|abeg|on whats ?app|in whats ?app)[\s,.!]*)+/i, '').replace(join, '').replace(/^(?:a |the |one )?(?:message|text)[\s,.]*$/i, '').trim();
   const words = r.split(/\s+/); const key = words.map(sound);
   for (const p of [...people].sort((a, b) => b.length - a.length)) { const full = p.split(/\s+/).map(sound).filter(Boolean); for (const k of TITLE.test(full[0]!) ? [full, full.slice(0, 2)] : [full, full.slice(0, 1)]) if (k.length && k.every((x, n) => x === key[n])) return { who: p, text: strip(words.slice(k.length).join(' ')) }; }
   const m = /^(.+?)\s*(?:,|:|\b(?:saying|say|telling (?:him|her|them)|and (?:tell|say|ask)|that)\b)\s*(.*)$/i.exec(r);
@@ -138,8 +138,8 @@ function splitWho(rest: string, people: string[]): { who: string; text: string }
 }
 
 /** "My woman", "my girlfriend" and "my babe" are the same person to TEMPO. */
-const KIN: [RegExp, string][] = [[/^(woman|girl ?friend|girl|babe|baby|wife|love|lover|queen|sweetheart|madam)$/, 'woman'], [/^(mother|mum|mom|mama|mummy|mommy)$/, 'mother'], [/^(father|dad|papa|daddy)$/, 'father'], [/^(brother|bro)$/, 'brother'], [/^(sister|sis)$/, 'sister'], [/^(best friend|bestie)$/, 'best friend'], [/^(boss)$/, 'boss'], [/^(teacher|pastor|uncle|aunt|auntie|friend|manager|partner|landlord|barber|doctor|driver|cousin|son|daughter)$/, '']];
-const KINW = '(best friend|girl ?friend|woman|girl|babe|baby|wife|love|lover|queen|sweetheart|madam|mother|mum|mom|mama|mummy|mommy|father|dad|papa|daddy|brother|bro|sister|sis|bestie|boss|teacher|pastor|uncle|aunt|auntie|friend|manager|partner|landlord|barber|doctor|driver|cousin|son|daughter)';
+const KIN: [RegExp, string][] = [[/^(baby ?girl|sweet ?heart|girl ?friend|everything|darling|honey|bae|boo|heart|angel|lady|world|dear|sugar|woman|girl|babe|baby|wife|love|lover|queen|madam)$/, 'woman'], [/^(mother|mum|mom|mama|mummy|mommy)$/, 'mother'], [/^(father|dad|papa|daddy)$/, 'father'], [/^(brother|bro)$/, 'brother'], [/^(sister|sis)$/, 'sister'], [/^(best friend|bestie)$/, 'best friend'], [/^(boss)$/, 'boss'], [/^(teacher|pastor|uncle|aunt|auntie|friend|manager|partner|landlord|barber|doctor|driver|cousin|son|daughter)$/, '']];
+const KINW = '(best friend|baby ?girl|sweet ?heart|girl ?friend|everything|darling|honey|bae|boo|heart|angel|lady|world|dear|sugar|woman|girl|babe|baby|wife|love|lover|queen|madam|mother|mum|mom|mama|mummy|mommy|father|dad|papa|daddy|brother|bro|sister|sis|bestie|boss|teacher|pastor|uncle|aunt|auntie|friend|manager|partner|landlord|barber|doctor|driver|cousin|son|daughter)';
 export const kin = (w: string) => { const x = w.toLowerCase().trim(); const k = KIN.find(([r]) => r.test(x)); return k ? k[1] || x : x; };
 
 /** Never sent anywhere and never answered with a joke. */
@@ -159,6 +159,14 @@ const TALK: [RegExp, string, string?][] = [
   [/\b(stupid|useless|foolish|dumb)\b/, 'Sorry, boss. I am still learning. Tell me again in another way.'],
 ];
 
+const LEAD = /^(?:please|abeg|oya|okay|ok|so|now|just|can you|could you|will you|would you|i want you to|i need you to|i want to|i need to|i'?d like (?:you )?to|you should|help me to|help me|kindly|quickly|fast)[\s,]+(?=\S)/i;
+const TAIL = /[\s,]+(?:for me|right now|now|fast|quick(?:ly)?|please|abeg|immediately|right away)[\s,.!?]*$/i;
+/** The request without the polite words around it. The end is left alone when he is giving words to write, send or remember. */
+function bare(said: string): string {
+  let s = said.trim(); for (let i = 0; i < 8; i++) { const w = afterWake(s); const n = (w === null ? s : w).replace(LEAD, ''); if (n === s) break; s = n; }
+  if (!/\b(message|text|tell|write|type|say|send|remind|remember|note|whatsapp (?:her|him|them))\b/i.test(s)) for (let i = 0; i < 5; i++) { const n = s.replace(TAIL, ''); if (n === s || !n) break; s = n; }
+  return s;
+}
 const DOES = ['call', 'message', 'chat', 'remind', 'write', 'dictate', 'search', 'open', 'contacts', 'dialer', 'todos', 'enquiries', 'sites', 'readNote', 'notes', 'time', 'date', 'price', 'prices', 'sum', 'person', 'done', 'cannot', 'online'];
 const HER = /^((?:call|ring|phone|dial|message|text|whatsapp|write to|tell|send (?:an? )?(?:message|text)(?: to)?)) (?:her|him|them|that person|the person)\b/i;
 /**
@@ -167,10 +175,11 @@ const HER = /^((?:call|ring|phone|dial|message|text|whatsapp|write to|tell|send 
  */
 export function understand(said: string, people: string[] = [], now = new Date(), nicks: Record<string, string> = {}): Intent {
   const fix = (s: string, who?: string) => { const p = who || nicks.$last; return p ? s.replace(HER, (_m, a) => `${a} ${p}`) : s; };
-  const whole = afterWake(said) ?? said; const one = single(fix(whole.trim()), people, now, nicks); const joined = /\b(and|then)\b|,/i.test(whole);
+  if (DANGER.test(said.replace(/’/g, "'"))) return single(said, people, now, nicks);
+  const whole = bare(said); const one = single(fix(whole.trim()), people, now, nicks); const joined = /\b(and|then)\b|,/i.test(whole);
   const first = joined ? /^(?:please |can you |could you |help me )*(?:open|go to|show me|check|enter)\s+(?:my |the )?(?:own )?(?:phone |phone's )?(?:contacts?(?: lists?)?|phone ?book|phone|dialer|numbers|whats ?app(?: app)?)(?: for me)?[\s,.]*(?:and then|and|then|,)\s*(?:then )?(.+)$/is.exec(whole.trim()) : null;
   const parts = whole.split(/\b(?:and then|and|then)\b|,/i).map((s) => s.trim()).filter(Boolean); const about = parts.length > 1 && HER.test(parts[parts.length - 1]!) && ['chat', 'search', 'contacts', 'call'].includes(one.type);
-  if (first && !about && one.type !== 'message' && !(one.type === 'chat' && findName(one.who, people))) { const j = understand(first[1]!, people, now, nicks); if (DOES.includes(j.type)) return j; }
+  if (first && !about && !((one.type === 'message' || one.type === 'chat') && findName(one.who, people))) { const j = understand(first[1]!, people, now, nicks); if (DOES.includes(j.type)) return j; }
   if (one.type !== 'unknown' && !about && !(one.type === 'call' && joined && !findName(one.who, people))) return one;
   // Two jobs in one sentence: the last one he can really do wins, and "her" means the person named before it.
   let who: string | undefined; let best: Intent | null = null;
@@ -189,8 +198,8 @@ function single(said: string, people: string[] = [], now = new Date(), nicks: Re
   if (/^(yes|yeah|yep|sure|okay|ok|please do|do it|go ahead|yes please|alright)$/.test(t)) return { type: 'yes' };
 
   // Who people are to him, and facts about him
-  if ((m = new RegExp(`^(?:remember (?:that )?)?my ${KINW}(?:'s name)?(?: is|'s)(?: called| named)? ([a-z][\\p{L}' -]{1,40}?)[.!?]*$`, 'iu').exec(raw)) && !/^(at|in|on|not|very|so|coming|sick|here|my|a|the|going|calling)\b/i.test(m[2]!)) return { type: 'nick', nick: kin(m[1]!), name: tidy(m[2]!) };
-  if ((m = new RegExp(`^(?:remember (?:that )?)?([a-z][\\p{L}' -]{1,40}?) is my ${KINW}[.!?]*$`, 'iu').exec(raw)) && !/^(who|what|where|how|this|that|she|he|it)\b/i.test(m[1]!)) return { type: 'nick', nick: kin(m[2]!), name: tidy(m[1]!) };
+  if ((m = new RegExp(`^(?:remember (?:that )?)?my ${KINW}(?:'s name)?(?: is|'s)(?: called| named)? ([a-z][\\p{L}' -]{1,40}?)[.!?]*$`, 'iu').exec(raw)) && (/^\p{Lu}/u.test(m[2]!) || /\b(name|called|named)\b/i.test(raw)) && !/^(at|in|on|not|very|so|coming|sick|here|my|a|the|going|calling)\b/i.test(m[2]!)) return { type: 'nick', nick: kin(m[1]!), name: tidy(m[2]!) };
+  if ((m = new RegExp(`^(?:remember (?:that )?)?([a-z][\\p{L}' -]{1,40}?) is my ${KINW}[.!?]*$`, 'iu').exec(raw)) && /^\p{Lu}/u.test(m[1]!) && !/^(who|what|where|how|this|that|she|he|it)\b/i.test(m[1]!)) return { type: 'nick', nick: kin(m[2]!), name: tidy(m[1]!) };
   if ((m = new RegExp(`^(?:who is|who'?s|what is|what'?s) my ${KINW}(?:'s name)?$`, 'i').exec(t))) return { type: 'whoIs', nick: kin(m[1]!) };
   if ((m = /^(?:remember|know|keep in mind|don'?t forget)(?: that| this)?[\s,:]+(.+)$/is.exec(raw)) && !/^to\b/i.test(m[1]!)) return { type: 'fact', text: tidy(m[1]!) };
   if (/\bwhat do you know about me\b|\bwho am i\b|\btell me about (me|myself)\b|\bwhat do you remember\b/.test(t)) return { type: 'facts' };
@@ -225,9 +234,9 @@ function single(said: string, people: string[] = [], now = new Date(), nicks: Re
   if ((m = /^(?:open|go to)\s+(?:my\s+)?whats ?app(?:\s+for me)?[\s,.]*(?:and|then|,)?\s*(?:then\s+)?(?:look for|find|search for|search|open|go to|show me)\s+(.+?)(?:\s+(?:on|in|from)\s+(?:my\s+|the\s+)?(?:list|contacts?|whats ?app|phone|chats?)(?:\s+list)?)?[.!?]*$/i.exec(raw)) && !/\b(?:and|then)\s+(?:then\s+)?(?:type|write|say|send|text|tell)\b/i.test(raw)) return { type: 'chat', who: nickName(m[1]!) };
   if ((m = /^(?:open|show me|go to)\s+(.+?)(?:'s)?\s+(?:chat|whats ?app)[.!?]*$/i.exec(raw)) && !/^(my|the)$/i.test(m[1]!)) return { type: 'chat', who: nickName(m[1]!) };
   // "Open WhatsApp, look for Mr J on my list and type thank you": nobody can press inside WhatsApp, so the message is made ready for that person.
-  if ((m = /^(?:(?:open|go to)\s+(?:my\s+)?whats ?app[\s,.]*(?:and|then|,)?\s*(?:then\s+)?)?(?:look for|find|search for|search|open|go to|check)\s+(.+?)(?:\s+(?:on|in|from)\s+(?:my\s+|the\s+)?(?:list|contacts?|whats ?app|phone|chats?)(?:\s+list)?)?[\s,.]*(?:and|then|,)\s*(?:then\s+)?(?:type|write|say|send|text|tell)\s+(?:him\s+|her\s+|them\s+)?(?:that\s+)?(.+)$/is.exec(raw)) && !/you ?tube|google/i.test(m[1]!)) return { type: 'message', who: nickName(m[1]!), text: m[2]! };
+  if ((m = /^(?:(?:open|go to)\s+(?:my\s+)?whats ?app[\s,.]*(?:and|then|,)?\s*(?:then\s+)?)?(?:look for|find|search for|search|open|go to|check)\s+(.+?)(?:\s+(?:on|in|from)\s+(?:my\s+|the\s+)?(?:list|contacts?|whats ?app|phone|chats?)(?:\s+list)?)?[\s,.]*(?:and|then|,)\s*(?:then\s+)?(?:type|write|say|send|text|tell)\s+(?:him\s+|her\s+|them\s+)?(?:that\s+)?(.+)$/is.exec(raw)) && !/you ?tube|google|^(?:my |the )?(?:whats ?app|contacts?|contact lists?|phone|phone ?book)(?: for me)?$/i.test(m[1]!)) return { type: 'message', who: nickName(m[1]!), text: m[2]! };
   if ((m = /^(?:(?:open|go to)\s+(?:my\s+)?whats ?app[\s,.]*(?:and|then|,)?\s*)?(?:look for|find|search for|search|open|check)\s+(.+?)\s+(?:on|in|from)\s+(?:my\s+|the\s+)?(?:(?:contacts?|whats ?app|chats?)(?:\s+list)?|list)[.!?]*$/i.exec(raw))) return { type: 'chat', who: nickName(m[1]!) };
-  if ((m = /^(?:look for|find|open)\s+(.+?)[.!?]*$/i.exec(raw)) && !TEMPO_SITES.some((s) => s.words.test(t))) { const p = findName(m[1]!, people); if (p || /^my /i.test(m[1]!) && nickName(m[1]!) !== m[1]!) return { type: 'chat', who: p ?? nickName(m[1]!) }; }
+  if ((m = /^(?:look for|find|open|search(?: for)?)\s+(.+?)[.!?]*$/i.exec(raw)) && !TEMPO_SITES.some((s) => s.words.test(t))) { const f = findName(m[1]!, people); const p = f && m[1]!.trim().split(/\s+/).length <= f.split(/\s+/).length ? f : null; if (p || /^my /i.test(m[1]!) && nickName(m[1]!) !== m[1]!) return { type: 'chat', who: p ?? nickName(m[1]!) }; }
 
   // To-do list
   if ((m = /^(?:remind me|set a reminder|reminder|don'?t let me forget|add(?: a)? (?:task|to ?do))(?:\s+(?:to|that|about|for))?[\s,:]+(.+)$/is.exec(raw)) || (m = /^add (.+?) to (?:my )?(?:to.?do )?(?:list|tasks)[.!?]*$/is.exec(raw))) { const x = takeTime(m[1]!, now); if (x.text) return { type: 'remind', text: tidy(x.text), due: x.due }; }
