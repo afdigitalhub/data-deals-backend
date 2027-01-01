@@ -26,12 +26,12 @@ async function main() {
   server.listen(config.port, () => log.info('RICHIE’S DATA CENTER running', { port: config.port, env: config.nodeEnv, payments: paymentsMode(), email: emailConfigured(), baseUrl: config.publicBaseUrl }));
   if (config.workerEnabled) {
     startWorker(periodicTasks, reconcileOpenPayments);
-    // Read once at start, no names or numbers: why payments fail, and how long today's orders really took at each supplier.
+    // Read once at start, no names or numbers: are the refused payments from one person or from everybody?
     void (async () => {
-      const a = await pool.query(`SELECT to_char(p.created_at, 'HH24:MI') AS t, p.status AS s, p.amount_minor::int AS amt, p.channel AS ch, left(COALESCE(p.gateway_response, ''), 90) AS why, left(o.recipient_phone, 3) AS pre, right(o.reference, 4) AS ref FROM payments p LEFT JOIN orders o ON o.id = p.order_id WHERE p.created_at > now() - interval '5 hours' ORDER BY p.created_at DESC LIMIT 60`);
+      const a = await pool.query(`SELECT to_char(p.created_at, 'HH24:MI') AS t, p.status AS s, p.amount_minor::int AS amt, left(md5(o.contact_email), 4) AS mail, left(md5(COALESCE(o.client_ip, '')), 4) AS ip, o.user_id AS u, o.via_store AS st, left(md5(o.recipient_phone), 4) AS num, left(md5(COALESCE(p.payer, '')), 4) AS payer FROM payments p JOIN orders o ON o.id = p.order_id WHERE p.created_at > now() - interval '12 hours' ORDER BY p.created_at DESC LIMIT 40`);
       for (let i = 0; i < a.rows.length; i += 12) log.info('check payments', { rows: a.rows.slice(i, i + 12).map((r) => Object.values(r).join('|')) });
-      const b = await pool.query(`SELECT right(o.reference, 4) AS ref, o.network_code AS net, o.product_snapshot->>'name' AS n, o.status AS st, s.name AS sup, to_char(o.paid_at, 'DD HH24:MI:SS') AS paid, (SELECT string_agg(to_char(t.started_at, 'HH24:MI:SS') || ' ' || x.name || ' ' || t.status, ' > ' ORDER BY t.attempt_no) FROM delivery_attempts t JOIN suppliers x ON x.id = t.supplier_id WHERE t.order_id = o.id) AS tries, to_char(o.delivered_at, 'DD HH24:MI:SS') AS done FROM orders o LEFT JOIN suppliers s ON s.id = o.supplier_id WHERE o.paid_at > now() - interval '14 hours' ORDER BY o.paid_at DESC LIMIT 60`);
-      for (let i = 0; i < b.rows.length; i += 10) log.info('check orders', { rows: b.rows.slice(i, i + 10).map((r) => Object.values(r).join('|')) });
+      const b = await pool.query(`SELECT right(o.reference, 4) AS ref, t.attempt_no, left(t.error_message, 220) AS e FROM delivery_attempts t JOIN orders o ON o.id = t.order_id WHERE t.status = 'failed' AND t.started_at > now() - interval '5 hours' ORDER BY t.started_at DESC LIMIT 6`);
+      log.info('check orders', { rows: b.rows.map((r) => Object.values(r).join('|').replace(/\d{9,}/g, '#')) });
     })().catch((e) => log.warn('check not read', { err: e }));
     checkNewSuppliers().catch((e) => log.warn('new supplier check failed', { err: e }));
     let checking = false; let lastRecheck = 0;
