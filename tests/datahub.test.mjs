@@ -60,3 +60,24 @@ test('datahub: adapter is offered as a connection type and sends the documented 
     assert.deepEqual(sent, ['YELLO', 'mtn_xpress', 'AT_BIGTIME']);
   } finally { srv.close(); }
 });
+
+test('datahub: the wallet balance is read from /balance, a bad key is named, and an account without it still connects', async () => {
+  let mode = 'ok';
+  const srv = http.createServer((req, res) => {
+    res.setHeader('content-type', 'application/json');
+    if (req.url === '/balance') {
+      if (mode === 'ok') return res.end(JSON.stringify({ success: true, data: { balance: 152.5, currency: 'GHS' } }));
+      if (mode === 'bad') { res.statusCode = 401; return res.end(JSON.stringify({ success: false, error: 'Invalid API key' })); }
+      res.statusCode = 404; return res.end('{}');
+    }
+    res.end(JSON.stringify({ success: true, data: {} }));
+  });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  process.env.DHBAL_API_KEY = 'test-key-not-real'; process.env.DHBAL_API_BASE_URL = `http://127.0.0.1:${srv.address().port}`;
+  try {
+    const a = adapterFor('datahub:DHBAL');
+    const r1 = await a.testConnection(); assert.equal(r1.ok, true); assert.equal(r1.balanceMinor, 15250);
+    mode = 'bad'; const r2 = await a.testConnection(); assert.equal(r2.ok, false); assert.match(r2.message, /rejected the API key/);
+    mode = 'none'; const r3 = await a.testConnection(); assert.equal(r3.ok, true); assert.equal(r3.balanceMinor, null);
+  } finally { srv.close(); }
+});

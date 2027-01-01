@@ -771,9 +771,9 @@ function makeEcube(prefix: string | null): SupplierAdapter {
  * Datahub Ghana (datahubgh.com, external API). Auth: X-API-Key header. Base https://app.datahubgh.com/api/external
  *  POST /data-purchase { networkKey, recipient, capacity (GB as text), clientReference (1-64, unique) } -> { success, data: { reference, status: PROCESSING }, balance }
  *  GET  /order-status?reference=...  -> data.status: INITIATED | PENDING | PROCESSING | SUCCESSFUL | FAILED | REFUNDED | CANCELLED
- *  POST /verify { networkKey, recipient } -> read-only number check (used here only to test the connection).
- * clientReference is our attempt id, so a repeat of the same attempt can never charge twice. Their documents show no
- * balance call, so "Check connection" uses the free number check. Set DATAHUB_MTN_NETWORK=mtn_xpress to sell MTN through
+ *  GET  /balance -> { success, data: { balance, currency } }   read only, used for "Check connection" and the wallet figure.
+ *  POST /verify { networkKey, recipient } -> read-only number check, the fallback when an account has no /balance.
+ * clientReference is our attempt id, so a repeat of the same attempt can never charge twice. Set DATAHUB_MTN_NETWORK=mtn_xpress to sell MTN through
  * MTN Express instead of the normal MTN line, and DATAHUB_AT_NETWORK=AT_BIGTIME for BigTime instead of iShare.
  */
 const DH_DEFAULT_BASE = 'https://app.datahubgh.com/api/external';
@@ -841,10 +841,16 @@ function makeDatahub(prefix: string | null): SupplierAdapter {
     async testConnection() {
       const e = env();
       if (!e.apiKey) return { ok: false, message: `${e.keyName} is not set in Render yet.` };
-      // Free number check. Places no order and spends nothing.
+      // Reading the wallet places no order and spends nothing.
+      const b = await dhCall(e, 'GET', '/balance');
+      if (b.http === 401 || b.http === 403) return { ok: false, message: `Datahub rejected the API key (${dhMsg(b.json, b.http)}). Check the key in Render.` };
+      const raw = b.json?.data?.balance;
+      const minor = b.http >= 200 && b.http < 300 && b.json?.success !== false && raw !== null && raw !== undefined && raw !== '' ? toMinor(raw) : null;
+      if (minor !== null) return { ok: true, message: `Connected to Datahub. Wallet balance: GHS ${(minor / 100).toFixed(2)}`, balanceMinor: minor };
+      // An account without the wallet call: the free number check still proves the key works.
       const { http, json } = await dhCall(e, 'POST', '/verify', { networkKey: 'YELLO', recipient: '0200000000' });
       if (http === 401 || http === 403) return { ok: false, message: `Datahub rejected the API key (${dhMsg(json, http)}). Check the key in Render.` };
-      if (http >= 200 && http < 300) return { ok: true, message: 'Connected to Datahub (key accepted). Their documents show no wallet balance call, so none is shown here.', balanceMinor: null };
+      if (http >= 200 && http < 300) return { ok: true, message: 'Connected to Datahub (key accepted). They did not give the wallet balance this time.', balanceMinor: null };
       return { ok: false, message: `Datahub replied unexpectedly: ${dhMsg(json, http)}` };
     },
     async checkStatus(_req, supplierReference) {
