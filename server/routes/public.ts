@@ -112,7 +112,7 @@ export function registerPublicRoutes(r: Router) {
   });
 
   r.get('/api/public/config', async (ctx) => {
-    const { s, networks, express } = await memo('config', config.isTest ? 0 : 8_000, async () => ({ s: await getSettings(), express: await expressOn(), networks: await q('SELECT code, name, prefixes FROM networks WHERE is_active ORDER BY sort_order') }));
+    const { s, networks, express, instant } = await memo('config', config.isTest ? 0 : 8_000, async () => ({ s: await getSettings(), express: await expressOn(), instant: await expressOn('instant'), networks: await q('SELECT code, name, prefixes FROM networks WHERE is_active ORDER BY sort_order') }));
     const mode = paymentsMode();
     ctx.json(200, {
       business: { name: s.business.name, tagline: s.business.tagline, supportEmail: s.business.support_email, supportPhone: s.business.support_phone, whatsappNumber: s.business.whatsapp_number, whatsappChannel: channelOf(s.business), address: s.business.address, showFounders: s.business.show_founders, founders: s.business.show_founders ? foundersOf(s.business) : [] },
@@ -129,6 +129,7 @@ export function registerPublicRoutes(r: Router) {
       spinOn: s.rewards?.spin?.enabled !== false, spinMinOrderMinor: Number(s.rewards?.spin?.min_order_minor ?? 0),
       shaizyOn: s.shaizy?.enabled !== false,
       expressOn: express,
+      instantOn: instant,
       wallet: { enabled: !!s.wallet?.enabled, minDepositMinor: s.wallet?.min_deposit_minor ?? 100, maxDepositMinor: s.wallet?.max_deposit_minor ?? 500000 },
       refundWindowDays: s.policies.refund_window_days,
       paymentNumbers: s.business.payment_numbers ?? [],
@@ -155,7 +156,11 @@ export function registerPublicRoutes(r: Router) {
 
   // MTN Express is a separate package: it is never in the normal list above.
   r.get('/api/public/express', async (ctx) => {
-    const rows = await memo('express', config.isTest ? 0 : 8_000, () => expressProducts());
+    const rows = await memo('express', config.isTest ? 0 : 8_000, () => expressProducts(undefined, 'express'));
+    ctx.json(200, { products: rows.map(publicProduct) }, { 'Cache-Control': 'public, max-age=30' });
+  });
+  r.get('/api/public/instant', async (ctx) => {
+    const rows = await memo('instant', config.isTest ? 0 : 8_000, () => expressProducts(undefined, 'instant'));
     ctx.json(200, { products: rows.map(publicProduct) }, { 'Cache-Control': 'public, max-age=30' });
   });
 

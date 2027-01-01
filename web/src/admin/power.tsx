@@ -1054,8 +1054,8 @@ export function SendFromSupplierPage() {
   if (error) return <Alert>{error}</Alert>;
   if (!data) return <Loading />;
   // MTN Express has its own line in the network list, so it is easy to find and never mixed up with the normal bundles.
-  const prods = data.products.filter((p: any) => (net === 'EXPRESS' ? p.express : p.network === net && !p.express));
-  const hub = data.suppliers.find((s: any) => s.express);
+  const prods = data.products.filter((p: any) => (net === 'EXPRESS' ? p.express : net === 'INSTANT' ? p.instant : p.network === net && !p.express && !p.instant));
+  const hub = data.suppliers.find((s: any) => s.express); const inst = data.suppliers.find((s: any) => s.instant);
   const list = phones.split(/[\s,;]+/).filter(Boolean) as string[];
   const body = (confirm: boolean) => ({ supplier_id: Number(supplier), product_id: Number(product), phones: list, batch_key: key, note: note || null, confirm });
   const check = async () => { setBusy(true); setErr(''); setRes(null); try { setPrev(await post<any>('/api/admin/send-from-supplier', body(false))); } catch (e) { setErr(errMsg(e)); setPrev(null); } finally { setBusy(false); } };
@@ -1069,7 +1069,7 @@ export function SendFromSupplierPage() {
         <Panel title="New order">
           <div className="route-grid">
             <Field label="Send through"><Select value={supplier} onChange={(e) => { setSupplier(e.target.value); setPrev(null); }}>{data.suppliers.map((s: any) => <option key={s.id} value={s.id}>{s.name}{s.isEnabled ? '' : ' (not switched on for customers)'}{s.balanceMinor !== null ? ` · balance ${ghs(s.balanceMinor)}` : ''}</option>)}</Select></Field>
-            <Field label="Network"><Select value={net} onChange={(e) => { setNet(e.target.value); setProduct(''); setPrev(null); if (e.target.value === 'EXPRESS' && hub) setSupplier(String(hub.id)); }}>{NETS.map(([c, l]) => <option key={c} value={c}>{l}</option>)}{hub && data.products.some((p: any) => p.express) && <option value="EXPRESS">MTN Express</option>}</Select></Field>
+            <Field label="Network"><Select value={net} onChange={(e) => { setNet(e.target.value); setProduct(''); setPrev(null); if (e.target.value === 'EXPRESS' && hub) setSupplier(String(hub.id)); if (e.target.value === 'INSTANT' && inst) setSupplier(String(inst.id)); }}>{NETS.map(([c, l]) => <option key={c} value={c}>{l}</option>)}{hub && data.products.some((p: any) => p.express) && <option value="EXPRESS">MTN Express</option>}{inst && data.products.some((p: any) => p.instant) && <option value="INSTANT">MTN Instant</option>}</Select></Field>
             <Field label="Bundle"><Select value={product} onChange={(e) => { setProduct(e.target.value); setPrev(null); }}><option value="">Choose a bundle</option>{prods.map((p: any) => <option key={p.id} value={p.id}>{p.name}{p.costMinor !== null ? ` · cost ${ghs(p.costMinor)}` : ''}</option>)}</Select></Field>
           </div>
           <Field label="Phone numbers" hint="One or many. Put each on a new line, or separate with spaces or commas. Up to 30."><Textarea value={phones} onChange={(e) => { setPhones(e.target.value); setPrev(null); }} style={{ minHeight: 120 }} placeholder={'0241234567\n0551234567'} /></Field>

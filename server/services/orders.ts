@@ -13,6 +13,7 @@ import { enqueue, registerJob } from './jobs.js';
 import { alertAdmins, notify, sendEmail } from './notify.js';
 import { queueUserPush, scheduleDailyPush } from './push.js';
 import { fillMissingCosts } from './costs.js';
+import { LINE_NAME, lineOf } from './express.js';
 import { scheduleEndOfDayReport, scheduleOwnerReport } from './report.js';
 import { getSetting } from './settings.js';
 import { audit } from './audit.js';
@@ -180,7 +181,7 @@ export async function priceOrder(ctx: Ctx, input: PriceInput, db?: Queryable, lo
   }
   // MTN Express has a small profit, so codes and discounts stay for the normal bundles. The customer keeps them.
   const express = product.category === 'express';
-  if (express && platformCodes.length) throw new HttpError(400, 'Promo codes do not work on MTN Express. You can still use yours on a normal bundle.', 'promo_express', { promo_code: 'Promo codes do not work on MTN Express' });
+  if (express && platformCodes.length) throw new HttpError(400, `Promo codes do not work on ${LINE_NAME[lineOf(product)!]}. You can still use yours on a normal bundle.`, 'promo_express', { promo_code: `Promo codes do not work on ${LINE_NAME[lineOf(product)!]}` });
   if (platformCodes.length > 1) throw new HttpError(400, 'Use one promo code per order', 'promo_one');
   if (storeCode && platformCodes.length && !(await getSetting('rewards'))?.promos?.allow_stacking) throw new HttpError(409, 'Only one promo code can be used per order', 'promo_no_stacking', { promo_code: 'Only one promo code per order' });
   const store = input.storeSlug ? await storeQuote(input.storeSlug, input.productId, ctx.user?.id ?? null, db, storeCode) : null;

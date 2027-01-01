@@ -56,7 +56,7 @@ export function PopupCard({ a, onLater, onDone, preview }: { a: Announcement; on
   );
 }
 
-const PUBLIC_AT = ['/', '/data-bundles', '/express', '/account'];
+const PUBLIC_AT = ['/', '/data-bundles', '/express', '/instant', '/account'];
 /** Opens once for each person, one at a time. "Maybe later" brings it back the next day. New words bring it back for everybody. */
 export function AnnouncementPopup() {
   const { path } = useLocation(); const { user, userLoaded, agent } = useApp(); const [a, setA] = useState<Announcement | null>(null);

@@ -781,7 +781,7 @@ const DH_TIMEOUT_MS = 30_000;
 const dhEnv = (prefix: string | null) => {
   const p = prefix || 'DATAHUB'; const e = process.env;
   return { apiKey: e[`${p}_API_KEY`] || '', baseUrl: (e[`${p}_API_BASE_URL`] || DH_DEFAULT_BASE).replace(/\/+$/, ''), keyName: `${p}_API_KEY`,
-    mtn: e[`${p}_MTN_NETWORK`] === 'mtn_xpress' ? 'mtn_xpress' : 'YELLO', at: e[`${p}_AT_NETWORK`] === 'AT_BIGTIME' ? 'AT_BIGTIME' : 'AT_PREMIUM' };
+    mtn: e[`${p}_MTN_NETWORK`] === 'mtn_xpress' ? 'mtn_xpress' : 'YELLO', at: e[`${p}_AT_NETWORK`] === 'AT_BIGTIME' ? 'AT_BIGTIME' : 'AT_PREMIUM', instant: (e[`${p}_INSTANT_NETWORK`] || '').trim() || 'mtn_xpress' };
 };
 async function dhCall(env: { apiKey: string; baseUrl: string }, method: 'GET' | 'POST', path: string, body?: unknown): Promise<{ http: number; json: any }> {
   const headers: Record<string, string> = { 'X-API-Key': env.apiKey, Accept: 'application/json' };
@@ -792,6 +792,10 @@ async function dhCall(env: { apiKey: string; baseUrl: string }, method: 'GET' | 
   try { json = text ? JSON.parse(text) : null; } catch { json = null; }
   return { http: res.status, json };
 }
+/** A bundle with this supplier code goes to their "MTN (INSTANT)" line, never the normal one. Their name for it can be changed with <PREFIX>_INSTANT_NETWORK. */
+export const DH_INSTANT = 'INSTANT';
+const dhInstant = (req: DeliveryRequest) => (req.productCode || '').trim().toUpperCase() === DH_INSTANT;
+const dhGb = (req: DeliveryRequest) => datamartCapacity(dhInstant(req) ? { ...req, productCode: null } : req);
 const dhMsg = (json: any, http: number) => (json && (json.message || json.error)) ? String(json.message || json.error).slice(0, 200) : `HTTP ${http}`;
 const dhStatus = (d: any) => String(d?.status ?? d?.orderStatus ?? '').toUpperCase();
 
@@ -834,8 +838,9 @@ function makeDatahub(prefix: string | null): SupplierAdapter {
     missingConfig() { const e = env(); return e.apiKey ? [] : [e.keyName]; },
     unsupported(req) {
       if (req.kind !== 'data') return 'Datahub is only connected for data bundles';
+      if (dhInstant(req) && req.network !== 'MTN') return 'Instant is for MTN only';
       if (!net(req.network)) return `Datahub does not support network ${req.network}`;
-      if (!datamartCapacity(req)) return 'Set the Datahub bundle size in GB (e.g. 1, 2, 5) as the supplier product code';
+      if (!dhGb(req)) return 'Set the Datahub bundle size in GB (e.g. 1, 2, 5) as the supplier product code';
       return null;
     },
     async testConnection() {
@@ -861,7 +866,7 @@ function makeDatahub(prefix: string | null): SupplierAdapter {
     async deliver(req) {
       const e = env();
       if (this.unsupported!(req)) return { outcome: 'failed', message: 'Not sent: product is not set up for Datahub' };
-      const { http, json } = await dhCall(e, 'POST', '/data-purchase', { networkKey: net(req.network), recipient: req.recipient, capacity: datamartCapacity(req), clientReference: `aig-${req.requestId}`.slice(0, 64) });
+      const { http, json } = await dhCall(e, 'POST', '/data-purchase', { networkKey: dhInstant(req) ? e.instant : net(req.network), recipient: req.recipient, capacity: dhGb(req), clientReference: `aig-${req.requestId}`.slice(0, 64) });
       return { ...interpretDatahubOrder(http, json), raw: { http, reference: json?.data?.reference ?? null, status: json?.data?.status ?? null } };
     },
   };

@@ -20,7 +20,7 @@ import { NotifyCard } from '../components/NotifyCard';
 import { Fragment, useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { ApiError, get, patch, post, put, safeStorage } from '../lib/api';
 import { useApp, type MyAgent } from '../lib/app-state';
-import { NETWORK_META, dataSize, dateTime, ghs, normalizePhone } from '../lib/format';
+import { NETWORK_META, dataSize, dateTime, ghs, lineName, normalizePhone } from '../lib/format';
 import { Link, navigate, useLocation, usePageTitle } from '../lib/router';
 import { SiteLayout } from '../components/layout';
 import { useChannelOverride } from '../components/ChannelFab';
@@ -664,8 +664,10 @@ export function AgentProducts({ embed }: { embed?: 'sub' } = {}) {
   const load = () => get('/api/agent/products').then((r) => { setRows(r.products); setEdit({}); }).catch(() => setRows([]));
   useEffect(() => { load(); }, []);
   const field = target === 'sell' ? 'sellMinor' : 'subPriceMinor';
-  const express = (rows || []).filter((r) => r.category === 'express');
-  const list = net === 'EXPRESS' ? express : (rows || []).filter((r) => r.network === net && r.category !== 'express');
+  // MTN Express and MTN Instant each have their own tab.
+  const extraOf = (name: string) => (rows || []).filter((r) => r.category === 'express' && lineName(r) === name);
+  const extra = net === 'EXPRESS' ? 'MTN Express' : net === 'INSTANT' ? 'MTN Instant' : null;
+  const list = extra ? extraOf(extra) : (rows || []).filter((r) => r.network === net && r.category !== 'express');
   const dirty = Object.keys(edit).length > 0;
   const save = async () => {
     setBusy(true); setErr(null); setMsg(null);
@@ -684,8 +686,8 @@ export function AgentProducts({ embed }: { embed?: 'sub' } = {}) {
       {!agent?.isSubAgent && !embed && <div className="seg" style={{ marginBottom: 12 }}><button className={target === 'sell' ? 'active' : ''} onClick={() => { setTarget('sell'); setEdit({}); }}>My store prices</button><button className={target === 'sub' ? 'active' : ''} onClick={() => { setTarget('sub'); setEdit({}); }}>Reseller prices</button></div>}
       {target === 'sub' && rows && rows.length > 0 && !rows.some((r) => r.customSub) && <div style={{ marginBottom: 12 }}><Alert kind="warn">You have not set reseller prices yet. Right now your resellers pay your own store price. Set a higher price to earn more from them, or tap Apply markup to all.</Alert></div>}
       {target === 'sub' && !embed && <div style={{ marginBottom: 12 }}><Alert kind="info">What your resellers pay per bundle. It can be lower than your own store price to give them a discount, but never below the admin price. You earn the difference from the admin price on every bundle they deliver.</Alert></div>}
-      <div className="net-tabs" role="tablist">{['MTN', 'AT', 'TELECEL'].map((n) => <button key={n} role="tab" aria-selected={net === n} className={`net-tab ${net === n ? 'active' : ''}`} onClick={() => setNet(n)}><NetworkBadge code={n} size="sm" />{NET_NAME(n)}</button>)}{express.length > 0 && <button role="tab" aria-selected={net === 'EXPRESS'} className={`net-tab exp-tab ${net === 'EXPRESS' ? 'active' : ''}`} onClick={() => setNet('EXPRESS')}><NetworkBadge code="MTN" size="sm" />MTN Express</button>}</div>
-      {net === 'EXPRESS' && <p className="small muted" style={{ margin: '0 0 10px' }}>MTN Express is a separate package. Until you set your own price, your store sells it at your cost and you make no profit on it.</p>}
+      <div className="net-tabs" role="tablist">{['MTN', 'AT', 'TELECEL'].map((n) => <button key={n} role="tab" aria-selected={net === n} className={`net-tab ${net === n ? 'active' : ''}`} onClick={() => setNet(n)}><NetworkBadge code={n} size="sm" />{NET_NAME(n)}</button>)}{([['EXPRESS', 'MTN Express'], ['INSTANT', 'MTN Instant']] as const).map(([k, label]) => extraOf(label).length > 0 && <button key={k} role="tab" aria-selected={net === k} className={`net-tab exp-tab ${net === k ? 'active' : ''}`} onClick={() => setNet(k)}><NetworkBadge code="MTN" size="sm" />{label}</button>)}</div>
+      {extra && <p className="small muted" style={{ margin: '0 0 10px' }}>{extra} is a separate package. Until you set your own price, your store sells it at your cost and you make no profit on it.</p>}
       <div className="card price-table">
         <div className="price-row price-head"><span>Bundle</span><span>{target === 'sub' ? 'Your price' : agent?.isSubAgent ? 'Your cost' : 'Cost'}</span><span>{target === 'sell' ? 'Your price' : 'Reseller pays'}</span><span>{target === 'sub' ? 'You earn' : 'Profit'}</span></div>
         {rows === null ? <Loading /> : list.length === 0 ? <Empty icon={<IcWifi />} title="No bundles on sale for this network" /> : list.map((p) => {
@@ -1535,11 +1537,11 @@ export function StorePage({ slug }: { slug: string }) {
             <p className="muted store-shop-sub">Pick a bundle, type the number and pay.</p>
             <Link to={`/store/${s.slug}/bulk`} className="store-many"><IcList width={20} height={20} /><span><b>Buying for many numbers?</b><small>Paste your list and pay once</small></span><em aria-hidden="true">›</em></Link>
             <div className="store-tabs"><NetworkPicker value={net} onChange={jump} /></div>
-            {all.some((p) => p.category === 'express') && <button type="button" className="chip exp-chip exp-jump" onClick={() => document.getElementById('store-express')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>MTN Express<IcArrow aria-hidden="true" width={14} height={14} /></button>}
+            {all.some((p) => p.category === 'express') && <div className="exp-jumps">{[['store-express', 'MTN Express'], ['store-instant', 'MTN Instant']].map(([id, label]) => all.some((p) => p.category === 'express' && lineName(p) === label) && <button key={id} type="button" className="chip exp-chip exp-jump" onClick={() => document.getElementById(id!)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>{label}<IcArrow aria-hidden="true" width={14} height={14} /></button>)}</div>}
             <p className="store-facts"><span>{all.length} bundle{all.length === 1 ? '' : 's'}</span><span>Fast delivery</span><span>Pay with MoMo</span></p>
             {all.length === 0 ? <div className="card-soft small">No bundles in this store yet.</div> : netCodes.map((code) => {
               const items = all.filter((p) => p.network === code && p.category !== 'express');
-              const ex = code === 'MTN' ? all.filter((p) => p.category === 'express') : [];
+              const extras2 = code === 'MTN' ? ([['store-express', 'MTN Express'], ['store-instant', 'MTN Instant']] as const).map(([id, label]) => ({ id, label, ex: all.filter((p) => p.category === 'express' && lineName(p) === label) })).filter((x) => x.ex.length > 0) : [];
               return (
                 <Fragment key={code}>{items.length > 0 && <section id={`store-net-${code}`} data-net={code} className="store-net">
                   <div className="store-net-head"><NetworkBadge code={code} /><h3>{NET_NAME(code)}</h3><span>{items.length} bundle{items.length === 1 ? '' : 's'}</span></div>
@@ -1548,13 +1550,13 @@ export function StorePage({ slug }: { slug: string }) {
                     {items.map((p) => <BundleCard key={p.id} p={{ ...p, feeMinor: 0 } as any} onBuy={() => setPick(p.id)} />)}
                   </div>
                 </section>}
-                {ex.length > 0 && <section id="store-express" data-net="MTN" className="store-net">
-                  <div className="store-net-head"><NetworkBadge code="MTN" /><h3>MTN Express</h3><span>{ex.length} bundle{ex.length === 1 ? '' : 's'}</span></div>
+                {extras2.map(({ id, label, ex }) => <section key={id} id={id} data-net="MTN" className="store-net">
+                  <div className="store-net-head"><NetworkBadge code="MTN" /><h3>{label}</h3><span>{ex.length} bundle{ex.length === 1 ? '' : 's'}</span></div>
                   <p className="small muted" style={{ margin: '-4px 0 10px' }}>A separate MTN package with its own prices.</p>
                   <div className="bcard-grid store-grid">
                     {ex.map((p) => <BundleCard key={p.id} p={{ ...p, feeMinor: 0 } as any} onBuy={() => setPick(p.id)} />)}
                   </div>
-                </section>}
+                </section>)}
                 {code === 'MTN' && extras && <StoreExtras slug={s.slug} x={extras} />}</Fragment>
               );
             })}

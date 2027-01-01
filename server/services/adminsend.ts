@@ -6,11 +6,13 @@ import { one, q, tx } from '../db/pool.js';
 import { accessToken, humanCode, sha256 } from '../lib/crypto.js';
 import { formatGhs, noEmailFor, normalizeGhPhone } from '../lib/util.js';
 import { HttpError, type Ctx } from '../http/core.js';
-import { DB_EXPRESS, adapterFor, isAdapterReady, type DeliveryRequest, type DeliveryResult } from '../suppliers/adapters.js';
+import { DB_EXPRESS, DH_INSTANT, adapterFor, isAdapterReady, type DeliveryRequest, type DeliveryResult } from '../suppliers/adapters.js';
 import { addEvent, applyDeliveryResult, openOrderForNumber, transition } from './orders.js';
 import { audit } from './audit.js';
+import { lineOf } from './express.js';
 
 export const ADMIN_SEND_MAX = 30;
+const sellsInstant = (adapter: unknown) => /^datahub(:|$)/.test(String(adapter));
 const sellsExpress = (adapter: unknown) => /^(databosshub|myztadata)(:|$)/.test(String(adapter));
 
 export interface AdminSendInput { supplierId: number; productId: number; phones: string[]; batchKey: string; note?: string | null; confirm: boolean }
@@ -18,8 +20,8 @@ export interface AdminSendInput { supplierId: number; productId: number; phones:
 function requestFor(product: any, recipient: string, requestId: string): DeliveryRequest {
   // Product codes belong to whichever supplier the bundle is normally routed to, so they are not reused here:
   // the supplier is told the bundle size (GB) and each adapter turns that into its own plan.
-  // MTN Express is the one exception: its code only means something at DataBossHub and MyZtaData (checked before sending).
-  return { requestId, kind: 'data', network: product.network_code, recipient, productCode: product.category === 'express' ? DB_EXPRESS : null, faceValueMinor: null, dataMb: product.data_mb ?? null };
+  // MTN Express and MTN Instant are the exceptions: their codes only mean something at their own suppliers (checked before sending).
+  return { requestId, kind: 'data', network: product.network_code, recipient, productCode: ({ express: DB_EXPRESS, instant: DH_INSTANT } as const)[lineOf(product)!] ?? null, faceValueMinor: null, dataMb: product.data_mb ?? null };
 }
 
 /** Checks everything BEFORE anything is sent. Returns the clean list of numbers, the supplier and the bundle. */
@@ -32,7 +34,8 @@ export async function previewAdminSend(input: Pick<AdminSendInput, 'supplierId' 
   const product = await one('SELECT * FROM products WHERE id = $1', [input.productId]);
   if (!product || product.kind !== 'data') throw new HttpError(400, 'Choose a data bundle', 'bad_request');
   if (!product.data_mb) throw new HttpError(400, 'That bundle has no data size set', 'bad_request');
-  if (product.category === 'express' && !sellsExpress(supplier.adapter)) throw new HttpError(400, 'MTN Express can only be sent through DataBossHub or MyZtaData', 'unsupported');
+  if (lineOf(product) === 'instant' && !sellsInstant(supplier.adapter)) throw new HttpError(400, 'MTN Instant can only be sent through Datahub', 'unsupported');
+  if (lineOf(product) === 'express' && !sellsExpress(supplier.adapter)) throw new HttpError(400, 'MTN Express can only be sent through DataBossHub or MyZtaData', 'unsupported');
 
   const phones: string[] = []; const bad: string[] = [];
   for (const raw of input.phones) {
@@ -104,9 +107,9 @@ export async function adminSend(ctx: Ctx, input: AdminSendInput) {
 /** Everything the page needs: connected suppliers with balances, and the live data bundles. */
 export async function adminSendOptions() {
   const sups = (await q('SELECT * FROM suppliers ORDER BY id')).filter((s) => adapterFor(s.adapter)?.automated && isAdapterReady(s.adapter))
-    .map((s) => ({ id: Number(s.id), name: s.name as string, express: sellsExpress(s.adapter), isEnabled: !!s.is_enabled, balanceMinor: s.balance_minor === null ? null : Number(s.balance_minor) }));
-  const prods = (await q(`SELECT id, network_code, name, category, data_mb, cost_minor, price_minor, status FROM products WHERE kind = 'data' AND data_mb IS NOT NULL AND status <> 'draft' ORDER BY network_code, data_mb`))
-    .map((p) => ({ id: Number(p.id), network: p.network_code as string, name: p.name as string, express: p.category === 'express', gb: Number(p.data_mb) / 1024, costMinor: p.cost_minor === null ? null : Number(p.cost_minor), status: p.status }));
+    .map((s) => ({ id: Number(s.id), name: s.name as string, express: sellsExpress(s.adapter), instant: sellsInstant(s.adapter), isEnabled: !!s.is_enabled, balanceMinor: s.balance_minor === null ? null : Number(s.balance_minor) }));
+  const prods = (await q(`SELECT id, network_code, name, category, supplier_product_code, data_mb, cost_minor, price_minor, status FROM products WHERE kind = 'data' AND data_mb IS NOT NULL AND status <> 'draft' ORDER BY network_code, data_mb`))
+    .map((p) => ({ id: Number(p.id), network: p.network_code as string, name: p.name as string, express: lineOf(p) === 'express', instant: lineOf(p) === 'instant', gb: Number(p.data_mb) / 1024, costMinor: p.cost_minor === null ? null : Number(p.cost_minor), status: p.status }));
   const recent = (await q(`SELECT o.reference, o.recipient_phone, o.status, o.created_at, o.delivered_at, o.product_snapshot->>'name' AS product, s.name AS supplier
       FROM orders o LEFT JOIN suppliers s ON s.id = o.supplier_id
       WHERE o.is_test AND o.user_id IS NULL AND o.product_snapshot->>'admin_placed' = 'true' ORDER BY o.id DESC LIMIT 12`))

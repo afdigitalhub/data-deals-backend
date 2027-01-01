@@ -155,12 +155,13 @@ export function registerAdminRoutes(r: Router) {
   });
 
   // ---------- MTN Express (its own package and prices) ----------
-  r.get('/api/admin/express', requirePerm('orders.view'), async () => expressAdmin());
+  const zLine = z.enum(['express', 'instant']).default('express');
+  r.get('/api/admin/express', requirePerm('orders.view'), async (ctx) => expressAdmin(zLine.parse(ctx.query.get('line') || undefined)));
   r.put('/api/admin/express/prices', requirePerm('products.manage'), async (ctx) => {
-    const b = z.object({ items: z.array(z.object({ id: zId, price_minor: z.number().int().positive().max(10_000_000) })).min(1).max(60) }).parse(ctx.body);
-    return setExpressPrices(ctx, b.items);
+    const b = z.object({ items: z.array(z.object({ id: zId, price_minor: z.number().int().positive().max(10_000_000), cost_minor: z.number().int().positive().max(10_000_000).optional() })).min(1).max(60), line: zLine }).parse(ctx.body);
+    return setExpressPrices(ctx, b.items, b.line);
   });
-  r.post('/api/admin/express/switch', requirePerm('products.manage'), async (ctx) => switchExpress(ctx, z.object({ on: z.boolean() }).parse(ctx.body).on));
+  r.post('/api/admin/express/switch', requirePerm('products.manage'), async (ctx) => { const b = z.object({ on: z.boolean(), line: zLine }).parse(ctx.body); return switchExpress(ctx, b.on, b.line); });
   r.post('/api/admin/express/costs', requirePerm('products.manage'), async (ctx) => refreshExpressCosts(ctx));
 
   // ---------- Products ----------
@@ -187,7 +188,7 @@ export function registerAdminRoutes(r: Router) {
     const row = await tx(async (db) => {
       const before = await one('SELECT * FROM products WHERE id = $1 FOR UPDATE', [id], db);
       if (!before) throw notFound('Product not found');
-      if (before.category === 'express') throw conflict('Use the MTN Express box on the Products page for this one.');
+      if (before.category === 'express') throw conflict('Use the MTN Express or MTN Instant box on the Products page for this one.');
       if (before.kind !== b.kind) throw conflict('Product type cannot be changed. Create a new product instead.');
       const vals = PRODUCT_COLS.map((c) => ((b as any)[c] === undefined ? null : (b as any)[c]));
       const after = await one(`UPDATE products SET ${PRODUCT_COLS.map((c, i) => `${c} = $${i + 2}`).join(', ')}, updated_by = $${PRODUCT_COLS.length + 2}, updated_at = now() WHERE id = $1 RETURNING *`,
@@ -216,7 +217,7 @@ export function registerAdminRoutes(r: Router) {
     const row = await tx(async (db) => {
       const before = await one('SELECT * FROM products WHERE id = $1 FOR UPDATE', [id], db);
       if (!before) throw notFound('Product not found');
-      if (before.category === 'express') throw conflict('Use the MTN Express box on the Products page for this one.');
+      if (before.category === 'express') throw conflict('Use the MTN Express or MTN Instant box on the Products page for this one.');
       if (status === 'live') {
         if (!confirm_pricing) throw conflict('Confirm that the price is correct and approved for live sale', 'confirm_required');
         const sup = before.supplier_id ? await one('SELECT * FROM suppliers WHERE id = $1', [before.supplier_id], db) : null;

@@ -25,6 +25,7 @@ const PAGES: Record<string, PageMeta> = {
   '/airtime': { title: 'Buy Airtime Online — MTN, Telecel, AT | AIG Data Solution', description: 'Top up airtime for any MTN, Telecel or AT number in Ghana. Pay with Mobile Money or card.', index: true },
   '/data-bundles': { title: 'Data Bundles — MTN, Telecel, AT | AIG Data Solution', description: 'Browse daily, weekly and monthly data bundles for MTN, Telecel and AT. Clear prices, no surprises.', index: true },
   '/express': { title: 'MTN Express | AIG Data Solution', description: 'MTN Express data from AIG Data Solution, a separate MTN package with its own prices.', index: false },
+  '/instant': { title: 'MTN Instant | AIG Data Solution', description: 'MTN Instant data from AIG Data Solution, a separate MTN package with its own prices.', index: false },
   '/rates': { title: 'Rates & Prices | AIG Data Solution', description: 'Current AIG Data Solution prices for data bundles and airtime on MTN, Telecel and AT.', index: true },
   '/how-it-works': { title: 'How It Works | AIG Data Solution', description: 'Choose a network, enter the number, pick a bundle and pay. Here is exactly what happens after you pay.', index: true },
   '/notifications': { title: 'Notification settings | AIG Data Solution', description: 'Manage AIG Data Solution notifications on this device.', index: false },

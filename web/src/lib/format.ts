@@ -56,6 +56,8 @@ export const NETWORK_META: Record<string, { name: string; color: string; ink: st
 };
 
 export const CATEGORY_LABEL: Record<string, string> = { daily: 'Daily', weekly: 'Weekly', monthly: 'Monthly', non_expiry: 'Non-expiry', other: 'Standard', airtime: 'Airtime', express: 'MTN Express' };
+/** MTN Express and MTN Instant share one protected category; the name says which one a bundle is. */
+export const lineName = (p: { name?: string } | null | undefined) => (p?.name?.startsWith('MTN Instant') ? 'MTN Instant' : 'MTN Express');
 /** The size of an ordered bundle in words. MTN Express always says so, so nobody mixes it up with the normal bundle. */
 export const orderedSize = (p: { name?: string; data_mb?: number | null; category?: string } | null | undefined) => (p?.category !== 'express' && p?.data_mb ? dataSize(p.data_mb) : p?.name);
 

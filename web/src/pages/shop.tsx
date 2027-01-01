@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useApp, type Product } from '../lib/app-state';
-import { validityText, CATEGORY_LABEL, NETWORK_META, dataSize, ghs, normalizePhone } from '../lib/format';
+import { validityText, CATEGORY_LABEL, NETWORK_META, dataSize, ghs, lineName, normalizePhone } from '../lib/format';
 import { Link, navigate, useLocation, usePageTitle } from '../lib/router';
 import { SiteLayout } from '../components/layout';
 import { BuyWidget, PhoneInput, checkoutUrl, productLabel } from '../components/BuyWidget';
@@ -232,7 +232,7 @@ export function BundleCard({ p, onBuy }: { p: Product; onBuy?: () => void }) {
   const chip = validityChip(p.validity, p.category);
   return (
     <div className={`bcard${p.soldOut ? ' is-out' : ''}`} data-net={p.network}>
-      <div className="bcard-top"><NetworkBadge code={p.network} size="sm" /><span className="bcard-net">{p.category === 'express' ? 'MTN Express' : <NetworkName code={p.network} />}</span></div>
+      <div className="bcard-top"><NetworkBadge code={p.network} size="sm" /><span className="bcard-net">{p.category === 'express' ? lineName(p) : <NetworkName code={p.network} />}</span></div>
       <SizeText mb={p.dataMb} name={p.name} />
       {chip && <span className="bcard-chip">{chip}</span>}
       <div className="bcard-bottom">
@@ -309,6 +309,7 @@ export function DataBundlesPage() {
               <button key={c} className={`chip ${cat === c ? 'active' : ''}`} onClick={() => setCat(c)}>{c === 'all' ? 'All' : CATEGORY_LABEL[c]}</button>
             ))}
             {network === 'MTN' && config?.expressOn && <Link to="/express" className="chip exp-chip">MTN Express<IcArrow aria-hidden="true" width={14} height={14} /></Link>}
+            {network === 'MTN' && config?.instantOn && <Link to="/instant" className="chip exp-chip">MTN Instant<IcArrow aria-hidden="true" width={14} height={14} /></Link>}
           </div>
           <div className="row" style={{ flex: '1 1 300px', justifyContent: 'flex-end' }}>
             <div className="input-group" style={{ flex: 1, maxWidth: 260 }}>

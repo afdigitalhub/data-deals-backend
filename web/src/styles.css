@@ -3979,7 +3979,9 @@ html body .drun-over .btn { background: #FFD34D; border-color: #FFD34D; color: #
 }
 .exp-chip { flex: none; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
 .net-tabs .exp-tab { grid-column: 1 / -1; white-space: nowrap; }
-.exp-jump { margin: 0 0 10px; }
+.exp-jumps { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; }
+.exb-in.is-cost { max-width: 128px; }
+@media (max-width: 640px) { .exb-row > span[data-l] { align-self: start; font-size: .9rem; } .exb-in.is-cost { min-height: 40px; padding: 0 8px; margin-top: 2px; } .exb-in.is-cost input { font-size: 16px; font-weight: 600; letter-spacing: -.02em; } }
 /* Share and earn: comes and goes, bottom left */
 .share-fab { position: fixed; left: 12px; bottom: calc(86px + env(safe-area-inset-bottom)); z-index: 45; display: grid; place-items: center; width: 46px; height: 46px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); box-shadow: 0 6px 18px rgba(16,24,32,.16); cursor: pointer; animation: chan-in .35s ease-out; } .share-fab svg { color: var(--brand-text); }
 html body .share-fab:focus-visible { outline: 3px solid var(--brand-text); outline-offset: 2px; }

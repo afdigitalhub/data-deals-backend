@@ -18,6 +18,7 @@ export interface PublicConfig {
   communityOn?: boolean;
   shaizyOn?: boolean;
   expressOn?: boolean;
+  instantOn?: boolean;
   wallet?: { enabled: boolean; minDepositMinor: number; maxDepositMinor: number };
   refundWindowDays: number;
   paymentNumbers?: { label: string; number: string; name: string }[];

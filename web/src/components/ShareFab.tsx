@@ -9,7 +9,7 @@ import { useStoreBrand } from '../lib/storebrand';
 import { IcShare, IcWhatsApp } from './icons';
 import { CopyButton, Modal } from './ui';
 
-const PAGES = ['/', '/data-bundles', '/express', '/account', '/account/orders', '/track'];
+const PAGES = ['/', '/data-bundles', '/express', '/instant', '/account', '/account/orders', '/track'];
 type Invite = { link: string; amountMinor: number; paidByStore: boolean };
 const seen = new Map<string, { at: number; p: Promise<Invite | null> }>();
 

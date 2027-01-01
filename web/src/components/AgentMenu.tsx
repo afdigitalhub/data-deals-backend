@@ -24,7 +24,7 @@ export function AgentMenu({ icons, tone, path, staff, onClose }: { icons: Record
   // The same balance the withdrawal itself is checked against, read fresh every time the menu opens.
   useEffect(() => { let on = true; get('/api/agent/withdrawals').then((r) => { if (on) setMoney(r); }).catch(() => { if (on) setBad(true); }); return () => { on = false; }; }, []);
   if (!user || !agent) return null;
-  const groups = agentMenu({ signedIn: true, isAgent: true, isSubAgent: agent.isSubAgent, whatsapp: config?.business.whatsappNumber, community: config?.communityOn !== false, shaizy: config?.shaizyOn !== false, express: !!config?.expressOn, offers: config?.offers });
+  const groups = agentMenu({ signedIn: true, isAgent: true, isSubAgent: agent.isSubAgent, whatsapp: config?.business.whatsappNumber, community: config?.communityOn !== false, shaizy: config?.shaizyOn !== false, express: !!config?.expressOn, instant: !!config?.instantOn, offers: config?.offers });
   const open = !agent.closedReason; const min = money?.minWithdrawalMinor ?? 0;
   const tile = (i: { to: string; label: string; icon: MenuIcon }) => <span className="di-ic" data-tone={tone(i.to, i.label)} aria-hidden="true">{icons[i.icon]}</span>;
   const row = (i: { to: string; label: string; icon: MenuIcon; external?: boolean }) => i.external
