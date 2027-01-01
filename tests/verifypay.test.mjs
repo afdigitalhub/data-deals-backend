@@ -56,3 +56,18 @@ test('every tab of the live activity feed opens on its own', async () => {
     assert.equal((await owner.get(`/api/admin/command/feed?types=${t}&limit=40`)).status, 200, t);
   }
 });
+
+test('orders the supplier refused first and took much later count from when it took them, not from payment', async () => {
+  const { liveDelivery, clearLiveCache, clearEtaCache } = await import('../dist/server/services/eta.js');
+  const sup = Number((await sql('SELECT id FROM suppliers ORDER BY id LIMIT 1'))[0].id); const refs = [];
+  await sql(`UPDATE orders SET paid_at = now() - interval '2 days', delivered_at = NULL, status = 'refunded'`);
+  for (let i = 0; i < 2; i++) { const r = (await checkout(new Client(), product, { recipient_phone: `02410008${10 + i}` })).data.reference; await payOrder(r); refs.push(r); }
+  await sql(`UPDATE orders SET status = 'processing', supplier_id = $2, paid_at = now() - interval '113 minutes' WHERE reference = ANY($1)`, [refs, sup]);
+  await sql(`DELETE FROM delivery_attempts WHERE order_id IN (SELECT id FROM orders WHERE reference = ANY($1))`, [refs]);
+  const add = (n, status, mins) => sql(`INSERT INTO delivery_attempts (order_id, attempt_no, supplier_id, request_id, status, started_at) SELECT id, $2, $3, reference || '-T' || $2::int, $4, now() - make_interval(mins => $5) FROM orders WHERE reference = ANY($1)`, [refs, n, sup, status, mins]);
+  const look = async () => { clearLiveCache(); clearEtaCache(); return liveDelivery('MTN'); };
+  await add(1, 'failed', 113); await add(2, 'pending', 14);
+  assert.equal((await look()).state, 'normal', 'taken 14 minutes ago: not slow');
+  await sql(`UPDATE delivery_attempts SET started_at = now() - interval '40 minutes' WHERE attempt_no = 2 AND request_id LIKE '%-T2'`);
+  const d = await look(); assert.equal(d.state, 'slow'); assert.ok(d.minutes >= 40 && d.minutes <= 50, `the real wait, not two hours: ${d.minutes}`);
+});
