@@ -43,3 +43,6 @@ if (!serverOnly) {
   console.log('web:', sizes.join(', '));
 }
 console.log(`build ok in ${Date.now() - t0}ms`);
+
+// On the server TEMPO also gets his own voice. Without it everything else still works.
+if (process.env.RENDER_SERVICE_TYPE === 'web' || process.env.WITH_VOICE) { const { getVoice } = await import('./tools/get-voice.mjs'); console.log('voice:', await getVoice().catch((e) => `not available (${e.message})`)); }

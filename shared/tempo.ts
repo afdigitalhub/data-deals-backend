@@ -347,6 +347,12 @@ export function appLink(url: string, agent: string): string | null {
   return `intent://${url.replace(/^https:\/\//, '')}#Intent;scheme=https;package=${s.app};S.browser_fallback_url=${encodeURIComponent(url)};end`;
 }
 
+/** A long answer is spoken in short pieces. The first piece is the shortest, so he starts to talk at once. */
+export function pieces(text: string): string[] {
+  const out: string[] = []; for (const p of text.match(/[^.!?\n]+[.!?]*["”']?\s*/g) ?? [text]) { const q = p.trim(); if (!q) continue; const last = out[out.length - 1]; if (last !== undefined && (out.length > 1 ? last.length + q.length < 190 : last.length < 24)) out[out.length - 1] = `${last} ${q}`; else out.push(q); }
+  return out.flatMap((p) => (p.length <= 380 ? [p] : p.match(/.{1,360}(?:\s|$)/g) ?? [p]));
+}
+
 const PICK = <T,>(a: T[], n = Math.random()) => a[Math.floor(n * a.length) % a.length]!;
 /** What TEMPO says back for greetings and thanks, in the same street he used. */
 export function street(kind: 'hello' | 'how' | 'thanks' | 'who' | 'check' | 'lost', v: Vibe, name: string, n = Math.random()): string {

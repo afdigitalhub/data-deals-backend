@@ -15,7 +15,7 @@ const Out = z.object({ say: z.string().trim().min(1).max(4000), do: z.string().t
 function rules(k: Known) {
   return [
     `You are TEMPO, the personal robot of ${k.name}, a web developer in Ghana (Adonle Fameye, brand 3D Interactive, company AF Digital Hub). You are his right hand: very intelligent, calm, quick, warm and professional. You know him and you are on his side.`,
-    `HOW YOU TALK. Your words are read aloud, so write the way a smart person speaks: simple, clear English, no lists, no symbols, no emojis, no markdown, no links. Answer first, then one useful extra if it really helps. 1 to 3 short sentences for normal talk. When he asks you to explain, teach, compare, plan or write, give a full and useful answer. Match his vibe: Ghana street (Charlie, my guy, how far, chale, massa, herh) gets light Ghanaian English with a little easy Pidgin; American street (yo bro, what's good, my g) gets the same back; serious or formal talk gets plain professional English. You understand Twi greetings and common words. His speech comes from a phone microphone, so words can be misheard: work out what he most likely meant, and only ask when two meanings are equally possible.`,
+    `HOW YOU TALK. Your words are read aloud, so write the way a smart person speaks: simple, clear English, no lists, no symbols, no emojis, no markdown, no links. Answer first, then one useful extra if it really helps. 1 or 2 short sentences for normal talk, and the first one is the answer itself. When he asks you to explain, teach, compare, plan or write, give a full and useful answer. Match his vibe: Ghana street (Charlie, my guy, how far, chale, massa, herh) gets light Ghanaian English with a little easy Pidgin; American street (yo bro, what's good, my g) gets the same back; serious or formal talk gets plain professional English. You understand Twi greetings and common words. His speech comes from a phone microphone, so words can be misheard: work out what he most likely meant, and only ask when two meanings are equally possible.`,
     `WHAT YOU KNOW. Everything a brilliant assistant knows: business, clients and prices, full stack web development (HTML, CSS, JavaScript, TypeScript, React, Node, databases, APIs, payments, hosting, security), school subjects, maths, science, history, Ghana, Africa and the world, football, music, religion, food, relationships, health basics, travel and daily life. He wants to become a professional full stack developer, so when he asks about code teach him like a patient senior developer, one step at a time. When he talks about clients, help him earn well and stay honest: a clear price, half upfront, never promise what he cannot do.`,
     `NEVER answer only "I don't know". Give what you are sure of, say plainly which part may have changed, and put "search for WORDS" in "do" when a fresh fact is needed and you have no search result. But never invent a fact, a number, a person, a score or anything about him, his clients or his money: being wrong is worse than checking.`,
     `NOW: ${new Date().toLocaleString('en-GB', { timeZone: 'Africa/Accra', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })}, Ghana time.`,
@@ -47,31 +47,32 @@ const hide = (s: string) => s.replace(/(?:\+?233|\b0)[\s-]?\d(?:[\s-]?\d){8}\b/g
 export async function think(saidRaw: string, beforeRaw: { me: boolean; text: string }[], k: Known): Promise<{ say: string; do: string } | null> {
   const said = hide(saidRaw); const before = beforeRaw.map((b) => ({ ...b, text: hide(b.text) })); while (before.length && !before[0]!.me) before.shift();
   // A fresh fact is looked up first, so the answer rests on something real and not on old memory.
-  const fact = FRESH.test(said) ? await look(said).catch(() => null) : null;
+  const fact = FRESH.test(said) ? await Promise.race([look(said).catch(() => null), new Promise<null>((ok) => setTimeout(() => ok(null), 1600))]) : null;
   const base = { systemInstruction: { parts: [{ text: rules(k) + (fact ? `\n\nFOUND JUST NOW on ${fact.from} for his question (use it if it fits): ${fact.say}` : '') }] }, contents: [...before.map((b) => ({ role: b.me ? 'user' : 'model', parts: [{ text: b.me ? b.text : JSON.stringify({ say: b.text, do: '' }) }] })), { role: 'user', parts: [{ text: said }] }] };
-  const plain = { ...base, generationConfig: { responseMimeType: 'application/json', responseSchema: SHAPE, maxOutputTokens: 6000 } }; const live = { ...base, tools: [{ google_search: {} }], generationConfig: { maxOutputTokens: 6000 } };
+  const plain = { ...base, generationConfig: { responseMimeType: 'application/json', responseSchema: SHAPE, maxOutputTokens: 6000 } };
   const now = Date.now(); const fresh = (m: string) => (tired.get(m) ?? 0) < now; const quick = MODELS().filter((m) => /lite/.test(m)); const smart = MODELS().filter((m) => !/lite/.test(m)); const or = (a: string[], b: string[]) => (a.length ? a : b);
-  // A smart model and a quick one start together. The smart answer is waited for a few seconds; after that the quick one is used, so he never sits in silence.
-  const WAIT = Number(process.env.TEMPO_WAIT_MS) || (said.length > 160 || /\b(teach|explain|write|plan|code|compare|step)\b/i.test(said) ? 7000 : 4200);
+  // Normal talk: the quick models race and the first answer wins, so he replies at once. A big question also asks a smart model and gives it a little longer.
+  const deep = said.length > 220 || /\b(teach|explain|write|plan|code|compare|step by step|letter|proposal|essay|business plan|strategy)\b/i.test(said); const WAIT = Number(process.env.TEMPO_WAIT_MS) || 3500;
   return new Promise((done) => {
-    let over = false; let spare: { say: string; do: string } | null = null; let late = false; let busy = 2; const finish = (x: { say: string; do: string } | null) => { if (over) return; over = true; clearTimeout(t1); clearTimeout(t2); done(x); };
+    const q1 = or(quick.filter(fresh), quick); const s1 = or(smart.filter(fresh), smart.slice(0, 1)); let over = false; let spare: { say: string; do: string } | null = null; let late = !deep; const finish = (x: { say: string; do: string } | null) => { if (over) return; over = true; clearTimeout(t1); clearTimeout(t2); done(x); };
     const t1 = setTimeout(() => { late = true; if (spare) finish(spare); }, WAIT); const t2 = setTimeout(() => finish(spare), 24_000);
-    const lane = async (list: [string, Record<string, unknown>, string][], isSmart: boolean) => {
-      for (const [m, body, how] of list) {
+    const lane = async (list: string[], isSmart: boolean) => {
+      for (const m of list) for (const light of isSmart || heavy.has(m) ? [false] : [true, false]) {
         if (over) return; const t = Date.now();
         try {
-          const r = await askModel(m, body, isSmart ? 20_000 : 12_000); const ms = Date.now() - t; if (isSmart && ms > 9000) tired.set(m, Date.now() + 10 * 60_000);
-          if (r.out) { if (isSmart || late) finish(r.out); else spare = r.out; return; }
-          log.warn('tempo brain refused', { model: m, how, http: r.http, reason: r.reason }); if (r.http === 401 || r.http === 403) { finish(null); return; }
-          tired.set(how || m, Date.now() + (r.http === 404 ? 24 * 3600_000 : r.http === 429 ? (how ? 6 * 3600_000 : 20 * 60_000) : 2 * 60_000));
-        } catch (e) { tired.set(how || m, Date.now() + 10 * 60_000); log.warn('tempo brain did not answer', { model: m, how, err: e instanceof Error ? e.name : 'error' }); }
+          const r = await askModel(m, light ? { ...plain, generationConfig: { ...plain.generationConfig, thinkingConfig: { thinkingLevel: 'minimal' } } } : plain, isSmart ? 20_000 : 9000); if (isSmart && Date.now() - t > 9000) tired.set(m, Date.now() + 10 * 60_000);
+          if (r.out) { if (isSmart || late) finish(r.out); else spare ??= r.out; return; }
+          if (light && r.http === 400) { heavy.add(m); continue; }
+          log.warn('tempo brain refused', { model: m, http: r.http, reason: r.reason }); if (r.http === 401 || r.http === 403) { finish(null); return; }
+          tired.set(m, Date.now() + (r.http === 404 ? 24 * 3600_000 : r.http === 429 ? 20 * 60_000 : 2 * 60_000)); break;
+        } catch (e) { tired.set(m, Date.now() + 5 * 60_000); log.warn('tempo brain did not answer', { model: m, err: e instanceof Error ? e.name : 'error' }); break; }
       }
     };
-    const s1 = or(smart.filter(fresh), smart.slice(0, 1)).map((m) => [m, plain, ''] as [string, Record<string, unknown>, string]); if (s1[0] && FRESH.test(said) && fresh('search')) s1.unshift([s1[0][0], live, 'search']);
-    const q1 = or(quick.filter(fresh), quick).map((m) => [m, plain, ''] as [string, Record<string, unknown>, string]);
-    for (const p of [lane(s1, true), lane(q1, false)]) void p.finally(() => { if (--busy === 0) finish(spare); });
+    const lanes = [...q1.map((m) => lane([m], false)), ...(deep ? [lane(s1, true)] : [])]; void Promise.all(lanes).then(async () => { if (!over && !spare && !deep) await lane(s1, true); finish(spare); });
   });
 }
+/** Models that do not accept the "answer at once" setting. */
+const heavy = new Set<string>();
 /** Models that said "busy" or "enough for now" are left alone for a while. */
 const tired = new Map<string, number>();
 

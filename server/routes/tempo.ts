@@ -10,7 +10,9 @@ import { look } from '../lib/look.js';
 import { arm, ringKey } from '../lib/ring.js';
 import { isAllowedPushEndpoint } from '../lib/webpush.js';
 import { config } from '../config.js';
-import { SITE_KEYS, TEMPO_SITES } from '../../shared/tempo.js';
+import { hasVoice, speech, warm } from '../lib/voice.js';
+import { guide } from '../../shared/guide.js';
+import { SITE_KEYS, TEMPO_SITES, pieces } from '../../shared/tempo.js';
 import { siteReports } from '../lib/sitereport.js';
 
 const ownerOnly = (ctx: Ctx) => { requireStaff(ctx); if (ctx.user!.role !== 'owner') throw new HttpError(403, 'Only the owner can use TEMPO', 'forbidden'); };
@@ -20,10 +22,16 @@ const zDue = z.string().datetime({ offset: true }).nullable();
 const MAX_ITEMS = 2000;
 
 export function registerTempoRoutes(r: Router) {
+  const sound = (ctx: Ctx, b: Buffer | null, cache: string) => { if (!b) throw new HttpError(503, 'No voice now', 'no_voice'); ctx.sent = true; ctx.res.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': String(b.length), 'Cache-Control': cache, 'X-Content-Type-Options': 'nosniff' }); ctx.res.end(b); };
+  r.get('/api/tempo/voice', ownerOnly, rateLimit('tempo-voice', 600, 10 * 60_000), async (ctx) => sound(ctx, await speech(String(ctx.query.get('t') || '')), 'private, max-age=3600'));
+  // The robot on the home page speaks with the same voice, but only his own prepared answers: visitors cannot make him say their words.
+  r.get('/api/guide-voice', rateLimit('guide-voice', 60, 10 * 60_000), async (ctx) => sound(ctx, await speech(pieces(guide(String(ctx.query.get('q') || '').slice(0, 300)).say)[Math.max(0, Math.min(20, Number(ctx.query.get('i')) || 0))] ?? ''), 'public, max-age=3600'));
+
   r.get('/api/tempo', ownerOnly, async (ctx) => {
+    void warm();
     const items = await q('SELECT * FROM tempo_items WHERE user_id = $1 ORDER BY created_at DESC, id DESC LIMIT 2000', [ctx.user!.id]);
     const enq = await q<any>(`SELECT name, service, created_at FROM enquiries WHERE status = 'new' ORDER BY created_at DESC LIMIT 20`);
-    return { name: ctx.user!.full_name.split(' ')[0], brain: brainOn(), ringKey: ringKey(), calls: (await q<any>(`SELECT id, text, due_at, status FROM tempo_calls WHERE user_id = $1 AND status IN ('waiting','ringing') ORDER BY due_at LIMIT 50`, [ctx.user!.id])).map(callView), items: items.map(view), enquiries: enq.map((e) => ({ name: e.name, service: e.service, createdAt: e.created_at })) };
+    return { name: ctx.user!.full_name.split(' ')[0], brain: brainOn(), voice: hasVoice(), ringKey: ringKey(), calls: (await q<any>(`SELECT id, text, due_at, status FROM tempo_calls WHERE user_id = $1 AND status IN ('waiting','ringing') ORDER BY due_at LIMIT 50`, [ctx.user!.id])).map(callView), items: items.map(view), enquiries: enq.map((e) => ({ name: e.name, service: e.service, createdAt: e.created_at })) };
   });
 
   r.post('/api/tempo/items', ownerOnly, rateLimit('tempo-add', 120, 10 * 60_000), async (ctx) => {

@@ -18,7 +18,7 @@ export function MeetTempo({ intl }: { intl: string }) {
   }, []);
   const ask = (text: string) => {
     const t = text.trim(); if (!t) return; setQ(''); const mine = ++turn.current; hush(); setMood('think');
-    setTimeout(() => { if (mine !== turn.current) return; const r = guide(t); setA(r); setMood('speak'); const rest = () => { if (mine === turn.current) setMood('rest'); }; if (loud) speak(r.say, rest); else setTimeout(rest, Math.min(5200, 900 + r.say.length * 32)); }, 420);
+    setTimeout(() => { if (mine !== turn.current) return; const r = guide(t); setA(r); setMood('speak'); const rest = () => { if (mine === turn.current) setMood('rest'); }; if (loud) speak(r.say, rest, (_p, i) => `/api/guide-voice?q=${encodeURIComponent(t.slice(0, 300))}&i=${i}`); else setTimeout(rest, Math.min(5200, 900 + r.say.length * 32)); }, 150);
   };
   const send = (e: FormEvent) => { e.preventDefault(); ask(q); };
   return (

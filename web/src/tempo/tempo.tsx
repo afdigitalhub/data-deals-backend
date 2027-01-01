@@ -173,7 +173,7 @@ export function TempoPage() {
   const listen = () => {
     if (!canHear) { setLine('This browser cannot listen. Open TEMPO in Chrome, or type below.'); return; }
     hush(); ear.current?.stop(); const mine = ++turn.current; setMood('listen'); setErr(''); if (L.current.dict === null) setHeard('');
-    ear.current = hear({
+    ear.current = hear({ quick: L.current.dict === null,
       onPart: (t) => { if (mine !== turn.current) return; pulse.current = 1; setHeard(t); },
       onEnd: (r) => {
         if (mine !== turn.current) return; ear.current = null;
