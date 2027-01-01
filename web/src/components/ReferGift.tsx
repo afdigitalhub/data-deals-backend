@@ -2,7 +2,7 @@
 import { useApp } from '../lib/app-state';
 import { ghs } from '../lib/format';
 import { Link } from '../lib/router';
-import { IcArrow, IcCheckCircle, IcGift, IcUsers, IcWhatsApp } from './icons';
+import { IcArrow, IcCheck, IcGift, IcUser, IcWhatsApp } from './icons';
 import { PrizeClaim } from './PrizeClaim';
 import { CopyButton } from './ui';
 
@@ -35,16 +35,28 @@ export function GiftPanel({ g, code, link }: { g: any; code: string; link: strin
             : <PrizeClaim prize={x.claim} url={`/api/rewards/gifts/${x.id}/claim`} label={x.label} />}
         </div>
       ))}
-      <div className="card rgift-panel">
-        <h2>Refer {g.friends} friends, get {prize} free</h2>
-        <div className="rgift-steps" role="progressbar" aria-valuemin={0} aria-valuemax={g.friends} aria-valuenow={g.have} aria-label="Friends who bought">
-          {g.friends <= 10 && Array.from({ length: g.friends }, (_, i) => <span key={i} className={i < g.have ? 'on' : ''}>{i < g.have ? <IcCheckCircle width={20} height={20} /> : <IcUsers width={18} height={18} />}</span>)}
+      <section className="rgp" aria-label={`Refer ${g.friends} friends, get ${prize} free`}>
+        <div className="rgp-top">
+          <div className="rgp-head">
+            <h2>Refer {g.friends} friends, get {prize} free</h2>
+            <span className="rgp-ticket" aria-hidden="true"><b>{size(g.dataMb)}</b><i>{NAME[g.network] ?? g.network}</i></span>
+          </div>
+          {g.friends <= 6 ? (
+            <div className="rgp-track" role="progressbar" aria-valuemin={0} aria-valuemax={g.friends} aria-valuenow={g.have} aria-label="Friends who bought">
+              {Array.from({ length: g.friends }, (_, i) => <span key={i} className={i < g.have ? 'on' : i === g.have ? 'next' : ''}><i>{i < g.have ? <IcCheck width={20} height={20} /> : <IcUser width={20} height={20} />}</i><small>Friend {i + 1}</small></span>)}
+              <span className="end"><i><IcGift width={22} height={22} /></i><small>{size(g.dataMb)} free</small></span>
+            </div>
+          ) : <div className="rgp-bar" role="progressbar" aria-valuemin={0} aria-valuemax={g.friends} aria-valuenow={g.have} aria-label="Friends who bought"><i style={{ width: `${Math.round((g.have / g.friends) * 100)}%` }} /></div>}
+          <p className="rgp-count"><b>{g.have} of {g.friends} friends bought.</b> {left} more to win.</p>
         </div>
-        <p className="rgift-count"><b>{g.have} of {g.friends} friends bought.</b> {left} more to win.</p>
-        <div className="rgift-code"><span>Your code</span><b>{code}</b><CopyButton text={code} label="Copy code" /></div>
-        <div className="store-link-bar flat"><span className="mono">{link.replace(/^https?:\/\//, '')}</span><CopyButton text={link} label="Copy link" /></div>
-        <a className="btn btn-whatsapp btn-block btn-lg" href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer"><IcWhatsApp width={20} height={20} aria-hidden="true" />Share on WhatsApp</a>
-      </div>
+        <div className="rgp-body">
+          <a className="btn btn-whatsapp btn-block btn-lg" href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer"><IcWhatsApp width={20} height={20} aria-hidden="true" />Share on WhatsApp</a>
+          <dl className="rgp-share">
+            <div><dt>Your link</dt><dd className="is-link">{link.replace(/^https?:\/\//, '')}</dd><CopyButton text={link} label="Copy link" /></div>
+            <div><dt>Your code</dt><dd className="is-code">{code}</dd><CopyButton text={code} label="Copy code" /></div>
+          </dl>
+        </div>
+      </section>
       <h2 className="rw-h2">How it works</h2>
       <ol className="rgift-how">
         <li><b>Share your link</b><span>Send it to friends who have never bought here.</span></li>
