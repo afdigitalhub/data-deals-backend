@@ -929,10 +929,36 @@ function WithdrawalCard({ w }: { w: any }) {
 
 function WithdrawShell({ embedded, children }: { embedded?: boolean; children: ReactNode }) { return embedded ? <>{children}</> : <AgentShell title="Withdrawals">{children}</AgentShell>; }
 
+/** The withdrawals themselves, with the filter. No sales and no profit here. */
+function WithdrawalHistory({ d }: { d: any }) {
+  const [wdFilter, setWdFilter] = useState<'all' | 'paid' | 'processing' | 'rejected'>('all');
+  return (
+    <>
+      <div className="wd-filters" role="tablist" aria-label="Filter withdrawals">
+        {([['all', 'All'], ['paid', 'Completed'], ['processing', 'Processing'], ['rejected', 'Rejected']] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={wdFilter === k} className={wdFilter === k ? 'on' : ''} onClick={() => setWdFilter(k)}>{l}</button>)}
+      </div>
+      {!d ? <Loading /> : d.withdrawals.length === 0 ? <div className="card"><Empty icon={<IcWallet />} title="No withdrawals yet" /></div> : d.withdrawals.filter((w: any) => wdFilter === 'all' || (wdFilter === 'processing' ? (w.status === 'requested' || w.status === 'processing') : w.status === wdFilter)).map((w: any) => <WithdrawalCard key={w.id} w={w} />)}
+    </>
+  );
+}
+
+/** "See my past withdrawals": only past withdrawals. */
+export function PastWithdrawalsPage() {
+  const [d, setD] = useState<any>(null);
+  const [err, setErr] = useState<unknown>(null);
+  useEffect(() => { get('/api/agent/withdrawals').then(setD).catch(setErr); }, []);
+  return (
+    <AgentShell title="Past withdrawals">
+      <h2 style={{ fontSize: '1.5rem' }}>Past withdrawals</h2>
+      {err ? <Alert>{errMsg(err)}</Alert> : <WithdrawalHistory d={d} />}
+      <div className="wd-more"><Link to="/agent/withdraw" className="link">Make a withdrawal</Link></div>
+    </AgentShell>
+  );
+}
+
 /** Straight to the form: what can be withdrawn and where to send it. Wallet, profit and history stay on the Profit page. */
 export const WithdrawPage = () => <AgentWithdrawals only />;
 export function AgentWithdrawals({ embedded, only }: { embedded?: boolean; only?: boolean } = {}) {
-  const [wdFilter, setWdFilter] = useState<'all' | 'paid' | 'processing' | 'rejected'>('all');
   const { user } = useApp();
   const [d, setD] = useState<any>(null);
   const [f, setF] = useState({ amount: '', network: 'MTN', number: user?.phone || '', name: user?.fullName || '' });
@@ -981,7 +1007,7 @@ export function AgentWithdrawals({ embedded, only }: { embedded?: boolean; only?
         {err && !fieldErr(err, 'number') && !fieldErr(err, 'name') && !fieldErr(err, 'pin') && !fieldErr(err, 'code') ? <div style={{ marginBottom: 12 }}><Alert>{errMsg(err)}</Alert></div> : null}
         <button className="btn btn-yellow btn-block btn-lg" disabled={busy || !f.amount}>{busy ? <Spinner /> : f.amount ? `Withdraw ${ghs(cedis(f.amount))}${d && d.feeBps > 0 ? ` · you get ${ghs(Math.max(0, cedis(f.amount) - Math.round(cedis(f.amount) * d.feeBps / 10000)))}` : ''}` : 'Withdraw'}</button>
       </form>
-      {only && <div className="wd-more">{sec && !showPin && <button type="button" className="link" onClick={() => setPinOpen(true)}>{sec.hasPin ? 'Change my PIN' : 'Set a withdrawal PIN'}</button>}<Link to="/agent/profit" className="link">See my past withdrawals</Link></div>}
+      {only && <div className="wd-more">{sec && !showPin && <button type="button" className="link" onClick={() => setPinOpen(true)}>{sec.hasPin ? 'Change my PIN' : 'Set a withdrawal PIN'}</button>}<Link to="/agent/withdrawals" className="link">See my past withdrawals</Link></div>}
       {showPin && <><h3 style={{ marginTop: 20 }}>Withdrawal PIN</h3>
       <form className="card" noValidate onSubmit={async (e) => {
         e.preventDefault(); setSetupMsg(null);
@@ -994,11 +1020,7 @@ export function AgentWithdrawals({ embedded, only }: { embedded?: boolean; only?
         {setupMsg && <div style={{ marginBottom: 10 }}><Alert kind={setupMsg.ok ? 'success' : 'error'}>{setupMsg.t}</Alert></div>}
         <button className="btn btn-dark btn-block" disabled={setup.pin.length < 4 || !setup.password}>{sec?.hasPin ? 'Change PIN' : 'Save PIN'}</button>
       </form></>}
-      {!only && <><h3 style={{ marginTop: 20 }}>Withdrawal history</h3>
-      <div className="wd-filters" role="tablist" aria-label="Filter withdrawals">
-        {([['all', 'All'], ['paid', 'Completed'], ['processing', 'Processing'], ['rejected', 'Rejected']] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={wdFilter === k} className={wdFilter === k ? 'on' : ''} onClick={() => setWdFilter(k)}>{l}</button>)}
-      </div>
-      {!d ? <Loading /> : d.withdrawals.length === 0 ? <div className="card"><Empty icon={<IcWallet />} title="No withdrawals yet" /></div> : d.withdrawals.filter((w: any) => wdFilter === 'all' || (wdFilter === 'processing' ? (w.status === 'requested' || w.status === 'processing') : w.status === wdFilter)).map((w: any) => <WithdrawalCard key={w.id} w={w} />)}</>}
+      {!only && <><h3 style={{ marginTop: 20 }}>Withdrawal history</h3><WithdrawalHistory d={d} /></>}
     </WithdrawShell>
   );
 }
@@ -1587,7 +1609,8 @@ export function AgentRoute({ path }: { path: string }) {
   if (path === '/agent/holds') return <AgentHolds />;
   if (path === '/agent/customers') return <AgentCustomers />;
   if (path === '/agent/withdraw') return <WithdrawPage />;
-  if (path === '/agent/withdrawals' || path === '/agent/profit') return <AgentProfit />;
+  if (path === '/agent/withdrawals') return <PastWithdrawalsPage />;
+  if (path === '/agent/profit') return <AgentProfit />;
   if (path === '/agent/subagents') return <AgentSubagents />;
   if (path === '/agent/leaderboard') return <AgentLeaderboard />;
   if (path === '/agent/settings') return <AgentSettings />;
