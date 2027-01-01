@@ -14,7 +14,7 @@ export function CalculatorPage() {
   usePageTitle('Data calculator');
   const { products, loadProducts, config } = useApp();
   const [h, setH] = useState<Record<string, number>>({ whatsapp: 2, facebook: 0.5, youtube: 0.5 });
-  const [q, setQ] = useState<Quality>(1); const [net, setNet] = useState('MTN'); const [span, setSpan] = useState<7 | 30>(30);
+  const [q, setQ] = useState<Quality>(1); const [net, setNet] = useState('MTN'); const [span, setSpan] = useState<1 | 7 | 30>(30);
   useEffect(() => { loadProducts().catch(() => {}); }, [loadProducts]);
   const day = dailyMb(h, q);
   const nets = config?.networks || []; const chosen = nets.some((n) => n.code === net) ? net : nets[0]?.code ?? 'MTN';
@@ -36,7 +36,7 @@ export function CalculatorPage() {
           <h2 className="live-h">You need about</h2>
           <dl className="calc-sum"><div><dt>A day</dt><dd>{size(day)}</dd></div><div><dt>A week</dt><dd>{size(day * 7)}</dd></div><div><dt>A month</dt><dd>{size(day * 30)}</dd></div></dl>
           <h2 className="live-h" style={{ marginTop: 18 }}>Bundle for you</h2>
-          <div className="seg" role="radiogroup" aria-label="Buy for">{([[7, 'One week'], [30, 'One month']] as const).map(([v, l]) => <button key={v} type="button" role="radio" aria-checked={span === v} className={span === v ? 'active' : ''} onClick={() => setSpan(v)}>{l}</button>)}</div>
+          <div className="seg" role="radiogroup" aria-label="Buy for">{([[1, 'One day'], [7, 'One week'], [30, 'One month']] as const).map(([v, l]) => <button key={v} type="button" role="radio" aria-checked={span === v} className={span === v ? 'active' : ''} onClick={() => setSpan(v)}>{l}</button>)}</div>
           <div className="calc-nets" role="radiogroup" aria-label="Network">{nets.map((n) => <button key={n.code} type="button" role="radio" aria-checked={chosen === n.code} className={`chip ${chosen === n.code ? 'active' : ''}`} onClick={() => setNet(n.code)}>{NETWORK_META[n.code]?.name || n.name}</button>)}</div>
           {day === 0 ? <p className="muted">Choose at least one app to see a bundle.</p> : !products ? <div className="skeleton" style={{ height: 90 }} /> : !best ? <p className="muted">No {NETWORK_META[chosen]?.name} bundle is on sale right now. Try another network.</p> : (
             <>

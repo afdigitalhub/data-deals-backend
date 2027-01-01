@@ -3,7 +3,7 @@ import { NOT_VERIFIED_NOTE, UNVERIFIED_BLOCK_NOTE, UNVERIFIED_PENDING_NOTE, ghCl
 import { Link } from '../lib/router';
 import { post, safeStorage } from '../lib/api';
 import { useAskAgain } from '../lib/number-check';
-import { ListChecks, Zap, ChevronDown, Flame, Gauge, Clock, Hourglass, ShieldCheck } from 'lucide-react';
+import { Zap, Flame, Gauge, Clock, Hourglass, ShieldCheck, ArrowRight, SearchCheck } from 'lucide-react';
 import { Modal, NetText, NetworkBadge, errMsg } from './ui';
 import { TrackLookup } from './TrackLookup';
 import { IcArrow, IcBadgeCheck, IcCard, IcClock, IcAlert, IcList } from './icons';
@@ -202,14 +202,13 @@ export function BuyNotice() {
   );
 }
 
-/** "Not sure about a number? Check it first": opens right here, no new page. Shows where the number stands. */
+/** "Verify a number first": opens right here, no new page. Shows where the number stands. */
 export function NumberCheckLink({ network }: { network?: string | null }) {
   const [open, setOpen] = useState(false);
   const [phone, setPhone] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [res, setRes] = useState<any>(null);
-  const label = network === 'TELECEL' ? 'a Telecel' : network === 'AT' ? 'an AirtelTigo' : 'an MTN';
   const run = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true); setErr(null); setRes(null);
     try { setRes(await post('/api/public/number-check', { phone, network: network || null })); } catch (x) { setErr(errMsg(x)); } finally { setBusy(false); }
@@ -218,9 +217,9 @@ export function NumberCheckLink({ network }: { network?: string | null }) {
   return (
     <div className={`ncheck ${open ? 'open' : ''}`}>
       <button type="button" className="ncheck-link" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <span className="ncheck-ic"><ListChecks aria-hidden="true" size={18} /></span>
-        <span><b>Not sure about {label} number?</b> Check it first</span>
-        <ChevronDown className="ncheck-chev" aria-hidden="true" size={18} />
+        <span className="ncheck-ic"><SearchCheck aria-hidden="true" size={22} strokeWidth={2.1} /></span>
+        <span><b>Verify a number first</b><small>New line? Check it can be served before you buy.</small></span>
+        <ArrowRight className="ncheck-chev" aria-hidden="true" size={20} />
       </button>
       {open && (
         <div className="ncheck-body">

@@ -468,7 +468,7 @@ function RefundsTab() {
 // Messages
 // =====================================================================================
 type Aud = { type: string; agent_id?: number; phone?: string; days?: number; phones?: string[] };
-const AUD_LABEL: Record<string, string> = { all_customers: 'All customers', all_agents: 'All agents', all_subagents: 'All resellers', agent_customers: "One agent's customers", recent_buyers: 'Recent buyers', unverified_numbers: 'Unverified and blocked numbers', single: 'One number' };
+const AUD_LABEL: Record<string, string> = { everyone: 'Everyone (customers, agents and sub agents)', all_customers: 'All customers', all_agents: 'All agents', all_subagents: 'All sub agents', phones: 'Choose people',  agent_customers: "One agent's customers", recent_buyers: 'Recent buyers', unverified_numbers: 'Unverified and blocked numbers', single: 'One number' };
 export function MessagesPage() {
   usePageTitle('Messages');
   const can = useCan();
@@ -479,7 +479,7 @@ export function MessagesPage() {
   const [kind, setKind] = useState<'promo' | 'service'>(pre ? 'service' : 'promo');
   const [ch, setCh] = useState<string[]>(pre ? ['sms'] : ['in_app']);
   const [title, setTitle] = useState(pre ? 'RICHIE’S DATA CENTER' : '');
-  const [body, setBody] = useState(pre ? (new URLSearchParams(location.search).get('msg') === 'orders' ? 'Hello. We could not deliver your data order right now. Your payment is safe and we are sorting it out. If we cannot deliver it, you will be refunded in full. Thank you for your patience.' : 'Hello. We could not complete your data order because your number is not yet verified for data bundles. Please check the number and try again, or call 059 436 1266 for help. Thank you.') : '');
+  const [body, setBody] = useState(pre ? (new URLSearchParams(location.search).get('msg') === 'orders' ? 'Hello. We could not deliver your data order right now. Your payment is safe and we are sorting it out. If we cannot deliver it, you will be refunded in full. Thank you for your patience.' : 'Hello. We could not complete your data order because your number is not yet verified for data bundles. Please check the number and try again, or contact us for help. Thank you.') : '');
   const [who, setWho] = useState<any>(null);
   const [whoBusy, setWhoBusy] = useState(false);
   const [pv, setPv] = useState<any>(null);
@@ -510,13 +510,14 @@ export function MessagesPage() {
   return (
     <>
       <div className="admin-head"><h1>Messages</h1><Link to="/admin/contacts" className="btn btn-light btn-sm">Saved contacts</Link></div>
-      <p className="muted small" style={{ marginTop: -6 }}>Send news, offers and delivery updates to customers, agents and resellers. Promotions skip people who turned them off.</p>
+      <p className="muted small" style={{ marginTop: -6 }}>Send news, offers and delivery updates to customers, agents and sub agents. Promotions skip people who turned them off.</p>
       {result && <ResultCard r={result} onClose={() => setResult(null)} />}
       <div className="msg-layout">
         <div className="panel">
           <h2>New message</h2>
-          <Field label="Send to"><Select value={aud.type} onChange={(e) => { setWho(null); setAud({ type: e.target.value, days: 30 }); }}>{aud.type === 'phones' && <option value="phones">{aud.phones?.length} numbers you chose</option>}{Object.entries(AUD_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>
+          <Field label="Send to"><Select value={aud.type} onChange={(e) => { setWho(null); setAud({ type: e.target.value, days: 30 }); }}>{Object.entries(AUD_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>
           {aud.type === 'agent_customers' && <Field label="Agent"><Select value={aud.agent_id ?? ''} onChange={(e) => setAud({ ...aud, agent_id: Number(e.target.value) || undefined })}><option value="">Choose an agent</option>{(data?.agents || []).map((a: any) => <option key={a.id} value={a.id}>{a.name}{a.is_sub ? ' (sub agent)' : ''}</option>)}</Select></Field>}
+          {aud.type === 'phones' && <PeoplePicker chosen={aud.phones ?? []} set={(phones) => { setWho(null); setAud({ type: 'phones', phones }); }} />}
           {aud.type === 'single' && <Field label="Phone number"><Input inputMode="tel" value={aud.phone ?? ''} onChange={(e) => setAud({ ...aud, phone: e.target.value.replace(/\D/g, '').slice(0, 10) })} placeholder="0244123456" /></Field>}
           {aud.type === 'recent_buyers' && <Field label="Bought in the last"><Select value={aud.days} onChange={(e) => setAud({ ...aud, days: Number(e.target.value) })}>{[1, 7, 14, 30, 60, 90].map((d) => <option key={d} value={d}>{d} day{d > 1 ? 's' : ''}</option>)}</Select></Field>}
           <Field label="Type of message"><Seg value={kind} set={setKind} options={[['promo', 'Promotion'], ['service', 'Order or service update']]} /></Field>
@@ -569,6 +570,22 @@ export function MessagesPage() {
         </Modal>
       )}
     </>
+  );
+}
+/** Tick the people who should get the message: customers, agents and sub agents, with a search. */
+function PeoplePicker({ chosen, set }: { chosen: string[]; set: (p: string[]) => void }) {
+  const [all, setAll] = useState<any[] | null>(null); const [err, setErr] = useState(''); const [q, setQ] = useState(''); const [kind, setKind] = useState('');
+  useEffect(() => { post<any>('/api/admin/messages/audience', { audience: { type: 'everyone' } }).then((r) => { const seen = new Set<string>(); const l: any[] = []; for (const [k, w] of [['customer', 'Customer'], ['agent', 'Agent'], ['reseller', 'Sub agent']] as const) for (const x of r.groups[k] ?? []) if (/^0[2-5]\d{8}$/.test(x.phone ?? '') && !seen.has(x.phone)) { seen.add(x.phone); l.push({ ...x, kind: k, word: w }); } setAll(l); }).catch((e) => setErr(errMsg(e))); }, []);
+  const s = q.trim().toLowerCase(); const list = (all ?? []).filter((x) => (!kind || x.kind === kind) && (!s || `${x.name ?? ''} ${x.phone}`.toLowerCase().includes(s))); const on = new Set(chosen); const every = list.length > 0 && list.every((x) => on.has(x.phone));
+  const flip = (ps: string[], add: boolean) => { const n = new Set(chosen); ps.forEach((p) => (add ? n.add(p) : n.delete(p))); set([...n].slice(0, 300)); };
+  return (
+    <div className="field"><span className="label">Choose people</span>
+      <div className="ppk"><Seg value={kind} set={setKind} options={[['', 'All'], ['customer', 'Customers'], ['agent', 'Agents'], ['reseller', 'Sub agents']]} />
+        <input className="input" placeholder="Search a name or number" aria-label="Search" value={q} onChange={(e) => setQ(e.target.value)} />
+        {err ? <Alert>{err}</Alert> : !all ? <Loading /> : <><label className="ppk-all"><input type="checkbox" checked={every} disabled={!list.length} onChange={(e) => flip(list.map((x) => x.phone), e.target.checked)} /><b>Select all ({list.length})</b><span>{chosen.length} chosen</span></label>
+          <div className="ppk-list">{list.slice(0, 400).map((x) => <label key={x.phone}><input type="checkbox" checked={on.has(x.phone)} onChange={(e) => flip([x.phone], e.target.checked)} /><span><b>{x.name || 'No name'}</b><small>{x.phone} · {x.word}</small></span></label>)}{!list.length && <p className="small muted" style={{ margin: 12 }}>Nobody matches.</p>}</div></>}
+      </div>
+      <span className="hint">Up to 300 people at a time.</span></div>
   );
 }
 function ResultCard({ r, onClose }: { r: any; onClose: () => void }) {
@@ -777,8 +794,10 @@ function HomeEditor({ initial, edit, onSaved }: { initial: any; edit: boolean; o
           </>)}
         </>); })()}
         <h2 style={{ marginTop: 18 }}>Home page picture</h2>
-        <p className="small muted" style={{ marginTop: -6 }}>The big picture at the top of your home page. Add your own, then press Save home page. If you add more than one, a different one shows each day. Delete them all to go back to the standard pictures.</p>
-        <Switch label="Show the home page picture" on={!v.hero_photos_off} set={(x) => setV({ ...v, hero_photos_off: !x })} disabled={!edit} />
+        <p className="small muted" style={{ marginTop: -6 }}>The big picture at the top of your home page. {v.hero_photos_off ? 'It is removed now, so no picture shows there.' : (v.hero_photos ?? []).length ? 'Your own pictures show now. With more than one, a different one shows each day.' : 'The standard pictures show now.'} After a change here, press Save home page.</p>
+        {edit && <div className="row" style={{ gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>{v.hero_photos_off
+          ? <button type="button" className="btn btn-light btn-sm" onClick={() => setV({ ...v, hero_photos_off: false })}>{(v.hero_photos ?? []).length ? 'Show my pictures again' : 'Show the standard pictures'}</button>
+          : <button type="button" className="btn btn-light btn-sm danger-text" onClick={() => setV({ ...v, hero_photos_off: true })}>Remove the picture</button>}</div>}
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginBottom: 10 }}>
           {(v.hero_photos ?? []).map((f: any, i: number) => (
             <div key={i} style={{ width: 110 }}>
@@ -788,7 +807,7 @@ function HomeEditor({ initial, edit, onSaved }: { initial: any; edit: boolean; o
           ))}
         </div>
         {edit && (v.hero_photos ?? []).length < 12 && (
-          <label className="btn btn-light btn-sm"><input type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; setUp('Uploading…'); try { const r = await upload(f, 'banner'); setV((cur: any) => ({ ...cur, hero_photos: [...(cur.hero_photos ?? []), { image_asset_id: r.id }] })); setUp(null); } catch (x) { setUp(errMsg(x)); } }} />Add your picture</label>
+          <label className="btn btn-light btn-sm"><input type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; setUp('Uploading…'); try { const r = await upload(f, 'banner'); setV((cur: any) => ({ ...cur, hero_photos_off: false, hero_photos: [...(cur.hero_photos ?? []), { image_asset_id: r.id }] })); setUp(null); } catch (x) { setUp(errMsg(x)); } }} />Add your picture</label>
         )}
         <div className="tiny muted" style={{ margin: '6px 0 12px' }}>{up || 'A clear picture with the face in the middle looks best.'}</div>
         <h2 style={{ marginTop: 18 }}>Pictures and flyers</h2>
