@@ -50,13 +50,14 @@ const NETS = [
   { code: 'TELECEL', name: 'Telecel', short: 'T', cls: 'telecel' },
 ];
 
-export function OrderTiles({ store }: { store?: string | null }) {
+/** Buying for yourself is always on the main shop, at the shop's own price and with the wallet, never at the price on your own store link. */
+export function OrderTiles() {
   return (
     <section className="ot pnl" aria-labelledby="ot-h">
       <div className="dash-sec-head"><h2 id="ot-h">Place new order</h2><Link to="/data-bundles" className="link small">All bundles</Link></div>
       <div className="ot-grid">
         {NETS.map((n) => (
-          <Link key={n.code} to={store ? `/store/${store}` : `/data-bundles?network=${n.code}`} className={`ot-tile ot-net-${n.cls}`}>
+          <Link key={n.code} to={`/data-bundles?network=${n.code}`} className={`ot-tile ot-net-${n.cls}`}>
             <span className={`ot-mark net-${n.cls}`} aria-hidden="true">{n.short}</span><span className="ot-name">{n.name}</span>
           </Link>
         ))}

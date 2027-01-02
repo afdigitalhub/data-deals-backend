@@ -460,7 +460,7 @@ export function AgentDashboard() {
   return (
     <AgentShell title={agent?.isSubAgent ? "Reseller dashboard" : "Agent dashboard"}>
       <DashHero onAgentPortal />
-      <OrderTiles store={agent?.slug} />
+      <OrderTiles />
       <SmallTracker />
       <DayBox role="agent" />
       <section className="dash-card pnl">
