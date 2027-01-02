@@ -81,7 +81,7 @@ export function callMe(said: string, now = new Date()): Extract<Intent, { type: 
   if (/\b(?:don'?t|do not|never|stop|cancel|not)\s*$/i.test(pre) || /\b(?:he|she|they|who|him|her|them|everybody|someone|somebody)\s*$/i.test(pre) || /\b(?!you\b)[a-z']+\s+(?:will|should|can|would|must|to|did|didn'?t|won'?t)\s*$/i.test(pre) && !/\b(?:want|need|like|have) (?:you )?to\s*$/i.test(pre)) return null;
   let t = ` ${s.slice(0, m.index)} , ${s.slice(m.index + m[0].length)} `.replace(/\b(?:back|again|please|abeg|for me|okay|ok|you should|then|so)\b/gi, ' ').replace(new RegExp(`(\\b${N}\\s*(?:minutes?|mins?|hours?|hrs?|seconds?|secs?))\\s+or\\s+${N}\\s*(?:minutes?|mins?|hours?|hrs?)?`, 'gi'), '$1');
   t = t.replace(new RegExp(`(?:\\b(?:in|after)\\s+)?(?:the\\s+next\\s+)?\\b(${N}(?:\\s+an?)?\\s*(?:minutes?|mins?|hours?|hrs?|days?))\\s*(?:later|time|from now|'?s? time)?(?=[\\s,.!?])`, 'i'), ' in $1 '); let due: Date | null = null; const sec = new RegExp(`\\b(?:in|after)?\\s*${N}\\s*(?:seconds?|secs?)\\b`, 'i').exec(t);
-  if (sec) { due = new Date(now.getTime() + Math.max(3, num(sec[1]!)) * 1000); t = t.slice(0, sec.index) + ' ' + t.slice(sec.index + sec[0].length); } else { const x = takeTime(t.replace(/\bby (?=\d)/i, 'at '), now); due = x.due; t = x.text; if (!due && /\b(?:call|ring|phone) me (?:right )?now\b/i.test(said)) { due = new Date(now.getTime() + 4000); } }
+  if (sec) { due = new Date(now.getTime() + Math.max(3, num(sec[1]!)) * 1000); t = t.slice(0, sec.index) + ' ' + t.slice(sec.index + sec[0].length); } else { const x = takeTime(t.replace(/\bby (?=\d)/i, 'at '), now, wake); due = x.due; t = x.text; if (!due && /\b(?:call|ring|phone) me (?:right )?now\b/i.test(said)) { due = new Date(now.getTime() + 4000); } }
   t = t.replace(/\b(?:right now|now|later|in some minutes|after some time|small time)\b/gi, ' ').replace(/[\s,]+/g, ' ').trim().replace(/^[:;.\s-]+/, '').replace(/^(?:and|so|because|that|when|to|for|i(?:'m| am) going to|i(?:'ll| will)|i(?: want| need| have)?(?: to)?|let me|let'?s say(?: i want to)?|i want|make i|i wan)\s+/i, '').replace(/^(?:go |to )+/i, '').replace(/\s+(?:and|so|because|to|then)$/i, '').replace(/[.!?,]+$/, '').trim();
   // "Call me Boss" gives him a name, it does not ask for a ring.
   if (!due && t && !/^(?:back|later)?$/i.test(t) && m.index === 0 && !/^to\b/i.test(s.slice(m[0].length).trim())) return null;
@@ -89,7 +89,7 @@ export function callMe(said: string, now = new Date()): Extract<Intent, { type: 
 }
 
 /** Takes the time out of a reminder: "call Ama tomorrow at 3pm" gives "call Ama" and tomorrow 15:00. */
-export function takeTime(s: string, now = new Date()): { text: string; due: Date | null } {
+export function takeTime(s: string, now = new Date(), wakeUp = false): { text: string; due: Date | null } {
   let t = ` ${s} `; let day: Date | null = null; let h: number | null = null; let min = 0; let m: RegExpExecArray | null;
   const cut = (x: RegExpExecArray) => { t = t.slice(0, x.index) + ' ' + t.slice(x.index + x[0].length); };
   const at = (d: number) => { const x = new Date(now); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() + d); return x; };
@@ -101,8 +101,8 @@ export function takeTime(s: string, now = new Date()): { text: string; due: Date
   if ((m = /\s(?:on\s+)?(day after tomorrow)\b/i.exec(t))) { day = at(2); cut(m); } else if ((m = /\s(tomorrow|tmrw)\b/i.exec(t))) { day = at(1); cut(m); } else if ((m = /\s(today|tonight)\b/i.exec(t))) { day = at(0); if (/night/i.test(m[1]!)) h = 20; cut(m); }
   else if ((m = new RegExp(`\\s(?:on|this|next)\\s+(${DAYS.join('|')})\\b`, 'i').exec(t))) { const w = DAYS.indexOf(m[1]!.toLowerCase()); day = at(((w - now.getDay() + 7) % 7) || 7); cut(m); }
   let sure = false;
-  if ((m = /\s(?:at|by|around)?\s*(\d{1,2})(?:[:.\s](\d{2}))?\s*(a\.?\s?m\.?|p\.?\s?m\.?)(?=[\s,.!?])/i.exec(t)) && Number(m[1]) <= 12 && Number(m[1]) > 0) { h = Number(m[1]) % 12 + (/^p/i.test(m[3]!) ? 12 : 0); min = Number(m[2] ?? 0); sure = true; cut(m); }
-  else if ((m = /\s(?:at|by|around)\s+(\d{1,2})(?:[:.](\d{2}))?(?:\s*o'?clock)?(?=[\s,.!?])/i.exec(t)) && Number(m[1]) < 24) { h = Number(m[1]); min = Number(m[2] ?? 0); sure = h > 12 || h === 0; cut(m); }
+  if ((m = /\s(?:at|by|around)?\s*(\d{1,2})(?:[:.\s](\d{2}))?\s*(?:o'?clock\s*)?(a\.?\s?m\.?|p\.?\s?m\.?)(?=[\s,.!?:;-])/i.exec(t)) && Number(m[1]) <= 12 && Number(m[1]) > 0) { h = Number(m[1]) % 12 + (/^p/i.test(m[3]!) ? 12 : 0); min = Number(m[2] ?? 0); sure = true; cut(m); }
+  else if ((m = /\s(?:at|by|around)\s+(\d{1,2})(?:[:.](\d{2}))?(?:\s*o'?clock)?(?=[\s,.!?:;-])/i.exec(t)) && Number(m[1]) < 24) { h = Number(m[1]); min = Number(m[2] ?? 0); sure = h > 12 || h === 0 || /\s0\d[:.]\d/.test(m[0]); if (!sure && h < 12 && (wakeUp || /\b(?:wake|dawn|subuh|fajr)\b/i.test(s)) && !/\b(?:afternoon|evening|tonight|night)\b/i.test(s)) sure = true; cut(m); }
   else if ((m = /\s(?:at|by)\s+(noon|midday|midnight)\b/i.exec(t))) { h = /night/i.test(m[1]!) ? 0 : 12; sure = true; if (h === 0 && !day) day = at(1); cut(m); }
   if ((m = /\s(?:in the\s+|this\s+|every\s+)?(morning|afternoon|evening|night)\b/i.exec(t)) && (day || h !== null || /this|in the/i.test(m[0]))) {
     const p = m[1]!.toLowerCase(); if (h === null) h = p === 'morning' ? 8 : p === 'afternoon' ? 14 : p === 'evening' ? 18 : 20; else if (!sure && h < 12 && p !== 'morning') h += 12; sure = true; cut(m);
@@ -246,7 +246,7 @@ function single(said: string, people: string[] = [], now = new Date(), nicks: Re
   if (/^(open|show|see|check|go to|view|bring|find)( me| up)?( all)?( my| the)?( own)?( phone| phone's| saved)? ?(contacts?( lists?)?|phone ?book|numbers|people)( for me| on my phone)?$/.test(t) || /^(my )?(contacts?( list)?|phone ?book)$/.test(t)) return { type: 'contacts' };
   if (/^(open|show|go to)( me)?( my| the)? (phone|dialer|dial pad|keypad|call app|phone app)( for me)?$/.test(t)) return { type: 'dialer' };
   if ((m = /^(?:open|turn on|switch on|turn off|switch off|show me|show|go to|take|put on|start)\s+(?:my |the |a )?(camera|gallery|photos?|pictures?|settings|calculator|clock|files?|file manager|flashlight|torch|light|wi-?fi|bluetooth|mobile data|hotspot|picture|photo|selfie|volume|music|recorder)(?: for me)?$/.exec(t))) return { type: 'cannot', what: m[1]! };
-  if ((m = /^(?:set|put|create)\s+(?:an?\s+|my\s+)?alarm(?:\s+for me)?(?:\s+for|\s+at|\s+to)?\s*(.*)$/i.exec(raw)) || (m = /^wake me(?: up)?(?:\s+by)?\s*(.*)$/i.exec(raw))) { const x = takeTime(/^\d/.test(m[1]!) ? `at ${m[1]}` : m[1]!, now); return { type: 'callMe', text: tidy(x.text || (/wake/i.test(raw) ? 'Wake up' : 'Alarm')), due: x.due }; }
+  if ((m = /^(?:set|put|create)\s+(?:an?\s+|my\s+)?alarm(?:\s+for me)?(?:\s+for|\s+at|\s+to)?\s*(.*)$/i.exec(raw)) || (m = /^wake me(?: up)?(?:\s+by)?\s*(.*)$/i.exec(raw))) { const x = takeTime(/^\d/.test(m[1]!) ? `at ${m[1]}` : m[1]!, now, /wake/i.test(raw)); return { type: 'callMe', text: tidy(x.text || (/wake/i.test(raw) ? 'Wake up' : 'Alarm')), due: x.due }; }
   if (/^(?:don'?t|do not|no need to|stop|cancel)\b.*\b(?:call(?:ing)?|ring(?:ing)?)(?: me)?\b/.test(t) || /^cancel (?:the |my |that )?(?:call|alarm)s?$/.test(t)) return { type: 'noCall' };
 
   // "Write me a caption", "write a letter to my landlord": that needs thinking, it is not dictation.

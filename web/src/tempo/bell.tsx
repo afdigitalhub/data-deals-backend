@@ -2,20 +2,20 @@
 import { useEffect, useRef } from 'react';
 import { Phone, PhoneOff } from 'lucide-react';
 import { post } from '../lib/api';
+import { sound } from './voice';
 export interface Call { id: number; text: string; dueAt: string; status: string }
 
-let ctx: AudioContext | null = null;
-/** Sound is only allowed after a touch, so the first touch on the page makes it ready. */
-if (typeof window !== 'undefined') for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => { try { ctx ??= new AudioContext(); void ctx.resume(); } catch { /* no sound on this device */ } }, { passive: true });
+/** A loud phone ring, two rings and a short rest, until it is stopped. It starts by itself and keeps trying when the browser wants a touch first. */
 function tune(): () => void {
-  let off = false; let t: ReturnType<typeof setTimeout>; const notes = [[0, 659], [0.18, 784], [0.36, 988], [0.54, 784], [1.0, 659], [1.18, 784], [1.36, 988], [1.54, 1319]];
-  const round = () => { if (off) return; try { navigator.vibrate?.([700, 300, 700]); } catch { /* no vibration */ } if (ctx && ctx.state === 'running') for (const [at, f] of notes) { const o = ctx.createOscillator(); const g = ctx.createGain(); const s = ctx.currentTime + at!; o.type = 'triangle'; o.frequency.value = f!; g.gain.setValueAtTime(0.0001, s); g.gain.exponentialRampToValueAtTime(0.5, s + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, s + 0.42); o.connect(g).connect(ctx.destination); o.start(s); o.stop(s + 0.45); } t = setTimeout(round, 2900); };
-  round(); return () => { off = true; clearTimeout(t); try { navigator.vibrate?.(0); } catch { /* no vibration */ } };
+  let off = false; let t: ReturnType<typeof setTimeout>;
+  const ringOnce = (c: AudioContext, out: AudioNode, at: number, len: number) => { for (let k = 0; k * 0.05 < len; k++) for (const [f, v] of [[k % 2 ? 960 : 800, 0.5], [k % 2 ? 1920 : 1600, 0.3], [k % 2 ? 2880 : 2400, 0.16]] as const) { const o = c.createOscillator(); const g = c.createGain(); const s = at + k * 0.05; o.type = 'square'; o.frequency.value = f; g.gain.setValueAtTime(0.0001, s); g.gain.linearRampToValueAtTime(v, s + 0.004); g.gain.setValueAtTime(v, s + 0.042); g.gain.linearRampToValueAtTime(0.0001, s + 0.05); o.connect(g).connect(out); o.start(s); o.stop(s + 0.052); } };
+  const round = async () => { if (off) return; try { navigator.vibrate?.([800, 250, 800]); } catch { /* no vibration */ } const c = await sound(); if (off) return; if (c) { const hold = c.createDynamicsCompressor(); hold.threshold.value = -12; hold.ratio.value = 8; const up = c.createGain(); up.gain.value = 0.95; hold.connect(up).connect(c.destination); ringOnce(c, hold, c.currentTime + 0.02, 0.8); ringOnce(c, hold, c.currentTime + 1.07, 0.8); stopSound = () => { try { up.disconnect(); } catch { /* quiet already */ } }; } t = setTimeout(() => void round(), c ? 3000 : 900); };
+  let stopSound = () => {}; void round(); return () => { off = true; clearTimeout(t); stopSound(); try { navigator.vibrate?.(0); } catch { /* no vibration */ } };
 }
 
 export function Ringing({ call, onAnswer, onStop }: { call: Call; onAnswer: () => void; onStop: () => void }) {
   const yes = useRef<HTMLButtonElement>(null);
-  useEffect(() => { const stop = tune(); yes.current?.focus(); const t = setTimeout(stop, 75_000); return () => { clearTimeout(t); stop(); }; }, [call.id]);
+  useEffect(() => { const stop = tune(); yes.current?.focus(); const t = setTimeout(stop, 5 * 60_000); return () => { clearTimeout(t); stop(); }; }, [call.id]);
   return (
     <div className="tp-ring" role="alertdialog" aria-modal="true" aria-labelledby="ring-t">
       <div className="tp-ring-face" aria-hidden="true"><i /><i /><i /><img src="/icons/tempo-512.png" alt="" /></div>

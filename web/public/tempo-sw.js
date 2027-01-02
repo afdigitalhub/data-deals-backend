@@ -6,7 +6,7 @@ self.addEventListener('push', (e) => {
     const open = (await self.clients.matchAll({ type: 'window', includeUncontrolled: true })).filter((c) => c.visibilityState === 'visible');
     if (d.kind === 'call') {
       open.forEach((c) => c.postMessage({ kind: 'call', id: d.id, text: d.text }));
-      await self.registration.showNotification('TEMPO is calling you', { body: d.text ? d.text : 'Tap to answer.', tag: 'call-' + d.id, renotify: true, requireInteraction: true, silent: open.length > 0, ...(open.length ? {} : { vibrate: [900, 400, 900, 400, 900, 400, 900, 400, 900] }), icon: '/icons/tempo-192.png', badge: '/icons/tempo-badge.png', data: d, actions: [{ action: 'answer', title: 'Answer' }, { action: 'stop', title: 'Not now' }] });
+      await self.registration.showNotification('TEMPO is calling you', { body: d.text ? d.text : 'Tap to answer.', tag: 'call-' + d.id, renotify: true, requireInteraction: true, silent: open.length > 0, ...(open.length ? {} : { vibrate: [1000, 350, 1000, 350, 1000, 350, 1000, 350, 1000, 350, 1000] }), icon: '/icons/tempo-192.png', badge: '/icons/tempo-badge.png', data: d, actions: [{ action: 'answer', title: 'Answer' }, { action: 'stop', title: 'Not now' }] });
     } else if (d.kind === 'remind') await self.registration.showNotification('TEMPO: it is time', { body: d.text, tag: 'remind-' + d.id, requireInteraction: true, vibrate: [400, 200, 400], icon: '/icons/tempo-192.png', badge: '/icons/tempo-badge.png', data: d });
   })());
 });

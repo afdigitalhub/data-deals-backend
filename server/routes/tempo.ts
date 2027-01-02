@@ -10,6 +10,7 @@ import { look } from '../lib/look.js';
 import { arm, ringKey } from '../lib/ring.js';
 import { isAllowedPushEndpoint } from '../lib/webpush.js';
 import { config } from '../config.js';
+import { log } from '../lib/log.js';
 import { hasVoice, speech, warm } from '../lib/voice.js';
 import { guide } from '../../shared/guide.js';
 import { SITE_KEYS, TEMPO_SITES, pieces } from '../../shared/tempo.js';
@@ -58,6 +59,8 @@ export function registerTempoRoutes(r: Router) {
     if (at > Date.now() + 370 * 86400_000) throw new HttpError(400, 'That is too far away', 'too_far'); if (Number((await one<{ n: string }>(`SELECT count(*) AS n FROM tempo_calls WHERE user_id = $1 AND status = 'waiting'`, [ctx.user!.id]))!.n) >= 50) throw new HttpError(409, 'You already asked for 50 calls. Cancel some first.', 'full');
     const c = await one(`INSERT INTO tempo_calls (user_id, text, due_at, next_ring_at) VALUES ($1,$2,$3,$3) RETURNING *`, [ctx.user!.id, b.text, new Date(Math.max(at, Date.now() + 3000)).toISOString()]); await arm(); ctx.json(201, { call: callView(c) });
   });
+  // Whether he was really heard: his own voice, the device's voice, or kept quiet by the browser. No words are sent.
+  r.post('/api/tempo/spoke', ownerOnly, rateLimit('tempo-spoke', 60, 10 * 60_000), async (ctx) => { const b = z.object({ how: z.enum(['own', 'device', 'blocked', 'none']), on: z.enum(['laptop', 'phone']) }).parse(ctx.body); log.info('tempo was heard', b); return { ok: true }; });
   r.get('/api/tempo/calls/:id', ownerOnly, async (ctx) => { const c = await one('SELECT * FROM tempo_calls WHERE id = $2 AND user_id = $1', [ctx.user!.id, Number(ctx.params.id) || 0]); if (!c) throw notFound('That call is not there'); return { call: callView(c) }; });
   r.post('/api/tempo/calls/:id/end', ownerOnly, async (ctx) => {
     const b = z.object({ how: z.enum(['answered', 'cancelled']) }).parse(ctx.body); const c = await one(`UPDATE tempo_calls SET status = $3 WHERE id = $2 AND user_id = $1 RETURNING *`, [ctx.user!.id, Number(ctx.params.id) || 0, b.how]); if (!c) throw notFound('That call is not there'); await arm(); return { call: callView(c) };

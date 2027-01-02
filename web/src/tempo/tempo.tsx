@@ -6,7 +6,7 @@ import { afterWake, appLink, calendarLink, callMe, findName, isQuestion, lookFor
 import { ApiError, del, get, patch, post, safeStorage } from '../lib/api';
 import { Robot, type Mood } from './robot';
 import { Ringing, canRing, clearBell, connectPhone, mayRing, type Call } from './bell';
-import { canHear, hear, hush, speak, type Ear as EarT } from './voice';
+import { canHear, hear, hush, speak, type Ear as EarT, type Spoke } from './voice';
 
 interface Item { id: number; kind: 'note' | 'todo' | 'person' | 'fact' | 'nick'; value: string | null; text: string; phone: string | null; dueAt: string | null; done: boolean; createdAt: string }
 interface Enq { name: string; service: string; createdAt: string }
@@ -35,7 +35,7 @@ export function TempoPage() {
   const [items, setItems] = useState<Item[] | null>(null); const [enq, setEnq] = useState<Enq[]>([]); const [name, setName] = useState('Adonle');
   const [mood, setMood] = useState<Mood>('rest'); const [heard, setHeard] = useState(''); const [line, setLine] = useState(''); const [card, setCard] = useState<Card>({ kind: 'say' });
   const [dict, setDict] = useState<string | null>(null); const [typed, setTyped] = useState(''); const [tab, setTab] = useState<'todo' | 'note' | 'person' | 'fact'>('todo'); const [err, setErr] = useState('');
-  const [voice, setVoice] = useState(store.get('tempo_voice') !== 'off'); const [wake, setWake] = useState(false); const [copied, setCopied] = useState(false); const [wave, setWave] = useState(0); const [unsure, setUnsure] = useState(''); const [calls, setCalls] = useState<Call[]>([]); const [ringing, setRinging] = useState<Call | null>(null); const [bell, setBell] = useState(mayRing()); const ringKey = useRef(''); const rung = useRef(new Set<number>());
+  const [voice, setVoice] = useState(store.get('tempo_voice') !== 'off'); const [wake, setWake] = useState(false); const [copied, setCopied] = useState(false); const [wave, setWave] = useState(0); const [unsure, setUnsure] = useState(''); const [calls, setCalls] = useState<Call[]>([]); const [ringing, setRinging] = useState<Call | null>(null); const [bell, setBell] = useState(mayRing()); const [quiet, setQuiet] = useState(''); const ringKey = useRef(''); const rung = useRef(new Set<number>());
   const pulse = useRef(0); const vibeAt = useRef(0); const ear = useRef<EarT | null>(null); const turn = useRef(0); const L = useRef({ items: [] as Item[], enq: [] as Enq[], voice: true, wake: false, card: { kind: 'say' } as Card, wait: null as Wait, dict: null as string | null, brain: false, last: '', vibe: '' as Vibe, past: remembered() });
   Object.assign(L.current, { items: items ?? [], enq, voice, wake, card, dict, name, mood });
   const nicks = (): Record<string, string> => ({ ...Object.fromEntries(L.current.items.filter((x) => x.kind === 'nick').map((x) => [x.text, x.value ?? ''])), ...(L.current.last ? { $last: L.current.last } : {}) });
@@ -53,10 +53,13 @@ export function TempoPage() {
   const rest = () => { setMood('rest'); if (L.current.wake) setTimeout(listenWake, 250); };
   /** Shows the answer, says it, and listens again when TEMPO asked him something. */
   const reply = (text: string, c: Card = { kind: 'say' }, askMore = false) => {
-    setLine(text); setCard(c); L.current.past = keep([...L.current.past, { me: false, text: c.kind === 'write' && text === c.item.text ? 'I read the note to him.' : text.slice(0, 1200) }]); const mine = ++turn.current; ear.current?.stop(); ear.current = null;
+    setLine(text); setCard(c); setQuiet(''); L.current.past = keep([...L.current.past, { me: false, text: c.kind === 'write' && text === c.item.text ? 'I read the note to him.' : text.slice(0, 1200) }]); const mine = ++turn.current; ear.current?.stop(); ear.current = null;
     const next = () => { if (mine !== turn.current) return; if (askMore && canHear) listen(); else rest(); };
-    if (L.current.voice) { setMood('speak'); speak(text, next); } else if (askMore) setTimeout(next, 300); else rest();
+    if (L.current.voice) { setMood('speak'); speak(text, (how) => { spoke(how); if (how === 'blocked') setQuiet(text); next(); }); } else if (askMore) setTimeout(next, 300); else rest();
   };
+  /** Said once per visit and kind, so the server's log shows whether he is really heard on the laptop and on the phone. */
+  const told = useRef(new Set<string>()); const spoke = (how: Spoke) => { if (told.current.has(how)) return; told.current.add(how); post('/api/tempo/spoke', { how, on: LAPTOP ? 'laptop' : 'phone' }).catch(() => {}); };
+  const hearMe = (t: string) => { setQuiet(''); const mine = ++turn.current; setMood('speak'); speak(t, (how) => { spoke(how); if (mine === turn.current) { if (how === 'blocked' || how === 'none') setLine('This device is not letting me speak. Check that its sound is on, and that this page is not muted.'); rest(); } }); };
   const fail = (e: unknown) => reply(e instanceof ApiError ? e.message : 'That did not work. Please try again.');
   const add = async (b: { kind: Item['kind']; text: string; value?: string; phone?: string; due_at?: string | null }) => { const r = await post<{ item: Item }>('/api/tempo/items', b); setItems((x) => [r.item, ...(x ?? []).filter((y) => y.id !== r.item.id)]); return r.item; };
   const change = async (id: number, b: { text?: string; done?: boolean }) => { const r = await patch<{ item: Item }>(`/api/tempo/items/${id}`, b); setItems((x) => (x ?? []).map((y) => (y.id === id ? r.item : y))); return r.item; };
@@ -208,8 +211,10 @@ export function TempoPage() {
 
   // Calls. While TEMPO is on the screen he rings here at the exact second; when he is closed, the server rings the phone.
   const ringFor = (c: Call) => { if (rung.current.has(c.id)) return; rung.current.add(c.id); turn.current++; hush(); ear.current?.stop(); ear.current = null; setMood('rest'); setRinging(c); };
-  useEffect(() => { const t = setInterval(() => { if (document.hidden) return; const c = calls.find((x) => +new Date(x.dueAt) <= Date.now() && +new Date(x.dueAt) > Date.now() - 20 * 60_000 && !rung.current.has(x.id)); if (c) ringFor(c); }, 500); return () => clearInterval(t); /* eslint-disable-next-line */ }, [calls]);
+  useEffect(() => { const t = setInterval(() => { if (document.hidden && !LAPTOP) return; const c = calls.find((x) => +new Date(x.dueAt) <= Date.now() && +new Date(x.dueAt) > Date.now() - 20 * 60_000 && !rung.current.has(x.id)); if (c) ringFor(c); }, 500); return () => clearInterval(t); /* eslint-disable-next-line */ }, [calls]);
   useEffect(() => { if (!navigator.serviceWorker) return; const on = (e: MessageEvent) => { if (e.data?.kind === 'call') ringFor({ id: Number(e.data.id), text: String(e.data.text || ''), dueAt: new Date().toISOString(), status: 'ringing' }); else if (e.data?.kind === 'remind') void load(); }; navigator.serviceWorker.addEventListener('message', on); return () => navigator.serviceWorker.removeEventListener('message', on); /* eslint-disable-next-line */ }, []);
+  // Answered on the phone? Then the laptop stops ringing too, and the other way round.
+  useEffect(() => { if (!ringing) return; const t = setInterval(() => { get<{ call: Call }>(`/api/tempo/calls/${ringing.id}`).then((r) => { if (['answered', 'cancelled'].includes(r.call.status)) { setRinging((x) => (x?.id === ringing.id ? null : x)); setCalls((x) => x.filter((y) => y.id !== ringing.id)); void clearBell(ringing.id); } }).catch(() => {}); }, 4000); return () => clearInterval(t); }, [ringing?.id]);
   // Opened by tapping the bell: the call is waiting on the screen.
   useEffect(() => { const id = Number(new URLSearchParams(location.search).get('call')); if (!id) return; history.replaceState(null, '', location.pathname); get<{ call: Call }>(`/api/tempo/calls/${id}`).then((r) => { if (['waiting', 'ringing', 'missed'].includes(r.call.status)) ringFor(r.call); }).catch(() => {}); /* eslint-disable-next-line */ }, []);
   // The phone stays connected after the first yes.
@@ -234,7 +239,7 @@ export function TempoPage() {
         {APP_HOME ? <span /> : <a href="/admin" className="tp-ib" aria-label="Back to admin"><ArrowLeft size={20} /></a>}<b>TEMPO</b>
         <div>
           {LAPTOP && canHear && <button type="button" className={`tp-sw ${wake ? 'on' : ''}`} role="switch" aria-checked={wake} onClick={() => setWake(!wake)}>{wake ? <Ear size={18} /> : <EarOff size={18} />}<span>Hey Tempo</span></button>}
-          <button type="button" className="tp-ib" role="switch" aria-checked={voice} aria-label="TEMPO speaks" onClick={() => { const v = !voice; setVoice(v); store.set('tempo_voice', v ? 'on' : 'off'); if (!v) hush(); }}>{voice ? <Volume2 size={20} /> : <VolumeX size={20} />}</button>
+          <button type="button" className="tp-ib" role="switch" aria-checked={voice} aria-label="TEMPO speaks" onClick={() => { const v = !voice; setVoice(v); store.set('tempo_voice', v ? 'on' : 'off'); if (!v) { hush(); setQuiet(''); } else hearMe('My voice is on.'); }}>{voice ? <Volume2 size={20} /> : <VolumeX size={20} />}</button>
         </div>
       </header>
 
@@ -244,13 +249,15 @@ export function TempoPage() {
           <p className={`tp-status is-${mood}`} role="status">{status}</p>
           {heard && dict === null && <p className="tp-heard">“{heard}”</p>}
           {dict !== null ? <p className="tp-dict">{tidy(`${dict} ${heard}`) || 'Your words will show here…'}</p> : <p className="tp-line" aria-live="polite">{shown}</p>}
+          {quiet && <div className="tp-acts"><button type="button" className="tp-b go big" onClick={() => hearMe(quiet)}><Volume2 size={18} />Tap to hear me</button></div>}
+          {!voice && line && <div className="tp-acts"><button type="button" className="tp-b go" onClick={() => { setVoice(true); store.set('tempo_voice', 'on'); hearMe(line); }}><Volume2 size={18} />My voice is off. Turn it on</button></div>}
           {err && <p className="tp-err">{err}</p>}
           {dict === null && <CardView onBell={() => void allowBell()} onNoCall={() => void act({ type: 'noCall' }).catch(fail)} onContacts={() => void contacts().catch(fail)} onChat={chat} onRing={ring} onWrite={(p) => message(p.text, '')} key={card.kind + ('item' in card ? card.item.id : '') + ('text' in card ? card.text : '')} card={card} copied={copied} onCopy={copy} onHelp={(t) => { setTyped(t); document.getElementById('tempo-type')?.focus(); }} onSave={(id, text) => change(id, { text }).catch(fail)} onDelete={(id) => drop(id).then(() => { setCard({ kind: 'say' }); setLine('Deleted.'); }).catch(fail)}
             onMessage={(who, text) => setCard({ kind: 'number', who, text })} onDone={(id) => change(id, { done: true }).then(() => { setCard({ kind: 'say' }); setLine('Ticked off. Well done.'); }).catch(fail)} onNumber={async (who, phone, text, call, toChat) => { const p = await add({ kind: 'person', text: who, phone }); if (call) ring(p); else if (toChat) chat(p); else if (!text) reply(`Saved. Now you can say, call ${p.text}.`); else reply(`Saved. Your message to ${p.text} is ready.`, { kind: 'message', who: p.text, phone: p.phone, text }); }} onEdit={(text) => setCard((c) => (c.kind === 'message' ? { ...c, text } : c))} />}
           {unsure && <div className="tp-acts"><button type="button" className="tp-b" onClick={() => { setUnsure(''); void act({ type: 'write', text: tidy(unsure) }).catch(fail); }}><Check size={17} />Keep as a note</button><button type="button" className="tp-b" onClick={() => { setUnsure(''); void act({ type: 'search', what: unsure, where: 'google' }).catch(fail); }}><ExternalLink size={17} />Search Google</button></div>}
           <form className="tp-type" onSubmit={sendTyped}><Keyboard size={18} aria-hidden="true" /><input id="tempo-type" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Or type here" aria-label="Type a command" maxLength={2000} autoComplete="off" enterKeyHint="send" /><button type="submit" aria-label="Send" disabled={!typed.trim()}><Send size={18} /></button></form>
           <button type="button" className="tp-help" onClick={() => void act({ type: 'help' })}>What can I say?</button>
-          {!!APP_HOME && canRing(true) && !bell && card.kind !== 'callSet' && <button type="button" className="tp-b tp-get" onClick={() => void allowBell()}><BellRing size={18} />Let TEMPO ring my phone</button>}
+          {!!APP_HOME && canRing(true) && !bell && card.kind !== 'callSet' && <button type="button" className="tp-b tp-get" onClick={() => void allowBell()}><BellRing size={18} />Let TEMPO ring my {LAPTOP ? 'laptop' : 'phone'}</button>}
           {!alone && <button type="button" className="tp-b tp-get" onClick={() => void install()}><Download size={18} />Add TEMPO to my home screen</button>}
           {how && !alone && <p className="tp-how">{/iphone|ipad/i.test(navigator.userAgent) ? 'In Safari, tap the Share button, then Add to Home Screen.' : 'Tap the three dots at the top right of Chrome, then Add to Home screen, then Install.'}</p>}
         </section>

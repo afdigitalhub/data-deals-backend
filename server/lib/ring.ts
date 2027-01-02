@@ -4,7 +4,8 @@ import { log } from './log.js';
 import { sendWebPush } from './webpush.js';
 
 const keys = () => ({ publicKey: (process.env.TEMPO_PUSH_PUBLIC || '').trim(), privateKey: (process.env.TEMPO_PUSH_PRIVATE || '').trim(), subject: 'https://tempo-robot.onrender.com' });
-export const ringKey = () => (keys().privateKey ? keys().publicKey : ''); export const RINGS = 6; const EVERY = Number(process.env.TEMPO_RING_MS) || 12_000;
+export const ringKey = () => (keys().privateKey ? keys().publicKey : ''); /** He rings for about five minutes, without a gap longer than the buzzing itself, like a person who keeps calling. */
+export const RINGS = 32; const EVERY = Number(process.env.TEMPO_RING_MS) || 9_000;
 
 async function push(userId: number, data: Record<string, unknown>, ttl: number) {
   if (!ringKey()) return 0; let ok = 0;
