@@ -9,7 +9,7 @@ import { getSetting } from './settings.js';
 export const pushConfigured = () => !!(config.push.publicKey && config.push.privateKey);
 const vapid = () => ({ publicKey: config.push.publicKey, privateKey: config.push.privateKey, subject: config.push.subject || config.publicBaseUrl || 'https://aigdatasolution.com' });
 
-export interface PushMessage { title: string; body: string; url?: string; tag?: string }
+export interface PushMessage { title: string; body: string; url?: string; tag?: string; /** Long vibration, and it stays on the screen until it is tapped. */ ring?: boolean }
 
 /** For tests: every message "sent" when running against the local fake push service is also recorded here. */
 export const sentLog: Array<{ subscriptionId: number; msg: PushMessage; result: PushResult }> = [];

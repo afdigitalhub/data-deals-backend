@@ -67,6 +67,7 @@ self.addEventListener('push', (e) => {
     badge: d.badge || '/icons/badge-72.png',
     tag: d.tag || undefined,
     renotify: !!d.tag,
+    ...(d.ring ? { requireInteraction: true, vibrate: [900, 300, 900, 300, 900, 300, 900, 300, 900, 300, 900] } : {}),
     data: { url: d.url || '/' },
     actions: d.tag === 'daily' || d.tag === 'reminder' ? [{ action: 'open', title: 'Buy now' }, { action: 'settings', title: 'Notification settings' }] : [],
   }));

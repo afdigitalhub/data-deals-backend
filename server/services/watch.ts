@@ -1,14 +1,18 @@
 // The website checks itself every minute: double prices, sudden price changes, selling at a loss, a supplier that stopped, paid orders that do not move.
 // It only reads and tells. It never changes a price, an order or money.
+import { log } from '../lib/log.js';
 import { one, q } from '../db/pool.js';
 import { config } from '../config.js';
 import { formatGhs } from '../lib/util.js';
 import { alertAdmins } from './notify.js';
+import { queueUserPush } from './push.js';
 import { getSetting } from './settings.js';
 
 export interface Problem { key: string; title: string; body: string; link: string; label: string; once?: boolean; /** Repeat after this many hours instead of 6. */ hours?: number }
 /** Below this a supplier's wallet is called almost finished. */
-export const LOW_WALLET_MINOR = 10_000;
+export const LOW_WALLET_MINOR = 15_000;
+/** A wallet alert rings the owner's phone every minute for this long (or until he opens his alerts or tops up), then again at the next hourly reminder. */
+const RING_MINUTES = 15;
 const NET: Record<string, string> = { MTN: 'MTN', TELECEL: 'Telecel', AT: 'AT' }; const at = (d: Date | string) => new Date(d).toLocaleString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true });
 const orders = (n: number) => `${n} order${n === 1 ? '' : 's'}`;
 const LAST = `JOIN LATERAL (SELECT supplier_id FROM delivery_attempts x WHERE x.order_id = o.id ORDER BY x.attempt_no DESC LIMIT 1) a ON true`;
@@ -64,6 +68,15 @@ export async function findProblems(): Promise<Problem[]> {
   return out;
 }
 
+/** Keeps ringing the phones of owners and admins who have not opened the alert yet. Only the phone rings again: the alert list keeps one line. */
+async function ring(p: Problem, now: Date) {
+  const c = await one<any>(`SELECT told_at FROM site_problems WHERE key = $1 AND fixed_at IS NULL`, [p.key]); if (!c?.told_at) return;
+  const mins = (now.getTime() - new Date(c.told_at).getTime()) / 60_000; if (mins < 0.5 || mins > RING_MINUTES) return;
+  const who = await q<{ id: number }>(`SELECT u.id FROM users u WHERE u.role IN ('owner', 'admin') AND u.status = 'active'
+      AND (SELECT n.read_at IS NULL FROM notifications n WHERE n.user_id = u.id AND n.type = 'admin_alert' AND n.title = $1 ORDER BY n.id DESC LIMIT 1)`, [p.title]);
+  await queueUserPush(who.map((u) => Number(u.id)), { title: p.title, body: p.body.replace(/ This reminder comes.*$/, '') + ' Tap to stop the ringing.', url: '/admin/alerts', tag: `wallet-${p.key.split(':')[1]}`, ring: true }, `ring:${p.key}:${Math.floor(now.getTime() / 60_000)}`);
+}
+
 /** Every minute. A new problem is told at once. An open one is repeated every 6 hours in the day (a wallet that is finishing, every hour). A fixed one is confirmed once. */
 export async function watchSite(now = new Date()) {
   const list = await findProblems(); const keys = list.map((p) => p.key); const day = config.isTest || (now.getUTCHours() >= 6 && now.getUTCHours() < 22);
@@ -72,5 +85,6 @@ export async function watchSite(now = new Date()) {
     const due = !cur.told_at || (!p.once && day && now.getTime() - new Date(cur.told_at).getTime() > (p.hours ?? 6) * 3600_000); if (!due) continue;
     const [mine] = await q(`UPDATE site_problems SET told_at = $3 WHERE key = $1 AND told_at IS NOT DISTINCT FROM $2 RETURNING key`, [p.key, cur.told_at, now]); if (mine) await alertAdmins(p.title, p.body);
   }
+  if (day) for (const p of list) if (p.key.startsWith('low:')) await ring(p, now).catch((e) => log.warn('wallet ring failed', { err: e }));
   for (const f of await q<any>(`UPDATE site_problems SET fixed_at = now() WHERE fixed_at IS NULL AND NOT (key = ANY($1::text[])) RETURNING key, title`, [keys])) if (/^(fee|stop|key|loss|off):/.test(f.key) || (f.key.startsWith('low:') && !keys.some((k) => k.split(':').slice(0, 2).join(':') === f.key.split(':').slice(0, 2).join(':')))) await alertAdmins(`Fixed: ${f.title}`, 'The website checked again and this is okay now.');
 }
