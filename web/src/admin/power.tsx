@@ -478,12 +478,13 @@ function RefundsTab() {
 // Messages
 // =====================================================================================
 type Aud = { type: string; agent_id?: number; phone?: string; days?: number; phones?: string[] };
-const AUD_LABEL: Record<string, string> = { all_customers: 'All customers', all_agents: 'All agents', all_subagents: 'All sub-agents', agent_customers: "One agent's customers", recent_buyers: 'Recent buyers', problem_orders: 'Orders under review, failed or on hold', unverified_numbers: 'Unverified and blocked numbers', single: 'One number' };
+const AUD_LABEL: Record<string, string> = { all_customers: 'All customers', all_agents: 'All agents', all_subagents: 'All sub-agents', idle_agents: 'Agents who are not selling', agent_customers: "One agent's customers", recent_buyers: 'Recent buyers', problem_orders: 'Orders under review, failed or on hold', unverified_numbers: 'Unverified and blocked numbers', single: 'One number' };
 /** Ready texts. {n} is the contact number, which the owner can change on the page. Each fits one SMS. */
 const READY_TEXT: Record<string, [string, string]> = {
   verify: ['Number under verification', 'Your number is under verification, so your data is delayed. For a refund, open your order on aigdatasolution.com or WhatsApp {n} only.'],
   late: ['Order not delivered yet', 'Your data order is not delivered yet. Your money is safe. For a refund, open your order on aigdatasolution.com or WhatsApp {n} only.'],
   unpaid: ['Number not verified', 'Your number is not yet verified for data bundles, so we could not take your order. For help, WhatsApp {n} only.'],
+  idle: ['Agent not selling', 'Your AIG store is open but you have no sales lately. Share your link on your status today and keep the profit. Need help? WhatsApp {n}.'],
   ready: ['Number now verified', 'Good news. Your number is now verified for data bundles. You can order at aigdatasolution.com. For help, WhatsApp {n} only.'],
 };
 export function MessagesPage() {
@@ -510,6 +511,7 @@ export function MessagesPage() {
     if (aud.type === 'agent_customers') return aud.agent_id ? { type: aud.type, agent_id: aud.agent_id } : null;
     if (aud.type === 'single') return /^0[2-5]\d{8}$/.test(aud.phone || '') ? { type: aud.type, phone: aud.phone } : null;
     if (aud.type === 'recent_buyers') return { type: aud.type, days: aud.days || 30 };
+    if (aud.type === 'idle_agents') return { type: aud.type, days: aud.days ?? 7 };
     if (aud.type === 'phones') return aud.phones?.length ? { type: aud.type, phones: aud.phones } : null;
     return { type: aud.type };
   }, [aud]);
@@ -521,7 +523,7 @@ export function MessagesPage() {
   const sms = data?.sms; const saved = sms?.supportPhone || '';
   // The contact number goes into the text when it is known, and follows when the owner changes it.
   useEffect(() => { if (!saved) return; setNum((x) => x || saved); setBody((b) => b.replace(/\{n\}/g, saved)); }, [saved, body]);
-  const ready1 = (k: string) => { setKind('service'); if (!title.trim()) setTitle('AIG Data'); setBody(READY_TEXT[k]![1].replace(/\{n\}/g, saved || '{n}')); setCh((c) => (sms?.connected && !c.includes('sms') ? ['sms'] : c)); setSkip(true); };
+  const ready1 = (k: string) => { setKind(k === 'idle' ? 'promo' : 'service'); if (!title.trim()) setTitle('AIG Data'); setBody(READY_TEXT[k]![1].replace(/\{n\}/g, saved || '{n}')); setCh((c) => (sms?.connected && !c.includes('sms') ? ['sms'] : c)); setSkip(true); };
   const saveNum = async () => { setNumMsg(''); try { const r = await post('/api/admin/messages/support-number', { phone: num }); const old = saved; setBody((b) => (old ? b.split(old).join(r.supportPhone) : b)); setNumMsg('Saved. New messages use this number.'); reload(); } catch (e) { setNumMsg(errMsg(e)); } };
   const togg = (c: string) => setCh(ch.includes(c) ? ch.filter((x) => x !== c) : [...ch, c]);
   const send = async () => {
@@ -537,10 +539,11 @@ export function MessagesPage() {
       <div className="msg-layout">
         <div className="panel">
           <h2>New message</h2>
-          <Field label="Send to"><Select value={aud.type} onChange={(e) => { setWho(null); setAud({ type: e.target.value, days: 30 }); if (e.target.value === 'problem_orders') ready1('verify'); if (e.target.value === 'unverified_numbers') ready1('unpaid'); }}>{aud.type === 'phones' && <option value="phones">{aud.phones?.length} numbers you chose</option>}{Object.entries(AUD_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>
+          <Field label="Send to"><Select value={aud.type} onChange={(e) => { setWho(null); setAud({ type: e.target.value, days: e.target.value === 'idle_agents' ? 7 : 30 }); if (e.target.value === 'idle_agents') ready1('idle'); if (e.target.value === 'problem_orders') ready1('verify'); if (e.target.value === 'unverified_numbers') ready1('unpaid'); }}>{aud.type === 'phones' && <option value="phones">{aud.phones?.length} numbers you chose</option>}{Object.entries(AUD_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>
           {aud.type === 'agent_customers' && <Field label="Agent"><Select value={aud.agent_id ?? ''} onChange={(e) => setAud({ ...aud, agent_id: Number(e.target.value) || undefined })}><option value="">Choose an agent</option>{(data?.agents || []).map((a: any) => <option key={a.id} value={a.id}>{a.name}{a.is_sub ? ' (sub-agent)' : ''}</option>)}</Select></Field>}
           {aud.type === 'single' && <Field label="Phone number"><Input inputMode="tel" value={aud.phone ?? ''} onChange={(e) => setAud({ ...aud, phone: e.target.value.replace(/\D/g, '').slice(0, 10) })} placeholder="0244123456" /></Field>}
           {aud.type === 'recent_buyers' && <Field label="Bought in the last"><Select value={aud.days} onChange={(e) => setAud({ ...aud, days: Number(e.target.value) })}>{[1, 7, 14, 30, 60, 90].map((d) => <option key={d} value={d}>{d} day{d > 1 ? 's' : ''}</option>)}</Select></Field>}
+          {aud.type === 'idle_agents' && <Field label="Which agents" hint="Tap “See who will get it” to see their names and numbers."><Select value={aud.days} onChange={(e) => { setWho(null); setAud({ ...aud, days: Number(e.target.value) }); }}>{[[0, 'Never sold anything'], [3, 'No sale in the last 3 days'], [7, 'No sale in the last 7 days'], [14, 'No sale in the last 14 days'], [30, 'No sale in the last 30 days']].map(([d, l]) => <option key={d} value={d}>{l}</option>)}</Select></Field>}
           <Field label="Type of message"><Seg value={kind} set={setKind} options={[['promo', 'Promotion'], ['service', 'Order or service update']]} /></Field>
           <div className="field"><span className="step-label" style={{ display: 'block', fontWeight: 700, marginBottom: 8 }}>Ready messages</span><div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>{Object.entries(READY_TEXT).map(([k, [l]]) => <button key={k} type="button" className="btn btn-light btn-sm" onClick={() => ready1(k)}>{l}</button>)}</div></div>
           {can('settings.manage') && <Field label="Contact number in the messages" hint={numMsg || 'Change it when somebody else is taking the messages.'}><div style={{ display: 'flex', gap: 8 }}><Input inputMode="tel" value={num} onChange={(e) => { setNumMsg(''); setNum(e.target.value.replace(/\D/g, '').slice(0, 10)); }} placeholder="0594361266" style={{ flex: 1, minWidth: 0 }} /><button type="button" className="btn btn-dark btn-sm" disabled={!/^0[2-5]\d{8}$/.test(num) || num === saved} onClick={saveNum}>Save</button></div></Field>}

@@ -23,3 +23,12 @@ test('the contact number is the business one until the owner changes it; only an
   const before = (await sql(`SELECT value FROM settings WHERE key = 'messaging'`))[0].value; assert.equal((await owner.post('/api/admin/messages/support-number', { phone: '0241119999' })).status, 200); assert.equal(await num(), '0241119999');
   const after = (await sql(`SELECT value FROM settings WHERE key = 'messaging'`))[0].value; assert.deepEqual(after, { ...before, support_phone: '0241119999' }, 'nothing else changed');
 });
+test('agents who are not selling: those with no sale in the days chosen, or who never sold; paused agents and sellers are left out', async () => {
+  const mk = async (n, status = 'active') => { const u = (await sql(`INSERT INTO users (email, full_name, phone, password_hash, role, status) VALUES ($1,$2,$3,'x','customer','active') RETURNING id`, [`idle${n}@example.com`, `Idle ${n}`, `024555000${n}`]))[0].id; return (await sql(`INSERT INTO agents (user_id, name, phone, referral_code, store_name, slug, status) VALUES ($1,$2,$3,$7,$4,$5,$6) RETURNING id`, [u, `Idle ${n}`, `024555000${n}`, `Store ${n}`, `idle-store-${n}`, status, `IDLE${n}`]))[0].id; };
+  const [never, old, sells] = [await mk(1), await mk(2), await mk(3)]; await mk(4, 'paused');
+  const sale = async (agent, days, phone) => { const ref = await order(phone, 'successful'); await sql(`UPDATE orders SET agent_id = $2, via_store = true, paid_at = now() - make_interval(days => $3) WHERE reference = $1`, [ref, agent, days]); };
+  await sale(old, 10, '0241112001'); await sale(sells, 1, '0241112002');
+  const names = async (days) => Object.values((await owner.post('/api/admin/messages/audience', { audience: { type: 'idle_agents', days } })).data.groups).flat().map((x) => x.name).sort();
+  assert.deepEqual(await names(7), ['Store 1', 'Store 2']); assert.deepEqual(await names(30), ['Store 1']); assert.deepEqual(await names(0), ['Store 1']); assert.ok(never);
+  assert.equal((await new Client().post('/api/admin/messages/audience', { audience: { type: 'idle_agents', days: 7 } })).status, 401, 'nobody else can see the list');
+});

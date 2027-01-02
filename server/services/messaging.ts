@@ -13,6 +13,8 @@ export const zAudience = z.discriminatedUnion('type', [
   z.object({ type: z.literal('everyone') }),
   z.object({ type: z.literal('all_agents') }),
   z.object({ type: z.literal('all_subagents') }),
+  // Agents and resellers whose store is open but is not selling. 0 days means they never sold anything.
+  z.object({ type: z.literal('idle_agents'), days: z.number().int().min(0).max(365) }),
   z.object({ type: z.literal('agent_customers'), agent_id: z.number().int().positive() }),
   z.object({ type: z.literal('single'), phone: z.string().trim().regex(/^0[2-5]\d{8}$/, 'Enter a number like 0244123456') }),
   z.object({ type: z.literal('recent_buyers'), days: z.number().int().min(1).max(365) }),
@@ -56,6 +58,12 @@ export async function resolveAudience(a: Audience): Promise<{ label: string; rec
       rows = await q(`SELECT u.id AS user_id, COALESCE(NULLIF(a.phone,''), u.phone) AS phone, COALESCE(a.store_name, u.full_name) AS name, ${P}
         FROM agents a JOIN users u ON u.id = a.user_id
         WHERE a.status IN ('active','paused') AND u.status = 'active' AND (a.parent_agent_id IS ${a.type === 'all_agents' ? '' : 'NOT '}NULL)`);
+      break;
+    case 'idle_agents':
+      label = a.days ? `Agents with no sale in the last ${a.days} day${a.days === 1 ? '' : 's'}` : 'Agents who never sold';
+      rows = await q(`SELECT u.id AS user_id, COALESCE(NULLIF(a.phone,''), u.phone) AS phone, COALESCE(a.store_name, u.full_name) AS name, ${P}
+        FROM agents a JOIN users u ON u.id = a.user_id WHERE a.status = 'active' AND u.status = 'active'
+          AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.agent_id = a.id AND o.via_store AND NOT o.is_test AND ${a.days ? `o.paid_at > now() - make_interval(days => $1)` : `o.status = 'successful' AND $1::int = 0`}) ORDER BY a.id`, [a.days]);
       break;
     case 'agent_customers':
     case 'recent_buyers': {
