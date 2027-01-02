@@ -783,7 +783,7 @@ function makeEcube(prefix: string | null): SupplierAdapter {
       const capacity = ecWhole(req)!; const net = EC_NET[req.network];
       const pk = await ecPackages(e, net);
       if (pk.items.length && !pk.items.some((i) => Number(i.capacity) === capacity)) return { outcome: 'failed', message: `Not sent: E-Cube has no ${capacity}GB bundle for ${req.network}` };
-      const { http, json } = await ecCall(e, 'POST', '/create_order', { phoneNumber: req.recipient, network: net, capacity, idempotencyKey: `aig-${req.requestId}` });
+      const { http, json } = await ecCall(e, 'POST', '/create_order', { phoneNumber: req.recipient, network: net, capacity, idempotencyKey: `rdc-${req.requestId}` });
       return { ...interpretEcubeOrder(http, json), raw: { http, reference: json?.data?.reference ?? null, status: json?.data?.orderStatus ?? null } };
     },
   };
@@ -793,9 +793,9 @@ function makeEcube(prefix: string | null): SupplierAdapter {
  * Datahub Ghana (datahubgh.com, external API). Auth: X-API-Key header. Base https://app.datahubgh.com/api/external
  *  POST /data-purchase { networkKey, recipient, capacity (GB as text), clientReference (1-64, unique) } -> { success, data: { reference, status: PROCESSING }, balance }
  *  GET  /order-status?reference=...  -> data.status: INITIATED | PENDING | PROCESSING | SUCCESSFUL | FAILED | REFUNDED | CANCELLED
- *  POST /verify { networkKey, recipient } -> read-only number check (used here only to test the connection).
- * clientReference is our attempt id, so a repeat of the same attempt can never charge twice. Their documents show no
- * balance call, so "Check connection" uses the free number check. Set DATAHUB_MTN_NETWORK=mtn_xpress to sell MTN through
+ *  GET  /balance -> { success, data: { balance, currency } }   read only, used for "Check connection" and the wallet figure.
+ *  POST /verify { networkKey, recipient } -> read-only number check, the fallback when an account has no /balance.
+ * clientReference is our attempt id, so a repeat of the same attempt can never charge twice. Set DATAHUB_MTN_NETWORK=mtn_xpress to sell MTN through
  * MTN Express instead of the normal MTN line, and DATAHUB_AT_NETWORK=AT_BIGTIME for BigTime instead of iShare.
  */
 const DH_DEFAULT_BASE = 'https://app.datahubgh.com/api/external';
@@ -863,10 +863,16 @@ function makeDatahub(prefix: string | null): SupplierAdapter {
     async testConnection() {
       const e = env();
       if (!e.apiKey) return { ok: false, message: `${e.keyName} is not set in Render yet.` };
-      // Free number check. Places no order and spends nothing.
+      // Reading the wallet places no order and spends nothing.
+      const b = await dhCall(e, 'GET', '/balance');
+      if (b.http === 401 || b.http === 403) return { ok: false, message: `Datahub rejected the API key (${dhMsg(b.json, b.http)}). Check the key in Render.` };
+      const raw = b.json?.data?.balance;
+      const minor = b.http >= 200 && b.http < 300 && b.json?.success !== false && raw !== null && raw !== undefined && raw !== '' ? toMinor(raw) : null;
+      if (minor !== null) return { ok: true, message: `Connected to Datahub. Wallet balance: GHS ${(minor / 100).toFixed(2)}`, balanceMinor: minor };
+      // An account without the wallet call: the free number check still proves the key works.
       const { http, json } = await dhCall(e, 'POST', '/verify', { networkKey: 'YELLO', recipient: '0200000000' });
       if (http === 401 || http === 403) return { ok: false, message: `Datahub rejected the API key (${dhMsg(json, http)}). Check the key in Render.` };
-      if (http >= 200 && http < 300) return { ok: true, message: 'Connected to Datahub (key accepted). Their documents show no wallet balance call, so none is shown here.', balanceMinor: null };
+      if (http >= 200 && http < 300) return { ok: true, message: 'Connected to Datahub (key accepted). They did not give the wallet balance this time.', balanceMinor: null };
       return { ok: false, message: `Datahub replied unexpectedly: ${dhMsg(json, http)}` };
     },
     async checkStatus(_req, supplierReference) {
@@ -877,7 +883,7 @@ function makeDatahub(prefix: string | null): SupplierAdapter {
     async deliver(req) {
       const e = env();
       if (this.unsupported!(req)) return { outcome: 'failed', message: 'Not sent: product is not set up for Datahub' };
-      const { http, json } = await dhCall(e, 'POST', '/data-purchase', { networkKey: net(req.network), recipient: req.recipient, capacity: datamartCapacity(req), clientReference: `aig-${req.requestId}`.slice(0, 64) });
+      const { http, json } = await dhCall(e, 'POST', '/data-purchase', { networkKey: net(req.network), recipient: req.recipient, capacity: datamartCapacity(req), clientReference: `rdc-${req.requestId}`.slice(0, 64) });
       return { ...interpretDatahubOrder(http, json), raw: { http, reference: json?.data?.reference ?? null, status: json?.data?.status ?? null } };
     },
   };
@@ -892,7 +898,7 @@ export const ADAPTER_TYPES = [
   { type: 'databosshub', name: 'DataBossHub', envHint: 'DATABOSSHUB_API_KEY (first account) or <PREFIX>_API_KEY for another account' },
   { type: 'datahub', name: 'Datahub Ghana', envHint: 'DATAHUB_API_KEY (first account) or <PREFIX>_API_KEY for another account. Optional: DATAHUB_MTN_NETWORK=mtn_xpress for MTN Express' },
 ] as const;
-export const MAX_API_SUPPLIERS = 4;
+export const MAX_API_SUPPLIERS = 5;
 export const isApiAdapter = (key: string) => !['manual', 'sandbox'].includes(key.split(':')[0]);
 
 const cache = new Map<string, SupplierAdapter>();

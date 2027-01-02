@@ -7,6 +7,7 @@ import { loadPersistedBans } from './http/security.js';
 import { finishJobs, startWorker, usedWithin, hasOpenWork } from './services/jobs.js';
 import { periodicTasks, checkNewSuppliers, reconcileOpenPayments, recheckOpenDeliveries } from './services/orders.js';
 import { log } from './lib/log.js';
+import { adapterFor } from './suppliers/adapters.js';
 import { chatReminders } from './services/chat.js';
 import { emailConfigured } from './services/notify.js';
 
@@ -26,6 +27,8 @@ async function main() {
   server.listen(config.port, () => log.info('RICHIE’S DATA CENTER running', { port: config.port, env: config.nodeEnv, payments: paymentsMode(), email: emailConfigured(), baseUrl: config.publicBaseUrl }));
   if (config.workerEnabled) {
     startWorker(periodicTasks, reconcileOpenPayments);
+    // While Datahub is connected but still switched off, its key is checked once at start. It only reads the wallet.
+    void (async () => { if (!process.env.DATAHUB_API_KEY) return; const { rows } = await pool.query(`SELECT id, adapter FROM suppliers WHERE adapter = 'datahub' AND NOT is_enabled`); if (!rows.length) return; const r = await adapterFor('datahub')!.testConnection(); await pool.query('UPDATE suppliers SET last_check_at = now(), last_check_ok = $2, last_check_message = $3, balance_minor = COALESCE($4::bigint, balance_minor), balance_checked_at = now() WHERE id = $1', [rows[0].id, r.ok, r.message, r.balanceMinor ?? null]); log.info('datahub check', { ok: r.ok, message: r.message }); })().catch((e) => log.warn('datahub check failed', { err: e }));
     checkNewSuppliers().catch((e) => log.warn('new supplier check failed', { err: e }));
     let checking = false; let lastRecheck = 0;
     setInterval(async () => {

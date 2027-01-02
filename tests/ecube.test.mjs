@@ -46,7 +46,7 @@ test('ecube: adapter sends the documented request to a fake server', async () =>
     assert.equal(r.outcome, 'pending'); assert.equal(r.supplierReference, 'DS-X1');
     const order = seen.find((s) => s.u === '/create_order');
     assert.equal(order.key, 'test-key-not-real');
-    assert.deepEqual(JSON.parse(order.b), { phoneNumber: '0551234567', network: 'mtn', capacity: 5, idempotencyKey: 'aig-x1' });
+    assert.deepEqual(JSON.parse(order.b), { phoneNumber: '0551234567', network: 'mtn', capacity: 5, idempotencyKey: 'rdc-x1' });
     const none = await a.deliver({ requestId: 'x2', kind: 'data', network: 'MTN', recipient: '0551234567', productCode: '7', faceValueMinor: null });
     assert.equal(none.outcome, 'failed');
     assert.equal(seen.filter((s) => s.u === '/create_order').length, 1, 'no order sent for an unknown size');

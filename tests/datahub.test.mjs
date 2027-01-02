@@ -32,6 +32,7 @@ test('datahub: adapter is offered as a connection type and sends the documented 
     let b = ''; req.on('data', (c) => (b += c)); req.on('end', () => {
       seen.push({ m: req.method, u: req.url, key: req.headers['x-api-key'], b });
       res.setHeader('content-type', 'application/json');
+      if (req.url === '/balance') return res.end(JSON.stringify({ success: true, data: { balance: 45.5, currency: 'GHS' } }));
       if (req.url === '/verify') return res.end(JSON.stringify({ success: true, data: { exists: true, message: 'Number is verified in our system' } }));
       if (req.url === '/data-purchase') return res.end(JSON.stringify({ success: true, data: { reference: 'DH-X1', status: 'PROCESSING' }, balance: { previous: 20, current: 13 } }));
       if (req.url.startsWith('/order-status?reference=DH-X1')) return res.end(JSON.stringify({ success: true, data: { reference: 'DH-X1', status: 'SUCCESSFUL' } }));
@@ -44,12 +45,12 @@ test('datahub: adapter is offered as a connection type and sends the documented 
   try {
     const a = adapterFor('datahub:DHTEST');
     assert.deepEqual(a.missingConfig(), []);
-    assert.equal((await a.testConnection()).ok, true);
+    const c = await a.testConnection(); assert.equal(c.ok, true); assert.equal(c.balanceMinor, 4550); assert.ok(!seen.some((s) => s.u === '/data-purchase'), 'checking never buys');
     const r = await a.deliver({ requestId: 'x1', kind: 'data', network: 'MTN', recipient: '0551234567', productCode: '5', faceValueMinor: null });
     assert.equal(r.outcome, 'pending'); assert.equal(r.supplierReference, 'DH-X1');
     const order = seen.find((s) => s.u === '/data-purchase');
     assert.equal(order.key, 'test-key-not-real');
-    assert.deepEqual(JSON.parse(order.b), { networkKey: 'YELLO', recipient: '0551234567', capacity: '5', clientReference: 'aig-x1' });
+    assert.deepEqual(JSON.parse(order.b), { networkKey: 'YELLO', recipient: '0551234567', capacity: '5', clientReference: 'rdc-x1' });
     assert.equal((await a.checkStatus({}, 'DH-X1')).outcome, 'success');
     assert.notEqual(a.unsupported({ requestId: 'x', kind: 'data', network: 'MTN', recipient: '0', productCode: 'abc', faceValueMinor: null }), null);
     // MTN Express and BigTime are chosen with settings, not code
