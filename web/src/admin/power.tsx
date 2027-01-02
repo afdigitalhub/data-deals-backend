@@ -81,9 +81,10 @@ export function SuppliersRoutingPage() {
         <h3 style={{ fontSize: '1rem', margin: '16px 0 6px' }}>Who delivers each service</h3>
         <p className="tiny muted" style={{ margin: '0 0 8px' }}>Pick one supplier for a whole service, for example Airtime to DataSika and AFA to DataBoss. A bundle rule still wins over this.</p>
         <div className="route-grid">
-          {([['AIRTIME', 'Airtime'], ['EXPRESS', 'MTN Express'], ['AFA', 'AFA registration'], ['CHECKER', 'Results checkers'], ['BILLS', 'Bills (ECG, water, TV)'], ['MASHUP', 'MTN MashUp packages']] as const).map(([k, label]) => (
-            <Field key={k} label={label}><Select disabled={!manage} value={route.services?.[k] ?? ''} onChange={(e) => setRoute({ ...route, services: { AIRTIME: null, EXPRESS: null, AFA: null, CHECKER: null, BILLS: null, MASHUP: null, ...route.services, [k]: e.target.value ? Number(e.target.value) : null } })}><option value="">Use the network rule</option>{routable.map(opt)}</Select></Field>
-          ))}
+          {([['AIRTIME', 'Airtime'], ['EXPRESS', 'MTN Express'], ['AFA', 'AFA registration'], ['CHECKER', 'Results checkers'], ['BILLS', 'Bills (ECG, water, TV)'], ['MASHUP', 'MTN MashUp packages']] as const).map(([k, label]) => [
+            <Field key={k} label={label}><Select disabled={!manage} value={route.services?.[k] ?? ''} onChange={(e) => setRoute({ ...route, services: { AIRTIME: null, EXPRESS: null, AFA: null, CHECKER: null, BILLS: null, MASHUP: null, ...route.services, [k]: e.target.value ? Number(e.target.value) : null } })}><option value="">Use the network rule</option>{routable.map(opt)}</Select></Field>,
+            k === 'EXPRESS' && <InstantSupplier key="INSTANT" />,
+          ])}
         </div>
         {manage && <button className="btn btn-dark" disabled={busy === 'route'} onClick={() => run('route', async () => { await put('/api/admin/routing', route); return 'Routing saved. New orders follow it now.'; })}>{busy === 'route' ? <Spinner /> : 'Save routing'}</button>}
       </Panel>
@@ -1138,4 +1139,10 @@ export function SendFromSupplierPage() {
       )}
     </>
   );
+}
+
+/** MTN Instant in the supplier list. Only one supplier sells it, so it is always that one and cannot be sent wrongly to another. */
+function InstantSupplier() {
+  const { data } = useLoad<any>('/api/admin/express?line=instant'); const s = data?.supplier; if (!data?.products?.length || !s) return null;
+  return <Field label="MTN Instant" hint={!s.isOn ? `${s.name} is switched off, so MTN Instant is hidden from customers. Switch it on below.` : data.on ? `Every MTN Instant order goes to ${s.name}. No other supplier has it.` : `Ready. Switch MTN Instant on in Products to sell it. Every order goes to ${s.name}.`}><Select disabled value="1" onChange={() => {}}><option value="1">{s.name}</option></Select></Field>;
 }
